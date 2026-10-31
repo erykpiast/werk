@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { redPrint } from './heldout-text.ts'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
@@ -8,7 +7,6 @@ import { fold } from './fold.ts'
 import type { BoardEvent } from './board.ts'
 import { fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
-import { stageOf } from './measures.ts'
 import { foldPasses } from './pipeline.ts'
 import type { BuildStepEnded, PipelineEvent } from './pipeline.ts'
 import { JUDGES, SPEC, ticket } from './testing/samples.ts'
@@ -265,190 +263,71 @@ When the user adds an item
 Then the item is still there after a restart`
   const verdicts = (second: string) => JSON.stringify([{ id: '01.1', result: 'pass', detail: 'ok' }, { id: '01.2', result: second, detail: 'the item is gone after a restart' }])
 
-  test('a red step after a merge files a follow-up with that step, and the merge stands', async () => {
+  test("a ticket's own red step goes back to its builder with the step and what the test saw; the steps never reach the main line (#val-heldout-own)", async () => {
     const { repo, first } = setupRun()
     const fake = judged([
       { match: 'You are the step author', result: STEPS },
+      // On the candidate of pass 1: step 2 red. On the base: step 1 red, so its test is proven.
+      // On the candidate of pass 2: both green. At the end, as evidence: both green.
       { match: 'You are the binder', times: 1, result: verdicts('fail'), files: { '.werk-heldout/list.test.ts': 'test code' } },
       { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(r.code).toBe(0)
-    const out = JSON.parse(r.stdout)
-    expect(out.end).toBe('gate')
+    expect(JSON.parse(r.stdout).end).toBe('gate')
 
     // The steps live outside every worktree, and never on the main line.
     expect(readJsonl(join(repo, '.werk', 'board.jsonl')).find((e) => e.type === 'ticket.steps').payload).toMatchObject({ id: first, count: 2, file: '.werk/heldout/r1/01.steps.md' })
     expect(git(repo, 'ls-tree', '-r', '--name-only', 'main')).not.toContain('steps')
     expect(git(repo, 'ls-tree', '-r', '--name-only', 'main')).not.toContain('.werk-heldout')
 
-    // The first held-out run is red on step 2: a follow-up in ready, the merge kept.
-    const heldout = boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload)
-    expect(heldout[0]).toEqual({ id: first, green: false, failed: ['01.2 an item is kept'], followUps: ['r1/02'] })
-    const followUp = boardOf(repo).tickets.get('r1/02')!
-    expect(followUp).toMatchObject({ followUpOf: first, steps: ['01.2'], column: 'done' })
-    // #werk-board-columns: the badge stays on the done ticket whose merge the red run followed.
-    expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'done', heldOutRed: true, followUp: 'r1/02' })
-    expect(heldout.at(-1)).toMatchObject({ id: 'r1/02', green: true })
-
-    // #lp-heldout-feedback: the follow-up's builder gets the failed step word for word, and
-    // neither the other step nor the test code.
-    const builder = fake.calls().find((c) => c.prompt.includes('a failed user path work'))!.prompt
-    expect(builder).toContain('When the user adds an item\nThen the item is still there after a restart')
+    // The build's pass 1 was red on the step; pass 2 went green. No follow-up was filed.
+    const passes = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === first)
+    expect(passes.map((p) => [p.green, p.failure])).toEqual([
+      [false, 'check'],
+      [true, undefined],
+    ])
+    expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
+    // #lp-heldout-feedback: the builder gets the failed step word for word and what the test
+    // saw, and neither the other step nor the test code.
+    const builder = fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt
+    expect(builder).toContain('Command: `held-out step 01.2`')
+    expect(builder).toContain('When the user adds an item\nThen the item is still there after a restart\n\nWhat the test saw: the item is gone after a restart')
     expect(builder).not.toContain('the list shows every item')
     expect(builder).not.toContain('test code')
-    // A follow-up gets no step author of its own; the binder sees every step. The step author
-    // runs once more to read the red step against its cards (#st-heldout-step-contradiction).
-    expect(fake.calls().filter((c) => c.prompt.includes('You are the step author'))).toHaveLength(2)
-    expect(fake.calls().find((c) => c.prompt.includes('You are the binder'))!.prompt).toContain('### 01.1')
-    expect(git(repo, 'show', 'main:kept.txt')).toBe('kept')
-
-    // #ms-cost, #ms-store-files: each held-out session is a step with its transcript, under
-    // the run's held-out directory, with no pass, so it is a stage of its own.
-    const pipeline = readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))
-    const sessions = pipeline.filter((e) => e.type === 'step.ended' && e.payload.step === 'session' && (e.payload as BuildStepEnded).build === 'r1-heldout').map((e) => e.payload as BuildStepEnded)
-    expect(sessions.map((p) => [p.name, p.ticket, p.result, p.pass])).toEqual([
-      ['heldout-author-01', first, 'ok', undefined],
-      ['heldout-binder-01', first, 'ok', undefined],
-      // The step author reads the red step against its cards (#st-heldout-step-contradiction),
-      // and the follow-up's red step runs in its merge gate (#st-heldout-followup-gate).
-      ['heldout-author-01', first, 'ok', undefined],
-      ['heldout-binder-gate-02', 'r1/02', 'ok', undefined],
-      ['heldout-binder-02', 'r1/02', 'ok', undefined],
-    ])
-    for (const p of sessions) expect(readFileSync(join(repo, p.file!), 'utf8')).not.toBe('')
-    expect(new Set(sessions.map((p) => stageOf(p.name!)))).toEqual(new Set(['heldout-author', 'heldout-binder', 'heldout-binder-gate']))
-    expect(foldPasses(pipeline).every((p) => p.loopRun !== 'r1-heldout')).toBe(true)
+    // The whole set ran once more at the end, as evidence, and it is green.
+    expect(boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload)).toEqual([{ id: first, green: true }])
   })
 
-  test('a step an open follow-up already carries files no second follow-up', async () => {
-    // The second waits on the first, so the first's steps are merged when the second merges
-    // (#st-heldout-merged-only). The follow-up's builder is slow, so the second merges while
-    // the follow-up is still open.
-    const { repo, first, second } = setupRun({ second: { blockedBy: ['r1/01'], checks: '- `make lint`' } })
-    const fake = judged([
-      { match: 'You are the step author[\\s\\S]*The ticket: First', result: STEPS },
-      { match: 'You are the step author', result: 'No scenario from me.' },
-      // Red on step 01.2 after the first and the second merge; green after the follow-up's.
-      { match: 'You are the binder', times: 2, result: verdicts('fail') },
-      { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' }, hangMs: 1500 },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { match: 'Ticket: Second', files: { 'two.txt': 'two\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    const heldout = boardEvents(repo)
-      .filter((e) => e.type === 'ticket.heldout')
-      .map((e) => e.payload)
-    expect(heldout).toEqual([
-      { id: first, green: false, failed: ['01.2 an item is kept'], followUps: ['r1/03'] },
-      // The follow-up r1/03 is still open and carries 01.2: no second follow-up.
-      { id: second!, green: false, failed: ['01.2 an item is kept'] },
-      { id: 'r1/03', green: true },
-    ])
-    const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)
-    expect(followUps.map((t) => [t.id, t.steps])).toEqual([['r1/03', ['01.2']]])
-    // Three builds, a slow one among them, and three binder runs: past the default 5 s.
-  }, 15_000)
-
-  describe('a step that is red again with the same output (#val-heldout-repeat-red)', () => {
-    const REWRITTEN = `Scenario: an item is kept
-Given the app is open
-When the user adds an item
-Then the item is kept`
-    const detail = 'the item is gone after a restart'
-    /** A run whose set remembers that step 01.2 was red with this output when it last filed a follow-up. */
-    const run = async (author: string, remembered: { reviewed?: boolean; output?: string } = {}) => {
-      const { repo, first } = setupRun()
-      mkdirSync(join(repo, '.werk', 'heldout', 'r1'), { recursive: true })
-      writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'reds.json'), JSON.stringify({ '01.2': { print: redPrint(remembered.output ?? detail), ...(remembered.reviewed ? { reviewed: true } : {}) } }))
-      const fake = judged([
-        { match: 'Red again', result: author },
-        { match: 'You are the step author', result: STEPS },
-        { match: 'You are the binder', times: 1, result: verdicts('fail') },
-        { match: 'You are the binder', result: verdicts('pass') },
-        { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
-        { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      ])
-      const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-      expect(r.code, r.stdout + r.stderr).toBe(0)
-      const first1 = boardEvents(repo)
-        .filter((e) => e.type === 'ticket.heldout')
-        .map((e) => e.payload as { id: string; green: boolean; failed?: string[]; followUps?: string[]; binderErrors?: string[] })
-        .find((p) => p.id === first)!
-      const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf).map((t) => t.id)
-      return { repo, fake, first1, followUps }
-    }
-
-    test('its author reads it with what the binder saw, and a rewritten step files no build follow-up', async () => {
-      const { repo, fake, first1, followUps } = await run(`${STEPS.split('\n\n')[0]}\n\n${REWRITTEN}`)
-      const review = fake.calls().find((c) => c.prompt.includes('Red again'))!.prompt
-      expect(review).toContain('### 01.2')
-      expect(review).toContain(detail)
-      expect(followUps).toEqual([])
-      expect(first1).toMatchObject({ green: false })
-      expect(first1.failed).toBeUndefined()
-      expect(first1.binderErrors).toEqual(['01.2 an item is kept: it was red twice with the same output, so its author rewrote or dropped it, and it runs on the next merge'])
-      expect(readFileSync(join(repo, '.werk', 'heldout', 'r1', '01.steps.md'), 'utf8')).toContain('Then the item is kept')
-      // The set forgets a step it handed back to its author.
-      expect(JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'reds.json'), 'utf8'))['01.2']).toBeUndefined()
-    }, 30_000)
-
-    test('a step its author keeps word for word files one more build follow-up', async () => {
-      const { first1, followUps } = await run(STEPS)
-      expect(first1).toMatchObject({ failed: ['01.2 an item is kept'], followUps: ['r1/02'] })
-      expect(followUps).toEqual(['r1/02'])
-    }, 30_000)
-
-    test('a step its author kept and that is red a third time with the same output files nothing', async () => {
-      const { fake, first1, followUps } = await run(STEPS, { reviewed: true })
-      expect(fake.calls().some((c) => c.prompt.includes('Red again'))).toBe(false)
-      expect(followUps).toEqual([])
-      expect(first1.failed).toBeUndefined()
-      expect(first1.binderErrors).toEqual(['01.2 an item is kept: it is red a third time with the same output, and its author keeps it, so a person judges it'])
-    }, 30_000)
-
-    test('a step that was red with another output files its follow-up with no review', async () => {
-      const { fake, first1, followUps } = await run(STEPS, { output: 'another output' })
-      expect(fake.calls().some((c) => c.prompt.includes('Red again'))).toBe(false)
-      expect(first1).toMatchObject({ failed: ['01.2 an item is kept'], followUps: ['r1/02'] })
-      expect(followUps).toEqual(['r1/02'])
-    }, 30_000)
-  })
-
-  test('red steps of two tickets file one follow-up per source ticket, each citing its own source (#st-heldout-followup-per-ticket)', async () => {
-    const { repo, first, second } = setupRun({ second: { blockedBy: ['r1/01'], checks: '- `make lint`' } })
-    const both = JSON.stringify([
-      { id: '01.1', result: 'pass', detail: 'ok' },
-      { id: '01.2', result: 'fail', detail: 'gone' },
-      { id: '02.1', result: 'fail', detail: 'empty' },
-      { id: '02.2', result: 'pass', detail: 'ok' },
-    ])
+  test('a step whose test passes on the base commit too tests nothing new, and leaves the gate (#val-heldout-own)', async () => {
+    const { repo, first } = setupRun()
     const fake = judged([
       { match: 'You are the step author', result: STEPS },
-      { match: 'You are the binder[\\s\\S]*### 02\\.1', times: 1, result: both },
-      { match: 'You are the binder[\\s\\S]*### 02\\.1', result: JSON.stringify(['01.1', '01.2', '02.1', '02.2'].map((id) => ({ id, result: 'pass', detail: 'ok' }))) },
       { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { match: 'Ticket: Second', files: { 'two.txt': 'two\n' } },
+    ])
+    await runCli(repo, fake, ['run', 'r1', ...FAST])
+    const [pass] = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === first)
+    // Green on the candidate; green on the base too, so neither test is proven.
+    expect(pass.ownSteps).toEqual([
+      { id: '01.1', result: 'pass', out: 'vacuous' },
+      { id: '01.2', result: 'pass', out: 'vacuous' },
+    ])
+  })
+
+  test('a step red twice with the same output leaves the gate, so the ticket merges, and the digest shows the step (#val-heldout-own)', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      { match: 'You are the binder', result: verdicts('fail') },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(0)
-    const red = boardEvents(repo).find((e) => e.type === 'ticket.heldout' && (e.payload as { green: boolean }).green === false)!.payload
-    expect(red).toEqual({ id: second!, green: false, failed: ['01.2 an item is kept', '02.1 the list shows'], followUps: ['r1/03', 'r1/04'] })
-    const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)
-    expect(followUps.map((t) => [t.id, t.followUpOf, t.steps])).toEqual([
-      ['r1/03', first, ['01.2']],
-      ['r1/04', second, ['02.1']],
-    ])
-    // #werk-board-columns: the badge on the merged ticket links the first; the drawer lists both.
-    expect(boardOf(repo).tickets.get(second!)).toMatchObject({ followUps: ['r1/03', 'r1/04'], followUp: 'r1/03' })
-  }, 15_000)
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- red: 01.2 an item is kept')
+  }, 20_000)
 
   describe('a step written before its source card changed (#st-heldout-step-fresh)', () => {
     /** Steps of ticket 01 written before the run, from an older wording of #kid. */
@@ -502,28 +381,6 @@ Then the item is kept`
     })
   })
 
-  test('the run after a merge binds only the steps of merged tickets (#st-heldout-merged-only)', async () => {
-    // Both build at once; the second is slow, so the first merges while the second builds.
-    const { repo, first, second } = setupRun({ second: { checks: '- `make lint`' } })
-    const fake = judged([
-      { match: 'You are the step author', result: STEPS },
-      { match: 'You are the binder[\\s\\S]*### 02\\.1', result: JSON.stringify(['01.1', '01.2', '02.1', '02.2'].map((id) => ({ id, result: 'pass', detail: 'ok' }))) },
-      { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { match: 'Ticket: Second', files: { 'two.txt': 'two\n' }, hangMs: 1500 },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    const binders = fake.calls().filter((c) => c.prompt.includes('You are the binder'))
-    expect(binders).toHaveLength(2)
-    // After the first merge: the first's steps only, though the second's are written.
-    expect(binders[0]!.prompt).toContain('### 01.1')
-    expect(binders[0]!.prompt).not.toContain('### 02.1')
-    // After the second merge: both.
-    expect(binders[1]!.prompt).toContain('### 02.1')
-    expect(boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => (e.payload as { id: string }).id)).toEqual([first, second!])
-  })
-
   test('the step author runs beside the builder, with no tools and outside the worktree', async () => {
     const { repo } = setupRun()
     const fake = judged([
@@ -556,138 +413,17 @@ Then the item is kept`
     const out = JSON.parse(r.stdout)
     expect(out.end).toBe('gate')
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- not run: 01.2 an item is kept: the item is gone after a restart')
+    // The binder of the ticket's own steps patched the product: its whole report is void, so
+    // neither step ran in the build. The evidence run at the end could not bind step 2.
+    const [pass] = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === 'r1/01')
+    expect((pass.ownSteps as Array<{ result: string }>).map((s) => s.result)).toEqual(['binder-error', 'binder-error'])
     const heldout = boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload as { green: boolean; binderErrors: string[]; followUps?: string[] })
-    expect(heldout[0].binderErrors[0]).toContain('changed files outside .werk-heldout/: done.txt')
     expect(heldout.at(-1)!.binderErrors).toEqual(['01.2 an item is kept: the item is gone after a restart'])
-    expect(heldout.every((h) => !h.followUps)).toBe(true)
+    expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
     // The binder's patch never reached the main line.
     expect(git(repo, 'show', 'main:done.txt')).toBe('one')
   })
 
-  test('a step through a capability that an unmerged ticket builds is not run, files no follow-up, and is tried again after that merge (#st-heldout-unbuilt-capability)', async () => {
-    const { repo, first, second } = setupRun({ second: { blockedBy: ['r1/01'], checks: '- `make lint`' } })
-    const unbuilt = JSON.stringify([{ id: '01.1', result: 'pass', detail: 'ok' }, { id: '01.2', result: 'unbuilt', owner: second, detail: 'there is no restart operation' }])
-    const fake = judged([
-      { match: 'You are the step author[\\s\\S]*The ticket: First', result: STEPS },
-      { match: 'You are the step author', result: 'No scenario from me.' },
-      { match: 'You are the binder', times: 1, result: unbuilt },
-      { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { match: 'Ticket: Second', files: { 'two.txt': 'two\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    const heldout = boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload as { id: string; green: boolean; binderErrors?: string[]; followUps?: string[] })
-    expect(heldout[0]).toMatchObject({ id: first, green: false })
-    expect(heldout[0].binderErrors).toEqual([`01.2 an item is kept: it needs a capability that ${second} builds, and ${second} is not merged: there is no restart operation`])
-    expect(heldout[0].followUps).toBeUndefined()
-    expect(heldout.at(-1)).toMatchObject({ green: true })
-    expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
-    // The binder was told which tickets were not merged when it ran the first time.
-    expect(fake.calls().find((c) => c.prompt.includes('You are the binder'))!.prompt).toContain(`- ${second}:`)
-  }, 15_000)
-
-  test('a red step that contradicts its card files a decision follow-up, waits as not run, and runs again once rewritten (#st-heldout-step-contradiction)', async () => {
-    const { repo, first } = setupRun()
-    const contradicts = JSON.stringify([{ id: '01.2', verdict: 'contradicts', card: 'kid', why: 'the card says the item is not kept' }])
-    const fake = judged([
-      { match: 'You are the step author[\\s\\S]*## Red steps', result: contradicts },
-      { match: 'You are the step author[\\s\\S]*## Your earlier scenarios', result: STEPS.split('\n\n')[0] },
-      { match: 'You are the step author', result: STEPS },
-      { match: 'You are the binder', times: 1, result: verdicts('fail') },
-      { match: 'You are the binder', result: JSON.stringify([{ id: '01.1', result: 'pass', detail: 'ok' }]) },
-      { match: 'Judge a held-out step against a decided card', files: { 'decided.txt': 'kid is right\n' } },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    const heldout = boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload as { id: string; green: boolean; failed?: string[]; binderErrors?: string[]; followUps?: string[] })
-    // No build follow-up: a decision follow-up, and the step waits, as a step not run.
-    expect(heldout[0]).toMatchObject({ id: first, green: false, followUps: ['r1/02'] })
-    expect(heldout[0].failed).toBeUndefined()
-    expect(heldout[0].binderErrors).toEqual(['01.2 an item is kept: it contradicts #kid, and r1/02 judges it'])
-    const decision = boardOf(repo).tickets.get('r1/02')!
-    expect(decision).toMatchObject({ followUpOf: first, column: 'done' })
-    expect(decision.steps ?? []).toEqual([])
-    // The decision follow-up starts as a decision pass.
-    const prompt = fake.calls().find((c) => c.prompt.includes('Judge a held-out step against a decided card') && c.prompt.includes('You are pass'))!.prompt
-    expect(prompt).toContain('This is a decision pass')
-    // While the follow-up is open the step stays out of the binder's set, and after its merge
-    // the step author rewrites the steps from the cards, and the hold goes.
-    expect(fake.calls().filter((c) => c.prompt.includes('You are the step author') && c.prompt.includes('## Your earlier scenarios'))).toHaveLength(1)
-    expect(existsSync(join(repo, '.werk', 'heldout', 'r1', '01.held.json'))).toBe(false)
-    expect(heldout.at(-1)).toMatchObject({ green: true })
-  }, 20_000)
-
-  test('a step follow-up that uses its cap files a diagnosis; a wrong test is dropped and the follow-up is archived, not left parked (#st-followup-diagnose)', async () => {
-    const { repo, first } = setupRun()
-    const diagnosis = JSON.stringify([{ id: '01.2', cause: 'test', why: 'the test restarts a server the product does not have' }])
-    const fake = judged([
-      { match: 'You are the step author[\\s\\S]*## Steps that stay red', result: diagnosis },
-      { match: 'You are the step author[\\s\\S]*## Red steps', result: '[]' },
-      { match: 'You are the step author', result: STEPS },
-      // Red after the first merge and red in the follow-up's gate, then green once bound again.
-      { match: 'You are the binder', times: 2, result: verdicts('fail') },
-      { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
-    expect(r.code).toBe(0)
-    const diagnosing = fake.calls().filter((c) => c.prompt.includes('## Steps that stay red'))
-    expect(diagnosing).toHaveLength(1)
-    expect(diagnosing[0].prompt).toContain('Then the item is still there after a restart')
-    expect(diagnosing[0].prompt).toContain('What the binder saw: the item is gone after a restart')
-    const followUp = [...boardOf(repo).tickets.values()].find((t) => t.followUpOf === first)!
-    expect(followUp.archived).toBe(true)
-    expect(boardEvents(repo).find((e) => e.type === 'ticket.archived' && (e.payload as { id: string }).id === followUp.id)!.payload).toMatchObject({ reason: expect.stringContaining('test') })
-    // The kept bound test of the step is gone, so the next run binds it again.
-    const kept = JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'kept.json'), 'utf8'))
-    expect(kept['01.2']).toBeUndefined()
-  }, 30_000)
-
-  test('a diagnosis that blames the code leaves the capped follow-up parked for a person, and a step is diagnosed once (#st-followup-diagnose)', async () => {
-    const { repo, first } = setupRun()
-    const fake = judged([
-      { match: 'You are the step author[\\s\\S]*## Steps that stay red', result: JSON.stringify([{ id: '01.2', cause: 'code', why: 'the product does not keep items' }]) },
-      { match: 'You are the step author[\\s\\S]*## Red steps', result: '[]' },
-      { match: 'You are the step author', result: STEPS },
-      { match: 'You are the binder', result: verdicts('fail') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    expect(fake.calls().filter((c) => c.prompt.includes('## Steps that stay red'))).toHaveLength(1)
-    const followUp = [...boardOf(repo).tickets.values()].find((t) => t.followUpOf === first)!
-    expect(followUp).toMatchObject({ column: 'blocked', heldBy: 'stuck', archived: false })
-  }, 30_000)
-
-  test('a follow-up that merges with its red step still red goes back to its builder with the step, and merges when the step passes (#st-heldout-followup-gate)', async () => {
-    const { repo } = setupRun()
-    const fake = judged([
-      { match: 'You are the step author', result: STEPS },
-      // Red after the first merge, red in the follow-up's gate, then green.
-      { match: 'You are the binder', times: 2, result: verdicts('fail') },
-      { match: 'You are the binder', result: verdicts('pass') },
-      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
-      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-    ])
-    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).end).toBe('gate')
-    const merges = JSON.parse(r.stdout).merges as Array<{ ticket: string; green: boolean; detail?: string }>
-    expect(merges.map((m) => [m.ticket, m.green])).toEqual([['r1/01', true], ['r1/02', false], ['r1/02', true]])
-    expect(merges[1].detail).toContain('held-out step 01.2')
-    const builds = fake.calls().filter((c) => c.prompt.includes('a failed user path work') && c.prompt.includes('You are pass'))
-    expect(builds).toHaveLength(2)
-    expect(builds[1].prompt).toContain('Command: `held-out step 01.2`')
-    expect(builds[1].prompt).toContain('When the user adds an item\nThen the item is still there after a restart')
-    expect(builds[1].prompt).toContain('What the binder saw: the item is gone after a restart')
-    expect(git(repo, 'show', 'main:kept.txt')).toBe('kept')
-  }, 20_000)
 })
 
 describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {

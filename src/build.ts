@@ -171,6 +171,9 @@ export type BuildOptions = {
   gates?: Gate[]
   /** The steps that read a candidate once its checks and gates pass (#build-review-final). */
   finalGates?: Gate[]
+  /** #val-heldout-own: the ticket's own held-out steps, run on every candidate that passes its
+   *  checks and its grader, before the final review. The merge loop sets it. */
+  stepsGate?: Gate
   /** The branch the build starts from. MAIN_LINE unless a test sets another. */
   mainLine?: string
   /** The target repository: its main line, its worktrees, its checks (#st-build-target). The
@@ -761,6 +764,13 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           failure = withoutLines(failure, waived)
           record.waived = waived
         }
+      }
+      // #val-heldout-own: the ticket's own held-out steps run on the candidate. A red step goes
+      // back to the builder with what its test saw.
+      if (!failure && looping === undefined && !opts.signal?.aborted && opts.stepsGate) {
+        const out = await opts.stepsGate({ worktree, base, ticket, stories: gateStories, judged: brief.cards, pass, session })
+        Object.assign(record, out.record)
+        failure = out.failure
       }
       // #build-review-final: one review of the candidate that passed its checks and its grader.
       // Its blocking findings send the change back; past the last review a green pass merges.
