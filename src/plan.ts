@@ -41,6 +41,7 @@ import { CHECK_TARGETS } from './rubric.ts'
 import { specProblem, specStories } from './spec-text.ts'
 import { checkTicketFile, checkTicketSet, parseTicket, TICKET_FORMAT } from './ticket.ts'
 import { planShape, shapeFeedback, shapeProblems } from './plan-shape.ts'
+import { sourcesFile, stepsFile } from './heldout-text.ts'
 import type { ShapeTicket } from './plan-shape.ts'
 import type { ParsedTicket, TicketCheck, TicketFileChecks } from './ticket.ts'
 import type { Graph } from './types.ts'
@@ -555,6 +556,9 @@ async function planSubtree(
     }
     const blockedBy = ticket.blockedBy.map(idOf)
     if (!open) {
+      // A new ticket has no held-out steps yet. Steps under its number belong to a ticket of an
+      // earlier board, so they go, and the step author writes the new ticket's own.
+      for (const f of [stepsFile(cwd, run, id), sourcesFile(cwd, run, id)]) rmSync(f, { force: true })
       appendBoard('ticket.planned', { id, run, file: relative(cwd, join(dir, ticket.file)), title: ticket.title, blockedBy }, { path: boardPath })
     } else if (open.title !== ticket.title || open.blockedBy.join() !== blockedBy.join()) {
       appendBoard('ticket.revised', { id, title: ticket.title, blockedBy }, { path: boardPath })

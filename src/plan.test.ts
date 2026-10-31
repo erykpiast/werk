@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
@@ -33,6 +33,19 @@ describe('werk plan', () => {
     expect(rounds[0].prompt).toContain('The longest chain of blocked_by holds 7 tickets (01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 07)')
     const planned = readJsonl(join(repo, '.werk', 'board.jsonl')).filter((e) => e.type === 'ticket.planned').map((e) => e.payload as { id: string; blockedBy: string[] })
     expect(planned.find((t) => t.id === 'root/05')!.blockedBy).toEqual([])
+  })
+
+  test('a new ticket starts with no held-out steps, even when an earlier board left some under its number', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const dir = join(repo, '.werk', 'heldout', 'root')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '01.steps.md'), 'Scenario: an old ticket\nGiven x\nWhen y\nThen z\n')
+    writeFileSync(join(dir, '01.sources.json'), '{}')
+    const fake = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }))
+    await runCli(repo, fake, ['plan', 'root'])
+    expect(existsSync(join(dir, '01.steps.md'))).toBe(false)
+    expect(existsSync(join(dir, '01.sources.json'))).toBe(false)
   })
 
   test('writes a spec, then tickets from it, and puts each valid ticket on the board', async () => {
