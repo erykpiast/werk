@@ -261,6 +261,26 @@ describe('werk build', () => {
     expect(pass3.prompt).toContain('ended on the same code tree with the same failure as an earlier pass')
   })
 
+  test('the money ceiling stops a ticket that spent it, and a move out of a park gives a new budget (#build-budget-money)', async () => {
+    const spent = (repo: string, id: string, moves: object[]) =>
+      appendFileSync(
+        join(repo, '.werk', 'board.jsonl'),
+        [{ type: 'ticket.build.ended', payload: { id, loopRun: 'old', result: 'cap', costUsd: 30 } }, ...moves].map((e, i) => JSON.stringify({ seq: 900 + i, at: '2026-10-31T00:00:00Z', actor: 'agent', ...e })).join('\n') + '\n',
+      )
+    const rules = () => judged([{ match: 'You are pass 1 of', result: 'not yet' }, { files: { 'done.txt': '' } }])
+    const over = setup()
+    spent(over.repo, over.id, [])
+    const r1 = await runCli(over.repo, rules(), ['build', over.id, '--loop-run', 'B1', ...FAST])
+    expect(JSON.parse(r1.stdout)).toMatchObject({ result: 'cap', passes: 1, detail: expect.stringContaining('the money ceiling') })
+    const reset = setup()
+    spent(reset.repo, reset.id, [
+      { type: 'ticket.moved', payload: { id: reset.id, to: 'blocked', reason: 'stuck: cap', check: 'stuck' } },
+      { type: 'ticket.moved', payload: { id: reset.id, to: 'ready', reason: 'a person moved it' } },
+    ])
+    const r2 = await runCli(reset.repo, rules(), ['build', reset.id, '--loop-run', 'B1', ...FAST])
+    expect(JSON.parse(r2.stdout)).toMatchObject({ result: 'green', passes: 2 })
+  })
+
   test('red tests that are red on the base commit too are masked, and the pass goes on to green (#build-baseline)', async () => {
     const { repo, id } = setup({ checks: '- `printf "(fail) old flaky test\\n"; exit 1`' })
     const fake = judged([{ files: { 'done.txt': '' } }])

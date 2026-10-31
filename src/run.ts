@@ -457,7 +457,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       // #build-watchdog: a build that broke parks its own ticket; the rest of the run goes on.
       else if (r.result === 'refused' || r.result === 'error') park(next.id, `the build broke: ${r.error ?? r.result}`)
       else if (r.result !== 'green' && r.result !== 'stopped') {
-        const why = `${r.result}${r.error ? `: ${r.error}` : ''}`
+        // #build-run-digest: the park says which budget ran out, or which question stands.
+        const why = `${r.result}${r.detail ? `: ${r.detail}` : r.error ? `: ${r.error}` : ''}`
         park(next.id, why)
         await diagnose(next, why)
       }

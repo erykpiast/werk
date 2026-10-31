@@ -215,6 +215,8 @@ export type BuildResult = {
    *  silent session — not on its own code. The run waits for a healthy machine and builds it
    *  again, instead of parking it. */
   outside?: true
+  /** Why the build ended where it did, in words: the budget it used up, or the question it met. */
+  detail?: string
 }
 
 /** The steps beside the stage-two checks: the one judge of every pass (#build-stages,
@@ -869,6 +871,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   }
 
   result.result = end
+  if (detail) result.detail = detail
   ended('build', buildSince, { result: end, costUsd: result.costUsd, ...(detail ? { error: detail } : {}) })
   board('ticket.build.ended', { id, loopRun, result: end, costUsd: result.costUsd, ...(detail ? { detail } : {}) })
   // #st-build-ticket-broke: a broken build leaves no live session, so its ticket goes back to
@@ -906,9 +909,21 @@ function lastGrade(pipelinePath: string, id: string): GradeLine[] | undefined {
   return graded.at(-1)?.grade as GradeLine[] | undefined
 }
 
-/** #build-budget-money: what every build of a ticket cost so far, from the board. */
+/** #build-budget-money: what the builds of a ticket cost so far, from the board. A move that
+ *  lifts a stuck park gives the ticket a new budget, of money as of passes (#build-stuck-park). */
 function spentOn(events: ReturnType<typeof readBoard>, id: string): number {
-  return events.reduce((sum, e) => sum + (e.type === 'ticket.build.ended' && (e.payload as { id: string }).id === id ? ((e.payload as { costUsd?: number }).costUsd ?? 0) : 0), 0)
+  let sum = 0
+  let parked = false
+  for (const e of events) {
+    const p = e.payload as { id?: string; to?: string; check?: string; costUsd?: number }
+    if (p.id !== id) continue
+    if (e.type === 'ticket.moved' && p.to === 'blocked' && p.check === 'stuck') parked = true
+    else if (e.type === 'ticket.moved' && parked && (p.to === 'ready' || p.to === 'building')) {
+      parked = false
+      sum = 0
+    } else if (e.type === 'ticket.build.ended') sum += p.costUsd ?? 0
+  }
+  return sum
 }
 
 /** #build-budget-money: the cost of each ticket that went green, all its builds together. */

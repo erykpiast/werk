@@ -144,7 +144,8 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(out.builds.map((b: { ticket: string }) => b.ticket).sort()).toEqual([first, second])
     // Each is parked in blocked with the stuck hold, not left in building.
     for (const id of [first, second!]) {
-      expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'blocked', passes: 2, heldBy: 'stuck', reason: 'stuck: cap' })
+      // The park says which budget ran out.
+      expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'blocked', passes: 2, heldBy: 'stuck', reason: 'stuck: cap: 2 charged passes, last failure: check' })
     }
     expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'gate' } })
   })
@@ -189,7 +190,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(r.code).toBe(0)
     const out = JSON.parse(r.stdout)
     expect(out.end).toBe('gate')
-    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${bad} 01 — stuck: cap; 1 ticket(s) wait on it: ${needsBad}`)
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${bad} 01 — stuck: cap: 1 charged passes, last failure: check; 1 ticket(s) wait on it: ${needsBad}`)
     expect(out.merges).toEqual([expect.objectContaining({ ticket: good, green: true })])
     const b = boardOf(repo)
     expect(b.tickets.get(good)).toMatchObject({ column: 'done' })
