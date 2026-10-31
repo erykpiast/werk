@@ -228,6 +228,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        werk_overseer event. --no-asks turns the asks off
   werk run <plan-run>                 the merge loop over one planned run — see #st-build-run.
        [same flags as build]           Every build, merge and held-out run happens in the
+       [--budget <usd>]                no new build starts once the run's finished builds cost
+                                       this much; the run then ends at G2 (#build-run-budget)
                                        target's main line (werk target). Records the feature
                                        tier (run.tier). Up to 3 tickets build at once, and two
                                        whose touches: lines share a module never do
@@ -1698,8 +1700,11 @@ switch (command) {
     const t = targetFor()
     if ('error' in t) fail(t.error)
     refuseWhileRunInProgress(run)
-    console.error(`running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket...`)
-    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo })
+    // #build-run-budget: no new build starts once the run's finished builds cost this much.
+    const budget = Number(str(flags, 'budget'))
+    const budgetUsd = Number.isFinite(budget) && budget > 0 ? budget : undefined
+    console.error(`running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket${budgetUsd ? `, budget $${budgetUsd}` : ''}...`)
+    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...(budgetUsd ? { budgetUsd } : {}) })
       .then((r) => {
         console.error(`${r.end}${r.detail ? `: ${r.detail}` : ''} — ${r.merges.filter((m) => m.green).length} merged, $${r.costUsd.toFixed(2)}`)
         console.log(JSON.stringify(r, null, 2))

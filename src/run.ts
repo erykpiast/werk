@@ -82,7 +82,12 @@ export type RunEnd = 'done' | 'gate' | 'stuck' | 'blocked' | 'heldout' | 'checko
  *  in-flight limits start at 3 minutes, not the builder's 60 seconds. */
 export const HELDOUT_SILENCE_MS = 180_000
 
-export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure' | 'owner'> & { heldoutSilenceMs?: number }
+export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure' | 'owner'> & {
+  heldoutSilenceMs?: number
+  /** #build-run-budget: once the run's finished builds cost this much, no new build starts; the
+   *  builds in flight finish, and the run ends at G2 with the rest listed as not built. */
+  budgetUsd?: number
+}
 
 export type RunResult = {
   run: string
@@ -369,6 +374,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   let stuck: string | undefined
   /** #build-watchdog: per ticket, the builds of this run that ended on failures outside its code. */
   const outsideEnds = new Map<string, number>()
+  /** #build-run-budget: the run said once that its budget is spent. */
+  let budgetSaid = false
   const settle = () => Promise.allSettled([...building.values()].map((b) => b.done))
   /** #st-build-stuck-park: the ticket stops, with its reason; what needs it waits behind it. */
   const park = (id: string, why: string) => {
@@ -550,7 +557,13 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     // #st-build-parallel: up to RUN_PARALLEL builds at once, in the order nextToBuild gives,
     // and never two that touch a module in common. The module names come from the ticket
     // files, which a later plan may rewrite. No new build starts once one is stuck.
-    if (!stuck) {
+    // #build-run-budget: past the run's budget, no new build starts.
+    const overBudget = opts.budgetUsd !== undefined && result.costUsd >= opts.budgetUsd
+    if (overBudget && !budgetSaid) {
+      budgetSaid = true
+      console.error(`the run spent $${result.costUsd.toFixed(2)} of its $${opts.budgetUsd!.toFixed(2)} budget: no new build starts`)
+    }
+    if (!stuck && !overBudget) {
       // #build-parallel-load: a second or third build waits while the machine is busy.
       while (canStartBuild(building.size, RUN_PARALLEL, isBusy())) {
         const touches = (t: Ticket) => readTicketFile(cwd, t)?.touches ?? []
@@ -608,7 +621,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     writeFileSync(join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-digest.md`), d.text)
     board('run.digest', { run, ...d })
     console.error(d.text)
-    return g2(`${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}`)
+    return g2(`${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}`)
   }
 }
 

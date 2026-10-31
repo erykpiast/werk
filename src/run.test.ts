@@ -164,6 +164,17 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(boardOf(repo).tickets.get(first)!.reason).toContain('3 builds ended on failures outside its code')
   }, 60_000)
 
+  test('past its budget a run starts no new build, and ends at G2 with the rest not built (#build-run-budget)', async () => {
+    const { repo, second } = setupRun({ second: { blockedBy: ['r1/01'] } })
+    const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' } }])
+    const r = await runCli(repo, fake, ['run', 'r1', '--budget', '0.01', ...FAST])
+    const out = JSON.parse(r.stdout)
+    expect(out).toMatchObject({ end: 'gate' })
+    expect(out.builds.map((b: { ticket: string }) => b.ticket)).toEqual(['r1/01'])
+    expect(boardOf(repo).runs.get('r1')!.gates.G2!.reason).toContain('the run budget stopped new builds')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${second} 02 — ready`)
+  })
+
   test('a stuck ticket stops only the tickets that need it; the others still build and merge (#st-build-stuck-park)', async () => {
     const repo = makeRepo({ Makefile: MAKE })
     writeLog(repo, [{ id: 'root', body: 'The root decision.' }, { id: 'kid', parent: 'root', body: 'Kid body.' }])
