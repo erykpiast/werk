@@ -25,6 +25,7 @@ import { agentEnv, instructionArgs, modelArgs } from './instructions.ts'
 import type { AgentRole } from './instructions.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { sessionTree, transcriptDir } from './cost-history.ts'
+import { GIT_BACKOFF_MS, isTransientGit } from './git-transient.ts'
 
 export type ForkOption = { label: string; brief: string }
 export type Fork = { field: string; options: ForkOption[] }
@@ -55,11 +56,50 @@ function worktreeContract(worktreeDir: string, artifactDir: string): string {
   return `${BUILD_CONTRACT}\n\nThis checkout at ${worktreeDir} is a disposable git worktree made only for this option. Edit and write its tracked files directly — that is expected and safe. Your changes will be captured as a diff and this worktree deleted afterward, so nothing here is permanent. If the brief also wants a rendered file or a screenshot, save it to ${artifactDir} instead of inside the worktree, so it survives the worktree's removal.`
 }
 
-export function runGit(
+/** One git command. A failure that says nothing about the repository — git could not start
+ *  under load, or another git process held a lock — is tried again with a backoff, so it
+ *  never reads as a fact about the repository (#build-git-transient). Every `git worktree`
+ *  command of this process runs alone: two at once race on the repository's worktree list. */
+export async function runGit(
   cwd: string,
   args: string[],
   env?: Record<string, string>,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
+  const once = () => (args[0] === 'worktree' ? worktreeLock.run(() => gitOnce(cwd, args, env)) : gitOnce(cwd, args, env))
+  let r = await once()
+  for (const wait of GIT_BACKOFF_MS) {
+    if (!isTransientGit(r)) break
+    await new Promise((res) => setTimeout(res, wait))
+    if (args[0] === 'worktree' && args[1] === 'add') await undoWorktreeAdd(cwd, args)
+    r = await once()
+  }
+  return r
+}
+
+/** A failed `git worktree add` can leave its branch and its admin entry behind, and a second
+ *  try then fails on them. Both are this call's own: the branch names are unique per build. */
+async function undoWorktreeAdd(cwd: string, args: string[]): Promise<void> {
+  await worktreeLock.run(() => gitOnce(cwd, ['worktree', 'prune']))
+  const b = args.indexOf('-b')
+  if (b > 0 && args[b + 1]) await gitOnce(cwd, ['branch', '-D', args[b + 1]])
+  const dir = args.filter((a, i) => i > 1 && !a.startsWith('-') && args[i - 1] !== '-b')[0]
+  if (dir) rmSync(join(dir, '.git'), { force: true })
+}
+
+const worktreeLock = mutex()
+
+function mutex() {
+  let tail: Promise<unknown> = Promise.resolve()
+  return {
+    run<T>(f: () => Promise<T>): Promise<T> {
+      const next = tail.then(f, f)
+      tail = next.catch(() => undefined)
+      return next
+    },
+  }
+}
+
+function gitOnce(cwd: string, args: string[], env?: Record<string, string>): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const proc = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : undefined })
     let stdout = ''

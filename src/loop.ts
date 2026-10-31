@@ -118,6 +118,14 @@ export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS,
     }
     proc.on('error', (e) => done({ cmd, ok: false, code: -1, ms: Date.now() - start, tail: e.message, output: e.message, infra: `did not start: ${e.message}` }))
     proc.on('exit', (code) => {
+      // #build-check-reap: a check that exits leaves no process behind. A test server or a
+      // watcher that the check started stays in the check's process group, so the group goes
+      // too, and leaked children cannot pile up until the machine refuses to fork.
+      try {
+        process.kill(-proc.pid!, 'SIGKILL')
+      } catch {
+        // The group is already empty.
+      }
       const text = killed ? `${out}\n[${killed}]` : out
       // #ms-fail-cause: the shell's own codes for a command it could not find or run. A stop
       // by the person is not the check's fault, so only the timeout counts.

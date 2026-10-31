@@ -13,7 +13,7 @@ import { decisionStepText } from './heldout-text.ts'
 import type { Step } from './heldout-text.ts'
 import { parseTicket, ticketChecks, type ParsedTicket } from './ticket.ts'
 
-/** Write the ticket file of the run under the first free number from 01 to 99, counted over the
+/** Write the ticket file of the run under the first free number from 01 up, counted over the
  *  folder and, when `boardPath` is given, the board (#st-grade-defer-follow-up-file). Returns its
  *  id and its path from `cwd`. */
 export function writeTicketFile(cwd: string, run: string, text: string, boardPath?: string): { id: string; file: string } {
@@ -27,9 +27,9 @@ export function writeTicketFile(cwd: string, run: string, text: string, boardPat
   if (boardPath) {
     for (const t of foldBoard(readBoard(boardPath)).tickets.values()) if (t.run === run) taken.add(Number(t.id.slice(run.length + 1)))
   }
+  // No upper bound: a run that files many follow-ups must never stop for want of a number.
   let n = 1
-  while (taken.has(n) && n <= 99) n++
-  if (n > 99) throw new Error(`no free ticket number from 01 to 99 in ${run}`)
+  while (taken.has(n)) n++
   const num = String(n).padStart(2, '0')
   const file = join('.werk', 'tickets', run, `${num}.md`)
   writeFileSync(join(cwd, file), text)

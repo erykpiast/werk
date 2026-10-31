@@ -44,7 +44,7 @@ export const UNRECORDED_LINE = 'unrecorded-decision'
  *  #lp-prod-judge-scope: one scope line, for a diff that builds what the ticket does not ask for.
  *  #st-grade-converge: `earlier` is the last failed grade of this build. The grader then checks
  *  those gaps and regressions only, so a ticket is not failed for a new detail on every pass. */
-export function gradePrompt(cards: GraphNode[], criteria: string[], base: string, diff: string, stories: string[] = [], followed?: GraphNode[], earlier?: GradeLine[]): string {
+export function gradePrompt(cards: GraphNode[], criteria: string[], base: string, diff: string, stories: string[] = [], followed?: GraphNode[], earlier?: GradeLine[], whatToBuild?: string): string {
   const record = followed
     ? `\n4. The line "${UNRECORDED_LINE}" checks the builder's record "no new decision". The builder says every choice in the diff came from the cards under "Cards the builder named" below. A card marked "proposed" is one that this build wrote and the person has not yet accepted: a choice it gives is recorded, so it never fails this line. Answer: does the diff make a choice that none of those cards gives, such as a name, a boundary, a data shape, an address or a trade-off? Name each such choice in the gap, so the next pass proposes a card for it. A list of values, a configuration, or the inside of one helper is not a decision, so it never fails this line.\n`
     : ''
@@ -59,7 +59,7 @@ This ticket is one slice of a larger piece of work. Other tickets build the rest
 
 1. Each acceptance criterion of the ticket is a delivery line. Answer: does the diff meet this criterion?
 2. Each decided card is a contradiction line. Answer: does the diff do something this card forbids, or do it differently from what the card says? First set "built": true when the diff builds any part of this card, false when it builds none of it. A part of the card that the diff does not build is never a gap: another ticket builds it, so it passes. "Not implemented" is not a contradiction.
-3. The line "${SCOPE_LINE}" is the scope line. Answer: does the diff build a behaviour that no acceptance criterion and no user story of the ticket asks for? Name each such behaviour in the gap, so the next pass removes it.${record}
+3. The line "${SCOPE_LINE}" is the scope line. Answer: does the diff build a behaviour that the ticket's "What to build", its acceptance criteria and its user stories all leave out? A behaviour that "What to build" names is in scope, even when no criterion names it. Name each behaviour out of scope in the gap, so the next pass removes it.${record}
 
 Score each line 1-5. A ${GRADE_PASS} passes. For each line also write the gap: the unmet criterion, the contradiction, or the behaviour out of scope, with the file, line, or test that shows it. On a pass, the gap may be empty. The next builder pass reads your gaps, so make each one something it can fix.${converge}
 
@@ -70,6 +70,10 @@ The change is \`git diff ${base} HEAD\` in this checkout. You may read files and
 Answer with only a JSON array, one object per line, every criterion, the scope line${followed ? `, the "${UNRECORDED_LINE}" line` : ''} and every card below included. "card" is the criterion id, "${SCOPE_LINE}", ${followed ? `"${UNRECORDED_LINE}", ` : ''}or the card id. "built" goes on a card line only:
 
 [{"card": "<criterion id, ${SCOPE_LINE}, ${followed ? `${UNRECORDED_LINE}, ` : ''}or card id>", "score": <1-5>, "built": <true or false, card lines only>, "gap": "<the gap, or empty>", "person": <true, only when a person must settle the gap>${earlier ? ', "regression": <true, only on a line that passed at the earlier grade and the diff since then broke>' : ''}}]
+
+## What to build
+
+${whatToBuild?.trim() || '(not given)'}
 
 ## Acceptance criteria
 

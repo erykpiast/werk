@@ -25,16 +25,25 @@ import { join } from 'node:path'
 import { CHECK_TIMEOUT_MS, runCheck, tail } from './loop.ts'
 import type { CheckResult } from './loop.ts'
 import { runGit } from './prototype.ts'
+import { commitIfAddOnly } from './union-merge.ts'
 
 /** The branch every build starts from and every merge moves (#st-plan-main, #werk-base-branch). */
 export const MAIN_LINE = 'main'
 
-/** The tip of the main line. Throws when the branch does not exist. */
+/** The tip of the main line. Throws when the branch does not exist. A git that failed for
+ *  another reason throws a GitFailure instead: that says nothing about the branch
+ *  (#build-git-transient). */
 export async function mainLineTip(cwd: string, mainLine: string = MAIN_LINE): Promise<string> {
   const r = await runGit(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainLine}`])
-  if (r.code !== 0) throw new Error(`no main line branch ${mainLine}`)
+  // --quiet: a missing ref exits 1 with nothing on stderr. Anything else is git's own failure.
+  if (r.code === 1 && !r.stderr.trim()) throw new Error(`no main line branch ${mainLine}`)
+  if (r.code !== 0) throw new GitFailure(`git rev-parse ${mainLine} failed (exit ${r.code}): ${r.stderr.trim().slice(-500)}`)
   return r.stdout.trim()
 }
+
+/** A git command failed for a reason outside the repository: the machine or a lock. The run
+ *  treats it as infrastructure, never as the ticket's fault or a missing branch. */
+export class GitFailure extends Error {}
 
 /** The worktree that has the branch checked out, if one has. */
 export async function checkoutOf(cwd: string, branch: string): Promise<string | undefined> {
@@ -85,7 +94,8 @@ export async function mergeTicket(
     const add = await runGit(cwd, ['worktree', 'add', '--detach', tree, before])
     if (add.code !== 0) return { green: false, cmd: 'git worktree add', code: add.code, tail: tail(add.stderr), checks }
     const merge = await runGit(tree, ['merge', '--no-edit', '-m', `werk: merge ${o.ticket}`, o.branch])
-    if (merge.code !== 0) return { green: false, cmd: `git merge ${o.branch}`, code: merge.code, tail: tail(`${merge.stdout}\n${merge.stderr}`), checks, conflict: true }
+    // #build-conflict-add-only: a clash where both sides only added lines merges in code.
+    if (merge.code !== 0 && !(await commitIfAddOnly(tree))) return { green: false, cmd: `git merge ${o.branch}`, code: merge.code, tail: tail(`${merge.stdout}\n${merge.stderr}`), checks, conflict: true }
     const check = o.check ?? ((tree, cmd, _i, timeoutMs, signal) => runCheck(tree, cmd, timeoutMs, signal))
     for (const [i, cmd] of o.checks.entries()) {
       // #ms-merge-red-follow-up: every check runs once, and a red one does not stop the merge.

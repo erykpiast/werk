@@ -42,6 +42,18 @@ describe('werk loop', () => {
 
 // #ms-fail-cause: a check that could not judge the code says so itself, with no judgement.
 describe('runCheck', () => {
+  test('a check that exits leaves no process of its group behind, an orphaned grandchild included (#build-check-reap)', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const cwd = makeRepo()
+    // The grandchild outlives its parent, the way a watcher started by a test does.
+    // An odd duration, so no other test's process matches it.
+    const r = await runCheck(cwd, '(sh -c "sleep 41.37" &) ; echo started')
+    expect(r.ok).toBe(true)
+    await new Promise((res) => setTimeout(res, 200))
+    const left = Bun.spawnSync(['pgrep', '-f', 'sleep 41.37']).stdout.toString().trim()
+    expect(left).toBe('')
+  })
+
   test('a check never sees the map or the board of the project that runs it', async () => {
     const { runCheck } = await import('./loop.ts')
     const r = await runCheck(makeRepo(), 'test -z "$WERK_LOG" && test -z "$WERK_BOARD"')

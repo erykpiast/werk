@@ -42,8 +42,9 @@ import type { CheckResult } from './loop.ts'
 import { deferrable, grader, recordedCards, type GradeLine } from './grade.ts'
 import { fileGapFollowUp } from './follow-up.ts'
 import { parseSteps } from './heldout-text.ts'
-import { MAIN_LINE, mainLineTip } from './merge.ts'
+import { GitFailure, MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
+import { commitIfAddOnly } from './union-merge.ts'
 import { reviewers } from './review.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
@@ -541,7 +542,12 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       // clean merge moves the base to the tip, so the grader's diff stays this ticket's own.
       let tipClash: Failure | undefined
       if (looping === undefined && !agent.silent) {
-        const tip = await mainLineTip(repo, opts.mainLine ?? MAIN_LINE)
+        // #build-git-transient: a git that cannot read the tip under load skips the tip-in for
+        // this pass; the merge queue still merges onto the real tip.
+        const tip = await mainLineTip(repo, opts.mainLine ?? MAIN_LINE).catch((e) => {
+          if (e instanceof GitFailure) return base
+          throw e
+        })
         if (tip !== base) {
           const merged = await mergeTipIn(worktree, tip, id)
           if (merged === 'clean') base = tip
@@ -729,7 +735,8 @@ const MAX_FREE_INFRA = 3
  *  pass goes on without it and the merge queue decides. */
 async function mergeTipIn(worktree: string, tip: string, id: string): Promise<'clean' | 'skipped' | { files: string[]; tail: string }> {
   const merge = await runGit(worktree, ['merge', '--no-edit', '-m', `werk build ${id}: merge the main line`, tip])
-  if (merge.code === 0) return 'clean'
+  // #build-conflict-add-only: a clash where both sides only added lines merges in code.
+  if (merge.code === 0 || (await commitIfAddOnly(worktree))) return 'clean'
   const files = (await runGit(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
   if (files.length) return { files, tail: tail(`${merge.stdout}\n${merge.stderr}`) }
   await runGit(worktree, ['merge', '--abort'])
@@ -744,7 +751,7 @@ async function resolveOnto(repo: string, worktree: string, branch: string, from:
   const add = await runGit(repo, ['worktree', 'add', '-b', branch, worktree, from])
   if (add.code !== 0) return undefined
   const merge = await runGit(worktree, ['merge', '--no-edit', '-m', `werk build ${id}: merge the main line`, base])
-  if (merge.code === 0) return []
+  if (merge.code === 0 || (await commitIfAddOnly(worktree))) return []
   const conflicted = (await runGit(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
   if (conflicted.length) return conflicted
   await runGit(repo, ['worktree', 'remove', '--force', worktree])

@@ -53,7 +53,9 @@ describe('gradePrompt: delivery and contradiction lines (#lp-prod-judge)', () =>
   test('one scope line, with the stories in scope (#lp-prod-judge-scope)', () => {
     const p = gradePrompt([], ['c'], 'b', 'd', ['3. As a reader, I open a card'])
     expect(p).toContain(`The line "${SCOPE_LINE}" is the scope line`)
-    expect(p).toContain('no acceptance criterion and no user story of the ticket asks for')
+    expect(p).toContain(`the ticket's "What to build", its acceptance criteria and its user stories all leave out`)
+    // #build-judge-scope-text: "What to build" is in scope, so the grader reads it.
+    expect(gradePrompt([], ['c'], 'b', 'd', [], undefined, undefined, 'Add the inbox cut.')).toContain('## What to build\n\nAdd the inbox cut.')
     expect(p).toContain('## User stories the ticket delivers\n\n3. As a reader, I open a card')
     expect(gradePrompt([], ['c'], 'b', 'd')).toContain('## User stories the ticket delivers\n\n(none)')
   })

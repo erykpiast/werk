@@ -32,16 +32,29 @@ export async function diffFor(ctx: Pick<GateContext, 'worktree' | 'base'>): Prom
 export const grader: Gate = async (ctx) => {
   const criteria = ctx.ticket.acceptance
   if (ctx.judged.length === 0 && criteria.length === 0 && !ctx.followed) return { record: { grade: [] } }
-  const out = await ctx.session(`grade-${ctx.pass}`, gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier), JUDGE_TOOLS, { role: 'grader', onlyTools: true })
+  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild)
+  const out = await ctx.session(`grade-${ctx.pass}`, prompt, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
   // #st-build-silence-act: a silent grader is cancelled and counts as a failed step.
   if (out.silent) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: `cancelled for silence (${out.error})` } }
   if (out.error) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: out.error } }
-  const lines = parseGrade(out.result ?? '', [...criteria.map((_, i) => criterionId(i)), SCOPE_LINE, ...(ctx.followed ? [UNRECORDED_LINE] : []), ...ctx.judged.map((n) => n.id)])
+  const ids = [...criteria.map((_, i) => criterionId(i)), SCOPE_LINE, ...(ctx.followed ? [UNRECORDED_LINE] : []), ...ctx.judged.map((n) => n.id)]
+  let lines = parseGrade(out.result ?? '', ids)
   if (typeof lines === 'string') return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: lines } }
+  // #build-judge-reask: a line the grader left out is a defect of its answer, not of the code.
+  // It is asked once more for those lines; a line still missing then judges nothing.
+  const missing = lines.filter((l) => l.missing).map((l) => l.card)
+  let unanswered: string[] = []
+  if (missing.length) {
+    const again = await ctx.session(`grade-${ctx.pass}-again`, `${prompt}\n\n## Lines your answer left out\n\nAn earlier answer to this same grade had no line for: ${missing.join(', ')}. Answer now with a JSON array for these lines only.`, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
+    const more = !again.error ? parseGrade(again.result ?? '', missing) : 'no answer'
+    const byCard = new Map(typeof more === 'string' ? [] : more.filter((l) => !l.missing).map((l) => [l.card, l]))
+    unanswered = missing.filter((id) => !byCard.has(id))
+    lines = lines.flatMap((l) => (l.missing ? (byCard.has(l.card) ? [byCard.get(l.card)!] : []) : [l]))
+  }
   // #st-grade-converge-reply-shape: a low score on a line that passed at the earlier grade fails
-  // only when the grader flags a regression. A line the reply left out always fails.
+  // only when the grader flags a regression.
   const passedBefore = new Set((ctx.earlier ?? []).filter((l) => l.score >= GRADE_PASS).map((l) => l.card))
-  const low = lines.filter((l) => l.score < GRADE_PASS && (l.missing || !passedBefore.has(l.card) || l.regression))
+  const low = lines.filter((l) => l.score < GRADE_PASS && (!passedBefore.has(l.card) || l.regression))
   const failure: Failure | undefined = low.length ? { kind: 'grade', lines: low } : undefined
-  return { record: { grade: lines }, failure }
+  return { record: { grade: lines, ...(unanswered.length ? { gradeUnanswered: unanswered } : {}) }, failure }
 }

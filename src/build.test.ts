@@ -448,10 +448,11 @@ describe('werk build', () => {
     git(repo, 'add', 'list.txt')
     git(repo, 'commit', '-q', '-m', 'the list')
     git(repo, 'checkout', '-q', '-b', 'old-work')
-    writeFileSync(join(repo, 'list.txt'), 'a\nold\n')
+    // Both sides change the same line, so the clash is real (#build-conflict-add-only).
+    writeFileSync(join(repo, 'list.txt'), 'old\n')
     git(repo, 'commit', '-q', '-am', 'old work')
     git(repo, 'checkout', '-q', 'main')
-    writeFileSync(join(repo, 'list.txt'), 'a\nmain\n')
+    writeFileSync(join(repo, 'list.txt'), 'main\n')
     git(repo, 'commit', '-q', '-am', 'another ticket merged first')
     const fake = judged([{ files: { 'done.txt': '', 'list.txt': 'a\nmain\nold\n' } }])
     const PATH = process.env.PATH
@@ -529,7 +530,8 @@ describe('werk build', () => {
       const { repo, id } = movingRepo('list.txt')
       const fake = judged([
         { match: 'You are pass 3 of', files: { 'done.txt': '', 'list.txt': 'a\nmain\nticket\n' } },
-        { files: { 'done.txt': '', 'list.txt': 'a\nticket\n' } },
+        // The ticket rewrites the line the main line kept: a real clash (#build-conflict-add-only).
+        { files: { 'done.txt': '', 'list.txt': 'ticket\n' } },
       ])
       // Cap 2: the red checks of pass 1 use one pass. Pass 2 ends on the clash and is free.
       const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
@@ -540,6 +542,16 @@ describe('werk build', () => {
       const pass3 = fake.calls().find((c) => c.prompt.includes('You are pass 3 of'))!
       expect(pass3.prompt).toContain('- list.txt')
       expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nticket')
+      expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
+    })
+
+    test('a clash where both sides only added lines merges in code, and the pass checks the merged tree (#build-conflict-add-only)', async () => {
+      const { repo, id } = movingRepo('list.txt')
+      const fake = judged([{ files: { 'done.txt': '', 'list.txt': 'a\nticket\n' } }])
+      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '3', ...FAST])
+      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      expect(passesOf(repo).map((p) => p.failure)).toEqual(['check', undefined])
+      expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nticket\nmain')
       expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
     })
 
@@ -633,19 +645,24 @@ describe('werk build', () => {
       expect(pass2.prompt).toContain('#kid, score 2/5: kid.ts never writes the file')
     })
 
-    test('a card the grader leaves out fails, and so does an answer with no JSON', async () => {
+    test('a line the grader leaves out is asked once more, a line still missing judges nothing, and an answer with no JSON fails (#build-judge-reask)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([
-        { match: 'You are the grader', times: 1, result: '[]' },
+        { match: 'You are the grader', times: 1, result: JSON.stringify([{ card: 'criterion-1', score: 4 }, { card: 'scope-line', score: 4 }]) },
+        { match: 'Lines your answer left out', times: 1, result: JSON.stringify([{ card: 'kid', score: 2, gap: 'the list is lost' }]) },
         { match: 'You are the grader', times: 1, result: 'looks fine to me' },
+        { role: 'reviewer', result: '[]' },
         { files: { 'done.txt': '' } },
       ])
       const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
       expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap' })
       const records = passesOf(repo)
       expect(records.map((x) => x.failure)).toEqual(['grade', 'step'])
-      const pass2 = fake.calls().filter((c) => c.prompt.includes('You are pass 2'))[0]
-      expect(pass2.prompt).toContain('the grader gave no line for this card')
+      // The re-ask answered kid; base stayed missing, so it judged nothing.
+      expect((records[0] as any).grade.map((l: any) => l.card)).toEqual(['criterion-1', 'scope-line', 'kid'])
+      expect((records[0] as any).gradeUnanswered).toEqual(['base'])
+      const again = fake.calls().find((c) => c.prompt.includes('Lines your answer left out'))!
+      expect(again.prompt).toContain('had no line for: kid, base')
     })
 
     const smallGap = (score: number) => ({
