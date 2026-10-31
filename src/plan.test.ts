@@ -17,6 +17,24 @@ function plannerRules(tickets: Record<string, string>): FakeRule[] {
 }
 
 describe('werk plan', () => {
+  test('a plan whose chain of blocked_by is too deep goes back to the writer with what is wrong, and the reshaped plan goes on the board (#plan-shape)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    // Seven tickets in one chain, then the same seven in two short chains.
+    const deep = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [String(i + 1).padStart(2, '0'), ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i ? String(i).padStart(2, '0') : '' })]))
+    const shallow = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [String(i + 1).padStart(2, '0'), ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i > 0 && i < 4 ? String(i).padStart(2, '0') : '' })]))
+    const [spec, writer] = plannerRules(deep)
+    const fake = fakeClaude([spec, { ...plannerRules(shallow)[1], match: "The plan's shape must change" }, writer])
+    const r = await runCli(repo, fake, ['plan', 'root'])
+    const out = JSON.parse(r.stdout)
+    expect(out.ok).toBe(true)
+    const rounds = fake.calls().filter((c) => c.prompt.includes("The plan's shape must change"))
+    expect(rounds).toHaveLength(1)
+    expect(rounds[0].prompt).toContain('The longest chain of blocked_by holds 7 tickets (01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 07)')
+    const planned = readJsonl(join(repo, '.werk', 'board.jsonl')).filter((e) => e.type === 'ticket.planned').map((e) => e.payload as { id: string; blockedBy: string[] })
+    expect(planned.find((t) => t.id === 'root/05')!.blockedBy).toEqual([])
+  })
+
   test('writes a spec, then tickets from it, and puts each valid ticket on the board', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }, { id: 'kid', parent: 'root', dependsOn: ['root'] }])

@@ -50,3 +50,4 @@ src/git-transient.ts
 src/failure-record.ts
 src/decisions.ts
 src/digest.ts
+src/plan-shape.ts

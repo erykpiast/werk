@@ -39,7 +39,9 @@ import { citePrints } from './ticket-watch.ts'
 import { runHeadless, type HeadlessResult } from './prototype.ts'
 import { CHECK_TARGETS } from './rubric.ts'
 import { specProblem, specStories } from './spec-text.ts'
-import { checkTicketFile, checkTicketSet, TICKET_FORMAT } from './ticket.ts'
+import { checkTicketFile, checkTicketSet, parseTicket, TICKET_FORMAT } from './ticket.ts'
+import { planShape, shapeFeedback, shapeProblems } from './plan-shape.ts'
+import type { ShapeTicket } from './plan-shape.ts'
 import type { ParsedTicket, TicketCheck, TicketFileChecks } from './ticket.ts'
 import type { Graph } from './types.ts'
 
@@ -263,6 +265,19 @@ function propose(cwd: string, logPath: string, subtreeId: string, path: string):
 
 type PlanOpts = { timeoutMs?: number; silenceMs?: number; logPath?: string; boardPath?: string }
 
+/** #plan-shape: the feedback rounds a plan's shape may take. */
+const MAX_SHAPE_ROUNDS = 2
+
+/** #plan-shape: the ticket numbers and blockers of the ticket files in `dir`, as written. */
+function writtenShape(dir: string): ShapeTicket[] {
+  return readdirSync(dir)
+    .filter((f) => /^\d+\.md$/.test(f))
+    .flatMap((f) => {
+      const t = parseTicket(f, readFileSync(join(dir, f), 'utf8'))
+      return t ? [{ num: t.num, blockedBy: t.blockedBy }] : []
+    })
+}
+
 /**
  * The plan's own record in the pipeline log: the seq of its start event, and, once the writers
  * are about to run, what they were given (#ms-store-scope, #ms-store-plancopy).
@@ -467,6 +482,18 @@ async function planSubtree(
   if (tickets.error) return { ok: false, reason: 'agent-error', step: 'tickets', error: tickets.error }
   const ticketAnswers = answersProblem(ticketDecisions)
   if (ticketAnswers) return { ok: false, reason: 'agent-error', step: 'tickets', error: ticketAnswers }
+  // #plan-shape: a plan one stuck ticket would stop goes back to a fresh writer, with what is
+  // wrong, at most twice. Whatever shape it then has is the plan: nothing waits for a person.
+  for (let round = 1; round <= MAX_SHAPE_ROUNDS; round++) {
+    const problems = shapeProblems(planShape(writtenShape(dir)))
+    if (!problems.length) break
+    console.error(`  plan shape, round ${round}: ${problems.join(' ')}`)
+    const roundLog = join(sessionDir, `ticket-writer-shape-${round}.jsonl`)
+    since = Date.now()
+    const again = await runHeadless(cwd, `${prompt}\n\n${shapeFeedback(problems)}`, { timeoutMs, silenceMs, tools: TICKET_TOOLS, role: 'ticket-writer', logPath: roundLog, instructions: true })
+    sessionEnded(cwd, subtreeId, rec, 'ticket-writer', roundLog, again, since)
+    if (again.error) break
+  }
   step('checks')
   proposed.push(...propose(cwd, logPath, subtreeId, ticketDecisions))
 
