@@ -35,7 +35,7 @@ import { fold } from './fold.ts'
 import { citePrints } from './ticket-watch.ts'
 import { asksCause, buildPrompt, gateOf, parseCause, rejectedOf, storyLines } from './build-prompt.ts'
 import type { Failure, GateDetail, NamedCause } from './build-prompt.ts'
-import { appendPipeline, NO_USAGE } from './pipeline.ts'
+import { appendPipeline, foldPasses, NO_USAGE, readPipeline } from './pipeline.ts'
 import type { BuildStepEnded, StepKind, StepRef } from './pipeline.ts'
 import { addAll, CHECK_TIMEOUT_MS, decidedClosure, runCheck, tail } from './loop.ts'
 import type { CheckResult } from './loop.ts'
@@ -46,14 +46,14 @@ import { GitFailure, MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { commitIfAddOnly } from './union-merge.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
-import { classify, envSignature, moneyCeiling, nextRung, redTestsIn } from './failure-record.ts'
+import { classify, envSignature, gradeOf, moneyCeiling, nextRung, redTestsIn, withoutLines } from './failure-record.ts'
 import type { FailureRecord, Rung } from './failure-record.ts'
 import { baseRedTests, noteRedTests, recurring } from './check-baseline.ts'
 import { isTransientGit } from './git-transient.ts'
 import { arbitrate } from './arbiter.ts'
 import { decisionsSection, nextDecisionId } from './decisions.ts'
 import type { AgentDecision } from './decisions.ts'
-import { reviewers } from './review.ts'
+import { finalReview } from './review.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
 import { waitQuiet } from './load.ts'
@@ -169,6 +169,8 @@ export type BuildOptions = {
   pollMs?: number
   /** The steps beside the stage-two checks, in order. */
   gates?: Gate[]
+  /** The steps that read a candidate once its checks and gates pass (#build-review-final). */
+  finalGates?: Gate[]
   /** The branch the build starts from. MAIN_LINE unless a test sets another. */
   mainLine?: string
   /** The target repository: its main line, its worktrees, its checks (#st-build-target). The
@@ -212,8 +214,13 @@ export type BuildResult = {
   outside?: true
 }
 
-/** The steps beside the stage-two checks: the grader and the review (#build-stages). */
-export const DEFAULT_GATES: Gate[] = [grader, reviewers]
+/** The steps beside the stage-two checks: the one judge of every pass (#build-stages,
+ *  #build-review-final). */
+export const DEFAULT_GATES: Gate[] = [grader]
+/** #build-review-final: the steps that read a candidate once its checks and grader pass. */
+export const FINAL_GATES: Gate[] = [finalReview]
+/** #build-review-final: the final reviews one build may run. Past them, a green pass is green. */
+const MAX_FINAL_REVIEWS = 2
 
 // Skill and Agent: /implement calls /tdd and /code-review, and the review runs sub-agents.
 // #st-build-implement-tools: the edit tools, make and git, and nothing else. /implement calls
@@ -359,6 +366,26 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       if (ruling.blocking) return gap
     }
     return undefined
+  }
+
+  /** #build-dispute: the grade lines the arbiter waived for this ticket, in any build. */
+  const waivedNow = () => new Set((foldBoard(readBoard(boardPath)).tickets.get(id)?.decisions ?? []).flatMap((d) => d.waives ?? []))
+  /** #build-dispute: when the builder calls a grader finding wrong and the grader holds the
+   *  same line again, the arbiter rules on it. Returns the lines it waived. */
+  const settleDispute = async (failure: Failure, before: Failure | undefined, why: string, pass: number): Promise<string[]> => {
+    const now = gradeOf(failure)
+    const was = gradeOf(before)
+    const again = (now?.lines ?? []).filter((l) => was?.lines.some((b) => b.card === l.card))
+    if (!again.length) return []
+    const keep = 'The finding stands: the builder changes the code'
+    const waive = 'Waive the finding: the code is right for this ticket'
+    const question = `The grader failed ${again.map((l) => `${l.card} (${l.gap})`).join('; ')}. The builder answered that the finding is wrong: ${why || 'no reason given'}. Is the finding right?`
+    const made = foldBoard(readBoard(boardPath)).tickets.get(id)?.decisions ?? []
+    const { fallback: _f, ...r } = await arbitrate(session, `arbiter-${pass}-dispute`, { question, source: 'dispute', ticket, cards: brief.cards, made: runDecisions(), options: [{ label: keep, why: 'the grader read the cards right' }, { label: waive, why: 'the builder read the cards right' }] })
+    const waived = r.chosen === waive ? again.map((l) => l.card) : []
+    board('ticket.decision', { id, decision: nextDecisionId(made), ...r, by: 'arbiter', source: 'dispute', pass, ...(waived.length ? { waives: waived } : {}) })
+    console.error(`  arbiter on a dispute: ${waived.length ? `waived ${waived.join(', ')}` : 'the finding stands'}`)
+    return waived
   }
 
   // A fresh directory per build: two repositories may use the same loop run name.
@@ -541,8 +568,12 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     // #build-budget-money: the money this ticket may spend across its builds.
     const ceiling = opts.moneyCeilingUsd ?? moneyCeiling(greenCosts(readBoard(boardPath)))
     const spentBefore = spentOn(readBoard(boardPath), id)
-    /** #st-grade-converge: the last failed grade, for the next grader. */
-    let earlier: GradeLine[] | undefined
+    /** #st-grade-converge: the last grade, for the next grader. #build-findings-ledger: it
+     *  starts from the ticket's last grade in an earlier build, so a rebuild after a conflict
+     *  checks the known gaps and regressions, not a fresh reading. */
+    let earlier: GradeLine[] | undefined = lastGrade(pipeline, id)
+    /** #build-review-final: the final reviews this build ran. */
+    let finalReviews = 0
     for (let pass = 1; charged < opts.cap && uncharged < MAX_UNCHARGED && !stopWhy; pass++) {
       if (opts.signal?.aborted) {
         end = 'stopped'
@@ -665,7 +696,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           const checks = [...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!)
           const redNow = checks.some((c) => !c.ok)
           const fails: Failure[] = []
-          const takeGate = (out: GateOutcome): boolean => {
+          const takeGate = (gateOut: GateOutcome): boolean => {
+            let out = gateOut
             Object.assign(record, out.record)
             if (looping !== undefined) {
               // #lp-overseer-progress: a looping gate session is cancelled like a looping builder,
@@ -673,7 +705,16 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
               fails.push({ kind: 'looping', reason: looping })
               return false
             }
-            if (out.failure?.kind === 'grade') earlier = Array.isArray(out.record.grade) ? (out.record.grade as GradeLine[]) : out.failure.lines
+            // #build-dispute: a line the arbiter waived for this ticket fails it no more, unless
+            // the grader calls it a regression.
+            if (out.failure?.kind === 'grade') {
+              const w = waivedNow()
+              const lines = out.failure.lines.filter((l) => !w.has(l.card) || (l as GradeLine).regression)
+              out = { ...out, failure: lines.length ? { ...out.failure, lines } : undefined }
+            }
+            // #build-findings-ledger: every grade is the next grader's starting point.
+            if (Array.isArray(out.record.grade)) earlier = out.record.grade as GradeLine[]
+            else if (out.failure?.kind === 'grade') earlier = out.failure.lines
             if (out.failure?.kind === 'grade' && lastChance && deferrable(out.failure.lines)) {
               if (!redNow) {
                 deferred = out.failure.lines
@@ -711,6 +752,25 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         }
         const infra = all.find((c) => !c.ok && c.infra)
         if (infra) record.infra = infra.infra
+      }
+      // #build-dispute: the builder says a grader finding is wrong, and the grader holds the
+      // same line again. The arbiter rules; a waived line no longer fails the ticket.
+      if (failure && named?.cause === 'false-finding' && !opts.signal?.aborted) {
+        const waived = await settleDispute(failure, lastFailure, named.why, pass)
+        if (waived.length) {
+          failure = withoutLines(failure, waived)
+          record.waived = waived
+        }
+      }
+      // #build-review-final: one review of the candidate that passed its checks and its grader.
+      // Its blocking findings send the change back; past the last review a green pass merges.
+      if (!failure && looping === undefined && !opts.signal?.aborted && finalReviews < MAX_FINAL_REVIEWS) {
+        finalReviews++
+        for (const gate of opts.finalGates ?? FINAL_GATES) {
+          const out = await gate({ worktree, base, ticket, stories: gateStories, judged: brief.cards, pass, session })
+          Object.assign(record, out.record)
+          failure ??= looping !== undefined ? { kind: 'looping', reason: looping } : out.failure
+        }
       }
       if (opts.signal?.aborted) {
         end = 'stopped'
@@ -827,6 +887,13 @@ const MAX_UNCHARGED = 6
 /** #build-router: the fingerprints of this ticket's earlier red passes, from the board. */
 function priorFingerprints(events: ReturnType<typeof readBoard>, id: string): string[] {
   return events.flatMap((e) => (e.type === 'ticket.pass' && (e.payload as { id: string }).id === id && (e.payload as { fingerprint?: string }).fingerprint ? [(e.payload as { fingerprint: string }).fingerprint] : []))
+}
+
+/** #build-findings-ledger: the last grade any earlier build of the ticket recorded, from the
+ *  pipeline log. Undefined for a ticket never graded. */
+function lastGrade(pipelinePath: string, id: string): GradeLine[] | undefined {
+  const graded = foldPasses(readPipeline(pipelinePath)).filter((p) => p.ticket === id && Array.isArray(p.grade))
+  return graded.at(-1)?.grade as GradeLine[] | undefined
 }
 
 /** #build-budget-money: what every build of a ticket cost so far, from the board. */

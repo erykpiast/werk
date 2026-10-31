@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { classify, envSignature, fingerprintOf, isCharged, moneyCeiling, nextRung, recurringTests, redTestsIn } from './failure-record.ts'
+import { classify, envSignature, fingerprintOf, gradeOf, isCharged, moneyCeiling, nextRung, recurringTests, redTestsIn, withoutLines } from './failure-record.ts'
 import type { Failure } from './build-prompt.ts'
 
 const check = (tail = ''): Failure => ({ kind: 'check', cmd: 'make test', code: 1, tail })
@@ -85,5 +85,23 @@ describe('the router (#build-router)', () => {
     expect(moneyCeiling([1, 2, 3])).toBe(20)
     expect(moneyCeiling([1, 2, 3, 4, 50])).toBe(9)
     expect(moneyCeiling([1, 2, 3, 4, 5, 6])).toBe(10.5)
+  })
+})
+
+describe('a waived grade line (#build-dispute)', () => {
+  const grade = (cards: string[]): Failure => ({ kind: 'grade', lines: cards.map((card) => ({ card, score: 2, gap: '' })) })
+
+  test('the grade part of a failure, first or beside another', () => {
+    expect(gradeOf(undefined)).toBeUndefined()
+    expect(gradeOf(grade(['a']))!.lines).toHaveLength(1)
+    expect(gradeOf({ ...check(), also: [grade(['b'])] })!.lines[0].card).toBe('b')
+    expect(gradeOf(check())).toBeUndefined()
+  })
+
+  test('taking lines out: a grade with none left goes, the next failure moves up, none left is green', () => {
+    expect(withoutLines(grade(['a']), ['a'])).toBeUndefined()
+    expect(withoutLines(grade(['a', 'b']), ['a'])).toEqual(grade(['b']))
+    expect(withoutLines({ ...grade(['a']), also: [check()] } as Failure, ['a'])).toEqual(check())
+    expect(withoutLines({ ...check(), also: [grade(['a']), { kind: 'looping', reason: 'x' }] } as Failure, ['a'])).toEqual({ ...check(), also: [{ kind: 'looping', reason: 'x' }] })
   })
 })

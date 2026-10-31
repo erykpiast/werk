@@ -212,7 +212,7 @@ export function buildPrompt(p: {
 
 ${NO_QUESTIONS}
 
-You are pass ${p.pass} of at most ${p.cap} in a build loop. Each pass is a fresh agent. The loop commits anything you leave uncommitted when you exit. Then it runs the checks itself, and that run is the verdict. After green checks, a grader reads the diff against each cited card, and reviewers read it for quality.
+You are pass ${p.pass} of at most ${p.cap} in a build loop. Each pass is a fresh agent. The loop commits anything you leave uncommitted when you exit. Then it runs the checks itself, and that run is the verdict. Beside the checks, a grader reads the diff against each cited card. When both pass, one reviewer reads it for quality.
 
 ${history}
 

@@ -42,3 +42,17 @@ describe('parseFindings', () => {
     expect(parseFindings('all good', 'design')).toBe('the reviewer did not answer with a JSON array')
   })
 })
+
+describe('the final review (#build-review-final)', () => {
+  test('one prompt names every area, and a finding keeps the area it names', async () => {
+    const { finalReviewPrompt } = await import('./review-parse.ts')
+    const p = finalReviewPrompt('abc', 'the diff')
+    for (const a of REVIEW_AREAS) expect(p).toContain(`- ${a.key}: ${a.ask}`)
+    expect(p).toContain('`git diff abc HEAD`')
+    expect(p).toContain('send the change back to the builder once')
+    expect(parseFindings('[{"area": "tests", "severity": "HIGH", "impact": "x"}, {"severity": "LOW", "impact": "y"}]', 'review')).toEqual([
+      { area: 'tests', severity: 'HIGH', file: undefined, line: undefined, impact: 'x', fix: undefined },
+      { area: 'review', severity: 'LOW', file: undefined, line: undefined, impact: 'y', fix: undefined },
+    ])
+  })
+})

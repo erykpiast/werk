@@ -30,7 +30,32 @@ ${diff}
 \`\`\``
 }
 
-/** The findings of one reviewer, or why its answer is unreadable. */
+/** #build-review-final: one reviewer for every quality area, on the candidate that passed its
+ *  checks and its grader. Each finding names its area. */
+export function finalReviewPrompt(base: string, diff: string): string {
+  return `You are the code reviewer of a change that already passed its checks and its grader. You run headless: you may not ask a question.
+
+Review the change for these areas, and name the area of each finding:
+
+${REVIEW_AREAS.map((a) => `- ${a.key}: ${a.ask}`).join('\n')}
+
+A grader has already checked that the change does what was decided. Ask only whether the change is good code. Review only the diff, and code that the diff directly affects. The change is \`git diff ${base} HEAD\` in this checkout; you may read files and run git diff, git log and git show.
+
+For each finding give the area, a severity (${SEVERITIES.join(', ')}), the file and line, the impact, and a fix. ${BLOCKING.join(' and ')} send the change back to the builder once, so use them only for a real defect that a user or a later change would hit. Everything else is advice for the person.
+
+Answer with only a JSON array, empty when you find nothing:
+
+[{"area": "<area>", "severity": "HIGH", "file": "<path>", "line": <n>, "impact": "<what goes wrong>", "fix": "<what to change>"}]
+
+## Diff
+
+\`\`\`diff
+${diff}
+\`\`\``
+}
+
+/** The findings of one reviewer, or why its answer is unreadable. A finding that names its own
+ *  area keeps it; the rest get `area`. */
 export function parseFindings(text: string, area: string): Finding[] | string {
   const raw = extractJson(text)
   if (!Array.isArray(raw)) return 'the reviewer did not answer with a JSON array'
@@ -39,7 +64,7 @@ export function parseFindings(text: string, area: string): Finding[] | string {
     .map((x) => {
       const sev = String(x.severity ?? '').toUpperCase()
       return {
-        area,
+        area: typeof x.area === 'string' && x.area.trim() ? x.area.trim() : area,
         // #lp-prod-review-unknown-severity: an unknown severity is recorded as written, or as
         // UNKNOWN when there is none. It never blocks: BLOCKING lists only CRITICAL and HIGH.
         severity: ((SEVERITIES as readonly string[]).includes(sev) ? sev : sev || 'UNKNOWN') as Severity,

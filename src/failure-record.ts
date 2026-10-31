@@ -164,6 +164,30 @@ export function classify(facts: FailureFacts): FailureRecord {
   }
 }
 
+/** The grader's part of a failure, whether it failed first or beside another gate. */
+export function gradeOf(f: Failure | undefined): Extract<Failure, { kind: 'grade' }> | undefined {
+  if (!f) return undefined
+  if (f.kind === 'grade') return f
+  return f.also?.find((x): x is Extract<Failure, { kind: 'grade' }> => x.kind === 'grade')
+}
+
+/** #build-dispute: the failure with the grade lines of `cards` taken out. A grade left with no
+ *  line goes, and the next failure beside it moves up; none left means the pass is green. */
+export function withoutLines(f: Failure, cards: string[]): Failure | undefined {
+  const all = [f, ...(f.also ?? [])].map((x) => {
+    const { also: _a, ...one } = x as Failure
+    return one as Failure
+  })
+  const left = all.flatMap((x): Failure[] => {
+    if (x.kind !== 'grade') return [x]
+    const lines = x.lines.filter((l) => !cards.includes(l.card))
+    return lines.length ? [{ ...x, lines }] : []
+  })
+  if (!left.length) return undefined
+  const [first, ...rest] = left
+  return rest.length ? ({ ...first, also: rest } as Failure) : first
+}
+
 /** The tests red in other tickets' builds since `since`, from the recurrence log's lines. */
 export function recurringTests(lines: Array<{ at: string; ticket: string; tests: string[] }>, ticket: string, since: number): Set<string> {
   return new Set(lines.filter((l) => l.ticket !== ticket && Date.parse(l.at) >= since).flatMap((l) => l.tests))

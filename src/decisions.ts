@@ -38,6 +38,8 @@ export type AgentDecision = {
   at?: string
   /** The proposed card the decision became when its run ended. */
   card?: string
+  /** #build-dispute: the grade lines the arbiter ruled wrong for this ticket. */
+  waives?: string[]
 }
 
 /** The next free decision id of a ticket. */
