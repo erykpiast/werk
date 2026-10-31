@@ -150,6 +150,24 @@ describe('attempts, passes and boxes from the log', () => {
     expect(p.notes.join(' ')).toContain('silent')
   })
 
+  test('the failure record, the repair rung, masked tests and waived lines are pass notes, and a free pass is grey (#build-failure-record)', () => {
+    const notes = (extra: Record<string, unknown>) => {
+      const rec = { green: false, failure: 'check', gate: { gate: 'check', name: 'make lint' }, checks: [], ...extra }
+      return foldTicketPipeline('x/01', [start(0, 'build', {}), ...stagesPass(1, { lintRed: true, passEnd: rec })]).attempts[0].passes[0]
+    }
+    const env = notes({ failureRecord: { class: 'env', charged: false, why: 'the machine could not start a process (EAGAIN)' }, rung: 'fresh', masked: ['old test'], waived: ['kid'] })
+    expect(env.uncounted).toBe('infra')
+    expect(env.notes.join(' ')).toContain('Failure record: env, does not count against the cap. the machine could not start a process (EAGAIN)')
+    expect(env.notes.join(' ')).toContain('The next row is told so.')
+    expect(env.notes.join(' ')).toContain('masked: old test')
+    expect(env.notes.join(' ')).toContain('waived the grader\'s line on #kid')
+    expect(notes({ failureRecord: { class: 'conflict', charged: false, why: '' } }).uncounted).toBe('conflict')
+    expect(notes({ failureRecord: { class: 'person-gap', charged: false, why: '' } }).uncounted).toBe('spec-gap')
+    const stop = notes({ failureRecord: { class: 'code', charged: true, why: 'red' }, rung: 'stop' })
+    expect(stop.uncounted).toBeUndefined()
+    expect(stop.notes.join(' ')).toContain('the build stopped')
+  })
+
   test('a red pass with no gate says so', () => {
     const p = foldTicketPipeline('x/01', [start(0, 'build', {}), ...stagesPass(1, { passEnd: { green: false, failure: 'check', checks: [] } })]).attempts[0].passes[0]
     expect(p.short).toBe('failed: check')

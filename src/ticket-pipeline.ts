@@ -316,9 +316,17 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
   if (rec?.deferred && (rec.deferred as string[]).length) notes.push(`Small gaps deferred to a follow-up: ${(rec.deferred as string[]).map((c) => `#${c}`).join(', ')}.`)
   if (rec?.gateOfLast) notes.push('This row started from a red merge.')
   if (rec?.silent) notes.push('The builder session went silent.')
+  // #build-failure-record: the class of a red pass, from facts, and whether it was charged.
+  const fr = rec?.failureRecord as { class: string; charged: boolean; why: string } | undefined
+  if (fr) notes.push(`Failure record: ${fr.class}, ${fr.charged ? 'counts against the cap' : 'does not count against the cap'}. ${fr.why}`)
+  if (rec?.rung === 'fresh') notes.push('This row repeated an earlier row: the same tree and the same failure. The next row is told so.')
+  if (rec?.rung === 'stop') notes.push('This row repeated an earlier row a second time, so the build stopped.')
+  if (Array.isArray(rec?.masked) && (rec.masked as string[]).length) notes.push(`Red on the base commit too, so masked: ${(rec.masked as string[]).join(', ')}.`)
+  if (Array.isArray(rec?.waived) && (rec.waived as string[]).length) notes.push(`The arbiter waived the grader's line on ${(rec.waived as string[]).map((c) => `#${c}`).join(', ')}.`)
   const costUsd = evs.reduce((sum, e) => sum + (e.type === 'step.ended' && (e.payload as Ended).step === 'session' ? ((e.payload as Ended).costUsd ?? 0) : 0), 0)
   const noGate = green === false && gates.length === 0 ? { short: `failed: ${rec?.failure ?? 'no gate recorded'}` } : {}
-  const uncounted = green === false ? ((rec?.uncounted as PassView['uncounted']) ?? (rec?.free ? 'spec-gap' : undefined)) : undefined
+  const notCharged = fr && !fr.charged ? (fr.class === 'conflict' ? 'conflict' : fr.class === 'person-gap' ? 'spec-gap' : 'infra') : undefined
+  const uncounted = green === false ? ((rec?.uncounted as PassView['uncounted']) ?? notCharged ?? (rec?.free ? 'spec-gap' : undefined)) : undefined
   return { view: { pass: n, columns: [], startedAt, ms: passEnd?.ms, green, costUsd, commit: rec?.commit as string | undefined, ...noGate, ...(uncounted ? { uncounted } : {}), notes, boxes }, times, failures, next: opts.next, ...(typeof rec?.freed === 'number' ? { freed: rec.freed } : {}) }
 }
 
