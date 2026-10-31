@@ -146,6 +146,21 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'stuck' } })
   })
 
+  test('a build that ends on failures outside its code is built again, and parked only after it keeps ending that way (#build-watchdog)', async () => {
+    const { repo, first } = setupRun({ checks: '- `exit 127`' })
+    const fake = judged([{ result: 'done' }])
+    const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
+    const out = JSON.parse(r.stdout)
+    // Three builds of six free passes each: two requeues, then the park.
+    expect(out.builds.map((b: { result: string; passes: number }) => [b.result, b.passes])).toEqual([
+      ['cap', 6],
+      ['cap', 6],
+      ['cap', 6],
+    ])
+    expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'blocked', heldBy: 'stuck' })
+    expect(boardOf(repo).tickets.get(first)!.reason).toContain('3 builds ended on failures outside its code')
+  }, 60_000)
+
   test('a stuck ticket stops only the tickets that need it; the others still build and merge (#st-build-stuck-park)', async () => {
     const repo = makeRepo({ Makefile: MAKE })
     writeLog(repo, [{ id: 'root', body: 'The root decision.' }, { id: 'kid', parent: 'root', body: 'Kid body.' }])

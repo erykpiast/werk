@@ -99,8 +99,11 @@ export type BoardEventMap = {
   /** One builder pass finished. Retries are counted from these. */
   /** `free`: this pass ended on a spec gap. `freed`: this pass named the pass before it a spec
    *  gap. Neither counts against the cap (#st-build-cap-spec-gap). */
-  'ticket.pass': { id: string; loopRun: string; pass: number; green: boolean; free?: true; freed?: number }
-  'ticket.build.ended': { id: string; loopRun: string; result: BuildEnd; detail?: string }
+  /** `fingerprint` and `class`: the failure record of a red pass (#build-failure-record). A pass
+   *  whose class is not charged is `free` (#build-router). */
+  'ticket.pass': { id: string; loopRun: string; pass: number; green: boolean; free?: true; freed?: number; fingerprint?: string; class?: string }
+  /** `costUsd`: what the build's sessions cost, for the ticket's money ceiling (#build-budget-money). */
+  'ticket.build.ended': { id: string; loopRun: string; result: BuildEnd; detail?: string; costUsd?: number }
   /** The merge queue tried this ticket on the main line (#st-build-run). Red sends it back
    *  to building; `detail` is the failure its next pass reads. `conflict`: git could not
    *  merge the branch at all, before any check ran (#st-build-conflict). `failedChecks`: the

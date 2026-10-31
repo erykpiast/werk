@@ -1,0 +1,193 @@
+/**
+ * The failure record: what a red pass says about the ticket, read from program facts. See
+ * #build-failure-record and #build-router.
+ *
+ * Runs 2 to 5 had one retry loop and one classifier, the builder's own CAUSE line. Environment,
+ * judge and bookkeeping faults went to a builder that could not fix them, and 57 of 112 passes
+ * in capped builds ran on a tree identical to the pass before. A record names a class from
+ * facts the program measured — an exit code, an error pattern, the result on the base commit, the
+ * same test red in another ticket's build, the tree hash — and the router acts on the class.
+ * The builder's named cause is a hint in the record, never a fact.
+ *
+ * Pure: every fact comes in as data.
+ */
+import { createHash } from 'node:crypto'
+import type { Failure, NamedCause } from './build-prompt.ts'
+
+/**
+ * - `code`: the ticket's code is wrong, as far as the facts show. The only class a builder can
+ *   fix, and the only one charged against the ticket's budget, with `judge`.
+ * - `judge`: the grader or a reviewer found a gap in a diff that passed its checks.
+ * - `infra`: a check or a session could not judge the code: a timeout, a missing tool, a dead
+ *   or silent session, a git failure.
+ * - `env`: the machine, not the code: an error pattern of an exhausted machine, or the same tests
+ *   red in other tickets' builds within the hour.
+ * - `inherited`: every red test is red on the base commit too, under the same load.
+ * - `conflict`: the main line's tip clashed with the ticket's branch.
+ * - `judge-defect`: a judge answered in no readable form.
+ * - `person-gap`: the grader says only a decision can close a gap. The arbiter makes it.
+ * - `looping`: the progress classifier stopped a session that repeated itself. Charged: it is
+ *   how the builder worked.
+ */
+export type FailureClass = 'code' | 'judge' | 'infra' | 'env' | 'inherited' | 'conflict' | 'judge-defect' | 'person-gap' | 'looping'
+
+const CHARGED: ReadonlySet<FailureClass> = new Set(['code', 'judge', 'looping'])
+export const isCharged = (c: FailureClass) => CHARGED.has(c)
+
+export type FailureFacts = {
+  failure: Failure
+  /** The git tree of the pass's commit: the same tree twice means the pass changed nothing. */
+  tree?: string
+  /** The red check could not judge the code, and why (a timeout, exit 126 or 127). */
+  checkInfra?: string
+  /** The whole output of the red check. */
+  output?: string
+  /** The red tests of the red check, as its output names them. */
+  redTests?: string[]
+  /** The red tests of the same check on the base commit, when it ran there. */
+  baseRedTests?: string[]
+  /** The red tests of this check that were red in another ticket's build within the hour. */
+  recurring?: string[]
+  /** The cause the builder named for this failure, if any. A hint only. */
+  named?: { cause: NamedCause; why: string }
+}
+
+export type FailureRecord = {
+  class: FailureClass
+  charged: boolean
+  /** Equal for two passes that ended on the same tree with the same red ids: no progress. */
+  fingerprint: string
+  /** The facts behind the class, in words, for the pass record and the digest. */
+  why: string
+  redTests?: string[]
+  /** Red tests the pass does not answer for: red on the base commit too. */
+  masked?: string[]
+  hint?: { cause: NamedCause; why: string }
+}
+
+/** Error text of a machine that is out of processes, memory, disk or ports. */
+const ENV_PATTERNS: Array<[RegExp, string]> = [
+  [/\bEAGAIN\b|resource temporarily unavailable/i, 'the machine could not start a process (EAGAIN)'],
+  [/\bENOMEM\b|out of memory|cannot allocate memory/i, 'the machine ran out of memory'],
+  [/\bENOSPC\b|no space left on device/i, 'the disk is full'],
+  [/\bEMFILE\b|too many open files/i, 'the machine ran out of file handles'],
+  [/\bEADDRINUSE\b|address already in use/i, 'a port the check needs was taken'],
+]
+
+/** The environment error the output names, in words, if any. */
+export function envSignature(output: string | undefined): string | undefined {
+  if (!output) return undefined
+  return ENV_PATTERNS.find(([p]) => p.test(output))?.[1]
+}
+
+/** The names of the red tests in a test runner's output: bun and jest/vitest marks, playwright
+ *  list lines, go and pytest failures. Sorted, each once. Empty when no runner mark is found. */
+export function redTestsIn(output: string): string[] {
+  const found = new Set<string>()
+  for (const line of output.split('\n')) {
+    const l = line.replace(/\x1b\[[0-9;]*m/g, '').trim()
+    const m =
+      l.match(/^\(fail\)\s+(.+?)(?:\s+\[[\d.]+m?s\])?$/) ?? // bun
+      l.match(/^[✕×✗]\s+(.+?)(?:\s+\(\d+(?:\.\d+)?\s*m?s\))?$/) ?? // jest, vitest
+      l.match(/^[✘]\s+\d+\s+(.+?)(?:\s+\(\d+(?:\.\d+)?m?s\))?$/) ?? // playwright list
+      l.match(/^--- FAIL: (\S+)/) ?? // go
+      l.match(/^FAILED (\S+)/) // pytest
+    if (m) found.add(m[1].trim())
+  }
+  return [...found].sort()
+}
+
+/** The ids that make two failures the same: the red tests, the failing check, the judge lines. */
+function redIds(f: Failure, redTests: string[]): string[] {
+  const all = [f, ...(f.also ?? [])]
+  return all
+    .flatMap((x): string[] => {
+      switch (x.kind) {
+        case 'check':
+          return redTests.length ? redTests.map((t) => `test:${t}`) : [`check:${x.cmd}`]
+        case 'grade':
+          return x.lines.map((l) => `grade:${l.card}`)
+        case 'review':
+          return x.findings.map((r) => `review:${r.area}:${r.file ?? ''}`)
+        case 'merge':
+          return [`merge:${x.cmd}`]
+        case 'step':
+          return [`step:${x.step}`]
+        default:
+          return [x.kind]
+      }
+    })
+    .sort()
+}
+
+export function fingerprintOf(tree: string | undefined, f: Failure, redTests: string[] = []): string {
+  return createHash('sha1')
+    .update(`${tree ?? '?'}\n${redIds(f, redTests).join('\n')}`)
+    .digest('hex')
+    .slice(0, 12)
+}
+
+/** The record of one red pass. The first rule that fits names the class. */
+export function classify(facts: FailureFacts): FailureRecord {
+  const f = facts.failure
+  const red = facts.redTests ?? []
+  const base = { fingerprint: fingerprintOf(facts.tree, f, red), ...(red.length ? { redTests: red } : {}), ...(facts.named ? { hint: facts.named } : {}) }
+  const make = (c: FailureClass, why: string, extra: Partial<FailureRecord> = {}): FailureRecord => ({ class: c, charged: isCharged(c), why, ...base, ...extra })
+  switch (f.kind) {
+    case 'silence':
+      return make('infra', `the session went silent: ${f.detail}`)
+    case 'died':
+      return make('infra', `the build process died: ${f.detail}`)
+    case 'looping':
+      return make('looping', `the session repeated itself: ${f.reason}`)
+    case 'merge':
+      return f.conflict ? make('conflict', `the main line's tip clashed with the branch: ${f.cmd}`) : make('code', `red on the main line plus the ticket: ${f.cmd}`)
+    case 'step':
+      return make(f.step.startsWith('grader') || f.step.startsWith('review') ? 'judge-defect' : 'infra', `the ${f.step} step could not judge: ${f.detail}`)
+    case 'grade':
+      if (f.lines.some((l) => l.person)) return make('person-gap', `the grader says a decision must close: ${f.lines.filter((l) => l.person).map((l) => l.gap).join('; ')}`)
+      return make('judge', `the grader scored ${f.lines.map((l) => l.card).join(', ')} low`)
+    case 'review':
+      return make('judge', `the review found ${f.findings.length} blocking issue(s)`)
+    case 'check': {
+      if (facts.checkInfra) return make('infra', `the check could not judge the code: ${facts.checkInfra}`)
+      const env = envSignature(facts.output)
+      if (env) return make('env', env)
+      if (red.length && facts.baseRedTests && red.every((t) => facts.baseRedTests!.includes(t))) {
+        return make('inherited', `every red test is red on the base commit too: ${red.join(', ')}`, { masked: red })
+      }
+      if (red.length && facts.recurring && red.every((t) => facts.recurring!.includes(t))) {
+        return make('env', `the same tests are red in other tickets' builds within the hour: ${red.join(', ')}`)
+      }
+      return make('code', red.length ? `red tests: ${red.join(', ')}` : `the check is red: ${f.cmd} (exit ${f.code})`)
+    }
+  }
+}
+
+/** The tests red in other tickets' builds since `since`, from the recurrence log's lines. */
+export function recurringTests(lines: Array<{ at: string; ticket: string; tests: string[] }>, ticket: string, since: number): Set<string> {
+  return new Set(lines.filter((l) => l.ticket !== ticket && Date.parse(l.at) >= since).flatMap((l) => l.tests))
+}
+
+/**
+ * #build-router: the repair ladder. A pass whose fingerprint an earlier pass of the ticket
+ * already had changed nothing. Each rung runs once per fingerprint, in order: a fresh pass told
+ * that it repeats, then the arbiter when a judge's lines are in dispute, then the build stops.
+ */
+export type Rung = 'fresh' | 'arbiter' | 'stop'
+
+export function nextRung(used: Rung[], disputed: boolean): Rung {
+  if (!used.includes('fresh')) return 'fresh'
+  if (disputed && !used.includes('arbiter')) return 'arbiter'
+  return 'stop'
+}
+
+/** The money a ticket may spend across its builds: three times the median of the tickets that
+ *  went green, once there are five of them, and `fallback` before. */
+export function moneyCeiling(greenCosts: number[], fallback = 20): number {
+  if (greenCosts.length < 5) return fallback
+  const s = [...greenCosts].sort((a, b) => a - b)
+  const mid = s.length / 2
+  const median = s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2
+  return Math.round(median * 3 * 100) / 100
+}

@@ -46,6 +46,10 @@ import { GitFailure, MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { commitIfAddOnly } from './union-merge.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
+import { classify, envSignature, moneyCeiling, nextRung, redTestsIn } from './failure-record.ts'
+import type { FailureRecord, Rung } from './failure-record.ts'
+import { baseRedTests, noteRedTests, recurring } from './check-baseline.ts'
+import { isTransientGit } from './git-transient.ts'
 import { reviewers } from './review.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
@@ -175,6 +179,9 @@ export type BuildOptions = {
   /** The failure the first pass is told about: a red merge sends one back (#st-build-run). */
   lastFailure?: Failure
   overseer?: OverseerOptions
+  /** #build-budget-money: the money one ticket may spend across its builds. Three times the
+   *  median green ticket when not given. */
+  moneyCeilingUsd?: number
   /** The process to record in ticket.build.started, so the board can stop it after its own
    *  restart. Set by the `werk build` verb only: under `werk run` the process is the whole
    *  run, and a stop of one ticket must not kill it. */
@@ -193,6 +200,10 @@ export type BuildResult = {
   /** The pipeline log that holds every step of this build (#ms-store). */
   pipeline?: string
   error?: string
+  /** #build-watchdog: the build ended on failures outside the ticket — the machine, git, a
+   *  silent session — not on its own code. The run waits for a healthy machine and builds it
+   *  again, instead of parking it. */
+  outside?: true
 }
 
 /** The steps beside the stage-two checks: the grader and the review (#build-stages). */
@@ -250,7 +261,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   try {
     base = await mainLineTip(repo, opts.mainLine ?? MAIN_LINE)
   } catch (e) {
-    return { ticket: id, result: 'refused', passes: 0, costUsd: 0, error: e instanceof Error ? e.message : String(e) }
+    return { ticket: id, result: 'refused', passes: 0, costUsd: 0, error: e instanceof Error ? e.message : String(e), ...(e instanceof GitFailure ? { outside: true as const } : {}) }
   }
 
   const loopRun = opts.loopRun ?? `${id.replace(/[^A-Za-z0-9_.-]+/g, '-')}-${Date.now()}`
@@ -485,26 +496,24 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
 
     /** Why the next pass is a decision pass, if it is one (#st-build-missing-decision). */
     let decision: string | undefined = firstDecision(ticket.whatToBuild)
-    /** #st-build-cap-spec-gap: the failed passes that ended on a spec gap. They do not count
-     *  against the cap. A pass is free only after a proposal answered the last free one, so a
-     *  ticket gets one free pass per open question. */
-    const free = new Set<number>()
-    let proposalsAtFree = -1
-    const makeFree = (p: number) => {
-      const n = proposalsNow().length
-      if (free.has(p) || (free.size > 0 && n <= proposalsAtFree)) return false
-      free.add(p)
-      proposalsAtFree = n
-      return true
-    }
-    let failed = 0
-    /** #st-build-tip-in: the clashes with the main line so far, in all the passes. */
-    let tipClashes = 0
-    /** #build-retry-cap: the passes so far that a check infrastructure failure made free. */
-    let infraFrees = 0
+    /** #build-router: the failed passes charged against the ticket's budget, and those whose
+     *  failure was not the ticket's fault. The second count has a ceiling of its own, so a
+     *  machine that stays broken cannot keep one build alive for ever. */
+    let charged = 0
+    let uncharged = 0
+    /** #build-router: the rungs of the repair ladder each fingerprint has used, across every
+     *  build of the ticket. */
+    const ladder = new Map<string, Rung[]>(priorFingerprints(readBoard(boardPath), id).map((f) => [f, []]))
+    /** Why the build stops before its budget is used: no progress, or the money ceiling. */
+    let stopWhy: string | undefined
+    /** The note the next pass reads when its last pass repeated an earlier one. */
+    let repeat: string | undefined
+    // #build-budget-money: the money this ticket may spend across its builds.
+    const ceiling = opts.moneyCeilingUsd ?? moneyCeiling(greenCosts(readBoard(boardPath)))
+    const spentBefore = spentOn(readBoard(boardPath), id)
     /** #st-grade-converge: the last failed grade, for the next grader. */
     let earlier: GradeLine[] | undefined
-    for (let pass = 1; failed - free.size < opts.cap; pass++) {
+    for (let pass = 1; charged < opts.cap && uncharged < MAX_UNCHARGED && !stopWhy; pass++) {
       if (opts.signal?.aborted) {
         end = 'stopped'
         break
@@ -513,7 +522,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       const passStart = started('pass', { pass })
       looping = undefined
       const proposed = proposalsNow()
-      const agent = await session(`pass-${pass}`, buildPrompt({ ...brief, pass, base, lastFailure, resumed, proposed, decision }), BUILDER_TOOLS, { role: 'builder', onAsk, instructions: true })
+      const agent = await session(`pass-${pass}`, buildPrompt({ ...brief, pass, base, lastFailure, resumed, proposed, decision, repeat }), BUILDER_TOOLS, { role: 'builder', onAsk, instructions: true })
       if (agent.stopped && looping === undefined) {
         end = 'stopped'
         break
@@ -558,6 +567,10 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         }
       }
       let failure: Failure | undefined
+      /** Every check of this pass, with its whole output, for the failure record. */
+      let allChecks: CheckResult[] = []
+      /** #build-baseline: red tests that are red on the base commit too. They do not fail the pass. */
+      const masked: string[] = []
       if (looping !== undefined) failure = { kind: 'looping', reason: looping }
       else if (agent.silent) failure = { kind: 'silence', detail: agent.error ?? 'no event' }
       else if (tipClash) failure = tipClash
@@ -580,6 +593,21 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
               c = rerun
             }
           }
+          // #build-baseline: a check still red is compared with the same check on the base
+          // commit, run now, under the same load. When every red test is red there too, the
+          // check is green against the baseline, and its red tests are masked, not fixed.
+          if (!c.ok && !c.infra) {
+            const red = redTestsIn(c.output ?? '')
+            noteRedTests(cwd, id, red)
+            if (red.length && !envSignature(c.output)) {
+              const onBase = await baseRedTests(repo, base, cmd, opts.checkTimeoutMs ?? CHECK_TIMEOUT_MS, opts.signal)
+              if (onBase && red.every((t) => onBase.includes(t))) {
+                masked.push(...red)
+                console.error(`  ${cmd}: ${red.length} red test(s) are red on the base commit too; masked`)
+                c = { ...c, ok: true }
+              }
+            }
+          }
           return c
         }
         // #build-stages: stage one runs the static checks together. Only when they are green does
@@ -593,7 +621,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         }
         const gates = opts.gates ?? DEFAULT_GATES
         // #st-grade-defer: a failure now would use up the cap.
-        const lastChance = failed + 1 - free.size >= opts.cap
+        const lastChance = charged + 1 >= opts.cap
         let besideOut: GateOutcome[] = []
         await runStage(stages.stat)
         if ([...results.values()].every((c) => c.ok)) {
@@ -640,7 +668,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           failure = { kind: 'check', cmd: red.cmd, code: red.code, tail: red.tail }
         }
         const all = [...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!)
+        allChecks = all
         record.checks = all.map((c) => ({ cmd: c.cmd, ok: c.ok, code: c.code, ms: c.ms }))
+        if (masked.length) record.masked = masked
         if (flakyChecks.length) record.flakyChecks = flakyChecks
         // #ms-test-runs-slow: a green test near its time limit is a warning on the pass record.
         const slow = all.flatMap((c) => slowTestsIn(c.output ?? ''))
@@ -659,21 +689,41 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       record.green = !failure
       record.failure = failure?.kind
       if (failure) record.gate = gateOf(failure)
-      // #st-build-cap-spec-gap: this pass ends on a spec gap when the grader says a person must
-      // settle a gap. The pass before it does when this pass names its cause a spec gap.
-      const freed = named?.cause === 'spec-gap' && pass > 1 && makeFree(pass - 1) ? pass - 1 : undefined
-      // A clash with the main line is not the ticket's fault: the first few cost no pass
-      // (#st-build-conflict, #st-build-tip-in).
-      // #build-retry-cap: a check that could not judge the code (a crash, a missing tool, a
-      // timeout) is not the ticket's fault either, up to the same number of times.
-      const infraFree = failure?.kind === 'check' && !('also' in failure) && !!record.infra && infraFrees++ < MAX_FREE_INFRA
-      if (failure && failure === tipClash && tipClashes < MAX_FREE_CLASHES) record.uncounted = 'conflict'
-      else if (infraFree) record.uncounted = 'infra'
-      if (failure && !(failure === tipClash && tipClashes++ < MAX_FREE_CLASHES) && !infraFree) failed++
-      if (personGaps(failure).length && makeFree(pass)) record.free = true
-      if (freed) record.freed = freed
+      // #build-failure-record: the class of a red pass comes from program facts. The cause the
+      // builder named is kept as a hint and never makes a pass free.
+      let rec: FailureRecord | undefined
+      if (failure) {
+        const redCheck = failure.kind === 'check' ? allChecks.find((c) => !c.ok && c.cmd === failure!.cmd) : undefined
+        const tree = (await runGit(worktree, ['rev-parse', 'HEAD^{tree}'])).stdout.trim()
+        const output = redCheck?.output
+        rec = classify({ failure, tree, checkInfra: redCheck?.infra, output, redTests: output ? redTestsIn(output) : [], recurring: recurring(cwd, id), named })
+        record.failureRecord = rec
+        console.error(`  failure record: ${rec.class}${rec.charged ? ', charged' : ', not charged'} — ${rec.why}`)
+      }
+      // #build-router: only the ticket's own fault costs a pass of its budget.
+      if (rec?.charged) charged++
+      else if (rec) uncharged++
+      repeat = undefined
+      if (rec?.charged) {
+        // #build-router: a fingerprint seen before means the pass changed nothing that counts.
+        // The ladder takes the next rung for it, once each.
+        const used = ladder.get(rec.fingerprint)
+        if (!used) ladder.set(rec.fingerprint, [])
+        else {
+          const rung = nextRung(used, false)
+          used.push(rung)
+          record.rung = rung
+          if (rung === 'stop') stopWhy = `no progress: pass ${pass} ended on the same tree with the same failure as an earlier pass, after a fresh pass was told so`
+          else repeat = `Pass ${pass} ended on the same code tree with the same failure as an earlier pass: ${rec.why}. Repeating that approach will fail again. Read the failure history, then take a different approach to the same goal.`
+        }
+      }
+      // #build-router: an environment or infrastructure failure waits for a quiet machine
+      // before the next pass, instead of spending a pass on the same load.
+      if (rec && (rec.class === 'env' || rec.class === 'infra')) await waitQuiet()
+      // #build-budget-money: the ticket's money ceiling stops the build after the pass that crossed it.
+      if (failure && !stopWhy && spentBefore + result.costUsd >= ceiling) stopWhy = `the money ceiling: $${(spentBefore + result.costUsd).toFixed(2)} spent of $${ceiling.toFixed(2)}`
       const ms = ended('pass', passStart, { pass, result: record.green ? 'green' : 'red', pass_end: record }).payload.ms
-      board('ticket.pass', { id, loopRun, pass, green: record.green, ...(record.free || record.uncounted === 'infra' ? { free: true } : {}), ...(freed ? { freed } : {}) })
+      board('ticket.pass', { id, loopRun, pass, green: record.green, ...(rec && !rec.charged ? { free: true } : {}), ...(rec ? { fingerprint: rec.fingerprint, class: rec.class } : {}) })
       result.passes = pass
       // #st-build-missing-decision: a spec gap named, or the same thing raised twice in a row,
       // makes the next pass a decision pass.
@@ -691,11 +741,13 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     // them still stops the build, so the ticket never moves to merging.
     if (end === 'green' && archived()) end = 'stopped'
     if (end === 'cap' && lastFailure?.kind === 'silence') end = 'silence'
-    if (end === 'cap') detail = `${opts.cap} passes${free.size ? `, and ${free.size} more on a spec gap` : ''}, last failure: ${lastFailure?.kind}`
+    if ((end === 'cap' || end === 'silence') && !stopWhy && uncharged >= MAX_UNCHARGED) result.outside = true
+    if (end === 'cap') detail = stopWhy ?? (uncharged >= MAX_UNCHARGED ? `${uncharged} passes failed for reasons outside the ticket, last failure: ${lastFailure?.kind}` : `${charged} charged passes${uncharged ? `, and ${uncharged} more not charged` : ''}, last failure: ${lastFailure?.kind}`)
   } catch (e) {
     end = 'error'
     detail = e instanceof Error ? e.message : String(e)
     result.error = detail
+    if (e instanceof GitFailure || isTransientGit({ code: 128, stderr: detail })) result.outside = true
   } finally {
     // The worktree goes, the branch stays: it is the record of what the passes did.
     const removed = await runGit(repo, ['worktree', 'remove', '--force', worktree])
@@ -707,7 +759,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
 
   result.result = end
   ended('build', buildSince, { result: end, costUsd: result.costUsd, ...(detail ? { error: detail } : {}) })
-  board('ticket.build.ended', { id, loopRun, result: end, ...(detail ? { detail } : {}) })
+  board('ticket.build.ended', { id, loopRun, result: end, costUsd: result.costUsd, ...(detail ? { detail } : {}) })
   // #st-build-ticket-broke: a broken build leaves no live session, so its ticket goes back to
   // ready with the failure as the reason. The branch stays.
   if (end === 'error' && foldBoard(readBoard(boardPath)).tickets.get(id)?.column === 'building') {
@@ -727,10 +779,25 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   return result
 }
 
-/** The clashes with the main line that cost no pass in one build (#st-build-tip-in). */
-const MAX_FREE_CLASHES = 3
-/** The passes that a check that could not judge the code makes free in one build (#build-retry-cap). */
-const MAX_FREE_INFRA = 3
+/** #build-router: the failed passes in one build that were not the ticket's fault. Past it the
+ *  build ends, and the run decides what the ticket waits for. */
+const MAX_UNCHARGED = 6
+
+/** #build-router: the fingerprints of this ticket's earlier red passes, from the board. */
+function priorFingerprints(events: ReturnType<typeof readBoard>, id: string): string[] {
+  return events.flatMap((e) => (e.type === 'ticket.pass' && (e.payload as { id: string }).id === id && (e.payload as { fingerprint?: string }).fingerprint ? [(e.payload as { fingerprint: string }).fingerprint] : []))
+}
+
+/** #build-budget-money: what every build of a ticket cost so far, from the board. */
+function spentOn(events: ReturnType<typeof readBoard>, id: string): number {
+  return events.reduce((sum, e) => sum + (e.type === 'ticket.build.ended' && (e.payload as { id: string }).id === id ? ((e.payload as { costUsd?: number }).costUsd ?? 0) : 0), 0)
+}
+
+/** #build-budget-money: the cost of each ticket that went green, all its builds together. */
+function greenCosts(events: ReturnType<typeof readBoard>): number[] {
+  const done = foldBoard(events)
+  return [...done.tickets.values()].filter((t) => t.column === 'done' && !t.followUpOf).map((t) => spentOn(events, t.id)).filter((c) => c > 0)
+}
 
 /** #st-build-tip-in: merge the main line's tip into the branch checked out in `worktree`.
  *  `clean`: it merged, or the branch already had it. A clash leaves the merge open for the

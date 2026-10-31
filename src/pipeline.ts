@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { GateDetail, NamedCause } from './build-prompt.ts'
 import type { ScopeEntry, ScopeSize } from './plan-record.ts'
+import type { FailureRecord } from './failure-record.ts'
 import { paths } from './project.ts'
 
 /** The steps of the builder loop. A pass holds one builder session, its checks, and the
@@ -35,6 +36,8 @@ export type PassEnd = {
   infra?: string
   causeOfLast?: { cause: NamedCause; why: string }
   gateOfLast?: GateDetail
+  /** The class of a red pass, from program facts, and whether it was charged (#build-failure-record). */
+  failureRecord?: FailureRecord
   [record: string]: unknown
 }
 

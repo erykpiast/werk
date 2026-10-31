@@ -198,6 +198,8 @@ export function buildPrompt(p: {
   proposed?: GraphNode[]
   /** Why this pass is a decision pass, when it is one (#st-build-missing-decision). */
   decision?: string
+  /** The last pass repeated an earlier one: same tree, same failure (#build-router). */
+  repeat?: string
 }): string {
   const t = p.ticket
   const history =
@@ -276,5 +278,5 @@ WERK_LOG is already set, so the card or the record lands in the project's map, n
 ${p.decision ? `\n${decisionSection(cli, p.obligation, p.decision)}\n` : ''}
 ## Last failure
 
-${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure)}` : ''}`
+${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure)}` : ''}`
 }

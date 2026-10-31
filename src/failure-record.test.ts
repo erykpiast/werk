@@ -1,0 +1,89 @@
+import { describe, expect, test } from 'bun:test'
+import { classify, envSignature, fingerprintOf, isCharged, moneyCeiling, nextRung, recurringTests, redTestsIn } from './failure-record.ts'
+import type { Failure } from './build-prompt.ts'
+
+const check = (tail = ''): Failure => ({ kind: 'check', cmd: 'make test', code: 1, tail })
+
+describe('the failure record (#build-failure-record)', () => {
+  test('the red tests come from the runner marks of bun, jest, playwright, go and pytest', () => {
+    const out = [
+      '(fail) list > adds an item [12.3ms]',
+      '\x1b[31m✕ removes an item (5 ms)\x1b[0m',
+      '✘  3 [chromium] › e2e/a.spec.ts:4:1 › opens the map (1.2s)',
+      '--- FAIL: TestParse (0.00s)',
+      'FAILED tests/test_a.py::test_b - assert 1 == 2',
+      '(pass) list > shows it',
+      '(fail) list > adds an item [9ms]',
+    ].join('\n')
+    expect(redTestsIn(out)).toEqual(['TestParse', '[chromium] › e2e/a.spec.ts:4:1 › opens the map', 'list > adds an item', 'removes an item', 'tests/test_a.py::test_b'])
+    expect(redTestsIn('all good')).toEqual([])
+  })
+
+  test('an exhausted machine is named from its error text', () => {
+    expect(envSignature('spawn bun EAGAIN')).toContain('EAGAIN')
+    expect(envSignature('Error: listen EADDRINUSE :::4000')).toContain('port')
+    expect(envSignature('ENOSPC: no space left on device')).toContain('disk')
+    expect(envSignature('expected 1 to be 2')).toBeUndefined()
+    expect(envSignature(undefined)).toBeUndefined()
+  })
+
+  test('a check: infra, then env, then inherited from the base, then recurring, then code', () => {
+    expect(classify({ failure: check(), checkInfra: 'command not found' })).toMatchObject({ class: 'infra', charged: false })
+    expect(classify({ failure: check(), output: 'fork: EAGAIN' })).toMatchObject({ class: 'env', charged: false })
+    expect(classify({ failure: check(), redTests: ['a'], baseRedTests: ['a', 'b'] })).toMatchObject({ class: 'inherited', charged: false, masked: ['a'] })
+    expect(classify({ failure: check(), redTests: ['a'], recurring: ['a'] })).toMatchObject({ class: 'env', charged: false })
+    expect(classify({ failure: check(), redTests: ['a', 'c'], baseRedTests: ['a'], recurring: ['a'] })).toMatchObject({ class: 'code', charged: true, redTests: ['a', 'c'] })
+    expect(classify({ failure: check() }).why).toBe('the check is red: make test (exit 1)')
+  })
+
+  test('the other failures, and the builder cause kept as a hint', () => {
+    const named = { cause: 'spec-gap' as const, why: 'no card says' }
+    expect(classify({ failure: { kind: 'silence', detail: 'no event' } }).class).toBe('infra')
+    expect(classify({ failure: { kind: 'died', detail: 'gone' } }).class).toBe('infra')
+    expect(classify({ failure: { kind: 'looping', reason: 'again' } })).toMatchObject({ class: 'looping', charged: true })
+    expect(classify({ failure: { kind: 'merge', cmd: 'git merge main', code: 1, tail: '', conflict: true } })).toMatchObject({ class: 'conflict', charged: false })
+    expect(classify({ failure: { kind: 'merge', cmd: 'make test', code: 2, tail: '' } }).class).toBe('code')
+    expect(classify({ failure: { kind: 'step', step: 'grader', detail: 'no JSON' } }).class).toBe('judge-defect')
+    expect(classify({ failure: { kind: 'step', step: 'held-out', detail: 'x' } }).class).toBe('infra')
+    expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x', person: true }] } }).class).toBe('person-gap')
+    expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x' }] }, named })).toMatchObject({ class: 'judge', charged: true, hint: named })
+    expect(classify({ failure: { kind: 'review', findings: [{ area: 'security', severity: 'HIGH', impact: 'x' }] } }).class).toBe('judge')
+    expect(isCharged('env')).toBe(false)
+  })
+
+  test('two passes on the same tree with the same red ids share a fingerprint', () => {
+    const a = fingerprintOf('t1', check(), ['x', 'y'])
+    expect(fingerprintOf('t1', check('other text'), ['y', 'x'])).toBe(a)
+    expect(fingerprintOf('t2', check(), ['x', 'y'])).not.toBe(a)
+    expect(fingerprintOf('t1', check(), ['x'])).not.toBe(a)
+    const both: Failure = { ...check(), also: [{ kind: 'grade', lines: [{ card: 'kid', score: 1, gap: '' }] }, { kind: 'looping', reason: '' }] }
+    expect(fingerprintOf('t1', both)).not.toBe(fingerprintOf('t1', check()))
+    expect(fingerprintOf(undefined, { kind: 'step', step: 'grader', detail: '' })).toMatch(/^[0-9a-f]{12}$/)
+    expect(fingerprintOf('t', { kind: 'review', findings: [{ area: 'a', severity: 'HIGH', impact: '' }] })).toMatch(/^[0-9a-f]{12}$/)
+    expect(fingerprintOf('t', { kind: 'merge', cmd: 'm', code: 1, tail: '' })).toMatch(/^[0-9a-f]{12}$/)
+  })
+})
+
+describe('the router (#build-router)', () => {
+  test('the ladder: a fresh pass, the arbiter when disputed, then stop, each once', () => {
+    expect(nextRung([], false)).toBe('fresh')
+    expect(nextRung(['fresh'], false)).toBe('stop')
+    expect(nextRung(['fresh'], true)).toBe('arbiter')
+    expect(nextRung(['fresh', 'arbiter'], true)).toBe('stop')
+  })
+
+  test('the tests red in other tickets within the window recur', () => {
+    const lines = [
+      { at: '2026-10-31T10:00:00Z', ticket: 'v0/1', tests: ['a'] },
+      { at: '2026-10-31T11:30:00Z', ticket: 'v0/2', tests: ['b'] },
+      { at: '2026-10-31T11:40:00Z', ticket: 'v0/3', tests: ['c'] },
+    ]
+    expect([...recurringTests(lines, 'v0/3', Date.parse('2026-10-31T11:00:00Z'))]).toEqual(['b'])
+  })
+
+  test('the money ceiling is three times the median green ticket, from five tickets on (#build-budget-money)', () => {
+    expect(moneyCeiling([1, 2, 3])).toBe(20)
+    expect(moneyCeiling([1, 2, 3, 4, 50])).toBe(9)
+    expect(moneyCeiling([1, 2, 3, 4, 5, 6])).toBe(10.5)
+  })
+})

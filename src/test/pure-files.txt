@@ -47,3 +47,4 @@ src/pipeline-layout.ts
 src/ticket-pipeline.ts
 web/ticket-view.js
 src/git-transient.ts
+src/failure-record.ts

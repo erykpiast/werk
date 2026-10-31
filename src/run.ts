@@ -51,7 +51,7 @@ import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
 import type { GateStage, MergeResult } from './merge.ts'
 import { CONFLICT_LIMIT, dependentsOf, lastHeldout, lastMerged, mergedSteps, nextToBuild, nextToMerge, openFollowUp, passesLeft, resumeOf, STUCK_HOLD } from './run-state.ts'
-import { canStartBuild, isBusy } from './load.ts'
+import { canStartBuild, isBusy, waitHealthy } from './load.ts'
 import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph } from './types.ts'
@@ -61,6 +61,9 @@ export { lastHeldout, mergeFailure } from './run-state.ts'
 
 /** How many tickets build at the same time — #st-build-parallel. A first guess. */
 export const RUN_PARALLEL = 3
+/** #build-watchdog: the builds of one ticket that may end on failures outside its code before
+ *  the ticket is parked. */
+export const MAX_OUTSIDE_ENDS = 2
 /** How often a run with builds in flight looks at the board for a trigger or a stop. */
 const POLL_MS = 1000
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -449,6 +452,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   const heldouts = new Set<Promise<void>>()
   /** A stop that is not one ticket's: an error the run cannot place on a ticket. */
   let stuck: string | undefined
+  /** #build-watchdog: per ticket, the builds of this run that ended on failures outside its code. */
+  const outsideEnds = new Map<string, number>()
   const settle = () => Promise.allSettled([...[...building.values()].map((b) => b.done), ...heldouts])
   /** #st-build-stuck-park: the ticket stops, with its reason; what needs it waits behind it. */
   const park = (id: string, why: string) => {
@@ -491,12 +496,25 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       }
       result.costUsd += r.costUsd
       result.builds.push({ ticket: r.ticket, result: r.result, passes: r.passes, branch: r.branch, loopRun: r.loopRun })
-      // Stopped: the whole run, or a person's stop on this ticket. Neither is stuck. A refused
-      // build has no ticket fault to park: the main line or the ticket file is missing.
-      if (r.result === 'refused') stuck ??= `${next.id}: refused${r.error ? `: ${r.error}` : ''}`
-      // #st-build-ticket-broke: a broken build sent its ticket back to ready. The run stops
-      // instead of building the same break again.
-      else if (r.result === 'error') stuck ??= `${next.id}: the build broke${r.error ? `: ${r.error}` : ''}`
+      // Stopped: the whole run, or a person's stop on this ticket. Neither is stuck.
+      // #build-watchdog: a build that ended on failures outside its code — the machine, git, a
+      // silent session — is built again once the machine is healthy. Only a ticket that keeps
+      // ending that way is parked. The run never stops for it.
+      if (r.outside) {
+        const n = (outsideEnds.get(next.id) ?? 0) + 1
+        outsideEnds.set(next.id, n)
+        if (n > MAX_OUTSIDE_ENDS) park(next.id, `${n} builds ended on failures outside its code, the last: ${r.error ?? r.result}`)
+        else {
+          console.error(`  ${next.id}: the build ended on failures outside its code (${r.error ?? r.result}); it builds again on a healthy machine`)
+          await waitHealthy()
+        }
+      }
+      // A main line that is gone is the run's fault, not the ticket's: no build can start.
+      else if (r.result === 'refused' && /no main line/.test(r.error ?? '')) stuck ??= `${next.id}: refused: ${r.error}`
+      // A ticket a person archived or moved while it waited is no fault at all.
+      else if (r.result === 'refused' && /archived|is in \w+, not ready/.test(r.error ?? '')) return
+      // #build-watchdog: a build that broke parks its own ticket; the rest of the run goes on.
+      else if (r.result === 'refused' || r.result === 'error') park(next.id, `the build broke: ${r.error ?? r.result}`)
       else if (r.result !== 'green' && r.result !== 'stopped') {
         const why = `${r.result}${r.error ? `: ${r.error}` : ''}`
         park(next.id, why)
@@ -504,7 +522,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       }
     })()
       .catch((e) => {
-        stuck ??= `${next.id}: ${e instanceof Error ? e.message : String(e)}`
+        // #build-watchdog: an error the build did not catch parks its ticket, not the run.
+        park(next.id, `the build broke: ${e instanceof Error ? e.message : String(e)}`)
       })
       .finally(() => building.delete(next.id))
     return { ac, done }

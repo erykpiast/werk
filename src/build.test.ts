@@ -238,14 +238,33 @@ describe('werk build', () => {
     expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'cap', passes: 2 })
   })
 
-  test('a check that could not judge the code costs no pass, for the first three passes (#build-retry-cap)', async () => {
+  test('a check that could not judge the code costs no pass, and six such passes end the build (#build-router)', async () => {
     const { repo, id } = setup({ checks: '- `exit 127`' })
     const fake = judged([{ result: 'done' }])
     const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-    // Cap 1: three passes are free, the fourth counts and stops the build.
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 4 })
-    expect(passesOf(repo).map((x) => x.uncounted)).toEqual(['infra', 'infra', 'infra', undefined])
-    expect(boardOf(repo).tickets.get(id)).toMatchObject({ passes: 4, freePasses: 3 })
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 6 })
+    expect(passesOf(repo).map((x) => [x.failureRecord!.class, x.failureRecord!.charged])).toEqual(Array(6).fill(['infra', false]))
+    expect(boardOf(repo).tickets.get(id)).toMatchObject({ passes: 6, freePasses: 6 })
+    expect(boardOf(repo).tickets.get(id)!.reason).toBe('red at the retry cap')
+  })
+
+  test('the same failure on the same tree gets a fresh pass told so, and then the build stops (#build-router)', async () => {
+    const { repo, id } = setup({ checks: '- `false`' })
+    const fake = judged([{ result: 'done' }])
+    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '5', ...FAST])
+    // Pass 2 repeats pass 1: the fresh rung. Pass 3 repeats again: the stop rung.
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 3 })
+    expect(passesOf(repo).map((x) => x.rung)).toEqual([undefined, 'fresh', 'stop'])
+    const pass3 = fake.calls().find((c) => c.prompt.includes('You are pass 3 of'))!
+    expect(pass3.prompt).toContain('ended on the same code tree with the same failure as an earlier pass')
+  })
+
+  test('red tests that are red on the base commit too are masked, and the pass goes on to green (#build-baseline)', async () => {
+    const { repo, id } = setup({ checks: '- `printf "(fail) old flaky test\\n"; exit 1`' })
+    const fake = judged([{ files: { 'done.txt': '' } }])
+    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+    expect(passesOf(repo)[0].masked).toEqual(['old flaky test'])
   })
 
   test('a red static check stops the pass before the checks that run the code and before the grader (#build-stages)', async () => {
@@ -657,7 +676,9 @@ describe('werk build', () => {
       const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
       expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap' })
       const records = passesOf(repo)
-      expect(records.map((x) => x.failure)).toEqual(['grade', 'step'])
+      expect(records.slice(0, 2).map((x) => x.failure)).toEqual(['grade', 'step'])
+      // An answer with no JSON is the judge's defect, not the ticket's: it costs no pass.
+      expect(records[1].failureRecord).toMatchObject({ class: 'judge-defect', charged: false })
       // The re-ask answered kid; base stayed missing, so it judged nothing.
       expect((records[0] as any).grade.map((l: any) => l.card)).toEqual(['criterion-1', 'scope-line', 'kid'])
       expect((records[0] as any).gradeUnanswered).toEqual(['base'])
@@ -870,14 +891,14 @@ describe('werk build', () => {
       expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([expect.objectContaining({ ...cancel, werk_session: 'pass-1' })])
     })
 
-    test('a stall on every pass still stops at the cap, ended as silence', async () => {
+    test('a stall costs no pass, and a stall on every pass still ends the build, as silence (#build-router)', async () => {
       const { repo, id } = setup()
       const fake = judged([{ hangMs: 5000 }])
       const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', '--timeout', '20', '--silence', '0.3'])
       expect(r.code).toBe(1)
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'silence', passes: 2 })
-      expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'silence', passes: 2 })
-    })
+      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'silence', passes: 6 })
+      expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'silence', passes: 6, freePasses: 6 })
+    }, 30_000)
   })
 
   describe('the overseer (#lp-overseer-progress, #lp-overseer-asks)', () => {
@@ -1008,12 +1029,12 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
       expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
       const prompts = fake.calls().map((c) => c.prompt).filter((p) => p.includes('You are pass'))
       expect(prompts[1]).toContain('because the grader said a person must settle: the ticket asks for what #kid forbids')
-      expect(passesOf(repo).map((p) => p.free)).toEqual([true, undefined])
+      expect(passesOf(repo).map((p) => p.failureRecord?.class)).toEqual(['person-gap', undefined])
       const t = boardOf(repo).tickets.get(id)!
       expect(t).toMatchObject({ passes: 2, freePasses: 1 })
     })
 
-    test('a pass the next pass names a spec gap is given back to the ticket', async () => {
+    test('a cause the builder names is a hint in the failure record, and gives no pass back (#build-failure-record)', async () => {
       const { repo, id } = setup()
       const fake = judged([
         { match: 'You are pass 1 of', result: 'started' },
@@ -1021,18 +1042,9 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
         { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
       ])
       const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 3 })
-      expect(passesOf(repo).map((p) => p.freed)).toEqual([undefined, 1, undefined])
-      expect(boardOf(repo).tickets.get(id)!.freePasses).toBe(1)
-    })
-
-    test('a second free pass needs a proposal since the first, so a gap that keeps coming back meets the cap', async () => {
-      const { repo, id } = setup()
-      const always = { match: 'You are the grader', result: JSON.stringify([{ card: 'criterion-1', score: 2, gap: 'the ticket asks for what #kid forbids', person: true }]) }
-      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [always, ...JUDGES])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
       expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 2 })
-      expect(passesOf(repo).map((p) => p.free)).toEqual([true, undefined])
+      expect(passesOf(repo)[1].failureRecord).toMatchObject({ class: 'code', charged: true, hint: { cause: 'spec-gap' } })
+      expect(boardOf(repo).tickets.get(id)!.freePasses).toBe(0)
     })
   })
 
