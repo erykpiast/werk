@@ -13,7 +13,8 @@ export type PlanShape = {
   count: number
   /** The longest chain of blocked_by, as ticket numbers from the root. */
   longest: number[]
-  /** The ticket the most other tickets wait on, directly or through others, and how many. */
+  /** The ticket below a root that the most other tickets wait on, directly or through others,
+   *  and how many. */
   widest?: { num: number; waiting: number }
 }
 
@@ -51,7 +52,12 @@ export function planShape(tickets: ShapeTicket[]): PlanShape {
     visit(num)
     return out.size
   }
-  const widest = tickets.map((t) => ({ num: t.num, waiting: waitingOn(t.num) })).reduce<PlanShape['widest']>((a, b) => (!a || b.waiting > a.waiting ? b : a), undefined)
+  // A root — a ticket that waits on none — is the scaffold every path needs in a new project, so
+  // only a ticket in the middle of a chain counts as a bottleneck.
+  const widest = tickets
+    .filter((t) => t.blockedBy.some((b) => byNum.has(b)))
+    .map((t) => ({ num: t.num, waiting: waitingOn(t.num) }))
+    .reduce<PlanShape['widest']>((a, b) => (!a || b.waiting > a.waiting ? b : a), undefined)
   return { count: tickets.length, longest, ...(widest && widest.waiting ? { widest } : {}) }
 }
 
