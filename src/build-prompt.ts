@@ -130,7 +130,7 @@ function renderOne(f: FailureKind): string {
       return `The last check run failed. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
     case 'grade':
       return `The grader found an unmet acceptance criterion, a contradiction with a decided card, or work the ticket does not ask for:\n\n${f.lines
-        .map((l) => `- ${isCriterion(l.card) ? `acceptance ${l.card}` : l.card === SCOPE_LINE ? 'out of scope (remove it)' : l.card === UNRECORDED_LINE ? 'an unrecorded decision (propose a card for it)' : `#${l.card}`}, score ${l.score}/5: ${l.gap}`)
+        .map((l) => `- ${isCriterion(l.card) ? `acceptance ${l.card}` : l.card === SCOPE_LINE ? 'out of scope (remove it)' : l.card === UNRECORDED_LINE ? 'an unrecorded decision (record it as a decision)' : `#${l.card}`}, score ${l.score}/5: ${l.gap}`)
         .join('\n')}`
     case 'review':
       return `The quality review found blocking issues:\n\n${f.findings
@@ -157,25 +157,19 @@ function renderOne(f: FailureKind): string {
 }
 
 /** #st-build-missing-decision: the guideline and the commands of a decision pass. */
-export function decisionSection(cli: string, obligation: string, why: string): string {
+export function decisionSection(cli: string, ticketId: string, why: string): string {
   return `## This is a decision pass
 
 The loop made this pass a decision pass because ${why}. A failure that keeps coming back in a new form is usually a decision that no card above makes, not a bug. Fixing one more symptom will not end it.
 
-1. Name the question no card answers, in one sentence. Read the failures above and the cited cards again before you write it. Then search the map for its terms (\`${cli} search "<term>"\`), at least twice with different words. If a decided card answers it, or already states a rule that implies the answer, build to that card and propose nothing. A card that only adds a detail to an existing rule is not needed.
+1. Name the question no card answers, in one sentence. Read the failures above and the cited cards again before you write it. Then search the map for its terms (\`${cli} search "<term>"\`), at least twice with different words. If a decided card or a recorded decision answers it, build to that and record nothing.
 2. List the answers you can see: two to four.
-3. Pick one by this guideline, in order: the answer that is safest when it turns out wrong; deny by default; the least privilege that makes the ticket work; the smallest interface; no data deleted; the answer easiest to undo. When two answers are equal, pick the one that changes the fewest decided cards.
-4. Propose it, with the person as the one who decides. The card is a proposal: the person accepts it or discards it later, and you never accept it yourself.
+3. Pick one by this guideline, in order: the answer a careful engineer would recommend; the answer that is safest when it turns out wrong; deny by default; the least privilege that makes the ticket work; the smallest interface; no data deleted; the answer easiest to undo. When two answers are equal, pick the one that changes the fewest decided cards. Never stop to ask: no person is here.
+4. Record it. The person reviews it after the run; you never write a card for it.
 
-    ${cli} add <cited-card-id>-<short-slug> --title "<the answer, as a rule>" --why "<the question and why it matters>" --body "<the rule in full, and the guideline step that chose it>" --parent <the cited card it refines> --who you --obligation ${obligation}
-    ${cli} add <that-id>:opt0 --kind option --title "<a rejected answer>" --why_not "<why the guideline rejected it>"
-    ${cli} link <that-id>:opt0 <that-id> --type alternative_to
-    ${cli} link <that-id> <card-it-needs> --type depends_on --why "what the new card takes from the card it needs"
-    ${cli} kill <that-id> --form revisit --fallback <that-id>:opt0
-    ${cli} status <that-id> decided
+    ${cli} decide ${ticketId} --question "<the question>" --option "<an answer> — <what it gives>" --option "<a rejected answer> — <why the guideline rejected it>" --chosen "<the chosen answer, as written in its option>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --card <the cited card it refines>
 
-   Add one option for each rejected answer. The last command checks the card is complete and prints what is missing if it is not.
-5. Then build the ticket to that rule, all of it, not only the last finding. The grader and the reviewers judge the ticket against the card you proposed.`
+5. Then build the ticket to that rule, all of it, not only the last finding. The grader judges the ticket against the decision you recorded.`
 }
 
 export function buildPrompt(p: {
@@ -200,6 +194,10 @@ export function buildPrompt(p: {
   decision?: string
   /** The last pass repeated an earlier one: same tree, same failure (#build-router). */
   repeat?: string
+  /** The decisions agents made earlier in this run, as a section (#build-agent-decisions). */
+  decisions?: string
+  /** The board id of the ticket, for the command that records a decision. */
+  ticketId?: string
 }): string {
   const t = p.ticket
   const history =
@@ -261,21 +259,18 @@ A decided card that answers the question binds you the same as a cited card. Onl
 
 This build has a card obligation, \`${p.obligation}\`. Close it before you finish, in one of two ways.
 
-A. Each time you make a decision that no card gives — not a cited card, and not a card your search found — propose it as a card at the moment you make it. One card for each decision.
+A. Each time you make a decision that no card gives — not a cited card, not a card your search found, and not a decision listed above — record it at the moment you make it, and build on it. Never stop to ask: no person is here, and the person reviews every recorded decision after the run. Do not add, link or change cards yourself.
 
-Before each \`add\`, check that the card is new. Write its rule in one sentence. Search the map for the terms of that sentence and of your title, at least two searches with different words. Read every decided card that matches, and every proposed card of this ticket above. Then ask: does any of them already state this rule, or a rule that implies it? If one does, or if yours only adds a detail, a value, an exception, or a narrower case to that rule, do not propose a card. The code follows that card; name it in B. Propose only when the rule decides something that no existing card decides, and say in the \`--why\` which card is nearest and what it leaves open. Link that card with \`depends_on\` or refine it, and do not repeat its content.
+Pick the answer by this guideline, in order: the answer a careful engineer would recommend; the one that is safest when it turns out wrong; the easiest to undo; the smallest change; the closest to what the code already does. A list of values, a configuration, or the inside of one helper is not a decision.
 
-    ${cli} add <cited-card-id>-<short-slug> --title "..." --why "..." --body "..." --parent <the cited card it refines> --who me --obligation ${p.obligation}
-    ${cli} link <cited-card-id>-<short-slug> <card-it-needs> --type depends_on --why "what the new card takes from the card it needs"
+    ${cli} decide ${p.ticketId ?? '<ticket-id>'} --question "<the question no card answers>" --option "<an answer> — <what it gives>" --option "<another answer> — <why it loses>" --chosen "<the chosen answer, as written in its option>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --card <the cited card it refines>
 
-B. When every choice in your diff came from a cited card or from a card your search found, you made no new decision. Record it, and name those cards. Never write a card only to close the obligation. A list of values, a configuration, or the inside of one helper is not a decision.
+B. When every choice in your diff came from a cited card, a card your search found, or a recorded decision, record that, and name those cards.
 
     ${cli} followed ${p.obligation} --cards <card-id>,<card-id>
 
-The grader checks a record against your diff. A choice in the diff that none of the named cards gives fails the pass as an unrecorded decision.
-
-WERK_LOG is already set, so the card or the record lands in the project's map, not in this worktree.
-${p.decision ? `\n${decisionSection(cli, p.obligation, p.decision)}\n` : ''}
+WERK_LOG and WERK_BOARD are already set, so the decision or the record lands in the project's board and map, not in this worktree.
+${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}
 ## Last failure
 
 ${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure)}` : ''}`

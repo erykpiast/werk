@@ -23,6 +23,7 @@ import { RUN_PARALLEL, runPlan } from './run.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { setTarget, targetFor } from './target.ts'
 import { appendBoard, endUnfinishedWork, foldBoard, readBoard, restartLines, restartPlan, signalBuild, startRefusal } from './board.ts'
+import { nextDecisionId } from './decisions.ts'
 import { alive } from './board-routes.ts'
 import { planBlockers } from './plan-tickets.ts'
 import { psProbe } from './overseer.ts'
@@ -126,6 +127,11 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk followed <obligation-id>       close a build's card obligation with "no new decision" —
        --cards <id>,<id>...           see #werk-cli-followed. Each card must be decided and in
                                       the map. Refused when the obligation is unknown or closed
+  werk decide <ticket-id>             record a decision no card gives, made during a build —
+       --question "..." --rule "..."  see #build-agent-decisions. It goes on the board, shows on
+       --why "..." --chosen "<label>" the ticket and its plan, and becomes a proposed card when
+       [--option "<label> — <why>"]   the run ends
+       [--card <id>]
   werk inbox [--since <seq>] [-n 20]  read the notes you typed in the map
   werk convos                         every conversation: home card, session id, last activity
   werk recall <card|session|name>     read another conversation's transcript
@@ -1865,6 +1871,27 @@ switch (command) {
     }
     append('obligation.followed', { id, cards }, { actor: actor(flags) })
     console.log(`${id} closed: no new decision, follows ${cards.map((c) => `#${c}`).join(', ')}`)
+    break
+  }
+
+  case 'decide': {
+    // #build-agent-decisions: a builder records a decision no card gives, on the board. The
+    // person reviews it after the run; nothing waits for them.
+    const ticketId = positional[0] ?? fail('decide needs <ticket-id>')
+    const t = foldBoard(readBoard()).tickets.get(ticketId) ?? fail(`no ticket "${ticketId}" on the board`)
+    const question = str(flags, 'question') ?? fail('--question is required')
+    const rule = str(flags, 'rule') ?? fail('--rule is required: the chosen answer, as a rule in one sentence')
+    const reason = str(flags, 'why') ?? fail('--why is required: why the chosen answer wins')
+    const options = multi(rest, 'option').map((o) => {
+      const [label, ...why] = o.split(/\s+(?:—|--)\s+/)
+      return { label: label.trim(), why: why.join(' — ').trim() }
+    })
+    const chosen = str(flags, 'chosen') ?? options[0]?.label ?? fail('--chosen is required')
+    if (!options.some((o) => o.label === chosen)) options.unshift({ label: chosen, why: '' })
+    const cards = multi(rest, 'card').map(unhash).filter(Boolean)
+    const decision = nextDecisionId(t.decisions)
+    appendBoard('ticket.decision', { id: ticketId, decision, question, rule, options, chosen, reason, by: 'builder', source: 'builder', cards })
+    console.log(`${ticketId} ${decision}: ${rule}`)
     break
   }
 

@@ -112,6 +112,7 @@ export type AgentRole =
   | 'sysdiag-scout'
   | 'sysdiag-updater'
   | 'mark-reviewer'
+  | 'arbiter'
 
 /** #st-build-seam-role-env-reviewer-area: the role of the reviewer of one quality area, the word
  *  reviewer, a dash and the area's short word. The five reviewers of a pass run at once, so a
@@ -126,7 +127,8 @@ const SONNET = 'claude-sonnet-5-5'
  *  the builder; Sonnet for the narrow and mechanical roles. A role not named here gets the
  *  Claude Code default. */
 export function modelArgs(role: AgentRole): string[] {
-  if (role === 'spec-writer' || role === 'ticket-writer' || role === 'grader') return ['--model', OPUS]
+  // #build-arbiter: the arbiter's answer becomes a rule every later ticket holds to, so it is judged work.
+  if (role === 'spec-writer' || role === 'ticket-writer' || role === 'grader' || role === 'arbiter') return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
   if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author') return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]

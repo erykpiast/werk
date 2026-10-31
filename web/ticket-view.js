@@ -310,6 +310,30 @@ export function detailHTML(pipe, sel, { ref = (c) => `#${esc(c)}`, outputs = new
   return `<div class="detail"><div class="dh"><span class="st-${boxState(ps, b)}">${ico(boxState(ps, b))}</span><b>${esc(row.label)} · ${esc(b.label)}</b><span class="dim">${ST_LABEL[boxState(ps, b)]}</span><span class="m">${b.ms !== undefined ? `wall ${esc(wall(b.ms))}` : ''}</span></div><div class="db">${body}</div></div>`
 }
 
+/** #build-agent-decisions: the decisions agents made in a build, each drawn like a card of the
+ *  map: the rule as its title, the reason under it, the question, and every option weighed with
+ *  the chosen one ticked. A decision that became a proposed card links to it. `ticketOf` adds the
+ *  ticket's id, for the plan's list of every ticket's decisions. */
+export function decisionsHTML(decisions, { ref = (c) => `#${esc(c)}`, ticketOf = false } = {}) {
+  if (!decisions?.length) return ''
+  return `<div class="agent-decs">${decisions
+    .map((d) => {
+      const opts = (d.options ?? [])
+        .map((o) => `<li class="${o.label === d.chosen ? 'chosen' : ''}"><span class="ad-mark">${o.label === d.chosen ? '✓' : '·'}</span> ${esc(o.label)}${o.why ? ` <span class="dim">— ${esc(o.why)}</span>` : ''}</li>`)
+        .join('')
+      const who = d.by === 'arbiter' ? 'the arbiter' : 'the builder'
+      const foot = [ticketOf ? esc(d.ticket) : '', `by ${who}`, d.pass ? `pass ${d.pass}` : '', d.card ? `proposed as ${ref(d.card)}` : 'not on the map yet'].filter(Boolean).join(' · ')
+      return `<div class="agent-dec${d.blocking ? ' blocking' : ''}">
+        <div class="ad-title">${d.blocking ? '<span class="ad-q">question for you</span> ' : ''}${esc(d.rule)}</div>
+        ${d.reason ? `<div class="ad-why">${esc(d.reason)}</div>` : ''}
+        <div class="ad-question"><span class="dim">It answers:</span> ${esc(d.question)}</div>
+        ${opts ? `<ul class="ad-opts">${opts}</ul>` : ''}
+        <div class="ad-foot dim">${foot}</div>
+      </div>`
+    })
+    .join('')}</div>`
+}
+
 /** The whole section: the tabs, the selected row, then the details of the selected box. */
 export function buildHTML(t, pipe, state, ctx = {}) {
   if (!rowsOf(pipe).length) return noBuildHTML(t, !!pipe, !!pipe?.error)

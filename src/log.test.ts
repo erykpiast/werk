@@ -72,6 +72,17 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.column).toBe('blocked')
   })
 
+  test('a change to a cited card waits while the ticket\'s run is in progress, and holds the ticket at the first write after it (#build-map-pinned)', () => {
+    const { path, boardPath } = project()
+    // The test runner is a live process: it stands in for the run that holds x.
+    appendBoard('run.started', { run: 'x', pid: process.pid }, { path: boardPath })
+    append('node.retitled', { id: 'x', title: 'new' }, { path })
+    expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.column).toBe('ready')
+    appendBoard('run.ended', { run: 'x', end: 'gate' }, { path: boardPath })
+    append('note.added', { node: 'x', text: 'after the run' }, { path })
+    expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.heldBy).toBe('cited-changed')
+  })
+
   test('appendMany runs the watch once, on the whole batch', () => {
     const { path, boardPath } = project()
     appendMany([{ type: 'node.retitled', payload: { id: 'x', title: 'new' } }, { type: 'node.retitled', payload: { id: 'x', title: 'x' } }], path)

@@ -61,7 +61,20 @@ export function watchTickets(events: Event[], boardPath: string, source = ''): v
   try {
     const g = fold(events)
     const board = foldBoard(readBoard(boardPath))
+    // #build-map-pinned: a run builds against the map as it was when it started. A card change
+    // reaches the tickets of a run in progress only after the run ends, at the next map write.
+    const running = (id: string) => {
+      const pid = board.runs.get(board.tickets.get(id)?.run ?? '')?.pid
+      if (pid === undefined) return false
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
     for (const e of ticketWatch(g, board)) {
+      if ('id' in e.payload && running(e.payload.id)) continue
       if (e.type !== 'decision.changed') {
         appendBoard(e.type, e.payload, { path: boardPath })
         continue

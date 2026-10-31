@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ago, bannerHTML, blocksOf, boxDefault, buildHTML, defaultSel, detailHTML, esc, keepSel, miniHTML, noBuildHTML, pipelineHTML, rowsOf, rowState, stateOfTicket, statusOf, tabsHTML, wall } from '../web/ticket-view.js'
+import { ago, bannerHTML, blocksOf, boxDefault, buildHTML, decisionsHTML, defaultSel, detailHTML, esc, keepSel, miniHTML, noBuildHTML, pipelineHTML, rowsOf, rowState, stateOfTicket, statusOf, tabsHTML, wall } from '../web/ticket-view.js'
 
 const box = (key: string, state: string, extra: Record<string, unknown> = {}) => ({ key, kind: 'check', label: key, state, ...extra })
 const pass = (n: number, boxes: any[], extra: Record<string, unknown> = {}) => ({ pass: n, green: null, notes: [], boxes, columns: [{ title: 'Checks', keys: boxes.map((b) => b.key) }], ...extra })
@@ -223,5 +223,26 @@ describe('the build section', () => {
     expect(html).toContain('class="tabs"')
     expect(html).toContain('class="pipe"')
     expect(html).toContain('class="detail"')
+  })
+})
+
+describe('the decisions made by the agent (#build-agent-decisions)', () => {
+  const d = (o: Record<string, unknown> = {}) => ({ ticket: 'x/01', decision: 'd1', question: 'Where does the list live?', rule: 'The list lives in one file.', options: [{ label: 'One file', why: 'simplest' }, { label: 'A database', why: 'more parts' }], chosen: 'One file', reason: 'Smallest change.', by: 'builder', pass: 2, ...o })
+
+  test('each decision reads like a card: rule, reason, question, the options with the chosen one ticked', () => {
+    const html = decisionsHTML([d()])
+    expect(html).toContain('<div class="ad-title">The list lives in one file.</div>')
+    expect(html).toContain('Smallest change.')
+    expect(html).toContain('It answers:</span> Where does the list live?')
+    expect(html).toContain('<li class="chosen"><span class="ad-mark">✓</span> One file')
+    expect(html).toContain('by the builder · pass 2 · not on the map yet')
+  })
+
+  test('a carded decision links its card, a plan list names the ticket, and a question for the person stands out', () => {
+    const html = decisionsHTML([d({ card: 'kid-list', by: 'arbiter', blocking: true })], { ticketOf: true })
+    expect(html).toContain('x/01 · by the arbiter · pass 2 · proposed as #kid-list')
+    expect(html).toContain('agent-dec blocking')
+    expect(html).toContain('question for you')
+    expect(decisionsHTML([])).toBe('')
   })
 })

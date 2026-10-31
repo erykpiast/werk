@@ -15,6 +15,7 @@ import { dirname } from 'node:path'
 import { paths } from './project.ts'
 import type { CardPrint } from './ticket-watch.ts'
 import type { Stamp } from './stamp.ts'
+import type { AgentDecision } from './decisions.ts'
 
 /** The check name a cited-card change holds a ticket with (#st-ticket-watch). A later plan's
  *  record of the cited cards lifts it. */
@@ -25,7 +26,7 @@ export type Column = (typeof COLUMNS)[number]
 
 /** How one build session of a ticket ended. `died`: its process was gone with the session
  *  still open, and the server wrote the end (#st-build-died). */
-export type BuildEnd = 'green' | 'red' | 'cap' | 'stopped' | 'silence' | 'error' | 'died'
+export type BuildEnd = 'green' | 'red' | 'cap' | 'stopped' | 'silence' | 'error' | 'died' | 'question'
 
 /** The step of `werk plan` that runs now (#vi-board-plan). */
 export type PlanStep = 'spec' | 'tickets' | 'checks'
@@ -152,6 +153,13 @@ export type BoardEventMap = {
   'gate.waiting': { run: string; gate: Gate; tip: string; reason: string }
   /** A person passed the gate for the run tree at `tip`. */
   'gate.passed': { run: string; gate: Gate; tip: string }
+  /** An agent of the run made a decision no card gave (#build-agent-decisions). `id` is the
+   *  ticket whose build made it. */
+  'ticket.decision': { id: string } & Omit<AgentDecision, 'ticket' | 'at' | 'card'>
+  /** The run's end turned a decision into a proposed card on the map (#build-agent-decisions). */
+  'ticket.decision.carded': { id: string; decision: string; card: string }
+  /** The run ended and wrote what a person reviews at G2 (#build-run-digest). */
+  'run.digest': { run: string; text: string; merged: number; parked: number; decisions: number; questions: number }
 }
 
 export type BoardEventType = keyof BoardEventMap
@@ -234,6 +242,8 @@ export type Ticket = {
   proposals?: Record<string, CardPrint>
   /** The last change to those proposals that filed a follow-up, in words. */
   decisionChanged?: string
+  /** The decisions the agents of this ticket's builds made, in order (#build-agent-decisions). */
+  decisions: AgentDecision[]
 }
 
 export type RunState = {
@@ -245,6 +255,8 @@ export type RunState = {
   gates: Partial<Record<Gate, { waiting?: string; passed?: string; reason?: string }>>
   /** The last cards-cited result after a map change, if one was recorded. */
   cited?: { ok: boolean; detail: string }
+  /** The last digest the run wrote at its end (#build-run-digest). */
+  digest?: BoardEventMap['run.digest']
 }
 
 /** One card per planned subtree (#vi-board-plan). A later plan of the subtree takes the same
@@ -348,6 +360,7 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
           heldOutNotRun: [],
           conflicts: 0,
           conflictStreak: 0,
+          decisions: [],
         })
         break
       }
@@ -427,6 +440,22 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         const p = e.payload as BoardEventMap['ticket.proposals']
         const t = tickets.get(p.id)
         if (t) t.proposals = p.cards
+        break
+      }
+      case 'ticket.decision': {
+        const { id, ...d } = e.payload as BoardEventMap['ticket.decision']
+        tickets.get(id)?.decisions.push({ ticket: id, ...d, at: e.at })
+        break
+      }
+      case 'ticket.decision.carded': {
+        const p = e.payload as BoardEventMap['ticket.decision.carded']
+        const d = tickets.get(p.id)?.decisions.find((x) => x.decision === p.decision)
+        if (d) d.card = p.card
+        break
+      }
+      case 'run.digest': {
+        const p = e.payload as BoardEventMap['run.digest']
+        runOf(p.run).digest = p
         break
       }
       case 'ticket.decision-changed': {

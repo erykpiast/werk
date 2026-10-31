@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realp
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
+import { fold } from './fold.ts'
 import type { BoardEvent } from './board.ts'
 import { fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
@@ -128,22 +129,26 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     ])
   })
 
-  test('two unblocked tickets build at once; a build that stays red parks that ticket, and the run ends stuck when nothing else can go', async () => {
+  test('two unblocked tickets build at once; a build that stays red parks that ticket, and the run ends at G2 on its digest when nothing else can go (#build-run-digest)', async () => {
     const { repo, first, second } = setupRun({ second: {} })
     const fake = judged([{ result: 'no luck' }])
     const r = await runCli(repo, fake, ['run', 'r1', '--cap', '2', ...FAST])
-    expect(r.code).toBe(1)
+    expect(r.code).toBe(0)
     const out = JSON.parse(r.stdout)
-    expect(out.end).toBe('stuck')
-    // #st-build-stuck-park: the end names each stuck ticket.
-    expect(out.detail.split(' | ').sort()).toEqual([`${first} stuck: cap`, `${second} stuck: cap`])
+    expect(out.end).toBe('gate')
+    // #build-run-digest: the digest names each parked ticket.
+    const digest = boardOf(repo).runs.get('r1')!.digest!
+    expect(digest).toMatchObject({ merged: 0, parked: 2, decisions: 0 })
+    // The fixture's board titles are the ticket numbers.
+    expect(digest.text).toContain(`- ${first} 01 — stuck: cap`)
+    expect(digest.text).toContain(`- ${second} 02 — stuck: cap`)
     // #st-build-parallel: neither waited for the other.
     expect(out.builds.map((b: { ticket: string }) => b.ticket).sort()).toEqual([first, second])
     // Each is parked in blocked with the stuck hold, not left in building.
     for (const id of [first, second!]) {
       expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'blocked', passes: 2, heldBy: 'stuck', reason: 'stuck: cap' })
     }
-    expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'stuck' } })
+    expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'gate' } })
   })
 
   test('a build that ends on failures outside its code is built again, and parked only after it keeps ending that way (#build-watchdog)', async () => {
@@ -172,10 +177,10 @@ describe('werk run: the merge loop (#st-build-run)', () => {
       { match: 'Ticket: Bad', result: 'no luck' },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
-    expect(r.code).toBe(1)
+    expect(r.code).toBe(0)
     const out = JSON.parse(r.stdout)
-    expect(out.end).toBe('stuck')
-    expect(out.detail).toBe(`${bad} stuck: cap; 1 ticket(s) wait on it: ${needsBad}`)
+    expect(out.end).toBe('gate')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${bad} 01 — stuck: cap; 1 ticket(s) wait on it: ${needsBad}`)
     expect(out.merges).toEqual([expect.objectContaining({ ticket: good, green: true })])
     const b = boardOf(repo)
     expect(b.tickets.get(good)).toMatchObject({ column: 'done' })
@@ -199,8 +204,8 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     appendFileSync(join(repo, '.werk', 'board.jsonl'), JSON.stringify({ seq: 999, at: '', actor: 'agent', type: 'ticket.moved', payload: hold }) + '\n')
     const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' } }])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toMatchObject({ end: 'blocked', detail: `${second} is held by the failed set check blocked_by` })
+    expect(JSON.parse(r.stdout)).toMatchObject({ end: 'gate' })
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${second} 02 — blocked`)
     expect(boardEvents(repo).some((e) => e.type === 'ticket.build.started' && (e.payload as { id: string }).id === second)).toBe(false)
   })
 
@@ -487,7 +492,8 @@ Then the item is kept`
         { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
       ])
       const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-      expect(JSON.parse(r.stdout).end).toBe('heldout')
+      // #build-run-digest: a held-out set that is not green is evidence at G2, not a stop.
+      expect(JSON.parse(r.stdout).end).toBe('gate')
       expect(fake.calls().some((c) => c.prompt.includes('You are the binder'))).toBe(false)
       const heldout = boardEvents(repo).find((e) => e.type === 'ticket.heldout')!.payload as { green: boolean; binderErrors: string[]; followUps?: string[] }
       expect(heldout).toMatchObject({ id: first, green: false })
@@ -538,7 +544,7 @@ Then the item is kept`
     expect(calls.find((c) => c.prompt.includes('You are pass'))!.prompt).not.toContain('Scenario:')
   })
 
-  test('a binder that changes the product voids its report; a binder error files no follow-up and needs a person', async () => {
+  test('a binder that changes the product voids its report; a binder error files no follow-up, and the digest shows it at G2', async () => {
     const { repo } = setupRun()
     const fake = judged([
       { match: 'You are the step author', result: STEPS },
@@ -547,9 +553,9 @@ Then the item is kept`
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(r.code).toBe(1)
     const out = JSON.parse(r.stdout)
-    expect(out.end).toBe('heldout')
+    expect(out.end).toBe('gate')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- not run: 01.2 an item is kept: the item is gone after a restart')
     const heldout = boardEvents(repo).filter((e) => e.type === 'ticket.heldout').map((e) => e.payload as { green: boolean; binderErrors: string[]; followUps?: string[] })
     expect(heldout[0].binderErrors[0]).toContain('changed files outside .werk-heldout/: done.txt')
     expect(heldout.at(-1)!.binderErrors).toEqual(['01.2 an item is kept: the item is gone after a restart'])
@@ -653,8 +659,7 @@ Then the item is kept`
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
-    expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout).end).toBe('stuck')
+    expect(JSON.parse(r.stdout).end).toBe('gate')
     expect(fake.calls().filter((c) => c.prompt.includes('## Steps that stay red'))).toHaveLength(1)
     const followUp = [...boardOf(repo).tickets.values()].find((t) => t.followUpOf === first)!
     expect(followUp).toMatchObject({ column: 'blocked', heldBy: 'stuck', archived: false })
@@ -715,7 +720,7 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
     const person = await runCli(repo, fake, ['gate', 'r1', 'approve', '--actor', 'you'])
     expect(person.code).toBe(0)
     expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'gate.passed', actor: 'you', payload: { run: 'r1', gate: 'G2', tip } })
-    expect(boardOf(repo).runs.get('r1')).toEqual({ tier: 'feature', gates: { G2: { waiting: tip, passed: tip, reason: expect.any(String) } } })
+    expect(boardOf(repo).runs.get('r1')).toMatchObject({ tier: 'feature', gates: { G2: { waiting: tip, passed: tip, reason: expect.any(String) } } })
     const after = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(after.stdout).end).toBe('done')
   })
@@ -744,7 +749,7 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
     expect(JSON.parse((await runCli(repo, fake, ['run', 'r1', ...FAST])).stdout).end).toBe('done')
   })
 
-  test('G2 does not open while a held-out step is red', async () => {
+  test('G2 opens on the digest while a held-out step is not green, and the digest shows the step (#build-run-digest)', async () => {
     const { repo } = setupRun()
     const fake = judged([
       { match: 'You are the step author', result: 'Given a\nWhen b\nThen c' },
@@ -752,7 +757,22 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
-    expect(JSON.parse(r.stdout).end).toBe('heldout')
-    expect(boardEvents(repo).some((e) => e.type === 'gate.waiting')).toBe(false)
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(boardEvents(repo).some((e) => e.type === 'gate.waiting')).toBe(true)
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('not run: 01.1')
+  })
+
+  test("an agent's decision becomes a proposed card on the map when the run ends, and the digest lists it (#build-agent-decisions)", async () => {
+    const { repo, first } = setupRun()
+    const decide = `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --rule "The list lives in one file per project." --why "It is the smallest change." --card kid`
+    const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decide] }])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    const d = boardOf(repo).tickets.get(first)!.decisions
+    expect(d).toEqual([expect.objectContaining({ decision: 'd1', by: 'builder', chosen: 'One file', card: 'kid-list-lives-one-file' })])
+    const g = fold(readJsonl(join(repo, '.werk', 'log.jsonl')))
+    expect(g.nodes.get('kid-list-lives-one-file')).toMatchObject({ title: 'The list lives in one file per project.', why: 'It is the smallest change.', proposed: true })
+    expect(g.nodes.get('kid-list-lives-one-file:opt0')).toMatchObject({ kind: 'option', title: 'A database', why_not: 'more moving parts' })
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`${first} d1: The list lives in one file per project. (the builder answered: Where does the list live?) — proposed as #kid-list-lives-one-file`)
   })
 })

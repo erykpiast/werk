@@ -109,7 +109,8 @@ describe('werk build', () => {
     expect(first).toContain('Kid body.')
     expect(first).toContain('Base body.')
     expect(first).toContain('Keep it in memory — rejected because it is lost on restart')
-    expect(first).toContain('--obligation build-B1')
+    expect(first).toContain('This build has a card obligation, `build-B1`.')
+    expect(first).toContain(`werk decide ${id} --question`)
     // A pipeline prompt is generic: no werk card ids that a builder could mistake for its own.
     expect(first).not.toMatch(/#(st|lp|werk)-/)
     expect(second).not.toContain('You are the grader')
@@ -199,27 +200,25 @@ describe('werk build', () => {
     expect(fold(events).obligations.get('build-B1')).toMatchObject({ ticket: id, cites: ['kid'], cards: ['kid-file'] })
   })
 
-  test('a "no new decision" record closes the obligation, and the grader checks the diff against the named cards (#st-build-card)', async () => {
+  test('a "no new decision" record closes the obligation, and the grader checks the diff against the named cards as advice (#st-build-card, #build-unrecorded-advisory)', async () => {
     const { repo, id } = setup()
     const follow = `werk followed build-B1 --cards kid`
     const lines = (unrecorded: number) =>
       JSON.stringify(['criterion-1', 'scope-line', 'unrecorded-decision', 'kid', 'base'].map((card) => ({ card, score: card === 'unrecorded-decision' ? unrecorded : 4, gap: card === 'unrecorded-decision' && unrecorded < 4 ? 'picked a file format no named card gives' : '' })))
-    // Pass 1 records "no new decision" and the grader finds an unrecorded choice. Pass 2 is green.
+    // Pass 1 records "no new decision" and the grader finds an unrecorded choice: advice only,
+    // so the pass is green and the line stays on its record for the digest.
     const fake = judged(
-      [
-        { match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' }, sh: [follow] },
-        { match: 'You are pass 2 of', files: { 'done2.txt': 'ok\n' } },
-      ],
-      [{ match: 'You are the grader', times: 1, result: lines(2) }, { match: 'You are the grader', result: lines(4) }, JUDGES[1]],
+      [{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' }, sh: [follow] }],
+      [{ match: 'You are the grader', times: 1, result: lines(2) }, JUDGES[1]],
     )
     const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
     const o = fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).obligations.get('build-B1')!
     expect(o).toMatchObject({ followed: ['kid'], cards: [] })
     const graders = fake.calls().filter((c) => c.prompt.includes('You are the grader'))
     expect(graders[0]!.prompt).toContain('"unrecorded-decision"')
     expect(graders[0]!.prompt).toContain('## Cards the builder named')
-    expect(fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt).toContain('an unrecorded decision (propose a card for it), score 2/5: picked a file format no named card gives')
+    expect((passesOf(repo)[0] as any).grade.find((l: any) => l.card === 'unrecorded-decision')).toMatchObject({ score: 2, gap: 'picked a file format no named card gives' })
   })
 
   test('a build with no record gets no unrecorded-decision line', async () => {
@@ -1003,7 +1002,7 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
     expect(prompts[1]).not.toContain('This is a decision pass')
     expect(prompts[2]).toContain('## This is a decision pass')
     expect(prompts[2]).toContain('because a pass named a spec gap as the cause of a failure: no card says where the list lives')
-    expect(prompts[2]).toContain('--who you --obligation build-B1')
+    expect(prompts[2]).toContain(`werk decide ${id} --question "<the question>"`)
     expect(passesOf(repo).map((p) => p.decision)).toEqual([undefined, undefined, 'a pass named a spec gap as the cause of a failure: no card says where the list lives'])
   })
 
@@ -1032,6 +1031,31 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
       expect(passesOf(repo).map((p) => p.failureRecord?.class)).toEqual(['person-gap', undefined])
       const t = boardOf(repo).tickets.get(id)!
       expect(t).toMatchObject({ passes: 2, freePasses: 1 })
+    })
+
+    test('the arbiter answers a gap the grader says needs a decision; the answer is on the board, and the next pass and grader hold to it (#build-arbiter)', async () => {
+      const { repo, id } = setup()
+      const ruling = { rule: 'The list keeps the order items were added in.', options: [{ label: 'Insertion order', why: 'what the code does now' }, { label: 'Sorted by name', why: 'a second rule to keep' }], chosen: 'Insertion order', reason: 'It is the smallest change.', cards: ['kid'], blocking: false }
+      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES])
+      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
+      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const arbiter = fake.calls().find((c) => c.role === 'arbiter')!
+      expect(arbiter.prompt).toContain('the ticket asks for what #kid forbids')
+      expect(boardOf(repo).tickets.get(id)!.decisions).toEqual([expect.objectContaining({ decision: 'd1', rule: ruling.rule, chosen: 'Insertion order', by: 'arbiter', source: 'grader', cards: ['kid'], pass: 1 })])
+      const pass2 = fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt
+      expect(pass2).toContain('## Decisions made during this run')
+      expect(pass2).toContain(`${id} d1: The list keeps the order items were added in.`)
+      const grader2 = fake.calls().filter((c) => c.prompt.includes('You are the grader')).at(-1)!.prompt
+      expect(grader2).toContain(`${id} d1: The list keeps the order items were added in.`)
+    })
+
+    test('a question the arbiter can rank no option for ends the build on that question (#build-arbiter)', async () => {
+      const { repo, id } = setup()
+      const ruling = { rule: 'Needs the payment provider account', options: [{ label: 'Wait for the account', why: '' }], chosen: 'Wait for the account', reason: 'No account exists.', cards: ['kid'], blocking: true }
+      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES])
+      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'question', passes: 1 })
+      expect(boardOf(repo).tickets.get(id)!.decisions[0]).toMatchObject({ blocking: true })
     })
 
     test('a cause the builder names is a hint in the failure record, and gives no pass back (#build-failure-record)', async () => {

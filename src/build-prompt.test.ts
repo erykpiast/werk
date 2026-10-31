@@ -78,33 +78,32 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
     expect(brief()).toContain('by id and title:\n\n(none)')
   })
 
-  test('a decision pass searches the map before it proposes (#st-build-missing-decision)', () => {
-    const p = brief({ decision: 'the grader failed the same area twice' })
+  test('a decision pass searches the map, then records its answer on the board (#st-build-missing-decision, #build-agent-decisions)', () => {
+    const p = brief({ decision: 'the grader failed the same area twice', ticketId: 'r1/01' })
     expect(p).toContain('## This is a decision pass')
     expect(p).toContain('because the grader failed the same area twice')
-    expect(p).toContain('If a decided card answers it, or already states a rule that implies the answer, build to that card and propose nothing.')
-    expect(p).toContain('--obligation build-B1')
+    expect(p).toContain('If a decided card or a recorded decision answers it, build to that and record nothing.')
+    expect(p).toContain('werk decide r1/01 --question')
+    expect(p).toContain('Never stop to ask: no person is here.')
+    expect(p).not.toContain('werk add')
   })
 
-  test('a proposal is checked against the map for a card that already states the rule', () => {
-    const p = brief({})
-    expect(p).toContain('Before each `add`, check that the card is new.')
-    expect(p).toContain('only adds a detail, a value, an exception, or a narrower case')
-    expect(p).toContain('what it leaves open')
-  })
-
-  test('the brief offers both ways to close the obligation, and says a record is checked (#st-build-card)', () => {
-    const p = brief({})
+  test('the brief offers both ways to close the obligation, and a builder never writes a card (#st-build-card, #build-agent-decisions)', () => {
+    const p = brief({ ticketId: 'r1/01' })
     expect(p).toContain('A. Each time you make a decision that no card gives')
+    expect(p).toContain('werk decide r1/01')
+    expect(p).toContain('Do not add, link or change cards yourself.')
     expect(p).toContain('B. When every choice in your diff came from a cited card')
     expect(p).toContain('followed build-B1 --cards <card-id>,<card-id>')
-    expect(p).toContain('fails the pass as an unrecorded decision')
-    expect(p).not.toContain('owes the decision map at least one card')
   })
 
-  test('the unrecorded-decision grade line tells the pass to propose a card', () => {
+  test('the decisions of the run so far reach the brief (#build-agent-decisions)', () => {
+    expect(brief({ decisions: '## Decisions made during this run\n\n- r1/01 d1: Lists are sorted by name.' })).toContain('- r1/01 d1: Lists are sorted by name.')
+  })
+
+  test('the unrecorded-decision grade line tells the pass to record a decision', () => {
     const f: Failure = { kind: 'grade', lines: [{ card: 'unrecorded-decision', score: 2, gap: 'a file format no card gives' }] }
-    expect(renderFailure(f)).toContain('- an unrecorded decision (propose a card for it), score 2/5: a file format no card gives')
+    expect(renderFailure(f)).toContain('- an unrecorded decision (record it as a decision), score 2/5: a file format no card gives')
   })
 
   test('the out-of-scope grade line tells the pass to remove the work', () => {
@@ -171,7 +170,7 @@ describe('buildPrompt', () => {
     expect(p).toContain('Kid body.')
     expect(p).toContain('## Options that were weighed and rejected\n\n(none)')
     expect(p).toContain('- `make test`\n- `make lint`')
-    expect(p).toContain('--obligation build-B1')
+    expect(p).toContain('This build has a card obligation, `build-B1`.')
     expect(p).toContain('\n    werk search "<term>"')
     expect(p).not.toContain(process.execPath)
     expect(p).not.toContain('cli.ts')

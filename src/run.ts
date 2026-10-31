@@ -56,6 +56,9 @@ import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph } from './types.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
+import { cardDecisions } from './decision-cards.ts'
+import { digestOf } from './digest.ts'
+import { foldPasses, readPipeline } from './pipeline.ts'
 
 export { lastHeldout, mergeFailure } from './run-state.ts'
 
@@ -654,29 +657,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     }
     if (stuck) return end('stuck', stuck)
 
-    const blocked = pick('blocked')
-    if (blocked.length) {
-      // #st-build-stuck-park: the run ends with each stuck ticket and what waits on it.
-      const all = mine().all
-      const parked = blocked.filter((t) => t.heldBy === STUCK_HOLD)
-      if (parked.length) {
-        const behind = (t: Ticket) => {
-          const waiting = dependentsOf(all, t.id).filter((id) => all.find((x) => x.id === id)?.column !== 'done')
-          return waiting.length ? `; ${waiting.length} ticket(s) wait on it: ${waiting.join(', ')}` : ''
-        }
-        return end('stuck', parked.map((t) => `${t.id} ${t.reason ?? 'is stuck'}${behind(t)}`).join(' | '))
-      }
-      const why = (t: Ticket) => (t.heldBy ? `${t.id} is held by the failed set check ${t.heldBy}` : `${t.id} waits on ${t.openBlockers.join(', ')}`)
-      return end('blocked', blocked.map(why).join('; '))
-    }
-
-    // #st-g2-heldout: build ends when every ticket is merged and every held-out step is green.
-    if (heldoutSteps().length === 0) return g2('every ticket is merged; the run has no held-out step')
+    // A red held-out result with no open follow-up: run the set once more on the final tree, so
+    // the digest holds the evidence of the tree a person reviews.
     const last = lastHeldout(readBoard(boardPath), mine().all)
-    if (last?.green) return g2('every ticket is merged and every held-out step is green')
-    // A red result with no open follow-up: run the set once more on the final tree. A step
-    // the binder still cannot bind needs a person.
-    if (!rechecked) {
+    if (heldoutSteps().length && pick('done').length && !last?.green && !rechecked) {
       rechecked = true
       // The result belongs to the last merge, so lastHeldout finds it on the tip.
       const lastId = lastMerged(readBoard(boardPath), mine().all)
@@ -684,7 +668,31 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       await heldout(after, `final-${Date.now()}`)
       continue
     }
-    return end('heldout', (last?.binderErrors ?? []).join('; ') || 'the held-out set is not green')
+    return finish()
+  }
+
+  /** #build-run-digest: nothing can build or merge any more. The run waited for no person on
+   *  the way, and it waits now only at G2: every decision the agents made becomes a proposed
+   *  card (#build-agent-decisions), and the digest says what merged, what is parked and why, and
+   *  what the held-out set showed. */
+  async function finish(): Promise<RunResult> {
+    const logPath = opts.logPath ?? paths.log
+    const cards = cardDecisions(cwd, { logPath, boardPath, tickets: mine().all })
+    if (cards.length) console.error(`  ${cards.length} decision(s) of the run proposed as cards: ${cards.map((c) => `#${c}`).join(', ')}`)
+    const all = mine().all
+    const d = digestOf({
+      run,
+      tickets: all,
+      events: readBoard(boardPath),
+      passes: foldPasses(readPipeline(pipelinePath)),
+      heldout: lastHeldout(readBoard(boardPath), all),
+      behind: (id) => dependentsOf(all, id).filter((x) => all.find((t) => t.id === x)?.column !== 'done'),
+    })
+    mkdirSync(join(cwd, '.werk', 'runs'), { recursive: true })
+    writeFileSync(join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-digest.md`), d.text)
+    board('run.digest', { run, ...d })
+    console.error(d.text)
+    return g2(`${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}`)
   }
 }
 

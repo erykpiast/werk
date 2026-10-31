@@ -1,0 +1,103 @@
+/**
+ * The run digest: what a person reads at G2 after a run that nobody watched. See
+ * #build-run-digest.
+ *
+ * A run no longer stops for a person. It ends when every ticket is merged or parked, and G2
+ * opens on this digest: what merged, what is parked and why, every decision the agents made,
+ * every test that merged red because it was red on the base too, the held-out evidence, and
+ * the run's measures under the pipeline code that ran it.
+ *
+ * Pure: it reads the run's tickets, the board's events and the pass records.
+ */
+import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
+import type { PassFacts } from './pipeline.ts'
+import { decisionLine } from './decisions.ts'
+import { stampLabel } from './stamp.ts'
+import type { Stamp } from './stamp.ts'
+
+export type Digest = { text: string; merged: number; parked: number; decisions: number; questions: number }
+
+const money = (n: number) => `$${n.toFixed(2)}`
+
+export function digestOf(o: {
+  run: string
+  tickets: Ticket[]
+  events: BoardEvent[]
+  passes: PassFacts[]
+  heldout?: BoardEventMap['ticket.heldout']
+  /** What waits behind each parked ticket. */
+  behind: (id: string) => string[]
+}): Digest {
+  const ids = new Set(o.tickets.map((t) => t.id))
+  const mine = o.events.filter((e) => ids.has((e.payload as { id?: string }).id ?? '') || (e.payload as { run?: string }).run === o.run)
+  const cost = new Map<string, number>()
+  const stamps = new Set<string>()
+  for (const e of mine) {
+    if (e.type === 'ticket.build.ended') {
+      const p = e.payload as BoardEventMap['ticket.build.ended']
+      cost.set(p.id, (cost.get(p.id) ?? 0) + (p.costUsd ?? 0))
+    }
+    const s = (e.payload as { stamp?: Stamp }).stamp
+    if ((e.type === 'run.started' || e.type === 'ticket.build.started') && s) stamps.add(stampLabel(s))
+  }
+  const merged = o.tickets.filter((t) => t.column === 'done')
+  const parked = o.tickets.filter((t) => t.column === 'blocked' && t.heldBy === 'stuck')
+  const waiting = o.tickets.filter((t) => t.column !== 'done' && !parked.includes(t))
+  const decisions = o.tickets.flatMap((t) => t.decisions)
+  const questions = decisions.filter((d) => d.blocking)
+  const passes = o.passes.filter((p) => ids.has(p.ticket))
+  const red = passes.filter((p) => !p.green)
+  const charged = red.filter((p) => p.failureRecord?.charged !== false)
+  const repeats = passes.filter((p) => p.rung)
+  const masked = [...new Set(passes.flatMap((p) => (Array.isArray(p.masked) ? (p.masked as string[]) : [])))]
+  const total = [...cost.values()].reduce((a, b) => a + b, 0)
+  const classes = new Map<string, number>()
+  for (const p of red) {
+    const c = p.failureRecord?.class ?? 'unclassified'
+    classes.set(c, (classes.get(c) ?? 0) + 1)
+  }
+  const ticketLine = (t: Ticket) => `- ${t.id} ${t.title} — ${t.passes} pass${t.passes === 1 ? '' : 'es'}, ${money(cost.get(t.id) ?? 0)}`
+
+  const lines = [
+    `# Run ${o.run}`,
+    '',
+    `${merged.length} merged, ${parked.length} parked, ${waiting.length} waiting, ${decisions.length} decision${decisions.length === 1 ? '' : 's'} made by agents${questions.length ? `, ${questions.length} open question${questions.length === 1 ? '' : 's'}` : ''}. Cost ${money(total)}. Pipeline ${[...stamps].join(', ') || 'unstamped'}.`,
+    '',
+  ]
+  if (questions.length) {
+    lines.push('## Questions only you can answer', '', ...questions.map((d) => `- ${d.ticket}: ${d.question}`), '')
+  }
+  if (parked.length) {
+    lines.push(
+      '## Parked',
+      '',
+      ...parked.map((t) => {
+        const w = o.behind(t.id)
+        return `- ${t.id} ${t.title} — ${t.reason ?? 'stuck'}${w.length ? `; ${w.length} ticket(s) wait on it: ${w.join(', ')}` : ''}`
+      }),
+      '',
+    )
+  }
+  lines.push(`## Decisions the agents made`, '', ...(decisions.length ? decisions.map((d) => `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : ''}`) : ['None.']), '')
+  if (merged.length) lines.push('## Merged', '', ...merged.map(ticketLine), '')
+  if (waiting.length) lines.push('## Not built', '', ...waiting.map((t) => `- ${t.id} ${t.title} — ${t.column}${t.openBlockers.length ? `, waits on ${t.openBlockers.join(', ')}` : ''}`), '')
+  if (masked.length) lines.push('## Tests that merged red', '', 'Each was red on the base commit too, under the same load, so no ticket answered for it.', '', ...masked.map((m) => `- ${m}`), '')
+  lines.push('## Held-out evidence', '')
+  if (!o.heldout) lines.push('No held-out run on the last merge.', '')
+  else {
+    lines.push(o.heldout.green ? 'Every step ran green on the last merge.' : `${o.heldout.failed?.length ?? 0} step(s) red and ${o.heldout.binderErrors?.length ?? 0} not run on the last merge.`, '')
+    for (const f of o.heldout.failed ?? []) lines.push(`- red: ${f}`)
+    for (const f of o.heldout.binderErrors ?? []) lines.push(`- not run: ${f}`)
+    lines.push('')
+  }
+  lines.push(
+    '## Measures',
+    '',
+    `- passes: ${passes.length}, red ${red.length}, charged ${charged.length}`,
+    `- red passes by class: ${[...classes].map(([c, n]) => `${c} ${n}`).join(', ') || 'none'}`,
+    `- passes that repeated an earlier tree and failure: ${repeats.length}`,
+    `- cost per merged ticket: ${merged.length ? money(total / merged.length) : 'n/a'}`,
+    '',
+  )
+  return { text: lines.join('\n'), merged: merged.length, parked: parked.length, decisions: decisions.length, questions: questions.length }
+}

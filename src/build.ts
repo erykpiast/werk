@@ -50,6 +50,9 @@ import { classify, envSignature, moneyCeiling, nextRung, redTestsIn } from './fa
 import type { FailureRecord, Rung } from './failure-record.ts'
 import { baseRedTests, noteRedTests, recurring } from './check-baseline.ts'
 import { isTransientGit } from './git-transient.ts'
+import { arbitrate } from './arbiter.ts'
+import { decisionsSection, nextDecisionId } from './decisions.ts'
+import type { AgentDecision } from './decisions.ts'
 import { reviewers } from './review.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
@@ -104,6 +107,9 @@ export type GateContext = {
   /** The last failed grade of this build: the grader checks those gaps and regressions only
    *  (#st-grade-converge). */
   earlier?: GradeLine[]
+  /** The decisions agents made earlier in this run, as a section of the prompt
+   *  (#build-agent-decisions). The judge holds the diff to them as to decided cards. */
+  decisions?: string
   pass: number
   session: Session
 }
@@ -334,6 +340,27 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     })
   }
 
+  /** #build-agent-decisions: every decision the agents of this ticket's run made so far, read
+   *  from the board as it is now, so a decision of one ticket binds the next. */
+  const runDecisions = (): AgentDecision[] =>
+    [...foldBoard(readBoard(boardPath)).tickets.values()]
+      .filter((t) => t.run === run)
+      .flatMap((t) => t.decisions)
+      .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
+  /** #build-arbiter: answer each gap the grader says needs a decision, and record the answer
+   *  on the board. Returns the question no option could answer, if one could not. */
+  const arbitrateGaps = async (gaps: string[], pass: number): Promise<string | undefined> => {
+    for (const [i, gap] of gaps.entries()) {
+      const made = foldBoard(readBoard(boardPath)).tickets.get(id)?.decisions ?? []
+      const r = await arbitrate(session, `arbiter-${pass}-${i + 1}`, { question: gap, source: 'grader', ticket, cards: brief.cards, made: runDecisions() })
+      const { fallback: _f, ...ruling } = r
+      board('ticket.decision', { id, decision: nextDecisionId(made), ...ruling, by: 'arbiter', source: 'grader', pass })
+      console.error(`  arbiter: ${ruling.blocking ? 'cannot answer' : ruling.rule}`)
+      if (ruling.blocking) return gap
+    }
+    return undefined
+  }
+
   // A fresh directory per build: two repositories may use the same loop run name.
   const worktree = mkdtempSync(join(tmpdir(), `werk-build-wt-${loopRun}-`))
   const branch = `werk-build/${loopRun}`
@@ -437,7 +464,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       role: extra.role,
       onlyTools: extra.onlyTools,
       logPath: transcript,
-      env: { WERK_LOG: logPath },
+      // #build-agent-decisions: the board too, so a builder records its decisions there.
+      env: { WERK_LOG: logPath, WERK_BOARD: resolve(boardPath) },
       onAsk: extra.onAsk,
       instructions: extra.instructions,
       inflight: ov?.inflight,
@@ -506,6 +534,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     const ladder = new Map<string, Rung[]>(priorFingerprints(readBoard(boardPath), id).map((f) => [f, []]))
     /** Why the build stops before its budget is used: no progress, or the money ceiling. */
     let stopWhy: string | undefined
+    /** #build-arbiter: the question the arbiter could rank no option for. The build ends on it. */
+    let question: string | undefined
     /** The note the next pass reads when its last pass repeated an earlier one. */
     let repeat: string | undefined
     // #build-budget-money: the money this ticket may spend across its builds.
@@ -522,7 +552,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       const passStart = started('pass', { pass })
       looping = undefined
       const proposed = proposalsNow()
-      const agent = await session(`pass-${pass}`, buildPrompt({ ...brief, pass, base, lastFailure, resumed, proposed, decision, repeat }), BUILDER_TOOLS, { role: 'builder', onAsk, instructions: true })
+      const agent = await session(`pass-${pass}`, buildPrompt({ ...brief, pass, base, lastFailure, resumed, proposed, decision, repeat, ticketId: id, decisions: decisionsSection(runDecisions()) }), BUILDER_TOOLS, { role: 'builder', onAsk, instructions: true })
       if (agent.stopped && looping === undefined) {
         end = 'stopped'
         break
@@ -629,7 +659,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           // the proposals of this very pass included.
           const judged = [...brief.cards, ...proposalsNow()]
           const followed = recordedCards(followedNow(), proposalsNow())
-          const runGate = (gate: Gate) => gate({ worktree, base, ticket, stories: gateStories, judged, ...(followed ? { followed } : {}), ...(earlier ? { earlier } : {}), pass, session })
+          const made = decisionsSection(runDecisions())
+          const runGate = (gate: Gate) => gate({ worktree, base, ticket, stories: gateStories, judged, ...(followed ? { followed } : {}), ...(earlier ? { earlier } : {}), ...(made ? { decisions: made } : {}), pass, session })
           besideOut = (await runStage(stages.run, Promise.all(gates.map(runGate)))) ?? []
           const checks = [...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!)
           const redNow = checks.some((c) => !c.ok)
@@ -700,6 +731,15 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         record.failureRecord = rec
         console.error(`  failure record: ${rec.class}${rec.charged ? ', charged' : ', not charged'} — ${rec.why}`)
       }
+      // #build-arbiter: a gap the grader says needs a decision gets one now, from the arbiter,
+      // and the next pass builds on it. Only a question no option can answer stops the build.
+      if (rec?.class === 'person-gap') {
+        const open = await arbitrateGaps(personGaps(failure), pass)
+        if (open) {
+          stopWhy = `a question no option answers: ${open}`
+          question = open
+        }
+      }
       // #build-router: only the ticket's own fault costs a pass of its budget.
       if (rec?.charged) charged++
       else if (rec) uncharged++
@@ -741,8 +781,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     // them still stops the build, so the ticket never moves to merging.
     if (end === 'green' && archived()) end = 'stopped'
     if (end === 'cap' && lastFailure?.kind === 'silence') end = 'silence'
+    if (end === 'cap' && question) end = 'question'
     if ((end === 'cap' || end === 'silence') && !stopWhy && uncharged >= MAX_UNCHARGED) result.outside = true
-    if (end === 'cap') detail = stopWhy ?? (uncharged >= MAX_UNCHARGED ? `${uncharged} passes failed for reasons outside the ticket, last failure: ${lastFailure?.kind}` : `${charged} charged passes${uncharged ? `, and ${uncharged} more not charged` : ''}, last failure: ${lastFailure?.kind}`)
+    if (end === 'cap' || end === 'question') detail = stopWhy ?? (uncharged >= MAX_UNCHARGED ? `${uncharged} passes failed for reasons outside the ticket, last failure: ${lastFailure?.kind}` : `${charged} charged passes${uncharged ? `, and ${uncharged} more not charged` : ''}, last failure: ${lastFailure?.kind}`)
   } catch (e) {
     end = 'error'
     detail = e instanceof Error ? e.message : String(e)

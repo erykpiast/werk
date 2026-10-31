@@ -6,8 +6,6 @@
  * graph's card obligations (#st-build-card), and the follow-up is ticket text.
  */
 import type { Failure, NamedCause } from './build-prompt.ts'
-import { UNRECORDED_LINE } from './grade-parse.ts'
-import { GRADE_PASS } from './rubric.ts'
 import type { Graph, GraphNode } from './types.ts'
 
 const SEVERE = new Set(['HIGH', 'CRITICAL'])
@@ -23,11 +21,10 @@ export function raisedBy(f: Failure | undefined): string[] {
   return []
 }
 
-/** The grader lines of a failure whose gap only a person can settle. A failure with one ends
- *  on a spec gap, with no next pass needed to name it (#st-build-cap-spec-gap). A failed
- *  unrecorded-decision line is one: the fix is a card, and only an accept makes it a rule. */
+/** The grader lines of a failure whose gap only a decision can close. The arbiter makes the
+ *  decision (#build-arbiter). */
 export function personGaps(f: Failure | undefined): string[] {
-  return f?.kind === 'grade' ? f.lines.filter((l) => l.person || (l.card === UNRECORDED_LINE && l.score < GRADE_PASS)).map((l) => l.gap) : []
+  return f?.kind === 'grade' ? f.lines.filter((l) => l.person).map((l) => l.gap) : []
 }
 
 /**

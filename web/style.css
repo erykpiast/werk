@@ -943,6 +943,19 @@ body.view-board main{max-width:none}
 .td-sec p{margin:0}
 .td-sec ul{margin:0;padding-left:16px}
 .td-sec .ref{margin-right:6px}
+/* #build-agent-decisions: a decision an agent made, drawn like a card of the map. */
+.agent-decs{display:flex;flex-direction:column;gap:8px}
+.agent-dec{background:var(--panel2);border:1px dashed var(--line2);border-left:3px solid var(--open);border-radius:6px;padding:8px 10px}
+.agent-dec.blocking{border-left-color:var(--stale)}
+.agent-dec .ad-title{font-weight:600;color:var(--ink);line-height:1.35}
+.agent-dec .ad-q{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--stale);margin-right:4px}
+.agent-dec .ad-why{color:var(--dim);margin-top:3px}
+.agent-dec .ad-question{margin-top:5px}
+.td-sec .agent-dec ul.ad-opts{list-style:none;padding:0;margin:5px 0 0}
+.agent-dec .ad-opts li{margin:1px 0}
+.agent-dec .ad-opts li.chosen{color:var(--decided)}
+.agent-dec .ad-mark{display:inline-block;width:12px}
+.agent-dec .ad-foot{margin-top:6px;font-size:11.5px}
 .td-tref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#79c0ff}
 .td-tref.done{color:var(--decided)}
 .td-heldout{color:var(--stale);font-weight:600}

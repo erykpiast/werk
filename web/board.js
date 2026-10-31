@@ -6,7 +6,7 @@
 // refused drag never leaves a card where the server does not have it.
 
 import { cardHref, cardOfHref } from './md.js'
-import { bannerHTML, boxDefault, buildHTML, defaultSel, esc, keepSel, miniHTML, rowsOf, stateOfTicket } from './ticket-view.js'
+import { bannerHTML, boxDefault, buildHTML, decisionsHTML, defaultSel, esc, keepSel, miniHTML, rowsOf, stateOfTicket } from './ticket-view.js'
 import { drawLines } from './ticket-lines.js'
 
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
@@ -516,6 +516,16 @@ function renderPlanDrawer(p) {
     sideSection('Last plan', p.startedAt ? `<p>started ${clock(p.startedAt)}${p.live ? ` · ${sinceHTML(p.startedAt)}` : ''}${ended ? `<br>${ended}` : ''}</p>` : '<p class="dim">no plan was recorded; the tickets came from an earlier plan</p>'),
     sideSection('Planned', p.planned.length ? `<p>${p.planned.length} ticket${p.planned.length === 1 ? '' : 's'} new or rewritten${p.archived.length ? `, ${p.archived.length} archived` : ''}</p>` : ''),
     sideSection('Tickets', p.tickets.length ? `<ul>${p.tickets.map(ticketRef).join('')}</ul>` : ''),
+    // #build-agent-decisions: every decision the run's agents made, newest last.
+    sideSection(
+      'Decisions made by the agent',
+      decisionsHTML(
+        tickets.flatMap((t) => t.decisions ?? []).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))),
+        { ref: ticketCtx().ref, ticketOf: true },
+      ),
+    ),
+    // #build-run-digest: what the run's end wrote for G2.
+    sideSection('Run digest', data.runs?.[p.run]?.digest ? `<div class="td-slice body">${opts.md(data.runs[p.run].digest.text, opts.knows)}</div>` : ''),
   ].join('')
   const bar = `<div class="td-logbar">${
     p.live ? `<span class="pulse"></span><span class="live">${esc(STEP_LABEL[p.step] ?? 'plan')} running</span>` : '<span>agents not running</span>'
@@ -656,6 +666,8 @@ function railExtras(t, text, cardRef) {
   return [
     sideSection('Plan', planRef ? `<p><button type="button" class="td-tref" data-plan="${esc(t.run)}">plan #${esc(t.run)}</button> <span class="dim">${PLAN_STATE_LABEL[planRef.state] ?? ''}</span></p>` : ''),
     sideSection('Follow-up of', followUpOf),
+    // #build-agent-decisions: what the agents decided while they built this ticket.
+    sideSection('Decisions made by the agent', decisionsHTML(t.decisions, { ref: cardRef })),
     sideSection('Decisions', decisions),
     sideSection('Reason', t.reason ? `<p>${esc(t.reason)}</p>` : ''),
     sideSection('Merge', merge),

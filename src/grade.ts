@@ -32,7 +32,8 @@ export async function diffFor(ctx: Pick<GateContext, 'worktree' | 'base'>): Prom
 export const grader: Gate = async (ctx) => {
   const criteria = ctx.ticket.acceptance
   if (ctx.judged.length === 0 && criteria.length === 0 && !ctx.followed) return { record: { grade: [] } }
-  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild)
+  // #build-agent-decisions: the decisions of this run bind the diff like decided cards.
+  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild) + (ctx.decisions ? `\n\n${ctx.decisions}` : '')
   const out = await ctx.session(`grade-${ctx.pass}`, prompt, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
   // #st-build-silence-act: a silent grader is cancelled and counts as a failed step.
   if (out.silent) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: `cancelled for silence (${out.error})` } }
@@ -54,7 +55,9 @@ export const grader: Gate = async (ctx) => {
   // #st-grade-converge-reply-shape: a low score on a line that passed at the earlier grade fails
   // only when the grader flags a regression.
   const passedBefore = new Set((ctx.earlier ?? []).filter((l) => l.score >= GRADE_PASS).map((l) => l.card))
-  const low = lines.filter((l) => l.score < GRADE_PASS && (!passedBefore.has(l.card) || l.regression))
+  // #build-unrecorded-advisory: the unrecorded-decision line is advice for the digest. It never
+  // fails a pass: its cure is a decision, and decisions no longer wait for a person.
+  const low = lines.filter((l) => l.card !== UNRECORDED_LINE && l.score < GRADE_PASS && (!passedBefore.has(l.card) || l.regression))
   const failure: Failure | undefined = low.length ? { kind: 'grade', lines: low } : undefined
   return { record: { grade: lines, ...(unanswered.length ? { gradeUnanswered: unanswered } : {}) }, failure }
 }
