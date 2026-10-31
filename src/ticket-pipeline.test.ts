@@ -1,0 +1,182 @@
+import { describe, expect, test } from 'bun:test'
+import type { PipelineEvent } from './pipeline.ts'
+import { checkLabel, foldTicketPipeline } from './ticket-pipeline.ts'
+
+const BUILD = 'b1'
+const T0 = Date.parse('2026-10-29T10:00:00Z')
+let seq = 0
+const ev = (type: 'step.started' | 'step.ended', sec: number, payload: Record<string, unknown>): PipelineEvent =>
+  ({ seq: ++seq, at: new Date(T0 + sec * 1000).toISOString(), actor: 'agent', type, payload: { build: BUILD, ticket: 'x/01', ...payload } }) as unknown as PipelineEvent
+
+const start = (sec: number, step: string, extra: Record<string, unknown> = {}) => ev('step.started', sec, { step, ...extra })
+const end = (sec: number, step: string, extra: Record<string, unknown>) => ev('step.ended', sec, { step, ...extra })
+
+/** A pass in the stages layout: static checks together, then tests, grader and reviewers together. */
+function stagesPass(pass: number, o: { lintRed?: boolean; passEnd?: Record<string, unknown>; at?: number } = {}): PipelineEvent[] {
+  const a = o.at ?? 0
+  const out = [
+    start(a, 'pass', { pass }),
+    start(a, 'session', { pass, name: `pass-${pass}` }),
+    end(a + 10, 'session', { pass, name: `pass-${pass}`, ms: 10000, result: 'ok', costUsd: 1, turns: 4 }),
+    start(a + 11, 'check', { pass, name: 'make lint' }),
+    end(a + 12, 'check', { pass, name: 'make lint', ms: 1000, result: o.lintRed ? 'red' : 'ok', code: o.lintRed ? 1 : 0, file: `.werk/runs/${BUILD}/check-${pass}-1.txt` }),
+  ]
+  if (!o.lintRed) {
+    out.push(
+      start(a + 13, 'check', { pass, name: 'make test' }),
+      start(a + 13, 'session', { pass, name: `grade-${pass}` }),
+      end(a + 20, 'check', { pass, name: 'make test', ms: 7000, result: 'ok', code: 0, file: `.werk/runs/${BUILD}/check-${pass}-2.txt` }),
+      end(a + 25, 'session', { pass, name: `grade-${pass}`, ms: 12000, result: 'ok' }),
+    )
+  }
+  if (o.passEnd) out.push(end(a + 30, 'pass', { pass, ms: 30000, result: o.passEnd.green ? 'green' : 'red', pass_end: o.passEnd }))
+  return out
+}
+
+describe('attempts, passes and boxes from the log', () => {
+  test('a red lint leaves every later step dashed, with the gate and exit code on the red box', () => {
+    const events = [
+      start(0, 'build', { cap: 5 }),
+      ...stagesPass(1, { lintRed: true, passEnd: { green: false, failure: 'check', gate: { gate: 'check', name: 'make lint' }, checks: [] } }),
+      end(31, 'build', { ms: 31000, result: 'cap', costUsd: 1 }),
+    ]
+    const { attempts } = foldTicketPipeline('x/01', events, { planned: ['make lint', 'make test'] })
+    expect(attempts).toHaveLength(1)
+    const [a] = attempts
+    expect(a).toMatchObject({ n: 1, result: 'cap', cap: 5 })
+    const pass = a.passes[0]
+    const state = Object.fromEntries(pass.boxes.map((b) => [b.key, b.state]))
+    expect(state['impl']).toBe('pass')
+    expect(state['check:make lint']).toBe('fail')
+    expect(state['check:make test']).toBe('idle')
+    expect(state['grader']).toBe('idle')
+    expect(state['review:design']).toBe('idle')
+    expect(pass.short).toBe('lint red')
+    expect(pass.fail).toMatchObject({ gate: 'static checks' })
+    expect(pass.fail?.why).toContain('exit code 1')
+    const lint = pass.boxes.find((b) => b.key === 'check:make lint')!
+    expect(lint.detail).toMatchObject({ kind: 'check', code: 1, outputFile: `.werk/runs/${BUILD}/check-1-1.txt` })
+  })
+
+  test('the stages layout draws implement, static checks, then one stage-two column', () => {
+    const events = [start(0, 'build', {}), ...stagesPass(1, { passEnd: { green: true, grade: [{ card: 'a', score: 5, gap: '' }], review: [], checks: [] } })]
+    const [pass] = foldTicketPipeline('x/01', events, { planned: ['make lint', 'make test'] }).attempts[0].passes
+    expect(pass.columns.map((c) => c.title)).toEqual(['Implement', 'Static checks', 'Checks + Grader + Review'])
+    expect(pass.green).toBe(true)
+    expect(pass.fail).toBeUndefined()
+  })
+
+  test('a grader gap names the card, its score, and the cause the next pass named', () => {
+    const events = [
+      start(0, 'build', {}),
+      ...stagesPass(1, {
+        passEnd: { green: false, failure: 'grade', gate: { gate: 'grader', cards: ['c1'] }, grade: [{ card: 'c1', score: 2, gap: 'no test' }, { card: 'c2', score: 5, gap: '' }], checks: [] },
+      }),
+      ...stagesPass(2, { at: 40, passEnd: { green: true, causeOfLast: { cause: 'spec-gap', why: 'card is silent' }, grade: [], review: [], checks: [] } }),
+    ]
+    const [p1, p2] = foldTicketPipeline('x/01', events, { planned: ['make lint', 'make test'] }).attempts[0].passes
+    expect(p1.short).toBe('grader gap on #c1')
+    expect(p1.fail?.cause).toEqual({ cause: 'spec-gap', why: 'card is silent' })
+    expect(p1.boxes.find((b) => b.key === 'grader')).toMatchObject({ state: 'fail', detail: { kind: 'grader', gate: 3 } })
+    expect(p1.fail?.why).toBe('c1 scored 2 of 5, under the gate of 3')
+    expect(p2.green).toBe(true)
+  })
+
+  test('a running pass shows running boxes and counts only live sessions as running', () => {
+    const events = [start(0, 'build', {}), start(0, 'pass', { pass: 1 }), start(1, 'session', { pass: 1, name: 'pass-1' })]
+    const live = foldTicketPipeline('x/01', events, { live: true }).attempts[0]
+    expect(live.result).toBe('running')
+    expect(live.passes[0].boxes[0]).toMatchObject({ state: 'run' })
+    const dead = foldTicketPipeline('x/01', events, { live: false }).attempts[0]
+    expect(dead.result).toBe('unfinished')
+    expect(dead.passes[0].boxes[0].state).toBe('idle')
+  })
+
+  test('a grader that ended before the pass record is waiting, not green', () => {
+    const events = [start(0, 'build', {}), start(0, 'pass', { pass: 1 }), start(1, 'session', { pass: 1, name: 'grade-1' }), end(5, 'session', { pass: 1, name: 'grade-1', ms: 4000, result: 'ok' })]
+    const box = foldTicketPipeline('x/01', events, { live: true }).attempts[0].passes[0].boxes.find((b) => b.key === 'grader')!
+    expect(box.state).toBe('wait')
+    expect(box.note).toContain('written when the row ends')
+  })
+
+  test('a flaky check is green and says so; a rerun counts its wall time twice', () => {
+    const events = [
+      start(0, 'build', {}),
+      start(0, 'pass', { pass: 1 }),
+      start(1, 'check', { pass: 1, name: 'make test' }),
+      end(3, 'check', { pass: 1, name: 'make test', ms: 2000, result: 'red', code: 1 }),
+      start(4, 'check', { pass: 1, name: 'make test' }),
+      end(6, 'check', { pass: 1, name: 'make test', ms: 2000, result: 'ok', code: 0, rerun: true }),
+    ]
+    const box = foldTicketPipeline('x/01', events, { live: true }).attempts[0].passes[0].boxes.find((b) => b.key === 'check:make test')!
+    expect(box).toMatchObject({ state: 'pass', ms: 4000 })
+    expect(box.note).toContain('flaky')
+  })
+
+  test('a held-out session and another ticket are not attempts', () => {
+    const other = { ...start(0, 'build', {}), payload: { build: 'z', ticket: 'y/02', step: 'build' } } as PipelineEvent
+    const heldout = { ...start(0, 'session', { name: 'heldout-author-01' }), payload: { build: 'x-heldout', ticket: 'x/01', step: 'session', name: 'heldout-author-01' } } as PipelineEvent
+    expect(foldTicketPipeline('x/01', [other, heldout]).attempts).toEqual([])
+  })
+
+  test('two builds are two attempts, in start order, numbered from 1', () => {
+    const later = (e: PipelineEvent, id: string): PipelineEvent => ({ ...e, payload: { ...(e.payload as object), build: id } }) as PipelineEvent
+    const b2 = [later(start(500, 'build', {}), 'b2'), later(end(510, 'build', { ms: 1, result: 'green' }), 'b2')]
+    const b1 = [start(0, 'build', {}), end(10, 'build', { ms: 1, result: 'stopped' })]
+    const { attempts } = foldTicketPipeline('x/01', [...b2, ...b1])
+    expect(attempts.map((a) => [a.n, a.build, a.result])).toEqual([[1, 'b1', 'stopped'], [2, 'b2', 'green']])
+  })
+
+  test('failures of a looping builder, a merge clash and a broken step land on a box', () => {
+    const mk = (gate: Record<string, unknown>, pass = 1) => [start(0, 'build', {}), ...stagesPass(pass, { passEnd: { green: false, failure: String(gate.gate), gate, checks: [] } })]
+    const short = (gate: Record<string, unknown>) => foldTicketPipeline('x/01', mk(gate), { planned: ['make lint', 'make test'] }).attempts[0].passes[0]
+    expect(short({ gate: 'merge', name: 'git merge main' }).short).toBe('merge clash with the main line')
+    expect(short({ gate: 'looping' }).short).toBe('builder looping')
+    expect(short({ gate: 'step', name: 'grader' }).boxes.find((b) => b.key === 'grader')?.state).toBe('fail')
+    expect(short({ gate: 'step', name: 'review (design)' }).boxes.find((b) => b.key === 'review:design')?.state).toBe('fail')
+    const rev = short({ gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }] })
+    expect(rev.short).toBe('review blocked on tests')
+    expect(rev.fail?.why).toBe('1 blocking finding in tests')
+  })
+
+  test('pass notes carry the facts that no box holds', () => {
+    const rec = { green: false, failure: 'check', gate: { gate: 'check', name: 'make lint' }, flakyChecks: ['make test'], infra: 'no disk', free: true, freed: 1, deferred: ['c1'], gateOfLast: { gate: 'merge' }, silent: true, checks: [] }
+    const p = foldTicketPipeline('x/01', [start(0, 'build', {}), ...stagesPass(2, { lintRed: true, passEnd: rec })]).attempts[0].passes[0]
+    expect(p.notes.join(' ')).toContain('Flaky')
+    expect(p.notes.join(' ')).toContain('no disk')
+    expect(p.notes.join(' ')).toContain('spec gap')
+    expect(p.notes.join(' ')).toContain('deferred to a follow-up')
+    expect(p.notes.join(' ')).toContain('red merge')
+    expect(p.notes.join(' ')).toContain('silent')
+  })
+
+  test('a red pass with no gate says so', () => {
+    const p = foldTicketPipeline('x/01', [start(0, 'build', {}), ...stagesPass(1, { passEnd: { green: false, failure: 'check', checks: [] } })]).attempts[0].passes[0]
+    expect(p.short).toBe('failed: check')
+  })
+})
+
+describe('an older sequential pass', () => {
+  test('draws each step in its own column, in the order they ran', () => {
+    const events = [
+      start(0, 'build', {}),
+      start(0, 'pass', { pass: 1 }),
+      start(0, 'session', { pass: 1, name: 'pass-1' }),
+      end(10, 'session', { pass: 1, name: 'pass-1', ms: 10000, result: 'ok' }),
+      start(11, 'check', { pass: 1, name: 'make test' }),
+      end(15, 'check', { pass: 1, name: 'make test', ms: 4000, result: 'ok', code: 0 }),
+      start(16, 'session', { pass: 1, name: 'grade-1' }),
+      end(20, 'session', { pass: 1, name: 'grade-1', ms: 4000, result: 'ok' }),
+      ...['design', 'maintainability', 'tests', 'security', 'performance'].flatMap((a) => [start(21, 'session', { pass: 1, name: `review-${a}-1` }), end(30, 'session', { pass: 1, name: `review-${a}-1`, ms: 9000, result: 'ok' })]),
+      end(31, 'pass', { pass: 1, ms: 31000, result: 'green', pass_end: { green: true, grade: [], review: [], checks: [] } }),
+    ]
+    const [p] = foldTicketPipeline('x/01', events, { planned: ['make test'] }).attempts[0].passes
+    expect(p.columns.map((c) => c.title)).toEqual(['Implement', 'Checks', 'Grader', 'Review'])
+    expect(p.columns[3].keys).toHaveLength(5)
+  })
+})
+
+test('a check label drops the make prefix', () => {
+  expect(checkLabel('make test-coverage')).toBe('test-coverage')
+  expect(checkLabel('pnpm lint')).toBe('pnpm lint')
+})

@@ -42,13 +42,25 @@ test('a click opens the drawer: the slice left, the relations right', async ({ p
   const drawer = page.locator('#ticket-drawer')
   await expect(drawer).toBeVisible()
   await expect(drawer.locator('.td-slice')).toContainText('The board lists every ticket in its column.')
-  await expect(drawer.locator('.td-side')).toContainText('2 retries')
-  await expect(drawer.locator('.td-side')).toContainText('held-out red')
+    await expect(drawer.locator('.td-side')).toContainText('held-out red')
   await expect(drawer.locator('.td-log')).toHaveCount(0)
   // The held-out badge links to the follow-up ticket.
   await drawer.locator('.td-side .td-tref', { hasText: 'demo/06' }).click()
   await expect(drawer.locator('.td-head h2')).toHaveText('Fix the held-out step')
   await expect(drawer.locator('.td-side')).toContainText('Follow-up of')
+})
+
+test('the full view: the rail on the left, the status line and the build on the right', async ({ page }) => {
+  await card(page, 'demo/01').click()
+  const drawer = page.locator('#ticket-drawer')
+  await expect(drawer.locator('.tv-rail .mini')).toBeVisible()
+  await expect(drawer.locator('.banner')).toContainText('Done')
+  // The fixture has no pipeline log: the build section says so instead of drawing boxes.
+  await expect(drawer.locator('.tv-build')).toContainText('not recorded')
+  // The rail folds to a toggle, and the choice outlives a redraw.
+  await drawer.locator('[data-side-toggle]').click()
+  await expect(drawer).toHaveClass(/side-off/)
+  await evidence(page, 'board-ticket-view')
 })
 
 test('a building ticket shows its live log above the slice', async ({ page }) => {
@@ -62,7 +74,7 @@ test('a building ticket shows its live log above the slice', async ({ page }) =>
 test('a build that refused its ticket sent it back to ready, and the drawer says why', async ({ page }) => {
   await expect(column(page, 'ready').locator('.tcard[data-ticket="demo/03"]')).toBeVisible()
   await card(page, 'demo/03').click()
-  await expect(page.locator('#ticket-drawer .td-side')).toContainText('the build refused: werk: no ticket file at')
+  await expect(page.locator('#ticket-drawer .banner')).toContainText('the build refused: werk: no ticket file at')
 })
 
 test('a cited card opens on the map', async ({ page }) => {

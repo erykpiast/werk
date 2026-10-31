@@ -257,3 +257,20 @@ describe('parseCause (#ms-fail-cause)', () => {
     expect(kinds.filter((k) => asksCause({ kind: k } as Failure))).toEqual(['check', 'grade', 'review', 'merge'])
   })
 })
+
+describe('renderFailure with several failures (#build-stages)', () => {
+  test('numbers each failure, and a grade never says the checks passed', () => {
+    const f: Failure = { kind: 'check', cmd: 'make test', code: 1, tail: 'boom', also: [{ kind: 'grade', lines: [{ card: 'how-dev-loop', score: 2, gap: 'two ports' }] }] }
+    const text = renderFailure(f)
+    expect(text).toContain('### Failure 1 of 2')
+    expect(text).toContain('### Failure 2 of 2')
+    expect(text).toContain('`make test` (exit 1)')
+    expect(text).toContain('#how-dev-loop, score 2/5: two ports')
+    expect(text).not.toContain('The checks passed')
+    expect(text).toContain('A fix for one can make another out of date')
+  })
+
+  test('a single failure has no numbering', () => {
+    expect(renderFailure({ kind: 'check', cmd: 'make test', code: 1, tail: 'x' })).not.toContain('out of date')
+  })
+})

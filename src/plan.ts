@@ -548,7 +548,7 @@ async function planSubtree(
     }
   }
   // The map can change while the agents write. Compare the prints with the map as it is now.
-  watchTickets(readEvents(logPath), boardPath)
+  watchTickets(readEvents(logPath), boardPath, logPath)
 
   return { ok: true, run, spec: specPath, dir, tickets: files, planned, archived, checks, proposed }
 }

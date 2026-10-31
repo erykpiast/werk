@@ -27,6 +27,7 @@ import { measures, type Measures } from './measures.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { readTestRuns } from './test-runs.ts'
 import { readPipeline } from './pipeline.ts'
+import { startMarkReview } from './mark-review.ts'
 import { runClaudeAgent, runGridBuild, startSysdiagSync } from './sysdiag-sync.ts'
 import type { Ask, Decision } from './permission.ts'
 
@@ -808,7 +809,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     if (url.pathname === '/api/model' && req.method === 'POST') {
       readBody(req)
         .then(({ model, advisor, convo }) => {
-          if (!['claude-sonnet-5-5[1m]', 'claude-opus-5-5'].includes(model)) throw new Error('model must be claude-sonnet-5-5[1m] or claude-opus-5-5')
+          if (!['claude-sonnet-5-5[1m]', 'claude-opus-5-5[1m]'].includes(model)) throw new Error('model must be claude-sonnet-5-5[1m] or claude-opus-5-5[1m]')
           if (advisor != null && advisor !== 'claude-opus-5-5') throw new Error('advisor must be claude-opus-5-5 or none')
           const agent = manager.ensure(convo || MAIN)
           if (agent.busy) {
@@ -1015,6 +1016,9 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       })
     : null
 
+  // #map-review: a person's accept of an amend has no agent running, so a reviewer starts here.
+  const markReview = process.env.WERK_NO_MARK_REVIEW ? null : startMarkReview({ logPath: paths.log, runAgent: runClaudeAgent(projectRoot()) })
+
   // The chat transcript shares the .werk directory. Only the log redraws the map. A pipeline
   // event touches no card, so it sends its own signal and only the Measure panels read again.
   let measureTimer: NodeJS.Timeout | undefined
@@ -1028,6 +1032,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     if (name !== 'log.jsonl') return
     notify()
     diagramSync?.poke()
+    markReview?.poke()
   })
   mkdirSync(paths.attachments, { recursive: true })
   const stopBoard = board.start()
@@ -1041,6 +1046,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       manager.stopAll()
       stopBoard()
       diagramSync?.stop()
+      markReview?.stop()
       logWatch.close()
       clearTimeout(timer)
       clearTimeout(measureTimer)

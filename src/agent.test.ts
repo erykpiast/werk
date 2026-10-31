@@ -136,12 +136,12 @@ describe('agent.ts', () => {
 
   test('8b. a rebuilt conversation keeps its model, advisor and context fill from before the restart', async () => {
     const t = setup({ FAKE_CLAUDE_SESSION: 'sess-keep' })
-    t.agent.setModel('claude-opus-5-5', null)
+    t.agent.setModel('claude-opus-5-5[1m]', null)
     t.agent.send('hi')
     await waitFor(t.done, 'the turn')
     const again = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
     live.push(again)
-    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-5', advisor: null })
+    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-5[1m]', advisor: null })
     expect(again.context()).toEqual(t.agent.context())
     expect(again.context().used).toBeGreaterThan(0)
   })

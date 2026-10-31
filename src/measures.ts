@@ -3,6 +3,8 @@
  * pipeline log and the ticket sizes, this folds them into one series per panel. The bands and
  * the outlier colours are the panel's own job, so a change to the band rule needs no change here.
  */
+import { reviewActed, reviewOnRed } from './review-waste.ts'
+import type { ReviewActed, ReviewOnRed } from './review-waste.ts'
 import { failReport, THRESHOLDS, type Fail, type GateRow } from './fails.ts'
 import { CITED_CHANGED, type BoardEvent, type BoardEventMap } from './board.ts'
 import { STUCK_HOLD } from './run-state.ts'
@@ -155,6 +157,10 @@ export type Measures = {
   escapes: Escape[]
   reworkedCards: ReworkedCard[]
   spend: Spend[]
+  /** Reviewer sessions that ran in a pass with a red check (#build-stages). */
+  reviewOnRed: ReviewOnRed
+  /** The blocking review findings the next pass acted on (#ms-review-acted). */
+  reviewActed: ReviewActed
 }
 
 /**
@@ -236,5 +242,7 @@ export function measures(
     escapes: escapes(board),
     reworkedCards: reworkedCards(board, decisions),
     spend,
+    reviewOnRed: reviewOnRed(events),
+    reviewActed: reviewActed(events),
   }
 }

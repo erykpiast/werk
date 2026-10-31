@@ -39,6 +39,8 @@ import {
 } from './board.ts'
 import { isTicketId, logLineTime, summarizeLogLine } from './board-text.ts'
 import { readTicketText } from './board-files.ts'
+import { foldTicketPipeline } from './ticket-pipeline.ts'
+import { readStepOutput, readTicketEvents } from './ticket-pipeline-read.ts'
 import { paths, projectRoot } from './project.ts'
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'cli.ts')
@@ -46,6 +48,8 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), 'cli.ts')
 export type BoardRoutesOptions = {
   boardPath?: string
   ticketsDir?: string
+  /** The pipeline log the ticket view reads its builds from. Default: the project's. */
+  pipelinePath?: string
   cwd?: string
   /** The argv a trigger spawns when no `werk run` holds the ticket's run. Default:
    *  bun src/cli.ts run <run>, which builds the triggered ticket first (#werk-board-control). */
@@ -178,6 +182,7 @@ export function resumeCommand(id: string): string[] {
 export function boardRoutes(opts: BoardRoutesOptions = {}) {
   const boardPath = opts.boardPath ?? paths.board
   const ticketsDir = opts.ticketsDir ?? paths.tickets
+  const pipelinePath = opts.pipelinePath ?? paths.pipeline
   const cwd = opts.cwd ?? projectRoot()
   const buildCommand = opts.buildCommand ?? ((id: string) => runCommand(board(), id))
   const blockers = opts.blockers ?? (() => undefined)
@@ -190,6 +195,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   const board = (): Board => foldBoard(readBoard(boardPath))
   const logPath = (t: Ticket) => (t.log ? (isAbsolute(t.log) ? t.log : join(cwd, t.log)) : undefined)
 
+  /** A session runs while the board log says so and its process is alive (#vi-board-session-file). */
+  function isLive(b: Board, t: Ticket): boolean {
+    const pid = t.pid ?? b.runs.get(t.run)?.pid
+    return t.live && (children.has(t.id) || pid === undefined || alive(pid))
+  }
+
   function view() {
     const b = board()
     const cols = columns(b)
@@ -198,8 +209,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       // #vi-board-session-file: a session runs while the board log says it started and has not
       // ended, and its process is alive. A build under `werk run` names no process of its own:
       // the run's process is its process. A start that names no process at all is trusted.
-      const pid = t.pid ?? b.runs.get(t.run)?.pid
-      const live = t.live && (children.has(t.id) || pid === undefined || alive(pid))
+      const live = isLive(b, t)
       return {
         ...t,
         live,
@@ -540,6 +550,26 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         // #vi-board-session-file-line-shape: the preview shows the last 200 events, oldest first.
         const lines = summarize(read.lines).map(({ end, ...l }) => l)
         send(res, 200, { id: t.id, live: t.live, column: t.column, lines: lines.slice(-200), offset: read.offset })
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    if (url.pathname === '/api/ticket/pipeline' && req.method === 'GET') {
+      // #ui-board-pipeline: the ticket's attempts, passes and stage boxes, folded from the pipeline log.
+      try {
+        const t = lookup(url.searchParams.get('id'))
+        const events = readTicketEvents(t.id, pipelinePath)
+        send(res, 200, foldTicketPipeline(t.id, events, { planned: readTicketText(t, ticketsDir, cwd)?.checks, live: isLive(board(), t) }))
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    if (url.pathname === '/api/ticket/step-output' && req.method === 'GET') {
+      try {
+        const t = lookup(url.searchParams.get('id'))
+        send(res, 200, readStepOutput(t.id, url.searchParams.get('file') ?? '', { path: pipelinePath, cwd }))
       } catch (err) {
         send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
       }

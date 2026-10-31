@@ -3,7 +3,7 @@
  * lines) and each decided card of the ticket's depends_on closure — the same set the builder
  * reads (contradiction lines). See #lp-prod-judge.
  *
- * It runs after green checks, as a gate of the builder loop (#st-build-ticket). Each line is a
+ * It runs beside the checks that run the code, as a gate of the builder loop (#st-build-ticket). Each line is a
  * score 1-5 and the gap: the unmet criterion or the contradiction. A score under
  * GRADE_PASS fails the pass, and the gaps go into the next builder pass's brief — a score with
  * no reason would give the builder nothing to fix. A card the grader leaves out is a fail too.

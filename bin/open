@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stands in for the system `open` (and, as xdg-open, for the Linux one) in every agent and every
+# check that werk starts. A link goes to a separate Chrome instance with its own profile, started
+# in the background, so it never takes focus from what the person is doing and never touches
+# their default browser. Anything that is not a link goes to the real `open`, also in the
+# background.
+real=/usr/bin/open
+profile="${WERK_BROWSER_PROFILE:-${TMPDIR:-/tmp}/werk-browser-profile}"
+
+case "$1" in
+  http://* | https://*)
+    if [ -d "/Applications/Google Chrome.app" ]; then
+      exec "$real" -g -j -n -a "Google Chrome" --args "--user-data-dir=$profile" --no-first-run --no-default-browser-check "$@"
+    fi
+    # No Chrome to isolate: drop the request rather than steal focus in the default browser.
+    echo "werk: no Google Chrome found, did not open $1" >&2
+    exit 0
+    ;;
+esac
+
+[ -x "$real" ] && exec "$real" -g "$@"
+exit 0

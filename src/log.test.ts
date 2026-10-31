@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
-import { append, appendMany, readEvents } from './log.ts'
+import { append, appendMany, boardBeside, readEvents } from './log.ts'
 import { paths } from './project.ts'
 import { citePrints } from './ticket-watch.ts'
 
@@ -104,6 +104,37 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     expect(text).toContain('touches: server')
     expect(text).toContain('- #p removed')
     expect(text).toContain('- `make test`')
+  })
+
+  test('a scratch log named by WERK_LOG is never watched against a board of another folder', () => {
+    // The board of the project, and a scratch project with a log of its own, as an agent's test makes.
+    const { boardPath } = project()
+    const scratchLog = scratch()
+    const was = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD }
+    process.env.WERK_LOG = scratchLog
+    process.env.WERK_BOARD = boardPath
+    try {
+      append('node.added', { id: 'other', kind: 'card', title: 'other', status: 'decided' })
+    } finally {
+      process.env.WERK_LOG = was.log
+      process.env.WERK_BOARD = was.board
+    }
+    // The scratch map has no card x. Read against the project's board it would hold x/01 as removed.
+    expect(readBoard(boardPath)).toHaveLength(2)
+    expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.column).not.toBe('blocked')
+  })
+
+  test('a board in the log\'s own folder is the one the watch reads, wherever WERK_BOARD names it', () => {
+    const { path, boardPath } = project()
+    const was = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD }
+    process.env.WERK_LOG = path
+    process.env.WERK_BOARD = boardPath
+    try {
+      expect(boardBeside(path)).toBe(boardPath)
+    } finally {
+      process.env.WERK_LOG = was.log
+      process.env.WERK_BOARD = was.board
+    }
   })
 
   test('a log with no board beside it gets none', () => {

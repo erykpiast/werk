@@ -52,3 +52,23 @@ describe('the run record', () => {
     expect(readTestRuns(join(tmpdir(), 'no-such-werk-runs.jsonl'))).toEqual([])
   })
 })
+
+describe('slow tests', () => {
+  const xml = `<testsuites><testsuite>
+    <testcase name="quick" file="a.test.ts" time="0.2" />
+    <testcase name="slow one" file="b.test.ts" time="6.5" />
+    <testcase name="slower" file="c.test.ts" time="11.0" />
+    <testcase name="timed out" file="d.test.ts" time="15.0"><failure type="TimeoutError" message="timed out"/></testcase>
+  </testsuite></testsuites>`
+
+  test('a passing test over a third of the limit is listed, slowest first; a failed one is not', async () => {
+    const { slowTests } = await import('./test-runs.ts')
+    expect(slowTests(xml).map((t) => [t.name, t.ms])).toEqual([['slower', 11000], ['slow one', 6500]])
+  })
+
+  test('the lines the test command prints read back as the same tests', async () => {
+    const { slowTests, slowTestLines, slowTestsIn } = await import('./test-runs.ts')
+    const out = `noise\n${slowTestLines(slowTests(xml)).join('\n')}\n 495 pass`
+    expect(slowTestsIn(out)).toEqual(['c.test.ts: slower (11.0s of 15s)', 'b.test.ts: slow one (6.5s of 15s)'])
+  })
+})

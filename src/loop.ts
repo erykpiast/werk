@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { backgroundBrowserEnv } from './instructions.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { freshPrompt, tail, type CheckResult } from './loop-prompt.ts'
 import type { GraphNode } from './types.ts'
@@ -88,7 +89,9 @@ export async function snapshot(cwd: string, run: string): Promise<string> {
 export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS, signal?: AbortSignal): Promise<CheckResult> {
   const start = Date.now()
   return new Promise((resolve) => {
-    const proc = spawn('sh', ['-c', cmd], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: 'true' }, detached: true })
+    // A check tests the code in `cwd`; it never writes this project's map or board.
+    const { WERK_LOG: _log, WERK_BOARD: _board, ...env } = process.env
+    const proc = spawn('sh', ['-c', cmd], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...backgroundBrowserEnv(env), CI: 'true' }, detached: true })
     let out = ''
     let killed: string | undefined
     let timedOut = false

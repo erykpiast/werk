@@ -42,7 +42,8 @@ import { alive } from './board-routes.ts'
 import type { Ticket } from './board.ts'
 import { build, storyLines } from './build.ts'
 import type { BuildOptions, BuildResult } from './build.ts'
-import { authorSteps, checkSteps, extendFollowUp, fileFollowUp, holdSteps, readHolds, readSteps, releaseHold, rewriteSteps, runHeldout, staleSources, stepName, stepsFile } from './heldout.ts'
+import { authorSteps, checkSteps, diagnoseSteps, dropBound, dropSetup, extendFollowUp, fileFollowUp, holdSteps, readHolds, readReds, readSteps, releaseHold, reviewSteps, rewriteSteps, runHeldout, staleSources, stepName, stepsFile, writeReds } from './heldout.ts'
+import { redAgain, redPrint } from './heldout-text.ts'
 import type { Step } from './heldout.ts'
 import { fileRedCheckFollowUp, fileStepDecision } from './follow-up.ts'
 import { proposalsOf } from './decision-pass.ts'
@@ -50,6 +51,7 @@ import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
 import type { GateStage, MergeResult } from './merge.ts'
 import { CONFLICT_LIMIT, dependentsOf, lastHeldout, lastMerged, mergedSteps, nextToBuild, nextToMerge, openFollowUp, passesLeft, resumeOf, STUCK_HOLD } from './run-state.ts'
+import { canStartBuild, isBusy } from './load.ts'
 import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph } from './types.ts'
@@ -152,6 +154,46 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
    *  the main line lacks (#st-heldout-unbuilt-capability). A follow-up owns no scope. */
   const unmerged = () => mine().all.filter((t) => t.column !== 'done' && !t.followUpOf).map((t) => ({ id: t.id, title: t.title }))
 
+  /** What the binder last saw for each red step, for a diagnosis (#st-followup-diagnose). */
+  const seenDetail = new Map<string, string>()
+  /** A step is diagnosed once: a second cap on it is left to a person, so no loop of refiled follow-ups runs. */
+  const diagnosed = new Set<string>()
+
+  /** #st-followup-diagnose: a step follow-up parked at its cap. A separate agent names the part
+   *  that is wrong for each step. A step, test or setup fault is fixed here: the bound test is
+   *  dropped so the binder binds it again (a wrong setup script drops every kept test with it), a wrong step is rewritten, and the follow-up, which
+   *  no builder can finish, is archived. A code fault leaves it parked for a person. */
+  const diagnose = async (t: Ticket, why: string) => {
+    if (!t.followUpOf || t.rework || !t.steps?.length) return
+    const source = mine().all.find((x) => x.id === t.followUpOf)
+    const parsed = source && readTicketFile(cwd, source)
+    if (!source || !parsed) return
+    const signal = limits.signal ? AbortSignal.any([limits.signal, heldoutStop.signal]) : heldoutStop.signal
+    const red = readSteps(cwd, run).filter((s) => t.steps!.includes(s.id) && !diagnosed.has(s.id)).map((s) => ({ ...s, detail: seenDetail.get(s.id) ?? '' }))
+    if (!red.length) return
+    for (const s of red) diagnosed.add(s.id)
+    console.error(`  ${t.id} is parked with ${red.length} red step(s): a diagnosis names the cause`)
+    const d = await diagnoseSteps(cwd, { ...limits, signal, run, ticketId: source.id, brief: authorBrief(parsed, graph(), source.id), red, stopped: why })
+    result.costUsd += d.costUsd
+    const fixable = red.filter((s) => (d.causes.get(s.id)?.cause ?? 'code') !== 'code')
+    for (const s of red) console.error(`    ${stepName(s)}: ${d.causes.get(s.id)?.cause ?? 'code'}${d.causes.get(s.id)?.why ? `: ${d.causes.get(s.id)!.why}` : ''}`)
+    // Every step is a code fault, or no cause could be named: a person decides.
+    if (!fixable.length) return
+    // A wrong setup script is shared by every bound test, so it and every kept test go.
+    if (fixable.some((s) => d.causes.get(s.id)!.cause === 'setup')) dropSetup(cwd, run)
+    else dropBound(cwd, run, fixable.map((s) => s.id))
+    const wrong = fixable.filter((s) => d.causes.get(s.id)!.cause === 'step')
+    if (wrong.length) {
+      const r = await rewriteSteps(cwd, { ...limits, signal, run, ticketId: source.id, brief: authorBrief(parsed, graph(), source.id), changed: wrong.map((s) => `the diagnosis of ${stepName(s)}: ${d.causes.get(s.id)!.why}`) })
+      result.costUsd += r.costUsd
+      board('ticket.steps', { id: source.id, count: r.count, file: stepsFile(cwd, run, source.id).slice(cwd.length + 1), rewritten: wrong.map((s) => s.id), ...(r.error ? { error: r.error } : {}) })
+      if (r.error) return
+    }
+    // A code fault among the steps keeps the follow-up: it builds for the steps that stay red.
+    if (fixable.length < red.length) return
+    board('ticket.archived', { id: t.id, reason: `diagnosis: ${[...new Set(fixable.map((s) => d.causes.get(s.id)!.cause))].join(', ')} was wrong, not the code; the next held-out run runs the steps again` })
+  }
+
   /** #st-heldout-step-fresh: one rewrite per ticket at a time, shared by the held-out runs that
    *  start while it runs. */
   const rewriting = new Map<string, Promise<string | undefined>>()
@@ -208,14 +250,15 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const stale = all.filter((s) => unfresh.has(s.ticket)).map((s) => `${stepName(s)}: a source card changed, and the step author could not rewrite it: ${unfresh.get(s.ticket)}`)
     // #st-heldout-step-contradiction: a step that waits for its decision is not run.
     const waiting = all.filter((s) => !unfresh.has(s.ticket) && held(s)).map((s) => `${stepName(s)}: it contradicts a decided card, and ${holds.get(s.ticket)!.decision} judges it`)
-    console.error(`held-out set: ${steps.length} step(s) on ${tip?.slice(0, 8) ?? mainLine}...`)
-    const h = steps.length ? await runHeldout(cwd, { ...limits, signal, run, steps, label, mainLine, tip, repo, after: after.id, unmerged: unmerged() }) : { verdicts: [], costUsd: 0 }
+    const h = steps.length ? await runHeldout(cwd, { ...limits, signal, run, steps, label, mainLine, tip, repo, after: after.id, unmerged: unmerged() }) : { verdicts: [], costUsd: 0, reused: 0 }
+    console.error(`held-out set: ${steps.length} step(s) on ${tip?.slice(0, 8) ?? mainLine}: ${h.reused} from bound tests, ${steps.length - h.reused} bound now`)
     result.costUsd += h.costUsd
     // A run the merge loop cut short judged nothing: it records no result.
     if (signal.aborted) return false
     const byId = new Map(steps.map((s) => [s.id, s]))
     const red = h.verdicts.filter((v) => v.result === 'fail')
     const detailOf = new Map(red.map((v) => [v.id, v.detail]))
+    for (const [id, d] of detailOf) seenDetail.set(id, d)
     let failed = red.map((v) => byId.get(v.id)!)
     // #st-heldout-unbuilt-capability: a step through a capability that an unmerged ticket builds
     // is not run, and files nothing.
@@ -253,10 +296,44 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       }),
     )
     failed = failed.filter((s) => !contradicted.has(s.id))
+    // #val-heldout-repeat-red: a step that is red again with the output of the last time it would
+    // have filed a build follow-up is read by its author first. The author keeps it, or rewrites
+    // or drops it. A step the author kept that is red a third time with the same output files
+    // nothing: a person judges it.
+    const reds = readReds(cwd, run)
+    const repeated = fresh.filter((s) => !contradicted.has(s.id) && redAgain(reds, s.id, detailOf.get(s.id) ?? ''))
+    const outOfFiling = new Set<string>()
+    for (const s of repeated.filter((s) => reds[s.id].reviewed)) {
+      outOfFiling.add(s.id)
+      binderErrors.push(`${stepName(s)}: it is red a third time with the same output, and its author keeps it, so a person judges it`)
+    }
+    const toReview = new Map<string, Step[]>()
+    for (const s of repeated.filter((s) => !reds[s.id].reviewed)) toReview.set(s.ticket, [...(toReview.get(s.ticket) ?? []), s])
+    await Promise.all(
+      [...toReview].map(async ([source, group]) => {
+        const of = mine().all.find((t) => t.id === source) ?? after
+        const parsed = readTicketFile(cwd, of)
+        if (!parsed) return
+        const c = await reviewSteps(cwd, { ...limits, signal, run, ticketId: source, brief: authorBrief(parsed, graph(), source), red: group.map((s) => ({ ...s, detail: detailOf.get(s.id) ?? '' })) })
+        result.costUsd += c.costUsd
+        for (const s of group) {
+          if (c.kept.has(s.id)) reds[s.id] = { print: redPrint(detailOf.get(s.id) ?? ''), reviewed: true }
+          else {
+            outOfFiling.add(s.id)
+            delete reds[s.id]
+            binderErrors.push(`${stepName(s)}: it was red twice with the same output, so its author rewrote or dropped it, and it runs on the next merge`)
+          }
+        }
+      }),
+    )
+    failed = failed.filter((s) => !outOfFiling.has(s.id))
+    for (const v of h.verdicts) if (v.result === 'pass') delete reds[v.id]
+    for (const s of fresh) if (!contradicted.has(s.id) && !repeated.includes(s)) reds[s.id] = { print: redPrint(detailOf.get(s.id) ?? '') }
+    writeReds(cwd, run, reds)
     // #st-heldout-followup-per-ticket: one follow-up per source ticket of the red steps, each
     // citing its own source's cards, so one hard step holds back no other ticket's fix.
     const bySource = new Map<string, Step[]>()
-    for (const s of fresh.filter((s) => !contradicted.has(s.id))) bySource.set(s.ticket, [...(bySource.get(s.ticket) ?? []), s])
+    for (const s of fresh.filter((s) => !contradicted.has(s.id) && !outOfFiling.has(s.id))) bySource.set(s.ticket, [...(bySource.get(s.ticket) ?? []), s])
     // #st-followup-one-open: a source with an open follow-up that has not started takes the new
     // steps into it; one that is building files nothing, and the run after its merge sees the
     // steps again.
@@ -417,7 +494,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       // #st-build-ticket-broke: a broken build sent its ticket back to ready. The run stops
       // instead of building the same break again.
       else if (r.result === 'error') stuck ??= `${next.id}: the build broke${r.error ? `: ${r.error}` : ''}`
-      else if (r.result !== 'green' && r.result !== 'stopped') park(next.id, `${r.result}${r.error ? `: ${r.error}` : ''}`)
+      else if (r.result !== 'green' && r.result !== 'stopped') {
+        const why = `${r.result}${r.error ? `: ${r.error}` : ''}`
+        park(next.id, why)
+        await diagnose(next, why)
+      }
     })()
       .catch((e) => {
         stuck ??= `${next.id}: ${e instanceof Error ? e.message : String(e)}`
@@ -522,7 +603,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     // and never two that touch a module in common. The module names come from the ticket
     // files, which a later plan may rewrite. No new build starts once one is stuck.
     if (!stuck) {
-      while (building.size < RUN_PARALLEL) {
+      // #build-parallel-load: a second or third build waits while the machine is busy.
+      while (canStartBuild(building.size, RUN_PARALLEL, isBusy())) {
         const touches = (t: Ticket) => readTicketFile(cwd, t)?.touches ?? []
         const next = nextToBuild(mine().all, (id) => building.has(id), touches)
         if (!next) break
@@ -531,6 +613,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         const left = passesLeft(next, opts.cap)
         if (left <= 0) {
           park(next.id, `it used its cap of ${opts.cap} passes`)
+          await diagnose(next, `it used its cap of ${opts.cap} passes`)
           continue
         }
         building.set(next.id, startOne(next, left))

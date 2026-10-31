@@ -39,7 +39,7 @@ export function append(
     payload,
   }
   appendFileSync(path, JSON.stringify(event) + '\n')
-  watchTickets([...prev, event], boardBeside(path))
+  watchTickets([...prev, event], boardBeside(path), path)
   return event
 }
 
@@ -47,12 +47,16 @@ export function append(
  * Every writer of a card appends here, so this is where the open tickets are checked against
  * the change (#st-ticket-watch). The board sits beside the log. A project with no board has
  * no tickets, and the watch does nothing.
+ *
+ * The configured board counts only when it sits in the log's own folder. A log in another
+ * folder, such as the scratch project of an agent's test, is a different map: folding it against
+ * this project's board would read every cited card as removed.
  */
-function boardBeside(logPath: string): string {
-  return logPath === paths.log ? paths.board : join(dirname(logPath), 'board.jsonl')
+export function boardBeside(logPath: string): string {
+  return logPath === paths.log && dirname(paths.board) === dirname(logPath) ? paths.board : join(dirname(logPath), 'board.jsonl')
 }
 
-export function watchTickets(events: Event[], boardPath: string): void {
+export function watchTickets(events: Event[], boardPath: string, source = ''): void {
   if (!existsSync(boardPath)) return
   try {
     const g = fold(events)
@@ -69,7 +73,9 @@ export function watchTickets(events: Event[], boardPath: string): void {
       // #st-followup-one-open: a rework that has not started takes the new changes in place.
       const open = openFollowUp([...board.tickets.values()], of.id, 'rework')
       const followUp = fileDecisionFollowUp(dirname(dirname(boardPath)), { of, changes: e.payload.changes, live, boardPath, open: open && !open.started ? open.ticket : undefined })
-      appendBoard('ticket.decision-changed', { id: of.id, reason: e.payload.reason, followUp }, { path: boardPath })
+      // What the watch folded, so a batch that compared against the wrong map can be traced.
+      const seen = { source, events: events.length, cards: g.nodes.size }
+      appendBoard('ticket.decision-changed', { id: of.id, reason: e.payload.reason, followUp, seen }, { path: boardPath })
     }
   } catch (err) {
     // The card change is already written. A failed watch must not undo or hide it.
@@ -91,6 +97,6 @@ export function appendMany(
     return { seq, at: e.at ?? at, actor: e.actor ?? 'agent', type: e.type, payload: e.payload }
   })
   appendFileSync(path, written.map((e) => JSON.stringify(e)).join('\n') + '\n')
-  watchTickets([...prev, ...written], boardBeside(path))
+  watchTickets([...prev, ...written], boardBeside(path), path)
   return written.length
 }

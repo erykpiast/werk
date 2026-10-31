@@ -4,6 +4,7 @@
  * so the 90% line gate can hold it without holding git and the agents — see
  * #werk-test-scope-src0-pure-scope.
  */
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { DECISION_MARK } from './decision-pass.ts'
 import { extractJson } from './grade-parse.ts'
@@ -26,6 +27,74 @@ export type Unmerged = { id: string; title: string }
 export const BOUND_DIR = '.werk-heldout'
 
 export const heldoutDir = (cwd: string, run: string) => join(cwd, '.werk', 'heldout', run)
+
+/** #val-heldout-bind-new: a step is bound once. Its bound test stays in this directory under
+ *  the run, with the command that runs it, so a later merge runs it without the binder. */
+export const keptDir = (cwd: string, run: string) => join(heldoutDir(cwd, run), 'bound-kept')
+
+/** The file in `keptDir` that records, per step id, the text the step had when it was bound and
+ *  the command that runs its bound test. */
+export const KEPT_FILE = 'kept.json'
+
+/** The file the binder writes in `BOUND_DIR`: per step id, the shell command that runs the
+ *  step's test and exits 0 when the step passes. */
+export const COMMANDS_FILE = 'commands.json'
+
+/** #val-heldout-binder-base: the setup script the binder keeps beside the bound tests. After a
+ *  merge the run executes it once, from the checkout root, with `BASE_VAR` set to an empty
+ *  folder; it builds the base project there. Each bound test copies the base and works in its
+ *  copy. */
+export const SETUP_FILE = 'setup.sh'
+export const BASE_VAR = 'WERK_BASE'
+
+export type Kept = Record<string, { print: string; run: string }>
+
+/** A step's text as one value: a bound test is good for the text it was written for. */
+export const stepPrint = (s: Step) => createHash('sha1').update(s.text).digest('hex')
+
+export function parseKept(text: string | undefined): Kept {
+  try {
+    const raw = JSON.parse(text ?? '{}')
+    const kept: Kept = {}
+    for (const [id, v] of Object.entries(raw ?? {})) {
+      const e = v as { print?: unknown; run?: unknown }
+      if (typeof e?.print === 'string' && typeof e?.run === 'string' && e.run.trim()) kept[id] = { print: e.print, run: e.run }
+    }
+    return kept
+  } catch {
+    return {}
+  }
+}
+
+/** The commands a binder recorded, by step id. A missing or unreadable file records none. */
+export function parseCommands(text: string | undefined): Record<string, string> {
+  try {
+    const raw = JSON.parse(text ?? '{}')
+    return Object.fromEntries(Object.entries(raw ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''))
+  } catch {
+    return {}
+  }
+}
+
+/** The steps that already have a bound test for their current text, and the steps that have
+ *  none. A step whose text changed has none: its old bound test is dropped (#val-heldout-fresh). */
+export function splitBound(steps: Step[], kept: Kept): { bound: Step[]; fresh: Step[] } {
+  const bound = steps.filter((s) => kept[s.id]?.print === stepPrint(s))
+  return { bound, fresh: steps.filter((s) => !bound.includes(s)) }
+}
+
+/** The record after a binder run: a step that passed or failed and has a command is bound for
+ *  its current text. Any other binder step loses its old entry, so the next merge binds it. */
+export function keptAfter(kept: Kept, fresh: Step[], verdicts: StepVerdict[], commands: Record<string, string>): Kept {
+  const next = { ...kept }
+  for (const s of fresh) {
+    const v = verdicts.find((x) => x.id === s.id)
+    const run = commands[s.id]
+    if ((v?.result === 'pass' || v?.result === 'fail') && run) next[s.id] = { print: stepPrint(s), run }
+    else delete next[s.id]
+  }
+  return next
+}
 
 const KEYWORD = /^(Scenario|Given|When|Then|And|But)\b/
 
@@ -90,6 +159,7 @@ Rules for a scenario:
 - It follows one path through the whole product, the way a user does. It does not test one part alone.
 - Each line names a user action or a thing the user sees. It names no selector, file, function, or command-line flag the user would not type.
 - Each scenario starts with "Scenario: <name>", then Given, When, Then lines; And and But continue the line above.
+- It states what the product does once this ticket is built. It never states that a capability is missing or not built yet ("no server exists yet", "the command does nothing yet"): a later ticket builds it, and the scenario is then red with nothing to fix. Check only what this ticket builds.
 
 Write between two and five scenarios. Answer with only the scenarios, separated by blank lines.
 
@@ -144,6 +214,53 @@ Answer with only a JSON array, one object per scenario: {"id": "<step id>", "ver
 ${p.red.map((s) => `### ${s.id}\n\n${s.text}\n\nWhat the binder saw: ${s.detail || '(nothing)'}`).join('\n\n')}`
 }
 
+/** #val-heldout-repeat-red: what the held-out set remembers about a red step that reached the
+ *  point of filing a follow-up: the shape of its failure output, and whether its author already
+ *  read it and kept it as it was. */
+export type RedRecord = { print: string; reviewed?: boolean }
+export type Reds = Record<string, RedRecord>
+
+/** A failure output as one value. Digits go first: a timing, a port or a temporary folder name
+ *  differs between two runs of the same failure. */
+export const redPrint = (detail: string) => createHash('sha1').update(detail.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim()).digest('hex')
+
+export function parseReds(text: string | undefined): Reds {
+  try {
+    const raw = JSON.parse(text ?? '{}')
+    const out: Reds = {}
+    for (const [id, v] of Object.entries(raw ?? {})) {
+      const e = v as { print?: unknown; reviewed?: unknown }
+      if (typeof e?.print === 'string') out[id] = { print: e.print, ...(e.reviewed === true ? { reviewed: true } : {}) }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+/** A step is red again with the same output as the last time it would have filed a follow-up. */
+export const redAgain = (reds: Reds, id: string, detail: string) => reds[id]?.print === redPrint(detail)
+
+/** The step author's second reading of a step that is red again with the same output, after a
+ *  build follow-up for it merged or was archived and changed nothing. */
+export function reviewPrompt(p: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[]; steps: string[]; red: RedStep[] }): string {
+  return `${authorPrompt(p)}
+
+## Your earlier scenarios
+
+You wrote the scenarios below for this ticket. The ones listed under "Red again" were red on the merged product, a build was made for them, and they are red again with the same output. So the build did not fix them, and the scenario may be at fault.
+
+Read each red scenario against the cards above and what the binder saw. Look for these faults: the scenario asks for what no card says; it asks for a state that a later ticket changed, for example that something is absent or not built yet, which the output shows is now there; the output shows the product doing what the cards ask. Keep a scenario that the cards ask for and that the product does not do, word for word. Rewrite a scenario whose fault you can name, so that it says what the cards say now. Drop a scenario that asks for what no card asks for. Leave every scenario that is not red as it is. Do not add a scenario.
+
+Answer with only the scenarios you keep or rewrite, in their old order, separated by blank lines. If you drop every one, answer with only ${NO_STEPS}.
+
+${p.steps.join('\n\n')}
+
+## Red again
+
+${p.red.map((s) => `### ${s.id}\n\nWhat the binder saw: ${s.detail || '(nothing)'}`).join('\n\n')}`
+}
+
 /** The steps the author found to contradict a decided card. A step the answer leaves out, or an
  *  answer that cannot be read, agrees: the build follow-up is the safe default. */
 export function parseContradictions(text: string, ids: string[]): Map<string, { card: string; why: string }> {
@@ -157,11 +274,51 @@ export function parseContradictions(text: string, ids: string[]): Map<string, { 
   return out
 }
 
+/** What a capped step follow-up's red steps were red for (#st-followup-diagnose). */
+export type Cause = 'code' | 'step' | 'test' | 'setup'
+export type Diagnosis = { cause: Cause; why: string }
+
+/** #st-followup-diagnose: a step follow-up used its whole cap and its steps are still red. A
+ *  separate agent names, per step, the part that is wrong. */
+export function diagnosisPrompt(p: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[]; red: RedStep[]; stopped: string; commands: Record<string, string> }): string {
+  return `${authorPrompt(p)}
+
+## Steps that stay red
+
+A ticket was built to make the scenarios below pass, and it stopped: ${p.stopped}. Name, per scenario, the part that is wrong:
+
+- "code": the cards ask for what the scenario says, and the product does not do it yet.
+- "step": the scenario asks for what no card says, or for something a card rules out.
+- "test": the scenario agrees with the cards, but the bound test checks something else, or checks it in a way no product could pass.
+- "setup": the test cannot reach the scenario's behaviour because the base project that the setup script builds, its data, its install or its environment, is wrong.
+
+Choose the answer that is easiest to undo. When two are equally safe, choose the one that changes the fewest decided cards. Answer "code" only when you can say what the code must do that it does not.
+
+Answer with only a JSON array, one object per scenario: {"id": "<step id>", "cause": "code" | "step" | "test" | "setup", "why": "<the evidence>"}.
+
+${p.red.map((s) => `### ${s.id}\n\n${s.text}\n\nWhat the binder saw: ${s.detail || '(nothing)'}\nThe command of its bound test: ${p.commands[s.id] ?? '(none)'}`).join('\n\n')}`
+}
+
+/** The cause of each step. A step the answer leaves out, or an answer that cannot be read, is
+ *  "code": the parked follow-up then waits for a person. */
+export function parseDiagnosis(text: string, ids: string[]): Map<string, Diagnosis> {
+  const out = new Map<string, Diagnosis>()
+  const raw = extractJson(text)
+  if (!Array.isArray(raw)) return out
+  for (const x of raw) {
+    if (typeof x?.id !== 'string' || !ids.includes(x.id) || !['code', 'step', 'test', 'setup'].includes(x.cause)) continue
+    out.set(x.id, { cause: x.cause as Cause, why: typeof x.why === 'string' ? x.why : '' })
+  }
+  return out
+}
+
 /** Beside each steps file, the steps that wait for a decision follow-up: their ids, the ticket
  *  that judges them, and the card each contradicts. */
 export function holdFile(cwd: string, run: string, ticketId: string): string {
   return join(heldoutDir(cwd, run), `${ticketNum(ticketId)}.held.json`)
 }
+/** #val-heldout-repeat-red: one file per run holds what the set remembers about its red steps. */
+export const redsFile = (cwd: string, run: string) => join(heldoutDir(cwd, run), 'reds.json')
 export type Hold = { decision: string; steps: string[]; cards: string[] }
 
 /** The decision follow-up's ticket text: judge the step against the card, propose a card, and
@@ -194,10 +351,16 @@ export function binderPrompt(steps: Step[], unmerged: Unmerged[] = []): string {
 
 This checkout is the merged product. Below are user paths written as Given/When/Then steps. For each step, read the code, find what the step names, and write a test for it in this project's own stack. Put every test under \`${BOUND_DIR}/\` and run them.
 
+Tests of earlier steps may already be under \`${BOUND_DIR}/\`. Leave them as they are: they are run without you. Bind only the steps below.
+
+For each step you bind, record the shell command that runs its test, from the checkout root, and exits 0 only when the step passes. Write them as one JSON object in \`${BOUND_DIR}/${COMMANDS_FILE}\`, step id to command. A step with no command is bound again on the next merge.
+
 Two rules you must keep:
 
 1. You cannot change the text of a step. You only map it to actions and checks.
 2. You do not make a test pass. When a test fails, record the failure and move on. Fix only your own errors, such as a wrong name or a typo in your test. Do not change any file outside \`${BOUND_DIR}/\`; a change there voids your whole report. Do not add a wait, a reload, or a retry that a user would not do.
+
+Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. Test your setup script once with \`${BASE_VAR}=$(mktemp -d) sh ${BOUND_DIR}/${SETUP_FILE}\`. A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
 
 "Not found" can be your error or a missing feature. Say which one you think it is.
 ${unmerged.length ? `

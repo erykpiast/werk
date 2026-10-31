@@ -42,6 +42,12 @@ describe('werk loop', () => {
 
 // #ms-fail-cause: a check that could not judge the code says so itself, with no judgement.
 describe('runCheck', () => {
+  test('a check never sees the map or the board of the project that runs it', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const r = await runCheck(makeRepo(), 'test -z "$WERK_LOG" && test -z "$WERK_BOARD"')
+    expect(r.ok).toBe(true)
+  })
+
   test('a missing command, an unrunnable one, and a timeout are check infra; a plain red and a stop are not', async () => {
     const { runCheck } = await import('./loop.ts')
     const cwd = makeRepo()

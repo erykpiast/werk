@@ -24,6 +24,8 @@ process.env.WERK_LOG = join(werk, 'log.jsonl')
 process.env.WERK_BOARD = join(werk, 'board.jsonl')
 process.env.WERK_PIPELINE = join(werk, 'pipeline.jsonl')
 process.env.WERK_TEST_ROOT = root
+// A rerun of a red check never waits for a quiet machine in a test.
+process.env.WERK_LOAD_WAIT_MS = '0'
 // The project list lives in the person's own config folder. A test never touches it.
 process.env.WERK_CONFIG_DIR = join(root, 'config')
 delete process.env.WERK_DEV

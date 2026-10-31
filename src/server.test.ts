@@ -190,7 +190,7 @@ describe('server.ts', () => {
     const after = launches(s.log).slice(before)
     expect(after.flat().join(' ')).not.toContain('claude-evil')
     expect(after.flat()).not.toContain('x')
-    const good = await post('/api/model', { model: 'claude-opus-5-5', advisor: null, convo: 'card-x' })
+    const good = await post('/api/model', { model: 'claude-opus-5-5[1m]', advisor: null, convo: 'card-x' })
     expect(good.status).toBe(200)
   })
 

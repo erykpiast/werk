@@ -25,6 +25,27 @@ describe('agent instructions', () => {
     expect(statSync(join(BIN_DIR, 'werk')).mode & 0o111).toBeGreaterThan(0)
   })
 
+  test('an agent opens a link through the background browser shim, never the default browser', () => {
+    const env = agentEnv('builder', { PATH: '/usr/bin' })
+    expect(env.PATH?.startsWith(`${BIN_DIR}:`)).toBe(true)
+    expect(env.BROWSER).toBe(join(BIN_DIR, 'open'))
+    for (const name of ['open', 'xdg-open']) expect(statSync(join(BIN_DIR, name)).mode & 0o111).toBeGreaterThan(0)
+    expect(readFileSync(join(BIN_DIR, 'open'), 'utf8')).toContain('-g -j -n')
+  })
+
+  test('an agent gets the board only together with a log', () => {
+    const was = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD }
+    try {
+      process.env.WERK_BOARD = '/p/.werk/board.jsonl'
+      delete process.env.WERK_LOG
+      expect(agentEnv('binder').WERK_BOARD).toBeUndefined()
+      expect(agentEnv('builder', { WERK_LOG: '/p/.werk/log.jsonl' }).WERK_BOARD).toBe('/p/.werk/board.jsonl')
+    } finally {
+      process.env.WERK_LOG = was.log
+      process.env.WERK_BOARD = was.board
+    }
+  })
+
   test('a werk checkout with the same text gets only the extra text, unchanged', () => {
     const dir = project()
     mkdirSync(join(dir, 'prompts'))

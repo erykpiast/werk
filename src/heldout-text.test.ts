@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { firstDecision } from './decision-pass.ts'
-import { authorPrompt, binderPrompt, BOUND_DIR, changedPaths, changedSources, contradictionPrompt, decisionStepText, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, sourcesFile, stepName, stepsFile } from './heldout-text.ts'
+import { authorPrompt, parseReds, redAgain, redPrint, reviewPrompt, keptAfter, parseCommands, parseKept, splitBound, stepPrint, binderPrompt, BOUND_DIR, changedPaths, changedSources, contradictionPrompt, decisionStepText, diagnosisPrompt, parseDiagnosis, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, sourcesFile, stepName, stepsFile } from './heldout-text.ts'
 import type { ParsedTicket } from './ticket.ts'
 
 describe('held-out steps (#lp-heldout-steps)', () => {
@@ -82,6 +82,19 @@ describe('the prompts', () => {
     expect(p).toContain('You are the binder')
     expect(p).toContain(`under \`${BOUND_DIR}/\``)
     expect(p).toContain('### 01.1\n\nTicket: r1/01\n\nScenario: one\nGiven a\nThen b\n\n### 02.1\n\nTicket: r1/02\n\nScenario: two')
+  })
+
+  test('the binder keeps its scratch projects apart and starts only the checkout\'s own command line', () => {
+    const p = binderPrompt([{ id: '01.1', ticket: 'r1/01', text: 'Scenario: one\nGiven a\nThen b' }])
+    expect(p).toContain('`mktemp -d`')
+    expect(p).toContain('Never use a fixed name in `/tmp`')
+    expect(p).toContain('a `werk` found on `PATH`')
+  })
+
+  test('the binder makes every scratch project a git repository', () => {
+    const p = binderPrompt([{ id: '01.1', ticket: 'r1/01', text: 'Scenario: one\nGiven a\nThen b' }])
+    expect(p).toContain('every scratch project runs `git init` before the first command')
+    expect(p).toContain('never expect the product to accept a folder without one')
   })
 })
 
@@ -183,5 +196,90 @@ describe('a red step that contradicts its card (#st-heldout-step-contradiction)'
 
   test('the hold file sits beside the steps file', () => {
     expect(holdFile('/p', 'r1', 'r1/03')).toBe('/p/.werk/heldout/r1/03.held.json')
+  })
+})
+
+describe('bound tests are kept per step text (#val-heldout-bind-new)', () => {
+  const s1 = { id: '01.1', ticket: 'r/01', text: 'Scenario: a\nGiven x\nThen y' }
+  const s2 = { id: '01.2', ticket: 'r/01', text: 'Scenario: b\nGiven x\nThen z' }
+
+  test('a step is bound only while its text is the one its test was written for', () => {
+    const kept = { '01.1': { print: stepPrint(s1), run: 'sh a.sh' }, '01.2': { print: 'old text', run: 'sh b.sh' } }
+    expect(splitBound([s1, s2], kept)).toEqual({ bound: [s1], fresh: [s2] })
+  })
+
+  test('only a passed or failed step with a command is recorded; any other binder step loses its entry', () => {
+    const kept = { '01.2': { print: 'old', run: 'sh old.sh' } }
+    const next = keptAfter(kept, [s1, s2], [{ id: '01.1', result: 'fail', detail: '' }, { id: '01.2', result: 'binder-error', detail: '' }], { '01.1': 'sh a.sh', '01.2': 'sh b.sh' })
+    expect(next).toEqual({ '01.1': { print: stepPrint(s1), run: 'sh a.sh' } })
+    expect(keptAfter({}, [s1], [{ id: '01.1', result: 'pass', detail: '' }], {})).toEqual({})
+  })
+
+  test('an unreadable record or command file records nothing', () => {
+    expect(parseKept('not json')).toEqual({})
+    expect(parseKept('{"a":{"print":"p","run":" "},"b":{"print":"p","run":"x"}}')).toEqual({ b: { print: 'p', run: 'x' } })
+    expect(parseCommands(undefined)).toEqual({})
+    expect(parseCommands('{"a":"sh a.sh","b":3,"c":""}')).toEqual({ a: 'sh a.sh' })
+  })
+})
+
+describe('the diagnosis of a capped step follow-up (#st-followup-diagnose)', () => {
+  const ticket = { title: 'T', whatToBuild: 'Build it.', acceptance: ['it works'] } as ParsedTicket
+  const red = [{ id: '01.1', ticket: 'r1/01', text: 'Scenario: pos\nGiven a\nThen position 3', detail: 'got 2' }]
+
+  test('the prompt gives each red step with what the binder saw and its bound command, and says why the ticket stopped', () => {
+    const p = diagnosisPrompt({ ticket, stories: [], cards: [], red, stopped: 'it used its cap of 5 passes', commands: { '01.1': 'bun test a.test.ts' } })
+    expect(p).toContain('it used its cap of 5 passes')
+    expect(p).toContain('What the binder saw: got 2\nThe command of its bound test: bun test a.test.ts')
+    expect(p).toContain('"cause": "code" | "step" | "test" | "setup"')
+  })
+
+  test('a cause counts for a known step; an unknown cause, an unknown id or an unreadable answer names nothing', () => {
+    const answer = '[{"id":"01.1","cause":"setup","why":"no data"},{"id":"01.2","cause":"magic"},{"id":"09.9","cause":"test"}]'
+    expect([...parseDiagnosis(answer, ['01.1', '01.2'])]).toEqual([['01.1', { cause: 'setup', why: 'no data' }]])
+    expect(parseDiagnosis('no idea', ['01.1']).size).toBe(0)
+  })
+})
+
+describe('the setup script of the binder (#val-heldout-binder-base)', () => {
+  test('the binder is told to keep one setup script and to copy its base project in every test', () => {
+    const p = binderPrompt([{ id: '01.1', ticket: 'r1/01', text: 'Scenario: a\nGiven b\nThen c' }])
+    expect(p).toContain(`${BOUND_DIR}/setup.sh`)
+    expect(p).toContain('$WERK_BASE')
+    expect(p).toContain('it never changes the base')
+  })
+})
+
+describe('a step that is red again with the same output (#val-heldout-repeat-red)', () => {
+  test('two failure outputs that differ only in digits and spacing have the same print', () => {
+    expect(redPrint('FAIL: port 4001 took 812ms')).toBe(redPrint('FAIL:  port 4977\ntook 9ms '))
+    expect(redPrint('FAIL: port 4001')).not.toBe(redPrint('FAIL: the file is missing'))
+  })
+
+  test('a step is red again only when the print of its last filing matches', () => {
+    const reds = { '01.2': { print: redPrint('gone after 3 restarts') } }
+    expect(redAgain(reds, '01.2', 'gone after 5 restarts')).toBe(true)
+    expect(redAgain(reds, '01.2', 'another failure')).toBe(false)
+    expect(redAgain(reds, '01.3', 'gone after 5 restarts')).toBe(false)
+  })
+
+  test('an unreadable record, or an entry with no print, remembers nothing', () => {
+    expect(parseReds('not json')).toEqual({})
+    expect(parseReds(undefined)).toEqual({})
+    expect(parseReds(JSON.stringify({ a: { print: 'x', reviewed: true }, b: { reviewed: true }, c: { print: 'y', reviewed: 'yes' } }))).toEqual({ a: { print: 'x', reviewed: true }, c: { print: 'y' } })
+  })
+
+  test('the review prompt gives every earlier scenario, the red ones with what the binder saw, and names the faults to look for', () => {
+    const ticket = { title: 'T', whatToBuild: 'w', acceptance: ['a'], cites: [], blockedBy: [], stories: [] } as unknown as ParsedTicket
+    const prompt = reviewPrompt({ ticket, stories: [], cards: [], steps: ['Scenario: one\nGiven a\nThen b', 'Scenario: two\nGiven c\nThen d'], red: [{ id: '01.2', ticket: 'r/01', text: 'Scenario: two\nGiven c\nThen d', detail: 'the server is running' }] })
+    expect(prompt).toContain('Scenario: one\nGiven a\nThen b')
+    expect(prompt).toContain('### 01.2\n\nWhat the binder saw: the server is running')
+    expect(prompt).toContain('not built yet')
+    expect(prompt).toContain(NO_STEPS)
+  })
+
+  test('the step author is told never to state that a capability is missing or not built yet', () => {
+    const ticket = { title: 'T', whatToBuild: 'w', acceptance: ['a'], cites: [], blockedBy: [], stories: [] } as unknown as ParsedTicket
+    expect(authorPrompt({ ticket, stories: [], cards: [] })).toContain('never states that a capability is missing or not built yet')
   })
 })

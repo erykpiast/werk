@@ -6,11 +6,11 @@
 // refused drag never leaves a card where the server does not have it.
 
 import { cardHref, cardOfHref } from './md.js'
+import { bannerHTML, boxDefault, buildHTML, defaultSel, esc, keepSel, miniHTML, rowsOf, stateOfTicket } from './ticket-view.js'
+import { drawLines } from './ticket-lines.js'
 
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
 const MAX_LOG_LINES = 500
-
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 let opts = null // { root, drawer, md, knows, openCard, titleOf }
 let data = null // the last /api/board
@@ -27,6 +27,14 @@ let logSrc = null // and the session log file they came from
 let logOffset = 0 // the byte of that file the preview holds up to (#vi-board's live preview)
 let logPending = null // `ticket-log` pushes that came while the backfill was in flight
 let msgTimer = null
+// The open ticket's rows (#ui-board-pipeline): what /api/ticket/pipeline sent, which box is open,
+// and the output of the checks a person opened.
+let pipe = null
+let pipeFor = null
+let pipeSeq = 0
+let pipeStamp = null // the board seq the pipeline was read at: a ticket that is not building is read again only when the board changed
+let view = { sel: null }
+let outputs = new Map()
 
 export function initBoard(o) {
   opts = o
@@ -193,8 +201,8 @@ function cardHTML(t) {
       : ''
   const draggable = t.column === 'ready'
   return `<div class="tcard${t.id === selected ? ' sel' : ''}${t.live ? ' tlive' : ''}" data-ticket="${esc(t.id)}" ${draggable ? 'draggable="true"' : ''}>
-    ${t.live ? '<span class="pulse" title="A build session is running"></span>' : ''}
-    <span class="tc-title" title="${esc(t.title)}">${esc(t.title)}</span>${badges}${trigger}
+    <div class="tc-head"><span class="tc-id">${t.live ? '<span class="pulse" title="A build session is running"></span>' : ''}${esc(t.id)}</span><span class="tc-icons">${badges}${trigger}</span></div>
+    <span class="tc-title" title="${esc(t.title)}">${esc(t.title)}</span>
   </div>`
 }
 
@@ -206,7 +214,7 @@ function renderBoard() {
       <div class="bcards" data-col="${c}">${ids.map((id) => cardHTML(byId.get(id))).join('')}</div>
     </section>`
   })
-  opts.root.innerHTML = `<div class="board-msg" id="board-msg" hidden></div>${runsHTML()}<div class="bcols">${cols.join('')}</div>${plansHTML()}`
+  opts.root.innerHTML = `<div class="board-msg" id="board-msg" hidden></div>${runsHTML()}${plansHTML()}<div class="bcols">${cols.join('')}</div>`
   const focused = !!(selected || selectedPlan)
   opts.root.classList.toggle('focused', focused)
   if (focused) fitColumns()
@@ -343,6 +351,7 @@ function selectPlan(run) {
 function select(id) {
   selected = id
   selectedPlan = null
+  if (id !== pipeFor) resetPipe()
   if (id !== logFor) {
     logFor = null
     logLines = []
@@ -505,7 +514,6 @@ function renderPlanDrawer(p) {
     // #werk-board-build-subtree: a build the map's Build button started stops here.
     sideSection('Build', p.building ? `<p><button type="button" class="td-btn" data-stop-build="${esc(p.run)}">■ stop the build</button></p>` : planControlsHTML(p)),
     sideSection('Last plan', p.startedAt ? `<p>started ${clock(p.startedAt)}${p.live ? ` · ${sinceHTML(p.startedAt)}` : ''}${ended ? `<br>${ended}` : ''}</p>` : '<p class="dim">no plan was recorded; the tickets came from an earlier plan</p>'),
-    sideSection('Reason', p.detail ? `<pre class="td-pre">${esc(p.detail)}</pre>` : ''),
     sideSection('Planned', p.planned.length ? `<p>${p.planned.length} ticket${p.planned.length === 1 ? '' : 's'} new or rewritten${p.archived.length ? `, ${p.archived.length} archived` : ''}</p>` : ''),
     sideSection('Tickets', p.tickets.length ? `<ul>${p.tickets.map(ticketRef).join('')}</ul>` : ''),
   ].join('')
@@ -542,6 +550,120 @@ function renderPlanDrawer(p) {
   loadPlanLog(p.run)
 }
 
+function resetPipe() {
+  pipe = null
+  pipeFor = null
+  pipeStamp = null
+  view = { sel: null }
+  outputs = new Map()
+  pipeSeq++
+}
+
+const ticketCtx = () => ({
+  tickets: byId,
+  ref: (c) => (opts.knows(c) ? `<a class="ref" href="${esc(cardHref(c))}" title="${esc(opts.titleOf(c))}">#${esc(c)}</a>` : `<span class="dim">#${esc(c)}</span>`),
+  outputs,
+})
+
+/** The banner and the build section, drawn from the pipeline read last. The log above them is
+ *  not touched, so a live log keeps its place. */
+function paintBuild() {
+  const t = selected && byId.get(selected)
+  const drawer = opts.drawer
+  const banner = drawer.querySelector('.tv-banner')
+  const build = drawer.querySelector('.tv-build')
+  if (!t || !banner || !build) return
+  const ctx = ticketCtx()
+  const mine = pipeFor === t.id ? pipe : null
+  const keepX = build.querySelector('.pipe')?.scrollLeft
+  banner.innerHTML = bannerHTML(t, mine, ctx)
+  build.innerHTML = buildHTML(t, mine, view, ctx)
+  const chip = drawer.querySelector('.td-col')
+  if (chip) chip.className = `td-col st-${stateOfTicket(t, mine)}`
+  const lane = build.querySelector('.pipe')
+  if (lane && keepX) lane.scrollLeft = keepX
+  requestAnimationFrame(() => drawLines(build))
+}
+
+/** The pipeline of the open ticket: read when it opens, while it builds, and when the board
+ *  changed. An older answer is dropped. */
+async function loadPipeline(t) {
+  if (pipeFor === t.id && !t.live && t.column !== 'building' && pipeStamp === data?.seq) return
+  const seq = ++pipeSeq
+  const stamp = data?.seq ?? null
+  let out = null
+  try {
+    out = await (await fetch(`/api/ticket/pipeline?id=${encodeURIComponent(t.id)}`)).json()
+  } catch {}
+  if (seq !== pipeSeq || selected !== t.id) return
+  // A server that cannot answer (an older process, a failed read) must not leave "Loading".
+  if (!out?.attempts) out = { attempts: [], error: true }
+  const first = pipeFor !== t.id
+  pipe = out
+  pipeFor = t.id
+  pipeStamp = stamp
+  view.sel = first || !view.sel ? defaultSel(pipe) : keepSel(pipe, view.sel)
+  paintBuild()
+  loadOutput()
+}
+
+/** A check's output is read when its box is open. */
+async function loadOutput() {
+  const box = rowsOf(pipe)[view.sel?.p]?.ps.boxes.find((b) => b.key === view.sel.k)
+  const file = box?.detail?.kind === 'check' ? box.detail.outputFile : null
+  if (!file || box.state === 'idle' || outputs.has(file) || !selected) return
+  const id = selected
+  outputs.set(file, 'loading')
+  let out = 'error'
+  try {
+    const r = await fetch(`/api/ticket/step-output?id=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`)
+    if (r.ok) out = await r.json()
+  } catch {}
+  if (selected !== id) return
+  outputs.set(file, out)
+  paintBuild()
+}
+
+/** The rest of the rail: sections that only some tickets have. */
+function railExtras(t, text, cardRef) {
+  // #vi-board-ticket-decisions-2: the cards the builds proposed, or that they made none.
+  const made = opts.decisionsOf?.(t.id)
+  const decisions = !made
+    ? ''
+    : made.cards.length
+      ? `<ul>${made.cards.map((c) => `<li>${cardRef(c.id)} <span class="dim">${c.proposed ? 'proposal' : 'accepted'}</span></li>`).join('')}</ul>`
+      : `<p>No new card.${made.followed.length ? ` Followed ${made.followed.map(cardRef).join(' ')}.` : ''}</p>`
+  const red = t.heldOutRed
+    ? `<p class="td-heldout">held-out red${t.heldOutFailed.length ? ` — ${t.heldOutFailed.length} failed` : ''}</p>${
+        t.heldOutFailed.length ? `<ul class="td-heldout-list">${t.heldOutFailed.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''
+      }${
+        t.followUps?.length
+          ? `<p>Follow-up${t.followUps.length === 1 ? '' : 's'}: ${t.followUps.map((f) => `<button type="button" class="td-tref" data-ticket="${esc(f)}">${esc(f)}</button>`).join(' ')}</p>`
+          : ''
+      }`
+    : ''
+  // #st-heldout-notrun: apart from the red steps, and with no follow-up.
+  const notRun = (t.heldOutNotRun ?? []).length
+    ? `<p class="td-notrun">not run — ${t.heldOutNotRun.length} step${t.heldOutNotRun.length === 1 ? '' : 's'} the binder could not run</p><ul class="td-notrun-list">${t.heldOutNotRun.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
+    : ''
+  const merge = t.lastMerge && !t.lastMerge.green
+    ? `<p class="td-red">merge red${t.lastMerge.cmd ? `: <code>${esc(t.lastMerge.cmd)}</code>` : ''}${t.lastMerge.code != null ? ` exit ${t.lastMerge.code}` : ''}</p>${t.lastMerge.detail ? `<pre class="td-pre">${esc(t.lastMerge.detail.slice(-600))}</pre>` : ''}`
+    : t.lastMerge?.green ? `<p>merged${t.lastMerge.commit ? ` at <code>${esc(t.lastMerge.commit.slice(0, 8))}</code>` : ''}</p>` : ''
+  const followUpOf = t.followUpOf
+    ? `<ul>${ticketRef(t.followUpOf)}</ul>${(t.steps ?? []).length ? `<p class="dim">to make green: ${t.steps.map((x) => `<code>${esc(x)}</code>`).join(' ')}</p>` : ''}`
+    : ''
+  const planRef = plansByRun.get(t.run)
+  return [
+    sideSection('Plan', planRef ? `<p><button type="button" class="td-tref" data-plan="${esc(t.run)}">plan #${esc(t.run)}</button> <span class="dim">${PLAN_STATE_LABEL[planRef.state] ?? ''}</span></p>` : ''),
+    sideSection('Follow-up of', followUpOf),
+    sideSection('Decisions', decisions),
+    sideSection('Reason', t.reason ? `<p>${esc(t.reason)}</p>` : ''),
+    sideSection('Merge', merge),
+    sideSection('Held-out', red + notRun),
+    sideSection('Stories', (text.stories ?? []).length ? `<p>${text.stories.map(esc).join(', ')}</p>` : '<p class="dim">none — an internal ticket</p>'),
+  ].join('')
+}
+
 function renderDrawer() {
   const plan = selectedPlan && plansByRun.get(selectedPlan)
   if (plan) return renderPlanDrawer(plan)
@@ -557,55 +679,15 @@ function renderDrawer() {
   const text = t.text ?? {}
   const building = t.column === 'building'
   const keepScroll = drawer.querySelector('.td-log')?.scrollTop
-  const cardRef = (c) => (opts.knows(c) ? `<a class="ref" href="${esc(cardHref(c))}" title="${esc(opts.titleOf(c))}">#${esc(c)}</a>` : `<span class="dim">#${esc(c)}</span>`)
-  const cites = (text.cites ?? []).map(cardRef).join(' ')
-  // #vi-board-ticket-decisions-2: the cards the builds proposed, or that they made none.
-  const made = opts.decisionsOf?.(t.id)
-  const decisions = !made
-    ? ''
-    : made.cards.length
-      ? `<ul>${made.cards.map((c) => `<li>${cardRef(c.id)} <span class="dim">${c.proposed ? 'proposal' : 'accepted'}</span></li>`).join('')}</ul>`
-      : `<p>No new card.${made.followed.length ? ` Followed ${made.followed.map(cardRef).join(' ')}.` : ''}</p>`
-  const retries = t.passes > 1 ? t.passes - 1 : 0
-  const build = [
-    `${t.passes} pass${t.passes === 1 ? '' : 'es'}${retries ? `, ${retries} retr${retries === 1 ? 'y' : 'ies'}` : ''}`,
-    t.lastEnd ? `last session ended ${esc(t.lastEnd)}` : '',
-    t.live ? 'a session is running now' : '',
-  ].filter(Boolean)
-  const red = t.heldOutRed
-    ? `<p class="td-heldout">held-out red${t.heldOutFailed.length ? ` — ${t.heldOutFailed.length} failed` : ''}</p>${
-        t.heldOutFailed.length ? `<ul class="td-heldout-list">${t.heldOutFailed.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''
-      }${
-        t.followUps?.length
-          ? `<p>Follow-up${t.followUps.length === 1 ? '' : 's'}: ${t.followUps.map((f) => `<button type="button" class="td-tref" data-ticket="${esc(f)}">${esc(f)}</button>`).join(' ')}</p>`
-          : ''
-      }`
-    : ''
-  // #st-heldout-notrun: apart from the red steps, and with no follow-up.
-  const notRun = (t.heldOutNotRun ?? []).length
-    ? `<p class="td-notrun">not run — ${t.heldOutNotRun.length} step${t.heldOutNotRun.length === 1 ? '' : 's'} the binder could not run</p><ul class="td-notrun-list">${t.heldOutNotRun.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
-    : ''
-  const heldout = red + notRun
-  const merge = t.lastMerge && !t.lastMerge.green
-    ? `<p class="td-red">merge red${t.lastMerge.cmd ? `: <code>${esc(t.lastMerge.cmd)}</code>` : ''}${t.lastMerge.code != null ? ` exit ${t.lastMerge.code}` : ''}</p>${t.lastMerge.detail ? `<pre class="td-pre">${esc(t.lastMerge.detail.slice(-600))}</pre>` : ''}`
-    : t.lastMerge?.green ? `<p>merged${t.lastMerge.commit ? ` at <code>${esc(t.lastMerge.commit.slice(0, 8))}</code>` : ''}</p>` : ''
-  const followUpOf = t.followUpOf
-    ? `<ul>${ticketRef(t.followUpOf)}</ul>${(t.steps ?? []).length ? `<p class="dim">to make green: ${t.steps.map((x) => `<code>${esc(x)}</code>`).join(' ')}</p>` : ''}`
-    : ''
-  const planRef = plansByRun.get(t.run)
-  const side = [
-    sideSection('Plan', planRef ? `<p><button type="button" class="td-tref" data-plan="${esc(t.run)}">plan #${esc(t.run)}</button> <span class="dim">${PLAN_STATE_LABEL[planRef.state] ?? ''}</span></p>` : ''),
-    sideSection('Follow-up of', followUpOf),
-    sideSection('Cites', cites),
-    sideSection('Decisions', decisions),
+  const ctx = ticketCtx()
+  const cites = (text.cites ?? []).map(ctx.ref).join(' ')
+  // The rail: what the ticket asks, what holds it, what it rests on and touches (#ui-board-ticket-view).
+  const rail = [
+    sideSection('Brief', `<div class="td-slice body">${text.body ? opts.md(checkboxes(text.body), opts.knows) : '<p class="dim">The ticket file is missing or has no text.</p>'}</div>`),
+    sideSection('Dependencies', miniHTML(t, byId)),
+    sideSection('Cited cards', cites),
     sideSection('Touches', (text.touches ?? []).length ? `<p>${text.touches.map(esc).join(', ')}</p>` : ''),
-    sideSection('Blocked by', t.blockedBy.length ? `<ul>${t.blockedBy.map(ticketRef).join('')}</ul>` : ''),
-    sideSection('Reason', t.reason ? `<p>${esc(t.reason)}</p>` : ''),
-    sideSection('Build', `<p>${build.join('<br>')}</p>`),
-    sideSection('Merge', merge),
-    sideSection('Held-out', heldout),
-    sideSection('Stories', (text.stories ?? []).length ? `<p>${text.stories.map(esc).join(', ')}</p>` : '<p class="dim">none — an internal ticket</p>'),
-    sideSection('Checks', (text.checks ?? []).length ? `<ul>${text.checks.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>` : ''),
+    railExtras(t, text, ctx.ref),
   ].join('')
   const archive = t.canArchive ? `<button type="button" class="td-archive" data-archive="${esc(t.id)}">Archive</button>` : ''
   applyDrawerMode(building)
@@ -613,17 +695,20 @@ function renderDrawer() {
     id: t.id,
     live: t.live,
     title: t.title,
-    // A building ticket's time in the column is in the bar above the log, not here as well.
-    badge: `<span class="td-col">${t.column}${t.since && !building ? ` · ${sinceHTML(t.since)}` : ''}${t.archived ? ' · archived' : ''}</span>`,
+    // The chip names the column; its colour is the ticket's state, set when the pipeline is drawn.
+    badge: `<span class="td-col st-${stateOfTicket(t, pipeFor === t.id ? pipe : null)}">${t.column}${t.since && !building ? ` · ${sinceHTML(t.since)}` : ''}${t.archived ? ' · archived' : ''}</span>`,
     extra: archive,
   })}
-    <div class="td-grid">
-      <div class="td-main">
-        ${building ? `${logBarHTML(t)}${logBoxHTML('', '')}` : ''}
-        <div class="td-slice body">${text.body ? opts.md(checkboxes(text.body), opts.knows) : '<p class="dim">The ticket file is missing or has no text.</p>'}</div>
+    <div class="tv-grid">
+      <aside class="td-side tv-rail"><button type="button" class="td-sidetoggle" data-side-toggle title="Show or hide the rail" aria-label="Show or hide the rail"></button><div class="td-sidebody">${rail}</div></aside>
+      <div class="tv-main">
+        <div class="tv-banner"></div>
+        ${building ? `<div class="sect tv-logsect">${logBarHTML(t)}${logBoxHTML('', '')}</div>` : ''}
+        <div class="sect"><div class="tv-build"></div></div>
       </div>
-      ${sideHTML(side)}
     </div>`
+  paintBuild()
+  loadPipeline(t)
   if (!building) {
     logFor = null
     logLines = []
@@ -668,6 +753,22 @@ function onClick(e) {
     if (ok) {
       selected = null
       act('/api/ticket/archive', { id: arch.dataset.archive })
+    }
+    return
+  }
+  const tab = e.target.closest('[data-row]')
+  if (tab && pipe) {
+    view.sel = boxDefault(pipe, +tab.dataset.row)
+    paintBuild()
+    loadOutput()
+    return
+  }
+  const boxEl = e.target.closest('.box[data-k]')
+  if (boxEl && pipe) {
+    if (!boxEl.classList.contains('st-idle')) {
+      view.sel = { p: +boxEl.dataset.p, k: boxEl.dataset.k }
+      paintBuild()
+      loadOutput()
     }
     return
   }

@@ -19,6 +19,21 @@ export function isMakeCheck(cmd: string): boolean {
   return /^make [A-Za-z0-9_.:-]+$/.test(cmd.trim())
 }
 
+/** #build-stages: a check that reads the code and runs none of it (type check, lint). It runs
+ *  first, and the checks that run the code wait for it. Judged by the check's own name. */
+export function isStaticCheck(cmd: string): boolean {
+  return /\b(typecheck|lint)\b/.test(cmd)
+}
+
+/** #build-stages: the indexes of a ticket's checks in two stages. Stage one holds the static
+ *  checks, stage two every other check. The order within a stage is the ticket's own. */
+export function stageChecks(checks: readonly string[]): { stat: number[]; run: number[] } {
+  const stat: number[] = []
+  const run: number[] = []
+  checks.forEach((c, i) => (isStaticCheck(c) ? stat : run).push(i))
+  return { stat, run }
+}
+
 /** #lp-prod-judge: a score is 1-5, and a 3 passes. */
 export const GRADE_PASS = 3
 

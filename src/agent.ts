@@ -43,7 +43,10 @@ type Settings = { model?: string; advisor?: string | null; context?: Context }
 
 function readSettings(dir: string): Settings {
   try {
-    return JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
+    const s: Settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
+    // Every conversation runs on the 1M window. Older settings stored plain Opus (200k).
+    if (s.model === 'claude-opus-5-5') s.model = 'claude-opus-5-5[1m]'
+    return s
   } catch {
     return {}
   }

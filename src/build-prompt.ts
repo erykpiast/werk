@@ -10,7 +10,7 @@ import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
 
 /** Why a pass did not go green. The next pass gets it in its brief. */
-export type Failure =
+type FailureKind =
   | { kind: 'silence'; detail: string }
   | { kind: 'check'; cmd: string; code: number; tail: string }
   | { kind: 'grade'; lines: Array<{ card: string; score: number; gap: string; person?: true }> }
@@ -26,6 +26,10 @@ export type Failure =
    *  merged in, and these are the files git left conflicted, maybe none
    *  (#st-build-conflict-resolve). Without it, the pass starts fresh from the tip. */
   | { kind: 'merge'; cmd: string; code: number; tail: string; conflict?: boolean; resolving?: string[] }
+
+/** Why a pass did not go green. When the checks and the grader ran at the same time and more
+ *  than one went red, `also` holds the rest, so the next pass reads every failure (#build-stages). */
+export type Failure = FailureKind & { also?: FailureKind[] }
 
 /** Which gate failed a pass, with what the report groups it by — #ms-fail. */
 export type GateDetail =
@@ -113,17 +117,23 @@ export function rejectedOf(g: Graph, ids: string[]): Array<{ card: string; title
 
 export function renderFailure(f: Failure | undefined): string {
   if (!f) return 'Nothing has failed yet.'
+  if (!f.also?.length) return renderOne(f)
+  const list = [f, ...f.also].map((x, i) => `### Failure ${i + 1} of ${f.also!.length + 1}\n\n${renderOne(x)}`).join('\n\n')
+  return `These failures were found at the same time, on the same code. A fix for one can make another out of date, so read the code again before you act on each.\n\n${list}`
+}
+
+function renderOne(f: FailureKind): string {
   switch (f.kind) {
     case 'silence':
       return `The last pass was cancelled by the overseer: ${f.detail}. A stall like that is not evidence that the ticket cannot be built. Its file changes were committed as they stood. Read the repository and carry on.`
     case 'check':
       return `The last check run failed. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
     case 'grade':
-      return `The checks passed, but the grader found an unmet acceptance criterion, a contradiction with a decided card, or work the ticket does not ask for:\n\n${f.lines
+      return `The grader found an unmet acceptance criterion, a contradiction with a decided card, or work the ticket does not ask for:\n\n${f.lines
         .map((l) => `- ${isCriterion(l.card) ? `acceptance ${l.card}` : l.card === SCOPE_LINE ? 'out of scope (remove it)' : l.card === UNRECORDED_LINE ? 'an unrecorded decision (propose a card for it)' : `#${l.card}`}, score ${l.score}/5: ${l.gap}`)
         .join('\n')}`
     case 'review':
-      return `The checks and the grader passed, but the quality review found blocking issues:\n\n${f.findings
+      return `The quality review found blocking issues:\n\n${f.findings
         .map((x) => `- ${x.severity} (${x.area}) ${x.file ?? ''}${x.line ? `:${x.line}` : ''} — ${x.impact}${x.fix ? ` Fix: ${x.fix}` : ''}`)
         .join('\n')}`
     case 'looping':

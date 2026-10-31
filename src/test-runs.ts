@@ -71,3 +71,29 @@ export function readTestRuns(path = paths.testRuns): TestRun[] {
   }
   return out
 }
+
+/** A passing test that used more than this share of the runner's time limit alone. Under the
+ *  load of other builds it needs several times that, so it is the next to time out. */
+export const SLOW_TEST_SHARE = 1 / 3
+/** The runner's per-test time limit, as the test command sets it. */
+export const TEST_LIMIT_MS = 15_000
+
+export type SlowTest = { name: string; file: string; ms: number }
+
+/** The passing tests of one junit report that took longer than the slow share of the limit,
+ *  slowest first. A failed test is not listed: its failure already says more. */
+export function slowTests(xml: string, limitMs = TEST_LIMIT_MS * SLOW_TEST_SHARE): SlowTest[] {
+  const out: SlowTest[] = []
+  for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    if (/<failure\b/.test(m[3] ?? '')) continue
+    const ms = Math.round(Number(attr(m[1], 'time')) * 1000)
+    if (ms > limitMs) out.push({ name: attr(m[1], 'name'), file: attr(m[1], 'file'), ms })
+  }
+  return out.sort((a, b) => b.ms - a.ms)
+}
+
+const SLOW_LINE = 'slow test: '
+/** One line per slow test, in the output of the test command, for the build to read back. */
+export const slowTestLines = (tests: SlowTest[]) => tests.map((t) => `${SLOW_LINE}${t.file}: ${t.name} (${(t.ms / 1000).toFixed(1)}s of ${TEST_LIMIT_MS / 1000}s)`)
+/** The slow-test lines in the output of a check. */
+export const slowTestsIn = (output: string) => output.split('\n').filter((l) => l.startsWith(SLOW_LINE)).map((l) => l.slice(SLOW_LINE.length))

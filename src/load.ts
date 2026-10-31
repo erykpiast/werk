@@ -1,0 +1,32 @@
+/**
+ * Machine load, as the pipeline reads it. Builds, merge checks and held-out runs share one
+ * machine, and a test that passes in 5 s alone can pass the time limit when many of them run
+ * together. Two rules read the load: a new build starts only on a quiet machine, and a red
+ * check runs again only when the machine is quiet (#ms-fail-cause-load, #build-parallel-load).
+ */
+import { cpus, loadavg } from 'node:os'
+
+/** The one-minute load average per core, from which a machine counts as busy. */
+export const BUSY_LOAD = 0.7
+/** How long a rerun waits for the machine to settle, at most. 0 turns the wait off. */
+export const QUIET_WAIT_MS = Number(process.env.WERK_LOAD_WAIT_MS ?? 120_000)
+const QUIET_POLL_MS = 5_000
+
+/** Load average per core: 1 means every core has a task waiting for it. */
+export const loadPerCore = (load = loadavg()[0], cores = cpus().length) => load / Math.max(1, cores)
+
+export const isBusy = (perCore = loadPerCore()) => perCore >= BUSY_LOAD
+
+/** A build starts when a slot is free and the machine is quiet. The first build always starts:
+ *  a run with nothing building would otherwise wait on the load that other work made. */
+export const canStartBuild = (running: number, max: number, busy: boolean) => running < max && (running === 0 || !busy)
+
+/** Wait until the machine is quiet, or `maxMs` has passed. Says whether it is quiet now. */
+export async function waitQuiet(maxMs = QUIET_WAIT_MS, read = loadPerCore, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<boolean> {
+  const until = Date.now() + maxMs
+  while (isBusy(read())) {
+    if (Date.now() >= until) return false
+    await sleep(Math.min(QUIET_POLL_MS, Math.max(1, until - Date.now())))
+  }
+  return true
+}

@@ -56,8 +56,8 @@ describe('werk build', () => {
     ])
     const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
     expect(r.code).toBe(0)
-    // Two builder sessions, one grader and five reviewers, at the fake's 0.01 each.
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2, branch: 'werk-build/B1', obligation: 'build-B1', costUsd: expect.closeTo(0.08, 5) })
+    // Two builder sessions, and in each pass a grader and five reviewers beside the checks, at the fake's 0.01 each.
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2, branch: 'werk-build/B1', obligation: 'build-B1', costUsd: expect.closeTo(0.14, 5) })
 
     const types = boardEvents(repo).slice(2).map((e) => [e.type, (e.payload as { to?: string; green?: boolean; result?: string }).to ?? (e.payload as { green?: boolean }).green ?? (e.payload as { result?: string }).result])
     expect(types).toEqual([
@@ -84,16 +84,17 @@ describe('werk build', () => {
 
     // Every session's events go to the live file the board tails, tagged with the session.
     const live = readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl'))
-    expect(new Set(live.map((e) => e.werk_session))).toEqual(new Set(['pass-1', 'pass-2', 'grade-2', 'review-design-2', 'review-maintainability-2', 'review-tests-2', 'review-security-2', 'review-performance-2']))
+    expect(new Set(live.map((e) => e.werk_session))).toEqual(new Set(['pass-1', 'pass-2', 'grade-1', 'grade-2', ...[1, 2].flatMap((n) => ['design', 'maintainability', 'tests', 'security', 'performance'].map((a) => `review-${a}-${n}`))]))
     // #vi-board-session-file: each line carries its time.
     expect(live.every((e) => typeof (e.timestamp ?? e.at) === 'string')).toBe(true)
     expect(passesOf(repo).map((x) => x.failure)).toEqual(['check', undefined])
     // #st-build-seam-role-env: every launch carries its role. #lp-prod-judge-read-only: only
     // the judges run with a fixed, read-only tool set.
     const calls = fake.calls()
-    expect(calls.map((c) => c.role).slice(0, 3)).toEqual(['builder', 'builder', 'grader'])
-    expect(calls.slice(3).map((c) => c.role).sort()).toEqual(['reviewer-design', 'reviewer-maintainability', 'reviewer-performance', 'reviewer-security', 'reviewer-tests'])
-    expect(calls.map((c) => c.argv.includes('--restricted'))).toEqual([false, false, true, true, true, true, true, true])
+    expect(calls.filter((c) => c.role === 'builder')).toHaveLength(2)
+    expect(calls.filter((c) => c.role === 'grader')).toHaveLength(2)
+    expect(calls.filter((c) => c.role?.startsWith('reviewer-')).map((c) => c.role).sort()).toEqual(['design', 'maintainability', 'performance', 'security', 'tests'].flatMap((a) => [`reviewer-${a}`, `reviewer-${a}`]))
+    expect(calls.every((c) => c.argv.includes('--restricted') === (c.role !== 'builder'))).toBe(true)
   })
 
   test('the brief holds the ticket, its stories, the card closure, the rejected options and the last failure', async () => {
@@ -156,11 +157,16 @@ describe('werk build', () => {
     const events = pipelineOf(repo)
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
     const steps = events.map((e) => e.payload as StepRef).map((p, i) => `${events[i].type === 'step.started' ? '+' : '-'}${p.step}${p.pass ? ` ${p.pass}` : ''}${p.name ? ` ${p.name}` : ''}`)
-    expect(steps.slice(0, 10)).toEqual(['+build', '+pass 1', '+session 1 pass-1', '-session 1 pass-1', '+check 1 make test', '-check 1 make test', '+check 1 make test', '-check 1 make test', '-pass 1', '+pass 2'])
+    expect(steps.slice(0, 4)).toEqual(['+build', '+pass 1', '+session 1 pass-1', '-session 1 pass-1'])
+    // #build-stages: the checks, the grader and the five reviewers of a pass run together, so their order is not fixed.
+    const endOfPass1 = steps.indexOf('-pass 1')
+    const sessions1 = ['grade-1', ...['design', 'maintainability', 'tests', 'security', 'performance'].map((a) => `review-${a}-1`)].flatMap((n) => [`+session 1 ${n}`, `-session 1 ${n}`])
+    expect(steps.slice(4, endOfPass1).sort()).toEqual([...sessions1, '+check 1 make test', '+check 1 make test', '-check 1 make test', '-check 1 make test'].sort())
+    expect(steps[endOfPass1 + 1]).toBe('+pass 2')
     expect(steps.at(-2)).toBe('-pass 2')
     expect(steps.at(-1)).toBe('-build')
     expect(events[0].payload).toMatchObject({ build: 'B1', ticket: id, cap: 5 })
-    expect(events.at(-1)!.payload).toMatchObject({ result: 'green', costUsd: expect.closeTo(0.08, 5) })
+    expect(events.at(-1)!.payload).toMatchObject({ result: 'green', costUsd: expect.closeTo(0.14, 5) })
 
     const ends = events.filter((e) => e.type === 'step.ended').map((e) => e.payload as BuildStepEnded)
     // The rerun of the red check is marked, and each check's whole output is a file.
@@ -172,10 +178,10 @@ describe('werk build', () => {
     expect(readFileSync(join(repo, '.werk', 'runs', 'B1', 'check-1-1.txt'), 'utf8')).toContain('done.txt is missing')
     // Each session names its transcript and its cost; a pass costs the sum of its sessions.
     const sessions = ends.filter((e) => e.step === 'session')
-    expect(sessions).toHaveLength(8)
+    expect(sessions).toHaveLength(14)
     for (const s of sessions) expect(existsSync(join(repo, s.file!))).toBe(true)
     expect(passesOf(repo).map((p) => [p.pass, p.costUsd])).toEqual([
-      [1, expect.closeTo(0.01, 5)],
+      [1, expect.closeTo(0.07, 5)],
       [2, expect.closeTo(0.07, 5)],
     ])
   })
@@ -232,18 +238,43 @@ describe('werk build', () => {
     expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'cap', passes: 2 })
   })
 
-  test('the checks stop at the first red one, and the grader does not run', async () => {
-    const { repo, id } = setup({ checks: '- `true`\n- `false`\n- `touch third-ran`' })
+  test('a check that could not judge the code costs no pass, for the first three passes (#build-retry-cap)', async () => {
+    const { repo, id } = setup({ checks: '- `exit 127`' })
+    const fake = judged([{ result: 'done' }])
+    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
+    // Cap 1: three passes are free, the fourth counts and stops the build.
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 4 })
+    expect(passesOf(repo).map((x) => x.uncounted)).toEqual(['infra', 'infra', 'infra', undefined])
+    expect(boardOf(repo).tickets.get(id)).toMatchObject({ passes: 4, freePasses: 3 })
+  })
+
+  test('a red static check stops the pass before the checks that run the code and before the grader (#build-stages)', async () => {
+    const { repo, id } = setup({ checks: '- `echo typecheck; false`\n- `echo lint`\n- `touch tests-ran`' })
     const fake = judged([{ result: 'done' }])
     const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
     expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 1 })
     const [record] = passesOf(repo)
     expect(record).toMatchObject({ green: false, failure: 'check' })
+    // Both static checks ran, and nothing after them.
     expect(record.checks.map((c: { cmd: string; ok: boolean }) => [c.cmd, c.ok])).toEqual([
-      ['true', true],
-      ['false', false],
+      ['echo typecheck; false', false],
+      ['echo lint', true],
     ])
     expect(fake.calls().some((c) => c.prompt.includes('You are the grader'))).toBe(false)
+  })
+
+  test('a red check in stage two does not stop the other checks or the grader (#build-stages)', async () => {
+    const { repo, id } = setup({ checks: '- `false`\n- `touch other-ran`' })
+    const fake = judged([{ result: 'done' }])
+    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
+    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 1 })
+    const [record] = passesOf(repo)
+    // The checks of stage two all ran, and the grader ran beside them.
+    expect(record.checks.map((c: { cmd: string; ok: boolean }) => [c.cmd, c.ok])).toEqual([
+      ['false', false],
+      ['touch other-ran', true],
+    ])
+    expect(fake.calls().some((c) => c.prompt.includes('You are the grader'))).toBe(true)
   })
 
   test('builds on what the main line holds, not on uncommitted files (#st-plan-main)', async () => {
@@ -874,8 +905,8 @@ describe('werk build', () => {
       expect(records[0]).toMatchObject({ green: false, failure: 'looping' })
       const classifier = fake.calls().find((c) => c.prompt.includes('You are the progress classifier'))!
       expect(classifier.prompt).toContain('An agent of the "grade-1" step')
-      // The review does not run after a looping grader.
-      expect(fake.calls().filter((c) => c.prompt.includes('You are a code reviewer'))).toHaveLength(5)
+      // The review runs beside the grader, so a looping grader does not hold it back: five reviewers per pass.
+      expect(fake.calls().filter((c) => c.prompt.includes('You are a code reviewer'))).toHaveLength(10)
       const pass2 = fake.calls().find((c) => c.prompt.includes('You are pass 2'))!
       expect(pass2.prompt).toContain('it was looping: It reads the same file again and again.')
       const own = readJsonl(join(repo, '.werk', 'runs', 'B1', 'grade-1.jsonl')).filter((e) => e.type === 'werk_overseer')

@@ -14,6 +14,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${process.env.WERK_E2E_PORT ?? '4941'}`,
     trace: 'retain-on-failure',
+    // Never a visible window: it would take focus from the person at the keyboard.
+    headless: true,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
   webServer: {

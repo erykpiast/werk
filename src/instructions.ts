@@ -111,6 +111,7 @@ export type AgentRole =
   | 'clusterer'
   | 'sysdiag-scout'
   | 'sysdiag-updater'
+  | 'mark-reviewer'
 
 /** #st-build-seam-role-env-reviewer-area: the role of the reviewer of one quality area, the word
  *  reviewer, a dash and the area's short word. The five reviewers of a pass run at once, so a
@@ -132,9 +133,20 @@ export function modelArgs(role: AgentRole): string[] {
   return []
 }
 
+/** The environment for a child that may open a link, an agent or a check: `open` and `xdg-open`
+ *  from BIN_DIR come first on PATH and `BROWSER` names the same shim, so a link opens in a
+ *  separate background Chrome and never takes focus in the person's default browser. */
+export function backgroundBrowserEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, PATH: [BIN_DIR, env.PATH].filter(Boolean).join(delimiter), BROWSER: join(BIN_DIR, 'open') }
+}
+
 /** The environment for an agent child process: the parent's, with `extra`, the role, and the
  *  `werk` command first on PATH (#werk-cli-name). */
 export function agentEnv(role: AgentRole, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = { ...process.env, ...extra }
-  return { ...env, PATH: [BIN_DIR, env.PATH].filter(Boolean).join(delimiter), [ROLE_ENV]: role }
+  // A board with no log of its own is the board of whoever started this process. An agent that
+  // runs a scratch project would write that project's log against it, so the two come together
+  // or not at all.
+  if (!env.WERK_LOG) delete env.WERK_BOARD
+  return { ...backgroundBrowserEnv(env), [ROLE_ENV]: role }
 }

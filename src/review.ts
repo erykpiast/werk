@@ -1,7 +1,7 @@
 /**
  * The quality review: five reviewers, one per area, in parallel. See #lp-prod-review.
  *
- * It runs after the grader passes, as the last gate of the builder loop (#st-build-ticket).
+ * It runs beside the grader and the checks that run the code, once the static checks are green (#build-stages).
  * The grader asks whether the diff is the right change; a reviewer asks whether it is good
  * code. Each reviewer gets a fresh context and one area from the fixed rubric (REVIEW_AREAS),
  * so no area anchors on another's findings. A finding must point at the diff.

@@ -34,6 +34,13 @@ describe('decisionTrigger (#st-build-missing-decision)', () => {
     expect(decisionTrigger({ last: asked })).toBe('the grader said a person must settle: the step asks for what #kid forbids')
   })
 
+  test('a failed unrecorded-decision line is a spec gap; a passing one is not', () => {
+    const unrecorded = (score: number): Failure => ({ kind: 'grade', lines: [{ card: 'unrecorded-decision', score, gap: 'a form sends partial picks' }] })
+    expect(personGaps(unrecorded(2))).toEqual(['a form sends partial picks'])
+    expect(personGaps(unrecorded(4))).toEqual([])
+    expect(decisionTrigger({ last: unrecorded(2) })).toBe('the grader said a person must settle: a form sends partial picks')
+  })
+
   test('the same area raised by the reviewers twice in a row triggers it; a new area does not', () => {
     expect(decisionTrigger({ before: review(['security', 'HIGH']), last: review(['security', 'HIGH'], ['design', 'HIGH']) })).toBe('the reviewers raised security findings in two passes in a row')
     expect(decisionTrigger({ before: review(['design', 'HIGH']), last: review(['security', 'HIGH']) })).toBeUndefined()

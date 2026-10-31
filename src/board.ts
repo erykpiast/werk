@@ -89,7 +89,7 @@ export type BoardEventMap = {
   'ticket.proposals': { id: string; cards: Record<string, CardPrint> }
   /** A proposal this merged ticket was built on changed or went, and `followUp` reworks it.
    *  `reason` names each change, so the same change files one follow-up only. */
-  'ticket.decision-changed': { id: string; reason: string; followUp: string }
+  'ticket.decision-changed': { id: string; reason: string; followUp: string; seen?: { source: string; events: number; cards: number } }
   /** A builder session started. `log` is the path of its live event stream, for the preview.
    *  `pid` is the `werk build` process, so a stop can reach it after a server restart; `group`
    *  says it leads its own process group (the board spawned it detached), so the stop signals

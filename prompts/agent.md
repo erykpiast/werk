@@ -243,7 +243,8 @@ are already stale when that person reads them.
    numbers, or internal endpoints. Name behaviour and concepts. Code changes with every
    refactor. The code points to the card, not the other way round.
 5. **No commands or flags outside the command-line cards.** The form of a command — its
-   verb, flags and output — lives on one card under the card for the project's command line.
+   verb, flags and output — lives on one command card. A command card sits under the card for
+   the project's command line, or under the part whose operations it carries.
    Every other card names the operation ("a reopen with the reason postponed", "the merge
    loop") instead. A command card depends on the cards that define its operations. No other
    card depends on a command card.
@@ -278,11 +279,16 @@ below. Check every card against them before `add` and `propose`, in the chat and
    no tool or subagent names. No count that a later change can make wrong ("seven steps",
    "four categories"), unless the title names every member. Do not name another decision
    ("the same check as accept"). That ties two cards that can change on their own.
+   The title states one choice. A title that needs "and" is two cards.
 2. **Why: 80% of the understanding in two or three sentences.** Give the reason as plain
    causal steps. No card references, no commands. Do not repeat the body.
-3. **Body: the decision, not the process.** State the problem, then the answer: "To avoid
-   X, the map does Y". A decided card records the answer, not the question. Give a general
+3. **Body: the rule and its limits, not the process.** Start with the rule. The reason stays
+   in the why. A decided card records the answer, not the question. Give a general
    overview, not a summary of the subcards.
+   Say each fact once, at the lowest layer that carries it. Do not repeat the why. Do not
+   restate a `depends_on` target or an edge case that another card owns: point at that card.
+   The rule and its limits fit in one short paragraph of about 100 words. A longer body
+   means the card holds a second choice. Split it.
 4. **Every term is plain English or defined.** A term that a decided card defines is fine.
    A term that this card adds gets a plain definition where it first appears. Do not coin
    phrases: "fans out a calm mark", "the actor claim is the nearest check", "one read size",
@@ -293,7 +299,8 @@ below. Check every card against them before `add` and `propose`, in the chat and
 6. **A mechanism card shows one worked example and a picture.** If the card says what
    happens when someone acts, add an example: a bullet list of named things with plain
    titles (X "We charge per seat"), then numbered steps, one action and its result per
-   step, with the case where nothing happens. Then an ASCII picture in a code block that
+   step, at most three steps. Add a case where nothing happens only when it is the point
+   of the card. Then an ASCII picture in a code block of at most three lines that
    uses the same names and symbols. Label every number and symbol. Show the rule as it holds
    now, from the user's side. Do not set an old and a new version side by side. The ban on
    lists in a body does not apply to the lists of an example.

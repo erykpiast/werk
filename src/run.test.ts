@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { redPrint } from './heldout-text.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -334,6 +335,71 @@ Then the item is still there after a restart`
     // Three builds, a slow one among them, and three binder runs: past the default 5 s.
   }, 15_000)
 
+  describe('a step that is red again with the same output (#val-heldout-repeat-red)', () => {
+    const REWRITTEN = `Scenario: an item is kept
+Given the app is open
+When the user adds an item
+Then the item is kept`
+    const detail = 'the item is gone after a restart'
+    /** A run whose set remembers that step 01.2 was red with this output when it last filed a follow-up. */
+    const run = async (author: string, remembered: { reviewed?: boolean; output?: string } = {}) => {
+      const { repo, first } = setupRun()
+      mkdirSync(join(repo, '.werk', 'heldout', 'r1'), { recursive: true })
+      writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'reds.json'), JSON.stringify({ '01.2': { print: redPrint(remembered.output ?? detail), ...(remembered.reviewed ? { reviewed: true } : {}) } }))
+      const fake = judged([
+        { match: 'Red again', result: author },
+        { match: 'You are the step author', result: STEPS },
+        { match: 'You are the binder', times: 1, result: verdicts('fail') },
+        { match: 'You are the binder', result: verdicts('pass') },
+        { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
+        { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      ])
+      const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+      expect(r.code, r.stdout + r.stderr).toBe(0)
+      const first1 = boardEvents(repo)
+        .filter((e) => e.type === 'ticket.heldout')
+        .map((e) => e.payload as { id: string; green: boolean; failed?: string[]; followUps?: string[]; binderErrors?: string[] })
+        .find((p) => p.id === first)!
+      const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf).map((t) => t.id)
+      return { repo, fake, first1, followUps }
+    }
+
+    test('its author reads it with what the binder saw, and a rewritten step files no build follow-up', async () => {
+      const { repo, fake, first1, followUps } = await run(`${STEPS.split('\n\n')[0]}\n\n${REWRITTEN}`)
+      const review = fake.calls().find((c) => c.prompt.includes('Red again'))!.prompt
+      expect(review).toContain('### 01.2')
+      expect(review).toContain(detail)
+      expect(followUps).toEqual([])
+      expect(first1).toMatchObject({ green: false })
+      expect(first1.failed).toBeUndefined()
+      expect(first1.binderErrors).toEqual(['01.2 an item is kept: it was red twice with the same output, so its author rewrote or dropped it, and it runs on the next merge'])
+      expect(readFileSync(join(repo, '.werk', 'heldout', 'r1', '01.steps.md'), 'utf8')).toContain('Then the item is kept')
+      // The set forgets a step it handed back to its author.
+      expect(JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'reds.json'), 'utf8'))['01.2']).toBeUndefined()
+    }, 30_000)
+
+    test('a step its author keeps word for word files one more build follow-up', async () => {
+      const { first1, followUps } = await run(STEPS)
+      expect(first1).toMatchObject({ failed: ['01.2 an item is kept'], followUps: ['r1/02'] })
+      expect(followUps).toEqual(['r1/02'])
+    }, 30_000)
+
+    test('a step its author kept and that is red a third time with the same output files nothing', async () => {
+      const { fake, first1, followUps } = await run(STEPS, { reviewed: true })
+      expect(fake.calls().some((c) => c.prompt.includes('Red again'))).toBe(false)
+      expect(followUps).toEqual([])
+      expect(first1.failed).toBeUndefined()
+      expect(first1.binderErrors).toEqual(['01.2 an item is kept: it is red a third time with the same output, and its author keeps it, so a person judges it'])
+    }, 30_000)
+
+    test('a step that was red with another output files its follow-up with no review', async () => {
+      const { fake, first1, followUps } = await run(STEPS, { output: 'another output' })
+      expect(fake.calls().some((c) => c.prompt.includes('Red again'))).toBe(false)
+      expect(first1).toMatchObject({ failed: ['01.2 an item is kept'], followUps: ['r1/02'] })
+      expect(followUps).toEqual(['r1/02'])
+    }, 30_000)
+  })
+
   test('red steps of two tickets file one follow-up per source ticket, each citing its own source (#st-heldout-followup-per-ticket)', async () => {
     const { repo, first, second } = setupRun({ second: { blockedBy: ['r1/01'], checks: '- `make lint`' } })
     const both = JSON.stringify([
@@ -533,6 +599,51 @@ Then the item is still there after a restart`
     expect(existsSync(join(repo, '.werk', 'heldout', 'r1', '01.held.json'))).toBe(false)
     expect(heldout.at(-1)).toMatchObject({ green: true })
   }, 20_000)
+
+  test('a step follow-up that uses its cap files a diagnosis; a wrong test is dropped and the follow-up is archived, not left parked (#st-followup-diagnose)', async () => {
+    const { repo, first } = setupRun()
+    const diagnosis = JSON.stringify([{ id: '01.2', cause: 'test', why: 'the test restarts a server the product does not have' }])
+    const fake = judged([
+      { match: 'You are the step author[\\s\\S]*## Steps that stay red', result: diagnosis },
+      { match: 'You are the step author[\\s\\S]*## Red steps', result: '[]' },
+      { match: 'You are the step author', result: STEPS },
+      // Red after the first merge and red in the follow-up's gate, then green once bound again.
+      { match: 'You are the binder', times: 2, result: verdicts('fail') },
+      { match: 'You are the binder', result: verdicts('pass') },
+      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
+    expect(r.code).toBe(0)
+    const diagnosing = fake.calls().filter((c) => c.prompt.includes('## Steps that stay red'))
+    expect(diagnosing).toHaveLength(1)
+    expect(diagnosing[0].prompt).toContain('Then the item is still there after a restart')
+    expect(diagnosing[0].prompt).toContain('What the binder saw: the item is gone after a restart')
+    const followUp = [...boardOf(repo).tickets.values()].find((t) => t.followUpOf === first)!
+    expect(followUp.archived).toBe(true)
+    expect(boardEvents(repo).find((e) => e.type === 'ticket.archived' && (e.payload as { id: string }).id === followUp.id)!.payload).toMatchObject({ reason: expect.stringContaining('test') })
+    // The kept bound test of the step is gone, so the next run binds it again.
+    const kept = JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'kept.json'), 'utf8'))
+    expect(kept['01.2']).toBeUndefined()
+  }, 30_000)
+
+  test('a diagnosis that blames the code leaves the capped follow-up parked for a person, and a step is diagnosed once (#st-followup-diagnose)', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'You are the step author[\\s\\S]*## Steps that stay red', result: JSON.stringify([{ id: '01.2', cause: 'code', why: 'the product does not keep items' }]) },
+      { match: 'You are the step author[\\s\\S]*## Red steps', result: '[]' },
+      { match: 'You are the step author', result: STEPS },
+      { match: 'You are the binder', result: verdicts('fail') },
+      { match: 'a failed user path work', files: { 'kept.txt': 'kept\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST])
+    expect(r.code).toBe(1)
+    expect(JSON.parse(r.stdout).end).toBe('stuck')
+    expect(fake.calls().filter((c) => c.prompt.includes('## Steps that stay red'))).toHaveLength(1)
+    const followUp = [...boardOf(repo).tickets.values()].find((t) => t.followUpOf === first)!
+    expect(followUp).toMatchObject({ column: 'blocked', heldBy: 'stuck', archived: false })
+  }, 30_000)
 
   test('a follow-up that merges with its red step still red goes back to its builder with the step, and merges when the step passes (#st-heldout-followup-gate)', async () => {
     const { repo } = setupRun()
