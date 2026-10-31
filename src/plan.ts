@@ -28,7 +28,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { appendBoard, foldBoard, readBoard } from './board.ts'
+import { appendBoard, CITED_CHANGED, foldBoard, readBoard } from './board.ts'
 import type { BoardEventMap, PlanStep, Ticket } from './board.ts'
 import { readEvents, watchTickets } from './log.ts'
 import { paths } from './project.ts'
@@ -585,6 +585,17 @@ async function planSubtree(
       if (!planned.includes(id)) continue
       appendBoard('ticket.moved', { id, to: 'blocked', reason: `set check ${c.check} failed: ${c.detail}`, check: c.check }, { path: boardPath })
     }
+  }
+  // #plan-shape: a hold that an earlier plan's failed check put on a ticket goes when this
+  // plan's checks pass for it, so no person has to lift it. A stuck park and a changed cited
+  // card keep their own ways out.
+  const heldNow = new Set(setChecks.filter((c) => !c.ok).flatMap((c) => (c.tickets ?? []).map(idOf)))
+  const now = foldBoard(readBoard(boardPath))
+  for (const id of planned) {
+    const t = now.tickets.get(id)
+    if (!t?.heldBy || heldNow.has(id) || t.heldBy === 'stuck' || t.heldBy === CITED_CHANGED) continue
+    appendBoard('ticket.moved', { id, to: 'ready', reason: `the checks of the plan pass for it now` }, { path: boardPath })
+    if (t.openBlockers.length) appendBoard('ticket.moved', { id, to: 'blocked', reason: `waits on ${t.openBlockers.join(', ')}` }, { path: boardPath })
   }
   // The map can change while the agents write. Compare the prints with the map as it is now.
   watchTickets(readEvents(logPath), boardPath, logPath)

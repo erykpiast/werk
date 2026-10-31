@@ -257,6 +257,19 @@ describe('werk plan', () => {
     ])
   })
 
+  test('a later plan whose checks pass for a held ticket lifts the hold, and the ticket waits only on its blockers (#plan-shape)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const plan = (blocked: string) =>
+      runCli(repo, fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked }) })), ['plan', 'root'])
+    await plan('7')
+    expect(foldBoard(readBoard(join(repo, '.werk', 'board.jsonl'))).tickets.get('root/02')!.heldBy).toBe('blocked_by')
+    await plan('01')
+    const t = foldBoard(readBoard(join(repo, '.werk', 'board.jsonl'))).tickets.get('root/02')!
+    expect(t).toMatchObject({ column: 'blocked', openBlockers: ['root/01'] })
+    expect(t.heldBy).toBeUndefined()
+  })
+
   test('a stale or postponed card is out of the scope: not shown, not required to be cited', async () => {
     const repo = makeRepo()
     writeLog(
