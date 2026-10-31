@@ -9,8 +9,9 @@
  *
  * A test is bound once, on the first candidate that reaches it, and kept. A test that passes is
  * then run on the base commit too: a test that passes there as well tests nothing new, and is
- * dropped from the gate. A step red twice with the same output leaves the gate too, so a wrong
- * test cannot hold a ticket for ever; the run's digest lists it.
+ * dropped from the gate. A step red on two passes in a row leaves the gate too: its builder had
+ * the step and the output once, and a wrong or unfair test cannot hold a ticket for ever. The
+ * run's digest lists it.
  */
 import type { Gate } from './build.ts'
 import { runHeldout } from './heldout.ts'
@@ -73,13 +74,17 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
         else if (v.result === 'pass') out.set(v.id, 'vacuous')
       }
     }
+    // A step red on a pass whose builder already had the step and its output gets no third
+    // try: it leaves the gate, whatever its output says now.
     const red: StepVerdict[] = []
     for (const v of h.verdicts) {
-      if (v.result !== 'fail') continue
-      const print = redPrint(v.detail)
-      if (lastRed.get(v.id) === print) out.set(v.id, 'repeated')
+      if (v.result !== 'fail') {
+        lastRed.delete(v.id)
+        continue
+      }
+      if (lastRed.has(v.id)) out.set(v.id, 'repeated')
       else {
-        lastRed.set(v.id, print)
+        lastRed.set(v.id, redPrint(v.detail))
         red.push(v)
       }
     }

@@ -327,11 +327,13 @@ Then the item is still there after a restart`
     ])
   })
 
-  test('a step red twice with the same output leaves the gate, so the ticket merges, and the digest shows the step (#val-heldout-own)', async () => {
+  test('a step red on two passes in a row leaves the gate, whatever its output, so the ticket merges, and the digest shows the step (#val-heldout-own)', async () => {
     const { repo, first } = setupRun()
+    const red = (detail: string) => JSON.stringify([{ id: '01.1', result: 'pass', detail: 'ok' }, { id: '01.2', result: 'fail', detail }])
     const fake = judged([
       { match: 'You are the step author', result: STEPS },
-      { match: 'You are the binder', result: verdicts('fail') },
+      { match: 'You are the binder', times: 1, result: red('the item is gone after a restart') },
+      { match: 'You are the binder', result: red('the list is empty after the restart') },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
