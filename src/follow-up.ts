@@ -4,12 +4,12 @@
  * that merged with small grader gaps (#st-grade-defer), and so does a
  * decision a merged ticket was built on that changed or went (#st-build-missing-decision).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import type { Ticket } from './board.ts'
 import { decisionFollowUpText } from './decision-pass.ts'
-import { decisionStepText } from './heldout-text.ts'
+import { decisionStepText, sourcesFile, stepsFile } from './heldout-text.ts'
 import type { Step } from './heldout-text.ts'
 import { parseTicket, ticketChecks, type ParsedTicket } from './ticket.ts'
 
@@ -33,6 +33,9 @@ export function writeTicketFile(cwd: string, run: string, text: string, boardPat
   const num = String(n).padStart(2, '0')
   const file = join('.werk', 'tickets', run, `${num}.md`)
   writeFileSync(join(cwd, file), text)
+  // A new ticket has no held-out steps. Steps under its number belong to a ticket of an
+  // earlier board, and the final evidence run would count them as this ticket's.
+  for (const f of [stepsFile(cwd, run, `${run}/${num}`), sourcesFile(cwd, run, `${run}/${num}`)]) rmSync(f, { force: true })
   return { id: `${run}/${num}`, file }
 }
 

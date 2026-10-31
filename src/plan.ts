@@ -39,7 +39,7 @@ import { citePrints } from './ticket-watch.ts'
 import { runHeadless, type HeadlessResult } from './prototype.ts'
 import { CHECK_TARGETS } from './rubric.ts'
 import { specProblem, specStories } from './spec-text.ts'
-import { checkTicketFile, checkTicketSet, parseTicket, TICKET_FORMAT } from './ticket.ts'
+import { checkTicketFile, checkTicketFiles, checkTicketSet, parseTicket, TICKET_FORMAT } from './ticket.ts'
 import { planShape, shapeFeedback, shapeProblems } from './plan-shape.ts'
 import { sourcesFile, stepsFile } from './heldout-text.ts'
 import type { ShapeTicket } from './plan-shape.ts'
@@ -269,14 +269,20 @@ type PlanOpts = { timeoutMs?: number; silenceMs?: number; logPath?: string; boar
 /** #plan-shape: the feedback rounds a plan's shape may take. */
 const MAX_SHAPE_ROUNDS = 2
 
-/** #plan-shape: the ticket numbers and blockers of the ticket files in `dir`, as written. */
-function writtenShape(dir: string): ShapeTicket[] {
+/** #plan-shape: the ticket files in `dir`, as written. */
+function writtenFiles(dir: string): Array<{ name: string; text: string }> {
   return readdirSync(dir)
     .filter((f) => /^\d+\.md$/.test(f))
-    .flatMap((f) => {
-      const t = parseTicket(f, readFileSync(join(dir, f), 'utf8'))
-      return t ? [{ num: t.num, blockedBy: t.blockedBy }] : []
-    })
+    .sort()
+    .map((f) => ({ name: f, text: readFileSync(join(dir, f), 'utf8') }))
+}
+
+/** #plan-shape: the ticket numbers and blockers of the ticket files in `dir`, as written. */
+function writtenShape(dir: string): ShapeTicket[] {
+  return writtenFiles(dir).flatMap((f) => {
+    const t = parseTicket(f.name, f.text)
+    return t ? [{ num: t.num, blockedBy: t.blockedBy }] : []
+  })
 }
 
 /**
@@ -483,10 +489,12 @@ async function planSubtree(
   if (tickets.error) return { ok: false, reason: 'agent-error', step: 'tickets', error: tickets.error }
   const ticketAnswers = answersProblem(ticketDecisions)
   if (ticketAnswers) return { ok: false, reason: 'agent-error', step: 'tickets', error: ticketAnswers }
-  // #plan-shape: a plan one stuck ticket would stop goes back to a fresh writer, with what is
-  // wrong, at most twice. Whatever shape it then has is the plan: nothing waits for a person.
+  // #plan-shape: a plan one stuck ticket would stop, or a ticket that fails its own checks or a
+  // set check, goes back to a fresh writer with what is wrong, at most twice. Whatever the plan
+  // then is goes on the board: nothing waits for a person.
   for (let round = 1; round <= MAX_SHAPE_ROUNDS; round++) {
-    const problems = shapeProblems(planShape(writtenShape(dir)))
+    const failed = checkTicketFiles(writtenFiles(dir), { cardIds: ids, stories }).filter((c) => !c.ok)
+    const problems = [...shapeProblems(planShape(writtenShape(dir))), ...failed.map((c) => `${c.file}: the ${c.check} check failed: ${c.detail}`)]
     if (!problems.length) break
     console.error(`  plan shape, round ${round}: ${problems.join(' ')}`)
     const roundLog = join(sessionDir, `ticket-writer-shape-${round}.jsonl`)

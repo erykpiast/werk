@@ -35,6 +35,18 @@ describe('werk plan', () => {
     expect(planned.find((t) => t.id === 'root/05')!.blockedBy).toEqual([])
   })
 
+  test('a ticket file that fails its own check goes back to the writer, so no ticket waits on one that never reaches the board (#plan-shape)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const good = { '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked: '01' }) }
+    const [spec, writer] = plannerRules({ ...good, '02': 'no title here' })
+    const fake = fakeClaude([spec, { ...plannerRules(good)[1], match: "The plan's shape must change" }, writer])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    const round = fake.calls().find((c) => c.prompt.includes("The plan's shape must change"))!
+    expect(round.prompt).toContain('- 02.md: the title check failed: no title line')
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+  })
+
   test('a new ticket starts with no held-out steps, even when an earlier board left some under its number', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])

@@ -22,8 +22,10 @@ describe('the run digest (#build-run-digest)', () => {
     ev('ticket.decision.carded', { id: 'r/01', decision: 'd1', card: 'store-one-file' }),
   ]
   const tickets = [...foldBoard(events).tickets.values()]
-  const pass = (o: Partial<PassFacts>): PassFacts => ({ ticket: 'r/01', loopRun: 'b', pass: 1, at: '', ms: 1, costUsd: 0, green: true, ...o })
+  const pass = (o: Partial<PassFacts>): PassFacts => ({ ticket: 'r/01', loopRun: 'b', pass: 1, at: '2026-10-31T11:00:00Z', ms: 1, costUsd: 0, green: true, ...o })
   const passes = [
+    // A pass of an older board's ticket with the same id: not this run's.
+    pass({ ticket: 'r/01', green: false, at: '2026-10-01T00:00:00Z' }),
     pass({ ticket: 'r/01', green: true, masked: ['old test'] }),
     pass({ ticket: 'r/02', green: false, failureRecord: { class: 'code', charged: true, fingerprint: 'f', why: '' } }),
     pass({ ticket: 'r/02', green: false, rung: 'fresh', failureRecord: { class: 'env', charged: false, fingerprint: 'g', why: '' } }),

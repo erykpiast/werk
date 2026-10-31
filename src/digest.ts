@@ -40,12 +40,15 @@ export function digestOf(o: {
     const s = (e.payload as { stamp?: Stamp }).stamp
     if ((e.type === 'run.started' || e.type === 'ticket.build.started') && s) stamps.add(stampLabel(s))
   }
+  // A ticket id can repeat across boards: only the passes since this board planned the run's
+  // first ticket are this run's.
+  const since = mine.filter((e) => e.type === 'ticket.planned').map((e) => e.at).sort()[0] ?? ''
   const merged = o.tickets.filter((t) => t.column === 'done')
   const parked = o.tickets.filter((t) => t.column === 'blocked' && t.heldBy === 'stuck')
   const waiting = o.tickets.filter((t) => t.column !== 'done' && !parked.includes(t))
   const decisions = o.tickets.flatMap((t) => t.decisions)
   const questions = decisions.filter((d) => d.blocking)
-  const passes = o.passes.filter((p) => ids.has(p.ticket))
+  const passes = o.passes.filter((p) => ids.has(p.ticket) && p.at >= since)
   const red = passes.filter((p) => !p.green)
   const charged = red.filter((p) => p.failureRecord?.charged !== false)
   const repeats = passes.filter((p) => p.rung)

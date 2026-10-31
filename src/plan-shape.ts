@@ -76,9 +76,9 @@ export function shapeProblems(s: PlanShape): string[] {
 export function shapeFeedback(problems: string[]): string {
   return `## The plan's shape must change
 
-The tickets you wrote make a plan that one stuck ticket would stop. A ticket that cannot go green holds back every ticket that waits on it, directly or through others.
+The tickets you wrote fail the checks below. A ticket file that fails its own check never reaches the board, so every ticket that waits on it waits for ever. A ticket that cannot go green holds back every ticket that waits on it, directly or through others.
 
 ${problems.map((p) => `- ${p}`).join('\n')}
 
-Rewrite the tickets in place, so that independent user paths do not wait on each other. A ticket lists in blocked_by only the tickets whose code it cannot be built without. Split a broad foundation ticket into the small parts each path needs. Keep every story delivered and every card cited. Keep the answers file, and add to it any decision you make now.`
+Rewrite the tickets in place until every check passes, so that independent user paths do not wait on each other. A ticket lists in blocked_by only the tickets whose code it cannot be built without. Split a broad foundation ticket, or one that is too long, into the small parts each path needs. Keep every story delivered and every card cited. Keep the answers file, and add to it any decision you make now.`
 }
