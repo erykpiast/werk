@@ -45,6 +45,7 @@ import { parseSteps } from './heldout-text.ts'
 import { GitFailure, MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { commitIfAddOnly } from './union-merge.ts'
+import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 import { reviewers } from './review.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
@@ -285,7 +286,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   result.obligation = obligation
 
   if (read.column !== 'building') board('ticket.moved', { id, to: 'building' })
-  board('ticket.build.started', { id, loopRun, log: relative(cwd, live), ...(opts.owner ? { pid: opts.owner.pid, group: opts.owner.group } : {}) })
+  // #pipe-stamp: the pipeline code that runs this build.
+  const stamp = await pipelineStamp(WERK_ROOT, join(cwd, '.werk', 'stamps'))
+  board('ticket.build.started', { id, loopRun, log: relative(cwd, live), ...(opts.owner ? { pid: opts.owner.pid, group: opts.owner.group } : {}), ...(stamp ? { stamp } : {}) })
   const buildSince = started('build', { cap: opts.cap })
 
   const specPath = join(cwd, '.werk', 'specs', `${run}.md`)

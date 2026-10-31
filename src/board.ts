@@ -14,6 +14,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { paths } from './project.ts'
 import type { CardPrint } from './ticket-watch.ts'
+import type { Stamp } from './stamp.ts'
 
 /** The check name a cited-card change holds a ticket with (#st-ticket-watch). A later plan's
  *  record of the cited cards lifts it. */
@@ -94,7 +95,7 @@ export type BoardEventMap = {
    *  `pid` is the `werk build` process, so a stop can reach it after a server restart; `group`
    *  says it leads its own process group (the board spawned it detached), so the stop signals
    *  the group, the builder's children included. */
-  'ticket.build.started': { id: string; loopRun: string; log?: string; pid?: number; group?: boolean }
+  'ticket.build.started': { id: string; loopRun: string; log?: string; pid?: number; group?: boolean; stamp?: Stamp }
   /** One builder pass finished. Retries are counted from these. */
   /** `free`: this pass ended on a spec gap. `freed`: this pass named the pass before it a spec
    *  gap. Neither counts against the cap (#st-build-cap-spec-gap). */
@@ -122,7 +123,7 @@ export type BoardEventMap = {
   'run.tier': { run: string; tier: 'feature' }
   /** A `werk run` process took this run. While `pid` is alive, the board's trigger only moves
    *  a ticket to building, and that run builds it (#werk-board-control). */
-  'run.started': { run: string; pid: number }
+  'run.started': { run: string; pid: number; stamp?: Stamp }
   /** `proposals`: the cards the run's builders proposed that still wait for a person
    *  (#st-build-missing-decision). */
   'run.ended': { run: string; end: string; proposals?: string[]; detail?: string }

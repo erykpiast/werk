@@ -55,6 +55,7 @@ import { canStartBuild, isBusy } from './load.ts'
 import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph } from './types.ts'
+import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 
 export { lastHeldout, mergeFailure } from './run-state.ts'
 
@@ -437,7 +438,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   // starting a second one (#werk-board-control).
   const holder = runHolder(foldBoard(readBoard(boardPath)), run, alive)
   if (holder !== undefined && holder !== process.pid) return end('error', `werk run ${run} is already running (pid ${holder})`)
-  board('run.started', { run, pid: process.pid })
+  // #pipe-stamp: the pipeline code that runs this run.
+  const stamp = await pipelineStamp(WERK_ROOT, join(cwd, '.werk', 'stamps'))
+  board('run.started', { run, pid: process.pid, ...(stamp ? { stamp } : {}) })
   held = true
 
   const building = new Map<string, { ac: AbortController; done: Promise<void> }>()

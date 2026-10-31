@@ -15,3 +15,4 @@ test-results/
 playwright-report/
 e2e/evidence/
 .werk/board-spawn/
+.werk/stamps/
