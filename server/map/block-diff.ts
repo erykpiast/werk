@@ -112,6 +112,31 @@ export function inlineDiff(old: string | undefined, next: string | undefined): s
     .join(" ");
 }
 
+/** A word diff: the words both texts share stay plain, and only the changed middle is marked. */
+export function wordDiff(old: string, next: string): string {
+  if (old === next) return old;
+  const a = old.match(/\s+|\w+|[^\w\s]/g) ?? [];
+  const b = next.match(/\s+|\w+|[^\w\s]/g) ?? [];
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (
+    tail < a.length - head &&
+    tail < b.length - head &&
+    a[a.length - 1 - tail] === b[b.length - 1 - tail]
+  ) {
+    tail++;
+  }
+  const removed = a.slice(head, a.length - tail).join("");
+  const added = b.slice(head, b.length - tail).join("");
+  return [
+    a.slice(0, head).join(""),
+    removed === "" ? "" : `[-${removed}-]`,
+    added === "" ? "" : `{+${added}+}`,
+    a.slice(a.length - tail).join(""),
+  ].join("");
+}
+
 /** The block-by-block diff lines of the resolved operations. */
 export function formatOps(ops: ResolvedOp[]): string[] {
   const lines: string[] = [];
@@ -120,7 +145,7 @@ export function formatOps(ops: ResolvedOp[]): string[] {
     if (op.tag === "kept") lines.push(op.old as string);
     else if (op.tag === "new") lines.push(inlineDiff(undefined, op.new));
     else if (op.tag === "removed") lines.push(inlineDiff(op.old, undefined));
-    else lines.push(inlineDiff(op.old, op.new));
+    else lines.push(wordDiff(op.old as string, op.new as string));
   }
   return lines.join("\n").split("\n");
 }

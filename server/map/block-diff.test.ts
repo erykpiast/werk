@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bodyOf, formatOps, inlineDiff, resolveOps, splitBlocks } from "./block-diff";
+import { bodyOf, formatOps, inlineDiff, resolveOps, splitBlocks, wordDiff } from "./block-diff";
 
 describe("splitBlocks", () => {
   test("splits on blank lines and keeps a fenced block whole", () => {
@@ -74,6 +74,14 @@ describe("resolveOps", () => {
 });
 
 describe("formatOps", () => {
+  test("marks only the changed words inside an elaborated block", () => {
+    expect(wordDiff("Seats are counted monthly.", "Seats are counted each calendar month.")).toBe(
+      "Seats are counted [-monthly-]{+each calendar month+}.",
+    );
+    expect(wordDiff("same", "same")).toBe("same");
+    expect(wordDiff("a b", "a b c")).toBe("a b{+ c+}");
+  });
+
   test("prints removed text in [- -] and added text in {+ +}, block by block", () => {
     const ops = [
       { tag: "kept" as const, old: "same" },
@@ -81,7 +89,7 @@ describe("formatOps", () => {
       { tag: "removed" as const, old: "gone" },
       { tag: "new" as const, new: "fresh" },
     ];
-    expect(formatOps(ops)).toEqual(["same", "", "[-was-] {+is+}", "", "[-gone-]", "", "{+fresh+}"]);
+    expect(formatOps(ops)).toEqual(["same", "", "[-was-]{+is+}", "", "[-gone-]", "", "{+fresh+}"]);
     expect(bodyOf(ops)).toBe("same\n\nis\n\nfresh");
     expect(inlineDiff("a", "a")).toBe("a");
     expect(inlineDiff(undefined, "b")).toBe("{+b+}");

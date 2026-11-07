@@ -50,7 +50,7 @@ describe("propose", () => {
     );
     expect(ok.code).toBe(0);
     const shown = run("show", "a").out;
-    expect(shown).toContain("[-Two.-] {+Two, more.+}");
+    expect(shown).toContain("Two{+, more+}.");
     expect(shown).toContain("[-Nope.-]");
     expect(shown).toContain("{+Fresh.+}");
     expect(run("propose", "a", "--why", "again").code).toBe(1);
