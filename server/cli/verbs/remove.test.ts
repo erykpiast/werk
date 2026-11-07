@@ -15,7 +15,9 @@ describe("remove and restore", () => {
     real("session");
     real("session-ttl", "session");
     run("link", "login", "session", "--type", "depends_on", "--why", "needs a session");
-    expect(run("remove", "session").code).toBe(1);
+    expect(run("remove", "session").code).toBe(0);
+    expect(run("show", "session-ttl").code).toBe(0);
+    expect(run("discard", "session").code).toBe(0);
     expect(run("remove", "session", "--actor", "you").code).toBe(0);
     expect(run("show", "session-ttl").code).toBe(1);
     const shown = run("show", "session");

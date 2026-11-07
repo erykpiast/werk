@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { basisOf, decideCheck, formatRefusal } from "./decide";
+import { basisOf, decideCheck, formatRefusal, lastOptionRule } from "./decide";
 import { applyEvent, type Event, emptyMap, type MapState } from "./fold";
 import "./events/added";
 import "./events/killed";
@@ -112,5 +112,38 @@ describe("decide check", () => {
 
   test("an unknown card has nothing missing", () => {
     expect(decideCheck(build([]), "nope")).toEqual([]);
+  });
+});
+
+describe("last option rule", () => {
+  const withOption = (extra: Event[] = []) =>
+    build([
+      { type: "added", id: "o", kind: "option", title: "O", why: "w" },
+      { type: "linked", from: "o", to: "x", link: "alternative_to" },
+      ...extra,
+    ]);
+
+  test("refuses taking the last option from a decided card that needs one", () => {
+    const map = withOption();
+    expect(lastOptionRule(map, "x", "o")).toBeUndefined();
+    const x = map.nodes.get("x");
+    if (!x) throw new Error("setup");
+    x.status = "decided";
+    expect(lastOptionRule(map, "x", "o")).toContain("last option");
+    x.unchallenged = "none weighed";
+    expect(lastOptionRule(map, "x", "o")).toBeUndefined();
+    delete x.unchallenged;
+    x.who = "me";
+    expect(lastOptionRule(map, "x", "o")).toBeUndefined();
+  });
+
+  test("allows it while another option stays", () => {
+    const map = withOption([
+      { type: "added", id: "o2", kind: "option", title: "O2", why: "w" },
+      { type: "linked", from: "o2", to: "x", link: "alternative_to" },
+    ]);
+    const x = map.nodes.get("x");
+    if (x) x.status = "decided";
+    expect(lastOptionRule(map, "x", "o")).toBeUndefined();
   });
 });

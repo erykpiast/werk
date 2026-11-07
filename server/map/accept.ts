@@ -35,11 +35,34 @@ function ghostChain(map: MapState, id: string): string[] {
   return chain;
 }
 
-/** The accepted events for a ghost, a parent before its child, or the rule that refuses the accept. */
-export function planAccept(map: MapState, id: string): Event[] | string {
+/** Today's date as YYYY-MM-DD, the date that a trace of an amend shows. */
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * The events that commit a pending change. A removal is the events of the person's own removal, so a
+ * restore undoes it the same way; a change of words is the one accept event, which is the amend.
+ */
+function proposalAccept(node: Node, date: string): Event[] {
+  const removal = node.pending?.removal;
+  if (removal === undefined) return [{ type: "proposal_accepted", id: node.id, date }];
+  return [
+    { type: "proposal_discarded", id: node.id },
+    { type: "removed", id: node.id, ...(removal.reparent ? { reparent: true } : {}) },
+  ];
+}
+
+/**
+ * The accepted events for a ghost, a parent before its child, the events of a pending change on a
+ * real node, or the rule that refuses the accept.
+ */
+export function planAccept(map: MapState, id: string, date: string = today()): Event[] | string {
   const node = map.nodes.get(id);
   if (!node) return `unknown node ${id}`;
-  if (!node.ghost) return `#${id} is not a proposed node: only a ghost is accepted`;
+  if (!node.ghost && node.pending !== undefined) return proposalAccept(node, date);
+  if (!node.ghost)
+    return `#${id} is not a proposed node and has no pending change: only a ghost or a pending change is accepted`;
   const cards = node.kind === "card" ? ghostChain(map, id) : [];
   const ids = node.kind === "card" ? cards : [id];
   for (const extra of attachments(map, cards)) if (!ids.includes(extra)) ids.push(extra);
@@ -62,7 +85,10 @@ function descendants(map: MapState, id: string): string[] {
 export function planDiscard(map: MapState, id: string): Event[] | string {
   const node = map.nodes.get(id);
   if (!node) return `unknown node ${id}`;
-  if (!node.ghost) return `#${id} is real: a discard drops only a ghost`;
+  if (!node.ghost && node.pending !== undefined) return [{ type: "proposal_discarded", id }];
+  if (!node.ghost) {
+    return `#${id} is real and has no pending change: a discard drops only a ghost or a pending change`;
+  }
   const cards = node.kind === "card" ? [id, ...descendants(map, id)] : [];
   const ids: string[] = [];
   for (const card of cards.reverse()) {
