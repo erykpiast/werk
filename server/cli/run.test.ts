@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { VERBS_DIR } from "./load-verbs";
+import { freshProject } from "../../test/project";
 import { clearVerbs } from "./registry";
 import { runCli } from "./run";
 
@@ -15,11 +15,13 @@ register({ verb: ${JSON.stringify(name)}, summary: "test verb ${name}", ${extra}
   run: (call, io) => { ${body} } });
 `;
 
+const project = freshProject();
+
+/** A folder for verb modules of the test; it holds no real verb, whose imports are relative. */
 let dir: string;
 beforeEach(() => {
   clearVerbs();
   dir = mkdtempSync(join(tmpdir(), "werk-verbs-"));
-  cpSync(VERBS_DIR, dir, { recursive: true });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -28,7 +30,14 @@ const add = (file: string, source: string) => writeFileSync(join(dir, file), sou
 async function call(...argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await runCli(argv, { out: (t) => out.push(t), err: (t) => err.push(t) }, dir);
+  const code = await runCli(
+    argv,
+    { out: (t) => out.push(t), err: (t) => err.push(t) },
+    {
+      verbsDir: dir,
+      cwd: project.dir,
+    },
+  );
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 

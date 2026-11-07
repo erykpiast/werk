@@ -1,8 +1,9 @@
 // Runs one call of the command line and returns its exit code:
 // 0 success, 1 a refused call, 2 a call that cannot be read. See #agents-cli-args.
+import { findMapDir, openStore, WriteRefused } from "../map/store";
 import { PERSON_ACTOR, PROGRAM, parseArgs, usageLine } from "./args";
 import { loadVerbs } from "./load-verbs";
-import { getVerb, type Io, Refused, registeredVerbs } from "./registry";
+import { type Context, getVerb, type Io, Refused, registeredVerbs } from "./registry";
 
 export const EXIT_OK = 0;
 export const EXIT_REFUSED = 1;
@@ -14,8 +15,27 @@ function helpText(): string {
   return verbs.map((v) => `${usageLine(v)}\n    ${v.summary}`).join("\n");
 }
 
-export async function runCli(argv: string[], io: Io, verbsDir?: string): Promise<number> {
-  await loadVerbs(verbsDir);
+export type RunOptions = { verbsDir?: string; cwd?: string };
+
+/** The context of a verb: the map at or above the folder, or a Refused when there is none. */
+async function contextFor(io: Io, cwd: string): Promise<Context> {
+  const dir = findMapDir(cwd);
+  if (dir === undefined) {
+    throw new Refused(`no map in ${cwd} or any folder above it; werk serve creates one`);
+  }
+  const map = await openStore(dir);
+  return {
+    map,
+    read() {
+      const folded = map.read();
+      for (const { line, rule } of folded.setAside) io.out(`warning: log line ${line}: ${rule}`);
+      return folded;
+    },
+  };
+}
+
+export async function runCli(argv: string[], io: Io, options: RunOptions = {}): Promise<number> {
+  await loadVerbs(options.verbsDir);
   const [name, ...rest] = argv;
   if (name === undefined || name === "help") {
     io.out(helpText());
@@ -38,9 +58,10 @@ export async function runCli(argv: string[], io: Io, verbsDir?: string): Promise
     return EXIT_REFUSED;
   }
   try {
-    return (await verb.run(parsed.call, io)) ?? EXIT_OK;
+    const ctx = verb.noMap ? undefined : await contextFor(io, options.cwd ?? process.cwd());
+    return (await verb.run(parsed.call, io, ctx as Context)) ?? EXIT_OK;
   } catch (error) {
-    if (error instanceof Refused) {
+    if (error instanceof Refused || error instanceof WriteRefused) {
       io.err(error.message);
       return EXIT_REFUSED;
     }
