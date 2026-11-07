@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+.view h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.view h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 1rem 0 0.5rem;
+}
+.view a {
+  color: rgb(29 78 216);
+  text-decoration: underline;
+}
+.view ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.view [data-part="why"],
+.view [data-part="body"] {
+  white-space: pre-wrap;
+  margin-bottom: 0.5rem;
+}
+.view [data-part="count"] {
+  color: rgb(115 115 115);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+.view [data-view="home"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}

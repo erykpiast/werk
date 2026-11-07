@@ -1,0 +1,121 @@
+// The page: two panes. The left pane has a sticky two-row header over the view slot, and the
+// right pane is one full-height slot for the chat. See #ui-layout, #ui-routes, #ui-home and
+// #how-stack-in-page-nav.
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import type { LiveHandlers } from "./live";
+import { HOME, isPlainClick, type Place, pathOf, placeOf, storageKey } from "./place";
+import { Button } from "./ui/button";
+import { makeViewReader, type Read } from "./view-reader";
+
+export type AppProps = {
+  project: string;
+  initial: { place: Place; restored: boolean };
+  /** Reads the HTML of a place from the server. */
+  load: (place: Place) => Promise<Read>;
+  /** Opens the live channel and returns the function that closes it. */
+  connect: (handlers: LiveHandlers) => () => void;
+  /** The browser store of the last place. */
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  onReload: () => void;
+};
+
+export function App(props: AppProps) {
+  const [place, setPlace] = useState<Place>(props.initial.place);
+  const [html, setHtml] = useState("");
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const latest = useRef(props);
+  latest.current = props;
+  const restored = useRef(props.initial.restored);
+
+  const reader = useMemo(
+    () =>
+      makeViewReader({
+        load: (next) => latest.current.load(next),
+        land(landed, read) {
+          const { storage, project } = latest.current;
+          const key = storageKey(project);
+          const wasRestored = restored.current;
+          restored.current = false;
+          if (read.status === "missing") {
+            if (landed.kind === "card" && storage.getItem(key) === landed.id) {
+              storage.removeItem(key);
+            }
+            if (wasRestored) {
+              // A removed card must not leave the person on a page that is not found.
+              window.history.replaceState(null, "", pathOf(HOME));
+              setPlace({ ...HOME });
+              return;
+            }
+          } else if (landed.kind === "card") {
+            storage.setItem(key, landed.id);
+          }
+          setHtml(read.html);
+        },
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    void reader.read(place);
+  }, [place, reader]);
+
+  useEffect(() => {
+    const again = () => void reader.read(placeRef.current);
+    return latest.current.connect({
+      onConnect: again,
+      onChange: again,
+      onReload: () => latest.current.onReload(),
+    });
+  }, [reader]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = placeOf(window.location.pathname);
+      setPlace(next === undefined || next === "bare" ? { ...HOME } : next);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function onClick(event: MouseEvent) {
+    const anchor = (event.target as Element).closest("a");
+    if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+    if (!isPlainClick(event)) return;
+    const url = new URL(anchor.href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    const next = placeOf(url.pathname);
+    if (next === undefined || next === "bare") return;
+    event.preventDefault();
+    if (url.pathname !== window.location.pathname) {
+      window.history.pushState(null, "", pathOf(next));
+    }
+    setPlace(next);
+  }
+
+  return (
+    // The click handler only catches clicks that bubble from the links of the panes.
+    // biome-ignore lint/a11y/noStaticElementInteractions: it hands link clicks to the in-page move
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a link already handles the keyboard
+    <div className="flex h-screen bg-white text-neutral-900" onClick={onClick}>
+      <section data-pane="left" className="min-w-0 flex-1 overflow-y-auto">
+        <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white">
+          <nav aria-label="Scope" data-row="scope" className="flex h-10 items-center gap-2 px-4">
+            <Button asChild variant="link" size="sm">
+              <a href={pathOf(HOME)}>Home</a>
+            </Button>
+            {place.kind === "card" ? (
+              <span data-part="scope-card" className="truncate text-sm text-neutral-600">
+                / {place.id}
+              </span>
+            ) : null}
+          </nav>
+          <div data-row="controls" className="flex h-10 items-center px-4" />
+        </header>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view */}
+        <main data-slot="view" className="view p-4" dangerouslySetInnerHTML={{ __html: html }} />
+      </section>
+      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200" />
+    </div>
+  );
+}

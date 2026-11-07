@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { freshProject } from "../../test/project";
+import { foldLog } from "../map/fold";
 import { routes } from "../routes/router";
 import { makeHandler } from "../serve/handler";
 import { type Live, startLive } from "../serve/live";
@@ -415,7 +416,7 @@ describe("the routes", () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch: makeHandler({ project: "p", pid: 1, live }, routes),
+      fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog("") }, routes),
     });
     closers.push(() => {
       live.close();

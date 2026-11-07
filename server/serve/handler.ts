@@ -10,9 +10,19 @@ export function makeHandler(
 ): (req: Request) => Response | Promise<Response> {
   return (req) => {
     const { pathname } = new URL(req.url);
-    const route = routes.find((r) => r.path === pathname);
+    const route = routes.find((r) => (r.matches ? r.matches(pathname) : r.path === pathname));
     const refusal = refuse(req, ctx.live.token, route?.write === true);
     if (refusal) return refusal;
-    return route ? route.handle(req, ctx) : new Response("not found", { status: 404 });
+    if (route) return route.handle(req, ctx);
+    return clientFile(req, ctx);
   };
+}
+
+/** A client file, such as a script or a style sheet. Only a GET reaches the client. */
+async function clientFile(req: Request, ctx: RouteContext): Promise<Response> {
+  if (req.method === "GET" || req.method === "HEAD") {
+    const file = await ctx.live.client.asset(req);
+    if (file) return file;
+  }
+  return new Response("not found", { status: 404 });
 }
