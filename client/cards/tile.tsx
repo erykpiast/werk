@@ -68,7 +68,10 @@ export function Tile(props: TileProps) {
 /** Tiles fill as many columns as fit. */
 export function TileGrid({ tiles }: { tiles: TileProps[] }) {
   return (
-    <div data-part="tiles" className="grid grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),1fr))] gap-2">
+    <div
+      data-part="tiles"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),1fr))] gap-2"
+    >
       {tiles.map((tile) => (
         <Tile key={tile.id} {...tile} />
       ))}
