@@ -12,19 +12,26 @@ describe("renderCard", () => {
 
   test("a card page opens with the hero, then the kill rows, then the sub-card tiles", () => {
     const html = renderCard(map, "a") as string;
-    expect(html).toContain('<h1 data-depth="1">A</h1>');
-    expect(html).toContain('data-part="why"><p>w</p>');
-    expect(html).toContain('<a class="tile" href="/map/b"');
+    expect(html).toContain('<h1 data-depth="1"');
+    expect(html).toMatch(/<span class="min-w-0">A<\/span><\/h1>/);
+    expect(html).toMatch(/data-part="why"[^>]*><p>w<\/p>/);
+    expect(html).toMatch(/<a class="[^"]*\btile\b[^"]*" href="\/map\/b"/);
     expect(html).toContain("B &lt;b&gt;");
     expect(html).toContain("Sub-cards (2, 1 proposed)");
     expect(html).toContain("Ghost");
     expect(html).not.toContain('data-part="body"');
   });
 
+  test("a card page holds no script, so the hero, the kill rows and the tiles never hydrate", () => {
+    const html = renderCard(map, "a") as string;
+    expect(html).not.toContain("<script");
+    expect(html).not.toMatch(/\son[a-z]+=/);
+  });
+
   test("a card page links its parent and escapes its body", () => {
     const html = renderCard(map, "b") as string;
     expect(html).toContain('Up: <a href="/map/a">A</a>');
-    expect(html).toContain('data-part="body"><p>x &amp; y</p>');
+    expect(html).toMatch(/data-part="body"[^>]*><p>x &amp; y<\/p>/);
     expect(html).not.toContain("Sub-cards");
   });
 
