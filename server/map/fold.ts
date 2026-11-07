@@ -16,13 +16,30 @@ export type Node = {
   parent?: string;
   /** A proposed node that nobody accepted. */
   ghost: boolean;
+  /** Who decides: you, me or prototype. */
+  who?: string;
+  /** The reason a decide check may skip the basis or the option; each is a recorded waiver. */
+  noBasis?: string;
+  unchallenged?: string;
+  /** An option's reason for losing. */
+  whyNot?: string;
+  /** A source's address and its finding. */
+  url?: string;
+  finding?: string;
+  /** The card obligation that an add answers. */
+  obligation?: string;
 };
+
+export type LinkType = "refines" | "depends_on" | "supported_by" | "alternative_to";
+
+/** A link between two nodes. A refines link is the parent of a card and is kept in `parent`. */
+export type Link = { from: string; to: string; type: LinkType; why: string };
 
 /** One note on the thread of a card id. `seq` is the line of the log that holds it. */
 export type Note = { seq: number; id: string; by: "agent" | "person"; text: string };
 
-/** The folded map. Nodes and notes keep the order of the log. */
-export type MapState = { nodes: Map<string, Node>; notes: Note[] };
+/** The folded map. Nodes and notes keep the order of the log; links keep the order they were made. */
+export type MapState = { nodes: Map<string, Node>; links: Link[]; notes: Note[] };
 
 export type EventType = {
   type: string;
@@ -49,7 +66,7 @@ export function clearEventTypes(): void {
 }
 
 export function emptyMap(): MapState {
-  return { nodes: new Map(), notes: [] };
+  return { nodes: new Map(), links: [], notes: [] };
 }
 
 /** The rule that an event breaks against the map, or undefined. Used by the fold and by a write. */
