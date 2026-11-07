@@ -41,6 +41,8 @@ export type ChatApi = {
     card?: string;
     turn: string;
     images?: SentImage[];
+    /** True when a button of the pane sends the message. */
+    button?: boolean;
   }) => Promise<SendResult>;
   /** Uploads one image at once. The server reads its type from its bytes. */
   upload: (image: Blob) => Promise<UploadResult>;

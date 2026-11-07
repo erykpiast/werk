@@ -6,7 +6,13 @@ export const chatSend: Route = {
   write: true,
   async handle(req, ctx) {
     if (req.method !== "POST") return new Response("use POST", { status: 405 });
-    let body: { text?: unknown; card?: unknown; turn?: unknown; images?: unknown };
+    let body: {
+      text?: unknown;
+      card?: unknown;
+      turn?: unknown;
+      images?: unknown;
+      button?: unknown;
+    };
     try {
       body = (await req.json()) as typeof body;
     } catch {
@@ -20,6 +26,7 @@ export const chatSend: Route = {
       card: body.card,
       turn: body.turn,
       images: body.images,
+      button: body.button,
     });
     return result.ok
       ? Response.json({ ok: true })
