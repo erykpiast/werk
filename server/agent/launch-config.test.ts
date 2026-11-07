@@ -138,17 +138,33 @@ describe("buildLaunchConfig", () => {
         cpSync(join(SOURCE_DIR, from), join(project, to));
       };
       copy(INSTRUCTIONS_PATH, INSTRUCTIONS_PATH);
-      copy(SUBAGENT_PATHS["test-scope"] as string, ".claude/agents/test-scope.md");
       const { args } = buildLaunchConfig({ role: "chat", projectDir: project, baseEnv: {} });
       expect(args).toEqual([]);
       const withTitles = buildLaunchConfig({ role: "chat", projectDir: project, map, baseEnv: {} });
       expect(withTitles.args[1]).not.toContain(instructions.trim());
       expect(withTitles.args[1]).toContain("#b — Tests run first");
-      writeFileSync(join(project, INSTRUCTIONS_PATH), "different");
+      writeFileSync(join(project, INSTRUCTIONS_PATH), `${instructions}x`);
       const changed = buildLaunchConfig({ role: "chat", projectDir: project, baseEnv: {} });
       expect(changed.args[1]).toContain(instructions.trim());
+      const agents = JSON.parse(changed.args[changed.args.indexOf("--agents") + 1] as string);
+      expect(Object.keys(agents)).toEqual(["test-scope"]);
     } finally {
       rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the environment werk sets", () => {
+  test("every setting werk adds starts with WERK_, and the others are the search list", () => {
+    const base = { HOME: "/h", PATH: "/usr/bin" };
+    for (const role of ["chat", "reviewer"]) {
+      const { env } = buildLaunchConfig({ role, baseEnv: base });
+      const added = Object.keys(env).filter((name) => !(name in base) || name === "PATH");
+      expect(added.sort()).toEqual(["PATH", ROLE_ENV]);
+      for (const name of Object.keys(env)) {
+        if (name in base) continue;
+        expect(name.startsWith("WERK_")).toBe(true);
+      }
     }
   });
 });

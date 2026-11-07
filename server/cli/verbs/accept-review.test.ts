@@ -82,6 +82,21 @@ describe("the accept of an amend starts a reviewer", () => {
     expect(prompt).toContain("#q");
   });
 
+  test("the launch carries Sonnet, the Opus advisor, high effort and the instructions", async () => {
+    setup("me");
+    reviewer({ run: { command: "true" } });
+    run("accept", "q", person, "you");
+    await until(() => records().some((r) => r.type === "message"), "the prompt");
+    const launch = records().find((r) => r.type === "launch") as unknown as { args: string[] };
+    const after = (flag: string) => launch.args[launch.args.indexOf(flag) + 1];
+    expect(after("--model")).toBe("claude-sonnet-5-5");
+    expect(after("--effort")).toBe("high");
+    expect(JSON.parse(after("--settings") as string)).toEqual({ advisorModel: "claude-opus-5-5" });
+    expect(after("--append-system-prompt")).toContain("# Working with the decision map");
+    const prompt = records().find((r) => r.type === "message")?.text ?? "";
+    expect(prompt).toContain("#d");
+  });
+
   test("a reviewer that confirms with the full list clears the mark", async () => {
     setup("me");
     reviewer({ run: { command: "werk rederive d --confirm q" } });

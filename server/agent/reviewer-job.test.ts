@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { REVIEWER_MODEL, reviewerArgs, reviewerPrompt } from "./reviewer-job";
+import {
+  REVIEWER_ADVISOR,
+  REVIEWER_EFFORT,
+  REVIEWER_MODEL,
+  reviewerArgs,
+  reviewerPrompt,
+} from "./reviewer-job";
 
 test("the arguments run one auto-mode session on the reviewer model with werk allowed", () => {
   const args = reviewerArgs(["--append-system-prompt", "x"]);
@@ -7,6 +13,8 @@ test("the arguments run one auto-mode session on the reviewer model with werk al
   expect(after("--permission-mode")).toBe("auto");
   expect(after("--allowedTools")).toBe("Bash(werk:*)");
   expect(after("--model")).toBe(REVIEWER_MODEL);
+  expect(after("--effort")).toBe(REVIEWER_EFFORT);
+  expect(JSON.parse(after("--settings") as string)).toEqual({ advisorModel: REVIEWER_ADVISOR });
   expect(args.slice(-2)).toEqual(["--append-system-prompt", "x"]);
 });
 
