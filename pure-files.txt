@@ -1,2 +1,4 @@
 scripts/coverage-gate.ts
 test/clean-env.ts
+client/reflink.ts
+client/markdown.ts
