@@ -29,6 +29,7 @@ describe("rollup", () => {
       proto: 0,
       decided: 2,
       unchallenged: 0,
+      stale: 0,
     });
   });
 
@@ -40,9 +41,9 @@ describe("rollup", () => {
     card(map, "c", "a", { status: "proto" });
     card(map, "d", "b", { who: "you" });
     const r = rollup(map, "what");
-    expect(r).toEqual({ cards: 4, open: 0, proto: 1, decided: 3, unchallenged: 1 });
+    expect(r).toEqual({ cards: 4, open: 0, proto: 1, decided: 3, unchallenged: 1, stale: 0 });
     expect(rollup(map, "b").cards).toBe(1);
-    expect(formatRollup(r)).toBe("4 cards: 0 open, 1 proto, 3 decided; 1 unchallenged");
+    expect(formatRollup(r)).toBe("4 cards: 0 open, 1 proto, 3 decided; 1 unchallenged, 0 stale");
   });
 
   test("leaves out ghosts, options and cycles", () => {

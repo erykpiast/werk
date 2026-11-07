@@ -1,6 +1,6 @@
 // The event that makes one ghost real. See #map-ghost and #map-ghost-carry.
 // Held links whose ends are now both real go live by themselves: nothing is stored for them.
-import { type EventType, registerEventType } from "../fold";
+import { type EventType, registerEventType, tick } from "../fold";
 
 export const accepted: EventType = {
   type: "accepted",
@@ -17,7 +17,9 @@ export const accepted: EventType = {
   },
   apply(map, event) {
     const node = map.nodes.get(event.id as string);
-    if (node) node.ghost = false;
+    if (!node) return;
+    node.ghost = false;
+    node.liveAt = tick(map);
   },
 };
 

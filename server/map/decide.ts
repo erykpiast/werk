@@ -1,6 +1,7 @@
 // The decide check: the four facts a card needs to become decided. See #map-contract and #prin-gate.
 // It reads the folded map and nothing else, so every verb and view sees the same answer.
 import type { MapState, Node } from "./fold";
+import { isStale } from "./marks";
 
 export type Fact = "who" | "basis" | "option" | "kill";
 
@@ -15,6 +16,12 @@ export function basisOf(map: MapState, node: Node): string[] {
     if (node.ghost || map.nodes.get(link.to)?.ghost === false) ids.push(link.to);
   }
   return ids;
+}
+
+/** The state a basis card is in as one word: its status, or stale when a mark sits on a decided card. */
+export function basisState(map: MapState, id: string): string {
+  const status = map.nodes.get(id)?.status ?? "missing";
+  return status === "decided" && isStale(map, id) ? "stale" : status;
 }
 
 function hasOption(map: MapState, id: string): boolean {
@@ -41,12 +48,17 @@ export function decideCheck(map: MapState, id: string): Missing[] {
   }
 
   const basis = basisOf(map, node);
-  const waiting = basis.filter((target) => map.nodes.get(target)?.status !== "decided");
+  const state = (target: string) => basisState(map, target);
+  const waiting = basis.filter((target) => state(target) !== "decided");
   if (waiting.length > 0) {
     missing.push({
       fact: "basis",
-      problem: `the card waits: ${waiting.map((t) => `#${t} is ${map.nodes.get(t)?.status}`).join(", ")}`,
-      fixes: waiting.map((target) => `werk status ${target} decided`),
+      problem: `the card waits: ${waiting.map((t) => `#${t} is ${state(t)}`).join(", ")}`,
+      fixes: waiting.map((target) =>
+        state(target) === "stale"
+          ? `werk rederive ${target} --confirm <the depends_on targets of #${target}>`
+          : `werk status ${target} decided`,
+      ),
     });
   } else if (basis.length === 0 && node.noBasis === undefined) {
     missing.push({

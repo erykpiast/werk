@@ -1,5 +1,5 @@
 // The event that proposes a node as a ghost. See #map-ghost, #map-tree and #map-links.
-import { type EventType, type NodeKind, registerEventType } from "../fold";
+import { type EventType, type NodeKind, registerEventType, tick } from "../fold";
 import { checkParent } from "../tree";
 
 const KINDS: NodeKind[] = ["card", "option", "source", "excerpt"];
@@ -67,7 +67,7 @@ export const added: EventType = {
       why: event.why as string,
       body: typeof event.body === "string" ? event.body : "",
       status: typeof event.status === "string" ? event.status : "open",
-      ...(typeof event.parent === "string" ? { parent: event.parent } : {}),
+      ...(typeof event.parent === "string" ? { parent: event.parent, parentAt: tick(map) } : {}),
       ghost: true,
       ...optional("who", "who"),
       ...optional("noBasis", "no_basis"),

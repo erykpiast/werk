@@ -41,12 +41,38 @@ export type Node = {
   kill?: Criterion[];
   /** The card obligation that an add answers. */
   obligation?: string;
+  /** The clock tick at which the parent link was made. See `tick`. */
+  parentAt?: number;
+  /** The clock tick at which a ghost was accepted. A link of a card is no older than this. */
+  liveAt?: number;
+  /** The clock tick of the card's last confirm of a stale mark. */
+  confirmedAt?: number;
 };
 
 export type LinkType = "refines" | "depends_on" | "supported_by" | "alternative_to";
 
 /** A link between two nodes. A refines link is the parent of a card and is kept in `parent`. */
-export type Link = { from: string; to: string; type: LinkType; why: string };
+export type Link = {
+  from: string;
+  to: string;
+  type: LinkType;
+  why: string;
+  /** The clock tick at which the link was made. A reason change keeps it. */
+  at?: number;
+};
+
+export type ChangeReason = "invalidated" | "rejected" | "postponed" | "amended";
+
+/** A change to a card that its dependents and children may need to review. See #map-marks. */
+export type Change = {
+  id: string;
+  reason: ChangeReason;
+  /** The text typed with the change; the trace shows it. */
+  why: string;
+  date: string;
+  /** The clock tick of the change. */
+  at: number;
+};
 
 /** One note on the thread of a card id. `seq` is the line of the log that holds it. */
 export type Note = { seq: number; id: string; by: "agent" | "person"; text: string };
@@ -64,6 +90,10 @@ export type MapState = {
   notes: Note[];
   markers: Marker[];
   gone: Set<string>;
+  /** The changes that can mark other cards, in the order they were made. */
+  changes: Change[];
+  /** A counter that orders links, changes and confirms. It is not stored in the log. */
+  clock: number;
 };
 
 export type EventType = {
@@ -91,7 +121,21 @@ export function clearEventTypes(): void {
 }
 
 export function emptyMap(): MapState {
-  return { nodes: new Map(), links: [], notes: [], markers: [], gone: new Set() };
+  return {
+    nodes: new Map(),
+    links: [],
+    notes: [],
+    markers: [],
+    gone: new Set(),
+    changes: [],
+    clock: 0,
+  };
+}
+
+/** The next tick of the map's clock. A mark holds only for links older than the change it came from. */
+export function tick(map: MapState): number {
+  map.clock += 1;
+  return map.clock;
 }
 
 /** The rule that an event breaks against the map, or undefined. Used by the fold and by a write. */

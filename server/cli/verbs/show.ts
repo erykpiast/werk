@@ -1,8 +1,13 @@
 // Prints one card. See #agents-cli-read.
+
+import { basisState } from "../../map/decide";
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
+import { marksOf } from "../../map/marks";
 import { formatRollup, rollup } from "../../map/rollup";
 import { threadOf } from "../../map/thread";
+import { traceLines } from "../../map/trace";
+import { failingBasis } from "../../map/waiting";
 import { Refused, register } from "../registry";
 
 /** The first real card that refines no other: the top card that the map holds first. */
@@ -16,8 +21,13 @@ export function firstCard(map: MapState): Node | undefined {
 /** One line per link of the node, each with its reason under it and a held mark. */
 function linkLines(map: MapState, node: Node): string[] {
   const lines: string[] = [];
+  const marks = marksOf(map, node.id);
   const line = (arrow: string, type: string, other: string, why: string, held: boolean) => {
-    lines.push(`  ${arrow} ${type} #${other}${held ? " (held)" : ""}`);
+    const flag = marks.find(
+      (mark) => mark.link.type === type && mark.link.from === node.id && mark.link.to === other,
+    );
+    const flagged = flag === undefined || arrow === "<-" ? "" : ` (reopened ${flag.reason})`;
+    lines.push(`  ${arrow} ${type} #${other}${held ? " (held)" : ""}${flagged}`);
     if (why !== "") lines.push(`      why: ${why}`);
   };
   if (node.parent !== undefined) {
@@ -67,6 +77,16 @@ export function formatCard(map: MapState, node: Node): string {
       );
       if (c.detail !== undefined) lines.push(`      detail: ${c.detail}`);
     }
+  }
+  const marks = marksOf(map, node.id);
+  if (marks.length > 0) {
+    lines.push("", "marks:");
+    for (const mark of marks) lines.push(...traceLines(mark).map((text) => `  ${text}`));
+  }
+  const basis = node.ghost || node.status === "decided" ? [] : failingBasis(map, node.id);
+  if (node.kind === "card" && marks.length === 0 && basis.length > 0) {
+    const waits = basis.map((target) => `#${target} (${basisState(map, target)})`);
+    lines.push("", `waiting: waits for ${waits.join(", ")}`);
   }
   const links = linkLines(map, node);
   if (links.length > 0) lines.push("", "links:", ...links);
