@@ -47,6 +47,39 @@ function linkLines(map: MapState, node: Node): string[] {
   return lines;
 }
 
+/** The words of a card's options and sources. See #agents-cli-show-proof. */
+function proofLines(map: MapState, node: Node): string[] {
+  if (node.kind !== "card") return [];
+  const options: Node[] = [];
+  const sources: Node[] = [];
+  for (const link of map.links) {
+    if (link.type === "alternative_to" && link.to === node.id) {
+      const other = map.nodes.get(link.from);
+      if (other?.kind === "option") options.push(other);
+    } else if (link.type === "supported_by" && link.from === node.id) {
+      const other = map.nodes.get(link.to);
+      if (other?.kind === "source") sources.push(other);
+    }
+  }
+  const lines: string[] = [];
+  const proposed = (n: Node) => (n.ghost ? " (proposed)" : "");
+  if (options.length > 0) {
+    lines.push("", "Options");
+    for (const o of options) {
+      lines.push(`  ${o.id}${proposed(o)}  ${o.title}`);
+      lines.push(`    why not: ${o.whyNot ?? ""}`);
+    }
+  }
+  if (sources.length > 0) {
+    lines.push("", "Ev");
+    for (const s of sources) {
+      lines.push(`  ${s.id}${proposed(s)}  ${s.title}`);
+      lines.push(`    finding: ${s.finding ?? ""}`);
+    }
+  }
+  return lines;
+}
+
 export function formatCard(map: MapState, node: Node): string {
   const lines = [
     `#${node.id} ${node.title}`,
@@ -90,6 +123,7 @@ export function formatCard(map: MapState, node: Node): string {
   }
   const links = linkLines(map, node);
   if (links.length > 0) lines.push("", "links:", ...links);
+  lines.push(...proofLines(map, node));
   const thread = threadOf(map, node.id);
   if (thread.length > 0) {
     lines.push("", "thread:");

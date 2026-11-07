@@ -21,6 +21,8 @@ export type ArgSpec = {
   /** When set, the first argument must be one of these. */
   subverbs?: string[];
   positionals?: PositionalSpec[];
+  /** Words after the positionals are kept in `rest` instead of refused. */
+  rest?: boolean;
   flags?: FlagSpec[];
 };
 
@@ -29,6 +31,8 @@ export type Actor = "agent" | "you";
 export type Call = {
   subverb?: string;
   positionals: Record<string, string>;
+  /** The words after the positionals, for a verb that takes them. */
+  rest?: string[];
   /** A flag with a value holds its value; a flag without one holds "true". */
   flags: Record<string, string>;
   actor: Actor;
@@ -136,11 +140,12 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
     }
     positionals[p.name] = p.kind === "id" ? normalizeId(word) : word;
   }
-  if (words.length > specs.length) {
+  if (words.length > specs.length && !spec.rest) {
     return { ok: false, error: `unexpected argument ${words[specs.length]}` };
   }
 
   const call: Call = { positionals, flags, actor };
   if (subverb !== undefined) call.subverb = subverb;
+  if (spec.rest) call.rest = words.slice(specs.length);
   return { ok: true, call };
 }

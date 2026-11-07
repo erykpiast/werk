@@ -43,7 +43,13 @@ describe("rollup", () => {
     const r = rollup(map, "what");
     expect(r).toEqual({ cards: 4, open: 0, proto: 1, decided: 3, unchallenged: 1, stale: 0 });
     expect(rollup(map, "b").cards).toBe(1);
-    expect(formatRollup(r)).toBe("4 cards: 0 open, 1 proto, 3 decided; 1 unchallenged, 0 stale");
+    expect(formatRollup(r)).toBe("4 cards: 1 proto, 3 decided; 1 unchallenged");
+  });
+
+  test("the line leaves out every zero count after the card count", () => {
+    const zero = { cards: 0, open: 0, proto: 0, decided: 0, unchallenged: 0, stale: 0 };
+    expect(formatRollup(zero)).toBe("0 cards");
+    expect(formatRollup({ ...zero, cards: 2, open: 2, stale: 1 })).toBe("2 cards: 2 open; 1 stale");
   });
 
   test("leaves out ghosts, options and cycles", () => {

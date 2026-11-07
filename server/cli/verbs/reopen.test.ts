@@ -49,7 +49,7 @@ describe("reopen and stale", () => {
     expect(shown).toContain("Charging moves to usage.");
     expect(shown).toContain("b -> a: b shows what a charges for");
     expect(shown).toContain("-> depends_on #a (reopened invalidated)");
-    expect(shown).toContain("stale");
+    expect(shown).toContain("marks:");
     expect(run("show", "n").out).toContain("waiting: waits for #a (open)");
     expect(run("show", "what").out).toContain("stale");
   });

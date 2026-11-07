@@ -43,7 +43,22 @@ export function rollup(map: MapState, id: string): Rollup {
   return counts;
 }
 
-/** The rollup as the one line the command line prints. */
+/** The rollup as the one line the command line prints: the card count, then only the counts above zero. */
 export function formatRollup(r: Rollup): string {
-  return `${r.cards} cards: ${r.open} open, ${r.proto} proto, ${r.decided} decided; ${r.unchallenged} unchallenged, ${r.stale} stale`;
+  const statuses = [
+    [r.open, "open"],
+    [r.proto, "proto"],
+    [r.decided, "decided"],
+  ] as const;
+  const marks = [
+    [r.unchallenged, "unchallenged"],
+    [r.stale, "stale"],
+  ] as const;
+  const part = (pairs: readonly (readonly [number, string])[]) =>
+    pairs.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`);
+  const head = part(statuses).join(", ");
+  const tail = part(marks).join(", ");
+  return [`${r.cards} cards${head === "" ? "" : `: ${head}`}`, tail]
+    .filter((x) => x !== "")
+    .join("; ");
 }
