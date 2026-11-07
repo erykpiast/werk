@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { noStore } from "../../test/no-store";
 import { freshProject } from "../../test/project";
 import { foldLog } from "../map/fold";
 import { routes } from "../routes/router";
