@@ -27,6 +27,12 @@ describe("postEdit", () => {
     expect(readFileSync(file, "utf8")).toBe("function f() {\n  return 1;\n}\nf();\n");
   });
 
+  test("removes an unused import as a safe fix", async () => {
+    const { dir, file } = project('import { join } from "node:path";\nconsole.log(1);\n');
+    expect(await postEdit(hookInput(file), dir)).toBe("");
+    expect(readFileSync(file, "utf8")).not.toContain("join");
+  });
+
   test("returns the error that a safe fix cannot repair", async () => {
     const { dir, file } = project("debugger;\n");
     expect(await postEdit(hookInput(file), dir)).toContain("debugger");

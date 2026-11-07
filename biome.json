@@ -15,6 +15,9 @@
   "linter": {
     "enabled": true,
     "domains": { "react": "recommended" },
-    "rules": { "preset": "recommended" }
+    "rules": {
+      "preset": "recommended",
+      "correctness": { "noUnusedImports": { "level": "error", "fix": "safe" } }
+    }
   }
 }
