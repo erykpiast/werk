@@ -69,7 +69,7 @@ const GRAMMARS: Record<string, Grammar> = {
       ["prop", sticky(String.raw`"(?:\\.|[^"\\\n])*"(?=\s*:)`)],
       ["string", sticky(DQ)],
       ["number", sticky(String.raw`-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`)],
-      ["word", sticky(String.raw`[A-Za-z]+`)],
+      ["word", sticky("[A-Za-z]+")],
     ],
   },
   sh: {

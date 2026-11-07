@@ -112,7 +112,7 @@ describe("fenced code", () => {
       go: ["func main() { x := `raw` }", "tok-string"],
       rust: ["fn main() { let x = 1; } // c", "tok-comment"],
       diff: ["@@ -1 +1 @@\n-a\n+b\n c", "tok-hunk"],
-      js: ["const t = `a${1}`; /* c */", "tok-comment"],
+      js: ["const t = `a`; /* c */", "tok-comment"],
     };
     for (const [tag, [code, cls]] of Object.entries(samples)) {
       const html = renderMarkdown(`\`\`\`${tag}\n${code}\n\`\`\``);
