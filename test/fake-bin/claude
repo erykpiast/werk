@@ -2,10 +2,11 @@
 // The fake agent, found first on the program search list under the real agent's name.
 // It never reaches a network and never invents an answer. Without a script or a role
 // in its environment it fails at once and names what is missing.
+import { runFakeAgent } from "../fake-agent";
+
 const missing = ["WERK_AGENT_SCRIPT", "WERK_AGENT_ROLE"].filter((name) => !process.env[name]);
 if (missing.length > 0) {
   console.error(`fake agent: missing ${missing.join(" and ")} in the environment`);
   process.exit(1);
 }
-console.error("fake agent: no script player yet");
-process.exit(1);
+await runFakeAgent();
