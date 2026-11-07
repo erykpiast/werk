@@ -27,8 +27,8 @@ test("the count line names the scope, the total and each non-zero number with it
 test("the bar gives each status its width and hatches a postponed card's width", () => {
   const map = buildMap([...decidedCard("a"), ...decidedCard("b"), reopen("b", "postponed")]);
   const html = renderCounts(map, "what");
-  expect(html).toContain('data-seg="decided" style="width:50.00%"');
-  expect(html).toContain('data-seg="postponed" style="width:50.00%"');
+  expect(html).toMatch(/data-seg="decided"[^>]*style="width:50.00%"/);
+  expect(html).toMatch(/data-seg="postponed"[^>]*style="width:50.00%"/);
   expect(html).not.toContain('data-seg="open"');
   expect(html).toContain("1 postponed");
   expect(html.match(/1 card[ s]/g)).toBeNull();
@@ -36,5 +36,5 @@ test("the bar gives each status its width and hatches a postponed card's width",
 
 test("a total of one reads as one card", () => {
   const html = renderCounts(buildMap(openCard("a")), "what");
-  expect(html).toContain("1 card<");
+  expect(html).toContain(">1 card<");
 });

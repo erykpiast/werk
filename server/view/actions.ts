@@ -1,7 +1,9 @@
 // The card actions island of the hero corner. See #ui-accept-btn, #ui-remove-btn and #how-stack-islands.
 // The server only says what the card allows; the client island draws the buttons and sends the writes.
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ActionsHost } from "../../client/cards/hero";
 import type { MapState, Node } from "../map/fold";
-import { escapeHtml } from "./html";
 
 /** The cards below a card by refines links, the card first. */
 function subtree(map: MapState, id: string): string[] {
@@ -28,27 +30,31 @@ function removable(node: Node): boolean {
   return node.kind === "card" && node.id !== "what";
 }
 
-/** The island's host element, or an empty string when the node offers no action. */
-export function renderActions(map: MapState, node: Node): string {
+/** The island's host element, or undefined when the node offers no action. */
+export function actionsElement(map: MapState, node: Node): ReactElement | undefined {
   const accept = acceptKind(node);
   const remove = removable(node);
-  if (accept === undefined && !remove) return "";
-  const attrs = [`data-island="card-actions"`, `data-card="${escapeHtml(node.id)}"`];
-  if (accept !== undefined) attrs.push(`data-accept="${accept}"`);
+  if (accept === undefined && !remove) return undefined;
+  const attrs: Record<string, string> = { "data-island": "card-actions", "data-card": node.id };
+  if (accept !== undefined) attrs["data-accept"] = accept;
   if (remove) {
     const below = node.kind === "card" ? subtree(map, node.id) : [node.id];
     const parent = node.kind === "card" ? node.parent : undefined;
-    attrs.push(
-      `data-remove="${node.kind}"`,
-      `data-children="${[...map.nodes.values()].filter((n) => node.kind === "card" && n.parent === node.id).length}"`,
-      `data-subtree="${below.length}"`,
+    attrs["data-remove"] = node.kind;
+    attrs["data-children"] = String(
+      [...map.nodes.values()].filter((n) => node.kind === "card" && n.parent === node.id).length,
     );
+    attrs["data-subtree"] = String(below.length);
     if (parent !== undefined) {
-      attrs.push(
-        `data-parent="${escapeHtml(parent)}"`,
-        `data-parent-title="${escapeHtml(map.nodes.get(parent)?.title ?? parent)}"`,
-      );
+      attrs["data-parent"] = parent;
+      attrs["data-parent-title"] = map.nodes.get(parent)?.title ?? parent;
     }
   }
-  return `<div ${attrs.join(" ")}></div>`;
+  return createElement(ActionsHost, { attrs });
+}
+
+/** The island's host as HTML, or an empty string when the node offers no action. */
+export function renderActions(map: MapState, node: Node): string {
+  const element = actionsElement(map, node);
+  return element === undefined ? "" : renderToStaticMarkup(element);
 }

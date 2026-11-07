@@ -26,6 +26,7 @@
   --mark-removal: #dc2626;
   --mark-removal-bg: #fef2f2;
   --mark-unchallenged: #ca8a04;
+  --mark-stripe: rgb(115 115 115 / 0.12);
   --mark-dead: #52525b;
 }
 
@@ -53,6 +54,7 @@
     --mark-removal: #f87171;
     --mark-removal-bg: #2a1517;
     --mark-unchallenged: #facc15;
+    --mark-stripe: rgb(156 163 175 / 0.14);
     --mark-dead: #a1a1aa;
   }
 }

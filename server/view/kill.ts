@@ -1,9 +1,10 @@
-// The kill criteria of a card, one row each. See #ui-kill-rows and #map-kill.
-// v0 watches no criterion, so every row shows its recorded state in the neutral look.
+// The kill criteria of a card, one row each, drawn by the shared component.
+// See #ui-kill-rows and #map-kill. v0 watches no criterion, so a row shows its recorded state.
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { type KillRowProps, KillSection } from "../../client/cards/kill-row";
 import type { Criterion, MapState, Node } from "../map/fold";
 import { viewPath } from "./address";
-import { escapeHtml } from "./html";
-import { ring } from "./look";
 import { renderLine } from "./text";
 
 const TRIGGER: Record<Criterion["form"], string> = {
@@ -21,52 +22,61 @@ const METRIC_FIELDS: [key: string, label: string][] = [
   ["minSample", "minimum sample"],
 ];
 
-const field = (label: string, value: string) =>
-  `<span data-part="field"><b>${label}</b> ${escapeHtml(value)}</span>`;
-
-function words(criterion: Criterion): string {
+/** The second line of a row: the criterion in plain words. */
+function words(criterion: Criterion): Pick<KillRowProps, "text" | "fields"> {
   const w = criterion.words;
   if (criterion.form === "metric") {
-    return METRIC_FIELDS.map(([key, label]) => field(label, w[key] ?? "")).join("");
+    return { fields: METRIC_FIELDS.map(([key, label]) => ({ label, value: w[key] ?? "" })) };
   }
-  if (criterion.form === "revisit") return "Revisit at any time.";
-  const parts: string[] = [];
-  if (w.text !== undefined) parts.push(escapeHtml(w.text));
-  if (w.reason !== undefined) parts.push(field("reason", w.reason));
-  if (w.reviewDate !== undefined) parts.push(field("review date", w.reviewDate));
-  return parts.join(" ");
+  if (criterion.form === "revisit") return { text: "Revisit at any time." };
+  const fields: { label: string; value: string }[] = [];
+  if (w.reason !== undefined) fields.push({ label: "reason", value: w.reason });
+  if (w.reviewDate !== undefined) fields.push({ label: "review date", value: w.reviewDate });
+  return { ...(w.text === undefined ? {} : { text: w.text }), fields };
 }
 
-function row(map: MapState, criterion: Criterion): string {
+function row(map: MapState, criterion: Criterion): KillRowProps {
   const fallback = criterion.fallback;
   const option = fallback === undefined ? undefined : map.nodes.get(fallback);
-  const link =
-    fallback === undefined
-      ? ""
-      : `<a data-part="fallback" href="${escapeHtml(viewPath(fallback))}">falls back to ${renderLine(option?.title ?? fallback)}</a>`;
-  const detail = criterion.detail === undefined ? "" : ` ${escapeHtml(criterion.detail)}`;
-  return (
-    `<li data-part="kill-row" data-state="${criterion.state}">` +
-    `<div data-line="1">${ring(criterion.state)}` +
-    `<span data-part="state-chip">${criterion.state}</span>` +
-    `<span data-part="trigger-chip">${TRIGGER[criterion.form]}</span>${link}</div>` +
-    `<div data-line="2">${words(criterion)}${detail}</div></li>`
-  );
+  return {
+    state: criterion.state,
+    ring: criterion.state,
+    stateChip: criterion.state,
+    trigger: TRIGGER[criterion.form],
+    ...(fallback === undefined
+      ? {}
+      : {
+          fallback: {
+            href: viewPath(fallback),
+            titleHtml: renderLine(option?.title ?? fallback),
+          },
+        }),
+    ...words(criterion),
+    ...(criterion.detail === undefined ? {} : { detail: criterion.detail }),
+  };
 }
+
+const NONE: KillRowProps = {
+  state: "none",
+  ring: "unchallenged",
+  trigger: "no criterion",
+  text: "Nothing marks when to revisit this decision.",
+};
+
+const SUGGESTED: KillRowProps = {
+  state: "suggested",
+  trigger: "no criterion",
+  text: "No kill criterion is recorded yet.",
+  dashed: true,
+};
 
 /** The section after the hero, or nothing for a node that is not a card. */
 export function renderKill(map: MapState, node: Node): string {
   if (node.kind !== "card" || node.ghost) return "";
-  const rows = node.kill ?? [];
-  const body =
-    rows.length > 0
-      ? rows.map((criterion) => row(map, criterion)).join("")
-      : node.status === "decided"
-        ? `<li data-part="kill-row" data-state="none"><div data-line="1">${ring("unchallenged")}` +
-          `<span data-part="trigger-chip">no criterion</span></div>` +
-          `<div data-line="2">Nothing marks when to revisit this decision.</div></li>`
-        : `<li data-part="kill-row" data-state="suggested" data-dashed>` +
-          `<div data-line="1"><span data-part="trigger-chip">suggested</span></div>` +
-          `<div data-line="2">What must become true to change this decision? Record the answer as a kill criterion.</div></li>`;
-  return `<section data-part="kill"><h2>Kill criteria</h2><ul>${body}</ul></section>`;
+  const criteria = node.kill ?? [];
+  const rows =
+    criteria.length > 0
+      ? criteria.map((criterion) => row(map, criterion))
+      : [node.status === "decided" ? NONE : SUGGESTED];
+  return renderToStaticMarkup(createElement(KillSection, { rows }));
 }

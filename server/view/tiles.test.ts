@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { Tile } from "../../client/cards/tile";
 import { buildMap, decidedCard, dependsOn, openCard, reopen } from "../../test/map-build";
-import { renderOptions, renderSubCards } from "./tiles";
+import { bothHtml } from "../../test/render";
+import { renderOptions, renderSubCards, tileProps } from "./tiles";
 
 test("a tile shows the title, an inline why line, the cards below and the evidence, and holds no nested link", () => {
   const map = buildMap([
@@ -40,7 +43,7 @@ test("real sub-cards come first in log order and proposed ones last, with their 
   const order = ["Z<", "Y<", "Ghost<"].map((t) => html.indexOf(`>${t}`));
   expect(order).toEqual([...order].sort((x, y) => x - y));
   expect(html).toContain("data-ghost");
-  expect(html).toContain('data-part="mark">proposed');
+  expect(html).toMatch(/data-part="mark"[^>]*>proposed/);
 });
 
 test("a stale and a postponed tile carry their marks and who label", () => {
@@ -55,8 +58,8 @@ test("a stale and a postponed tile carry their marks and who label", () => {
   const html = renderSubCards(map, "a");
   expect(html).toContain("I decide");
   expect(html).toContain("data-striped");
-  expect(html).toContain('data-part="mark">postponed');
-  expect(html).toContain('data-part="mark">paused');
+  expect(html).toMatch(/data-part="mark"[^>]*>postponed/);
+  expect(html).toMatch(/data-part="mark"[^>]*>paused/);
 });
 
 test("options use the same tile under their own heading, and a card without any has no section", () => {
@@ -68,7 +71,7 @@ test("options use the same tile under their own heading, and a card without any 
   ]);
   const html = renderOptions(map, "a");
   expect(html).toContain("Options (1)");
-  expect(html).toContain('class="tile"');
+  expect(html).toMatch(/<a [^>]*class="[^"]*\btile\b/);
   expect(html).toContain('data-edge="option"');
   expect(renderOptions(map, "what")).toBe("");
   expect(renderSubCards(map, "a:opt0")).toBe("");
@@ -79,5 +82,25 @@ test("the tile of a card with a pending change carries the proposed badge", () =
   (map.nodes.get("b") as { pending?: unknown }).pending = { title: "x" };
   const html = renderSubCards(map, "a");
   expect(html).toContain('data-pending="edit"');
-  expect(html).toContain('data-part="mark">proposed');
+  expect(html).toMatch(/data-part="mark"[^>]*>proposed/);
+});
+
+test("the server's tile is the shared component's markup, the same as the DOM draws it", () => {
+  const map = buildMap([...openCard("a"), ...openCard("b", "a")]);
+  const element = createElement(Tile, tileProps(map, map.nodes.get("b") as never));
+  const { dom, server } = bothHtml(element);
+  expect(dom).toBe(server);
+  expect(renderSubCards(map, "a")).toContain(server);
+});
+
+test("a 200-character title gives a tile one line with its full text in the title attribute", () => {
+  const long = "x".repeat(200);
+  const map = buildMap([
+    ...openCard("a"),
+    { type: "added", id: "b", kind: "card", title: long, why: "w", parent: "a" },
+    { type: "accepted", id: "b" },
+  ]);
+  const html = renderSubCards(map, "a");
+  expect(html).toContain(`title="${long}"`);
+  expect(html).toContain("min-w-0 truncate");
 });

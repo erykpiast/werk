@@ -15,7 +15,7 @@ test("a card with two criteria shows two rows in recorded order, with neutral st
   ]);
   expect(html.match(/data-part="kill-row"/g)).toHaveLength(2);
   expect(html.indexOf("Try &lt;it&gt;")).toBeLessThan(html.indexOf("Revisit at any time"));
-  expect(html).toContain('data-part="state-chip">unmonitored');
+  expect(html).toMatch(/data-part="state-chip"[^>]*>unmonitored/);
   expect(html).toContain("manual test");
 });
 
