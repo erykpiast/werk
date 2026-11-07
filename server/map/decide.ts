@@ -33,6 +33,26 @@ function hasOption(map: MapState, id: string): boolean {
   );
 }
 
+/**
+ * The rule that taking an option away from a decided card breaks, or undefined. A free change is
+ * refused only when it takes a fact away: the card needs an option and this is its last one.
+ */
+export function lastOptionRule(map: MapState, card: string, option: string): string | undefined {
+  const node = map.nodes.get(card);
+  if (node?.status !== "decided" || node.who === "me" || node.who === "prototype") return undefined;
+  if (node.unchallenged !== undefined) return undefined;
+  const others = map.links.some(
+    (link) =>
+      link.type === "alternative_to" &&
+      link.to === card &&
+      link.from !== option &&
+      map.nodes.get(link.from)?.kind === "option",
+  );
+  return others
+    ? undefined
+    : `#${card} is decided and #${option} is its last option: removing it would take away a fact the card had, so add another option first`;
+}
+
 /** The missing facts of a card, in the order a refusal lists them. Empty when it can be decided. */
 export function decideCheck(map: MapState, id: string): Missing[] {
   const node = map.nodes.get(id);

@@ -44,3 +44,4 @@ server/map/events/restored.ts
 server/chat/quote.ts
 server/chat/recall.ts
 server/map/events/quoted.ts
+server/map/block-diff.ts

@@ -1,4 +1,6 @@
 // The event that takes one link out of the map. The log keeps it. See #agents-cli-write.
+
+import { lastOptionRule } from "../decide";
 import { type EventType, registerEventType } from "../fold";
 import { isLinkType } from "../link-rules";
 
@@ -14,7 +16,7 @@ export const unlinked: EventType = {
     if (!map.links.some((l) => l.type === link && l.from === from && l.to === to)) {
       return `no ${link} link from ${from} to ${to}`;
     }
-    return undefined;
+    return link === "alternative_to" ? lastOptionRule(map, to as string, from) : undefined;
   },
   apply(map, event) {
     map.links = map.links.filter(
