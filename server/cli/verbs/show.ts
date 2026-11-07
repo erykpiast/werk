@@ -4,6 +4,7 @@ import { basisState } from "../../map/decide";
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
 import { marksOf } from "../../map/marks";
+import { outMessage } from "../../map/removal";
 import { formatRollup, rollup } from "../../map/rollup";
 import { threadOf } from "../../map/thread";
 import { traceLines } from "../../map/trace";
@@ -146,6 +147,9 @@ register({
     const { map } = ctx.read();
     const id = call.positionals.id;
     const node = id === undefined ? firstCard(map) : map.nodes.get(id);
+    if (!node && id !== undefined && outMessage(map, id) !== undefined) {
+      throw new Refused(outMessage(map, id) as string);
+    }
     if (!node) throw new Refused(id === undefined ? "the map has no card" : `no node ${id}`);
     io.out(formatCard(map, node));
     return 0;

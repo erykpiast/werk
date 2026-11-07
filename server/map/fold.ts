@@ -80,9 +80,24 @@ export type Note = { seq: number; id: string; by: "agent" | "person"; text: stri
 /** The place in a thread where a discarded id was proposed again. `seq` is the log line of the new add. */
 export type Marker = { seq: number; id: string };
 
+/** One node a removal took, with the live node that followed it so a restore puts it back in place. */
+export type TakenNode = { node: Node; before?: string };
+
+/** The record of one removal in force. See #map-restore. */
+export type Removal = {
+  /** The card or option the removal named. */
+  id: string;
+  taken: TakenNode[];
+  /** The children that the reparent choice lifted, with the parent link each one had. */
+  lifted: { id: string; parentAt?: number }[];
+  /** The parent the lifted children went to. */
+  liftedTo?: string;
+};
+
 /**
  * The folded map. Nodes and notes keep the order of the log; links keep the order they were made.
  * `gone` holds the ids a discard took out, so the next add of one of them puts a marker in its thread.
+ * `removals`, `outBy` and `outLinks` hold what removals took, apart from the live nodes and links.
  */
 export type MapState = {
   nodes: Map<string, Node>;
@@ -94,6 +109,12 @@ export type MapState = {
   changes: Change[];
   /** A counter that orders links, changes and confirms. It is not stored in the log. */
   clock: number;
+  /** The removals in force, by the id each one named. */
+  removals: Map<string, Removal>;
+  /** For each node that is out: the id of the removal that took it. */
+  outBy: Map<string, string>;
+  /** The links with an end out. They go live again when both ends are in. */
+  outLinks: Link[];
 };
 
 export type EventType = {
@@ -102,6 +123,8 @@ export type EventType = {
   check: (map: MapState, event: Event) => string | undefined;
   /** Applies an event that passed its check. `line` is the log line of the event, 0 before it is written. */
   apply: (map: MapState, event: Event, line?: number) => void;
+  /** The event may name a node that is out. Only a restore does. */
+  allowsOut?: boolean;
 };
 
 /** A line of the log that the fold did not apply, with the rule it broke. */
@@ -129,6 +152,9 @@ export function emptyMap(): MapState {
     gone: new Set(),
     changes: [],
     clock: 0,
+    removals: new Map(),
+    outBy: new Map(),
+    outLinks: [],
   };
 }
 
@@ -142,7 +168,28 @@ export function tick(map: MapState): number {
 export function checkEvent(map: MapState, event: Event): string | undefined {
   const eventType = eventTypes.get(event.type);
   if (!eventType) return `unknown event type ${JSON.stringify(event.type)}`;
+  if (!eventType.allowsOut) {
+    const out = namesRemoved(map, event);
+    if (out !== undefined) return out;
+  }
   return eventType.check(map, event);
+}
+
+/** The node fields of an event: the node it acts on, the ends of a link and the parent it names. */
+const NODE_FIELDS = ["id", "from", "to", "parent"];
+
+/** The refusal for an event that names a node that is out, or undefined. See #map-restore. */
+function namesRemoved(map: MapState, event: Event): string | undefined {
+  for (const field of NODE_FIELDS) {
+    const id = event[field];
+    const root = typeof id === "string" ? map.outBy.get(id) : undefined;
+    if (typeof id === "string" && root !== undefined) {
+      return id === root
+        ? `#${id} is removed: restore #${id} first`
+        : `#${id} went out with the removal of #${root}: restore #${root} first`;
+    }
+  }
+  return undefined;
 }
 
 /** Checks one event and applies it. Returns the rule it breaks, or undefined when applied. */
