@@ -14,6 +14,7 @@ server/map/events/linked.ts
 server/map/events/unlinked.ts
 server/map/events/moved.ts
 server/map/events/noted.ts
+scripts/subagent-links-check.ts
 server/map/accept.ts
 server/map/thread.ts
 server/map/events/accepted.ts
@@ -26,3 +27,4 @@ server/map/events/waived.ts
 server/map/events/killed.ts
 server/map/events/kill-cleared.ts
 server/map/events/kill-state-set.ts
+server/serve/trust.ts

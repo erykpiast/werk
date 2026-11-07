@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make)",
+      "Bash(make help)",
+      "Bash(make install)",
+      "Bash(make dev)",
+      "Bash(make lint)",
+      "Bash(make typecheck)",
+      "Bash(make test)",
+      "Bash(make test-coverage)",
+      "Bash(make e2e)",
+      "Bash(make all)",
+      "Bash(make fix)",
+      "Bash(make build)",
+      "Bash(werk:*)"
+    ],
+    "ask": ["Bash(werk accept:*)", "Bash(werk remove:*)", "Bash(werk restore:*)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$CLAUDE_PROJECT_DIR/scripts/post-edit-biome.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}
