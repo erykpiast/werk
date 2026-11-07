@@ -12,7 +12,7 @@
   margin: 1rem 0 0.5rem;
 }
 .view a {
-  color: rgb(29 78 216);
+  color: var(--mark-proposed);
   text-decoration: underline;
 }
 .view ul {
@@ -24,7 +24,7 @@
   margin-bottom: 0.5rem;
 }
 .view [data-part="count"] {
-  color: rgb(115 115 115);
+  color: var(--muted);
   font-size: 0.875rem;
   margin-bottom: 0.5rem;
 }
@@ -47,22 +47,22 @@
 }
 .chat-md .code-box {
   margin-bottom: 0.5rem;
-  border: 1px solid rgb(212 212 212);
+  border: 1px solid var(--border);
   border-radius: 0.375rem;
-  background: rgb(245 245 245);
+  background: var(--surface-sunken);
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
   padding: 0.5rem;
 }
 .chat-md a {
-  color: rgb(29 78 216);
+  color: var(--mark-proposed);
   text-decoration: underline;
 }
 
 /* A box: the left edge carries the status, or the kind for an option, source or excerpt. */
 .view [data-edge] {
   --edge: rgb(163 163 163);
-  border: 1px solid rgb(229 229 229);
+  border: 1px solid var(--border);
   border-left: 4px solid var(--edge);
   border-radius: 0.375rem;
   padding: 0.5rem 0.75rem;
@@ -118,7 +118,7 @@
 }
 .view [data-tag="proposed"] {
   border-color: rgb(37 99 235);
-  color: rgb(29 78 216);
+  color: var(--mark-proposed);
 }
 .view [data-pending="removal"] [data-tag="proposed"] {
   border-color: rgb(220 38 38);
@@ -135,7 +135,7 @@
   z-index: 1;
 }
 .view [data-action="accept"] {
-  color: rgb(29 78 216);
+  color: var(--mark-proposed);
 }
 .view [data-action="accept"][data-removal] {
   color: rgb(185 28 28);
@@ -166,7 +166,7 @@
   font-size: 0.75rem;
 }
 .view [data-tag] {
-  border: 1px solid rgb(212 212 212);
+  border: 1px solid var(--border);
   border-radius: 9999px;
   padding: 0 0.5rem;
 }
@@ -180,8 +180,8 @@
 }
 .view [data-tag="postponed"],
 .view [data-tag="paused"] {
-  background: rgb(229 229 229);
-  color: rgb(82 82 82);
+  background: var(--border);
+  color: var(--muted);
 }
 
 .view .dot,
@@ -206,7 +206,7 @@
   background: rgb(22 163 74);
 }
 .view .ring {
-  border: 2px solid rgb(115 115 115);
+  border: 2px solid var(--muted);
 }
 .view .ring[data-mark="stale"] {
   border-color: rgb(220 38 38);
@@ -217,7 +217,7 @@
   height: 0.5rem;
   overflow: hidden;
   border-radius: 9999px;
-  background: rgb(245 245 245);
+  background: var(--surface-sunken);
   margin-bottom: 0.25rem;
 }
 .view [data-seg="decided"] {
@@ -230,7 +230,7 @@
   background: rgb(124 58 237);
 }
 .view [data-seg="postponed"] {
-  background: repeating-linear-gradient(135deg, rgb(163 163 163) 0 3px, rgb(229 229 229) 3px 6px);
+  background: repeating-linear-gradient(135deg, rgb(163 163 163) 0 3px, var(--border) 3px 6px);
 }
 .view [data-part="count"] > span {
   margin-right: 0.25rem;
@@ -243,7 +243,7 @@
   gap: 0.5rem;
 }
 .view [data-part="kill-row"] {
-  border: 1px solid rgb(212 212 212);
+  border: 1px solid var(--border);
   border-radius: 0.375rem;
   padding: 0.375rem 0.75rem;
   font-size: 0.875rem;
@@ -264,7 +264,7 @@
 }
 .view [data-part="state-chip"],
 .view [data-part="trigger-chip"] {
-  border: 1px solid rgb(212 212 212);
+  border: 1px solid var(--border);
   border-radius: 9999px;
   padding: 0 0.5rem;
   font-size: 0.75rem;
@@ -283,7 +283,7 @@
 }
 .view [data-part="tile-why"] {
   font-size: 0.875rem;
-  color: rgb(82 82 82);
+  color: var(--muted);
 }
 .view [data-part="tile-meta"] {
   display: flex;
@@ -291,7 +291,7 @@
   gap: 0.5rem;
   align-items: center;
   font-size: 0.75rem;
-  color: rgb(115 115 115);
+  color: var(--muted);
 }
 
 .view [data-part="link-row"] {
@@ -307,7 +307,7 @@
 .view [data-part="evidence-text"],
 .view [data-part="pending"] {
   font-size: 0.875rem;
-  color: rgb(82 82 82);
+  color: var(--muted);
 }
 .view [data-part="trace"] {
   white-space: pre-wrap;
