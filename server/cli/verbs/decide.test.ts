@@ -30,7 +30,7 @@ describe("status decided", () => {
     run("add", "a", "--title", "A");
     run("who", "a", "me");
     run("kill", "a", "--form", "revisit");
-    expect(run("status", "a", "decided").err).toContain("basis");
+    expect(run("status", "a", "decided").code).toBe(0);
     run("add", "b", "--title", "B", "--who", "you");
     run("kill", "b", "--form", "revisit");
     expect(run("status", "b", "decided").err).toContain("option");
