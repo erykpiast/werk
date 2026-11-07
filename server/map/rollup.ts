@@ -1,0 +1,44 @@
+// The rollup of a card: counts over the cards of its refines subtree. See #map-rollup and #map-finished.
+// Ghosts are left out. The card itself is not counted, only the cards below it.
+import type { MapState } from "./fold";
+
+export type Rollup = {
+  cards: number;
+  open: number;
+  proto: number;
+  decided: number;
+  /** Decided cards that the person decides and whose author stated that no option was weighed. */
+  unchallenged: number;
+};
+
+export function rollup(map: MapState, id: string): Rollup {
+  const children = new Map<string, string[]>();
+  for (const node of map.nodes.values()) {
+    if (node.kind !== "card" || node.ghost || node.parent === undefined) continue;
+    children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
+  }
+  const counts: Rollup = { cards: 0, open: 0, proto: 0, decided: 0, unchallenged: 0 };
+  const seen = new Set([id]);
+  const stack = [...(children.get(id) ?? [])];
+  while (stack.length > 0) {
+    const next = stack.pop() as string;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    const node = map.nodes.get(next);
+    if (!node) continue;
+    counts.cards++;
+    if (node.status === "open") counts.open++;
+    else if (node.status === "proto") counts.proto++;
+    else if (node.status === "decided") {
+      counts.decided++;
+      if (node.who === "you" && node.unchallenged !== undefined) counts.unchallenged++;
+    }
+    stack.push(...(children.get(next) ?? []));
+  }
+  return counts;
+}
+
+/** The rollup as the one line the command line prints. */
+export function formatRollup(r: Rollup): string {
+  return `${r.cards} cards: ${r.open} open, ${r.proto} proto, ${r.decided} decided; ${r.unchallenged} unchallenged`;
+}

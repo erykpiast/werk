@@ -19,6 +19,14 @@ server/map/accept.ts
 server/map/thread.ts
 server/map/events/accepted.ts
 server/map/events/discarded.ts
+server/map/decide.ts
+server/map/rollup.ts
+server/map/events/status-set.ts
+server/map/events/who-set.ts
+server/map/events/waived.ts
+server/map/events/killed.ts
+server/map/events/kill-cleared.ts
+server/map/events/kill-state-set.ts
 server/serve/trust.ts
 server/chat/open-card.ts
 server/chat/turns.ts

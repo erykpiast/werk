@@ -1,6 +1,7 @@
 // Prints one card. See #agents-cli-read.
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
+import { formatRollup, rollup } from "../../map/rollup";
 import { threadOf } from "../../map/thread";
 import { Refused, register } from "../registry";
 
@@ -23,8 +24,10 @@ function linkLines(map: MapState, node: Node): string[] {
     line("->", "refines", node.parent, "", isHeld(map, node.id, node.parent));
   }
   for (const child of map.nodes.values()) {
-    if (child.parent === node.id)
-      line("<-", "refines", child.id, "", isHeld(map, child.id, node.id));
+    if (child.parent !== node.id) continue;
+    line("<-", "refines", child.id, "", isHeld(map, child.id, node.id));
+    if (child.kind === "card" && !child.ghost)
+      lines.push(`      rollup: ${formatRollup(rollup(map, child.id))}`);
   }
   for (const link of map.links) {
     const held = isHeld(map, link.from, link.to);
@@ -50,7 +53,21 @@ export function formatCard(map: MapState, node: Node): string {
   ];
   for (const [label, value] of facts) if (value !== undefined) lines.push(`${label}: ${value}`);
   if (node.parent !== undefined) lines.push(`under: #${node.parent}`);
+  if (node.kind === "card" && !node.ghost)
+    lines.push(`rollup: ${formatRollup(rollup(map, node.id))}`);
   if (node.body !== "") lines.push("", node.body);
+  const kill = node.kill ?? [];
+  if (kill.length > 0) {
+    lines.push("", "kill criteria:");
+    for (const [index, c] of kill.entries()) {
+      const words = Object.entries(c.words).map(([k, v]) => `${k}=${v}`);
+      if (c.fallback !== undefined) words.push(`fallback=#${c.fallback}`);
+      lines.push(
+        `  ${index + 1}. [${c.state}] ${c.form}${words.length > 0 ? ` ${words.join(" ")}` : ""}`,
+      );
+      if (c.detail !== undefined) lines.push(`      detail: ${c.detail}`);
+    }
+  }
   const links = linkLines(map, node);
   if (links.length > 0) lines.push("", "links:", ...links);
   const thread = threadOf(map, node.id);

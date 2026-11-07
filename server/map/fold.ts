@@ -3,6 +3,17 @@
 
 export type Event = { type: string } & Record<string, unknown>;
 
+/** One kill criterion of a card: the form, the words it needs, and its state. See #map-kill. */
+export type Criterion = {
+  form: "metric" | "manual" | "no-metric" | "revisit";
+  /** The words of the form, by name: source, metric, threshold, window, minSample, text, reason, reviewDate. */
+  words: Record<string, string>;
+  /** A rejected option that stands as the fallback when the criterion fires. */
+  fallback?: string;
+  state: "monitored" | "unmonitored" | "fired";
+  detail?: string;
+};
+
 export type NodeKind = "card" | "option" | "source" | "excerpt";
 
 export type Node = {
@@ -26,6 +37,8 @@ export type Node = {
   /** A source's address and its finding. */
   url?: string;
   finding?: string;
+  /** The kill criteria in the order they were recorded. */
+  kill?: Criterion[];
   /** The card obligation that an add answers. */
   obligation?: string;
 };
