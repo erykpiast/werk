@@ -61,7 +61,7 @@ register({
         mapDir,
         port,
         parentPid,
-        handler: () => makeHandler({ project, pid: process.pid }),
+        handler: (live) => makeHandler({ project, pid: process.pid, live }),
       });
     } catch (error) {
       if (error instanceof LockHeld || error instanceof ListenFailed) {

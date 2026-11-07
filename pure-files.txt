@@ -18,3 +18,4 @@ server/map/accept.ts
 server/map/thread.ts
 server/map/events/accepted.ts
 server/map/events/discarded.ts
+server/serve/trust.ts
