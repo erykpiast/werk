@@ -18,10 +18,10 @@ function helpText(): string {
 export type RunOptions = { verbsDir?: string; cwd?: string };
 
 /** The context of a verb: the map at or above the folder, or a Refused when there is none. */
-async function contextFor(io: Io, cwd: string): Promise<Context> {
+async function contextFor(io: Io, cwd: string, verb: string): Promise<Context> {
   const dir = findMapDir(cwd);
   if (dir === undefined) {
-    throw new Refused(`no map in ${cwd} or any folder above it; werk serve creates one`);
+    throw new Refused(`${verb}: no map in ${cwd} or any folder above it; werk serve creates one`);
   }
   const map = await openStore(dir);
   return {
@@ -58,7 +58,9 @@ export async function runCli(argv: string[], io: Io, options: RunOptions = {}): 
     return EXIT_REFUSED;
   }
   try {
-    const ctx = verb.noMap ? undefined : await contextFor(io, options.cwd ?? process.cwd());
+    const ctx = verb.noMap
+      ? undefined
+      : await contextFor(io, options.cwd ?? process.cwd(), verb.verb);
     return (await verb.run(parsed.call, io, ctx as Context)) ?? EXIT_OK;
   } catch (error) {
     if (error instanceof Refused || error instanceof WriteRefused) {
