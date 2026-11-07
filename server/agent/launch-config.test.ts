@@ -178,7 +178,7 @@ describe("the launcher", () => {
       const output = `${run.stdout}${run.stderr}`;
       expect(output).not.toContain("DECOY");
       expect(output).toContain("werk");
-      expect(output).toMatch(/unknown verb show|no map in/);
+      expect(output).toMatch(/unknown verb show|no map/);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -106,3 +106,10 @@ describe("usage line", () => {
     expect(line).toStartWith("werk ticket <list|show> [<id>]");
   });
 });
+
+describe("short flags", () => {
+  const withShort: ArgSpec = { verb: "demo", flags: [{ name: "n", short: "n", kind: "text" }] };
+  test("one dash and a letter reads as the flag", () => {
+    expect(ok(["-n", "3"], withShort).flags.n).toBe("3");
+  });
+});

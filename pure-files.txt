@@ -13,3 +13,4 @@ server/map/link-rules.ts
 server/map/events/linked.ts
 server/map/events/unlinked.ts
 server/map/events/moved.ts
+server/map/events/noted.ts
