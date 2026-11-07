@@ -98,6 +98,19 @@ describe("serve", () => {
     expect(readFileSync(project.logPath, "utf8")).toBe(before);
   });
 
+  test("the token reaches the page and never the server's output", async () => {
+    const { proc, port } = await serve(project.dir);
+    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    const token = /name="werk-token" content="([^"]+)"/.exec(html)?.[1] as string;
+    expect(token.length).toBeGreaterThan(16);
+    await fetch(`http://127.0.0.1:${port}/api/status`);
+    proc.kill("SIGTERM");
+    await proc.exited;
+    const output = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`;
+    expect(output).toContain("serving on");
+    expect(output).not.toContain(token);
+  });
+
   test("a second serve on the project exits 1 and names the running port and process id", async () => {
     const first = await serve(project.dir);
     const second = Bun.spawn([process.execPath, mainFile, "serve", "--port", "0"], {

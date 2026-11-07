@@ -1,5 +1,6 @@
 // The guard on the global object: the listening server, its port and its children outlive a hot
 // reload, and a reload only swaps in the new request handler. See #how-runtime-swap.
+import { type Live, startLive } from "./live";
 import { isAlive, type Lock, takeLock } from "./lock";
 
 /** The server could not listen on its port. */
@@ -10,6 +11,7 @@ type Handler = (req: Request) => Response | Promise<Response>;
 type Guard = {
   server: ReturnType<typeof Bun.serve>;
   port: number;
+  live: Live;
   children: Set<{ kill: () => void }>;
   /** Resolves with the exit code when the server stops. */
   done: Promise<number>;
@@ -23,7 +25,7 @@ export type StartOptions = {
   /** The port to listen on; 0 picks a free one. */
   port: number;
   /** Builds the request handler; a reload builds it again from the new modules. */
-  handler: () => Handler;
+  handler: (live: Live) => Handler;
   /** The process id of the parent to watch, when a parent started this server. */
   parentPid?: number;
 };
@@ -33,22 +35,26 @@ type Holder = { [KEY]?: Guard };
 /** Starts the server, or swaps the handler of the live one. Resolves when the server stops. */
 export async function startOrReuse(options: StartOptions): Promise<number> {
   const holder = globalThis as Holder;
-  const live = holder[KEY];
-  if (live) {
-    live.server.reload({ fetch: options.handler() });
-    console.log(`werk: reload, reusing the live server on port ${live.port}`);
-    return live.done;
+  const reuse = holder[KEY];
+  if (reuse) {
+    reuse.server.reload({ fetch: options.handler(reuse.live) });
+    console.log(`werk: reload, reusing the live server on port ${reuse.port}`);
+    return reuse.done;
   }
 
   const lock = await takeLock(options.mapDir);
+  const live = startLive(options.mapDir);
   let server: ReturnType<typeof Bun.serve>;
   try {
     server = Bun.serve({
       hostname: "127.0.0.1",
       port: options.port,
-      fetch: options.handler(),
+      // A live channel stays open with no traffic, so the idle timeout must not close it.
+      idleTimeout: 0,
+      fetch: options.handler(live),
     });
   } catch (error) {
+    live.close();
     lock.release();
     throw new ListenFailed(`cannot listen on port ${options.port}: ${(error as Error).message}`);
   }
@@ -60,8 +66,8 @@ export async function startOrReuse(options: StartOptions): Promise<number> {
   const done = new Promise<number>((resolve) => {
     finish = resolve;
   });
-  holder[KEY] = { server, port, children, done };
-  wireStop({ lock, server, children, finish, parentPid: options.parentPid });
+  holder[KEY] = { server, port, live, children, done };
+  wireStop({ lock, server, live, children, finish, parentPid: options.parentPid });
   console.log(`werk: serving on http://127.0.0.1:${port}`);
   return done;
 }
@@ -69,6 +75,7 @@ export async function startOrReuse(options: StartOptions): Promise<number> {
 function wireStop(w: {
   lock: Lock;
   server: ReturnType<typeof Bun.serve>;
+  live: Live;
   children: Set<{ kill: () => void }>;
   finish: (code: number) => void;
   parentPid: number | undefined;
@@ -77,6 +84,7 @@ function wireStop(w: {
   const stop = () => {
     if (watch) clearInterval(watch);
     for (const child of w.children) child.kill();
+    w.live.close();
     w.lock.release();
     void w.server.stop(true);
     w.finish(0);
