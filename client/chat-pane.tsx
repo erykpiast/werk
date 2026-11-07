@@ -23,7 +23,7 @@ import type { HeaderIndex } from "./header-index";
 import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
 import { cn } from "./lib/utils";
 import { renderMarkdown } from "./markdown";
-import { nextOffer } from "./next-line";
+import { nextOffers } from "./next-line";
 import { toolSummary } from "./tool-summary";
 import { Button } from "./ui/button";
 
@@ -68,7 +68,7 @@ function Reply({
 }: {
   turn: Turn;
   offers: boolean;
-  onOffer: (phrase: string) => void;
+  onOffer: (reply: string) => void;
 }) {
   return (
     <>
@@ -95,7 +95,7 @@ function Reply({
             </details>
           );
         }
-        const phrase = offers && !group.part.streaming ? nextOffer(group.part.text) : undefined;
+        const replies = offers && !group.part.streaming ? nextOffers(group.part.text) : [];
         return (
           <div key={group.part.id} className="space-y-1">
             <div
@@ -104,15 +104,20 @@ function Reply({
               // biome-ignore lint/security/noDangerouslySetInnerHtml: the renderer escapes raw HTML
               dangerouslySetInnerHTML={{ __html: renderMarkdown(group.part.text) }}
             />
-            {phrase === undefined ? null : (
-              <Button
-                variant="default"
-                size="sm"
-                data-part="next-button"
-                onClick={() => onOffer(phrase)}
-              >
-                {phrase}
-              </Button>
+            {replies.length === 0 ? null : (
+              <div className="flex flex-wrap gap-2">
+                {replies.map((reply) => (
+                  <Button
+                    key={reply}
+                    variant="default"
+                    size="sm"
+                    data-part="next-button"
+                    onClick={() => onOffer(reply)}
+                  >
+                    {reply}
+                  </Button>
+                ))}
+              </div>
             )}
           </div>
         );
@@ -346,6 +351,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       const result = await api.send({
         text,
         turn,
+        button: false,
         ...(card === undefined ? {} : { card }),
         ...(images.length === 0 ? {} : { images }),
       });
@@ -364,7 +370,12 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
     const turn = newTurnName();
     setError(undefined);
     dispatch({ type: "send", turn, text });
-    const result = await api.send({ text, turn, ...(card === undefined ? {} : { card }) });
+    const result = await api.send({
+      text,
+      turn,
+      button: true,
+      ...(card === undefined ? {} : { card }),
+    });
     if (result.ok) return;
     dispatch({ type: "refused", turn });
     setError(result.error);
@@ -425,7 +436,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
             <Reply
               turn={turn}
               offers={turn === thread.turns.at(-1)}
-              onOffer={(phrase) => void sendOffer(phrase)}
+              onOffer={(reply) => void sendOffer(reply)}
             />
           </div>
         ))}

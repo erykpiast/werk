@@ -786,6 +786,26 @@ test("a reply that ends in a Next say line shows a button, a click sends it, and
   expect(host.querySelector('[data-part="next-button"]')).toBeNull();
 });
 
+test("a Next line that offers several replies shows one button each, and a click marks the send", async () => {
+  const s = setup();
+  await mountPane(s);
+  await event("chat-turn-start", { turn: "a" });
+  await textBlock("a", "m:0", 'Next: reply "go, 1" or "go, 2".');
+  const buttons = () => [...host.querySelectorAll('[data-part="next-button"]')];
+  expect(buttons().map((b) => b.textContent)).toEqual(["go, 1", "go, 2"]);
+  await act(async () => (buttons()[1] as HTMLElement).click());
+  expect(s.sent[0]).toMatchObject({ text: "go, 2", button: true });
+  expect(buttons()).toHaveLength(0);
+});
+
+test("a typed message is sent with button false", async () => {
+  const s = setup();
+  await mountPane(s);
+  await act(async () => typeInto(box(), "hello"));
+  await key("Enter");
+  expect(s.sent[0]).toMatchObject({ text: "hello", button: false });
+});
+
 test("a reply that ends in another wording shows no button", async () => {
   const s = setup();
   await mountPane(s);

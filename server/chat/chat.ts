@@ -37,7 +37,14 @@ import { buildOpenCard, type CardView, cardView, HOME_CARD } from "./open-card";
 import { isNoSuchSession, makeStreamReader, type Part, type State } from "./stream";
 import { makeTurnAssigner, validTurnName } from "./turns";
 
-export type SendInput = { text: unknown; card?: unknown; turn: unknown; images?: unknown };
+export type SendInput = {
+  text: unknown;
+  card?: unknown;
+  turn: unknown;
+  images?: unknown;
+  /** Whether a button of the pane sent the message. */
+  button?: unknown;
+};
 export type SendResult = { ok: true } | { ok: false; error: string };
 
 /** What a page says about a question: the id, and the decision with its picks for a form. */
@@ -94,7 +101,7 @@ export type ChatOptions = {
   now?: () => number;
 };
 
-type Pending = { turn: string; text: string; card: string | undefined };
+type Pending = { turn: string; text: string; card: string | undefined; button: boolean };
 
 type Run = {
   agent: Agent;
@@ -291,7 +298,7 @@ export function makeChat(options: ChatOptions): Chat {
     run.heard = open.heard;
     if (record) {
       log.add({ speaker: "person", kind: "tooling", text: open.text });
-      log.add({ speaker: "person", kind: "spoken", text: next.text });
+      log.add({ speaker: "person", kind: "spoken", text: next.text, button: next.button });
     }
     inflight = next;
     run.agent.write({
@@ -478,7 +485,12 @@ export function makeChat(options: ChatOptions): Chat {
       const named = imageLines(input.images, attachments, MAX_IMAGES);
       if (!named.ok) return { ok: false, error: named.error };
       if (!assigner.send(turn)) return { ok: false, error: `a turn named ${turn} is still open` };
-      queue.push({ turn, text: text + named.lines, card: card === "" ? undefined : card });
+      queue.push({
+        turn,
+        text: text + named.lines,
+        card: card === "" ? undefined : card,
+        button: input.button === true,
+      });
       pump();
       return { ok: true };
     },
