@@ -9,7 +9,7 @@ export default defineConfig({
   outputDir: "test-results",
   use: { baseURL: `http://127.0.0.1:${port}` },
   webServer: {
-    command: `bunx vite --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `bun scripts/e2e-server.ts ${port}`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
   },

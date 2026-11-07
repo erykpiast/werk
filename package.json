@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test --parallel=4 --timeout=15000",
     "test:coverage": "bun scripts/coverage.ts",
-    "e2e": "playwright test",
+    "e2e": "bun scripts/with-clean-env.ts playwright test",
     "build": "vite build"
   },
   "dependencies": {
