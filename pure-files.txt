@@ -50,3 +50,5 @@ server/view/card-html.ts
 server/view/shell.ts
 client/place.ts
 client/view-reader.ts
+client/chat-thread.ts
+client/draft.ts

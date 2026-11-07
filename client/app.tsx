@@ -2,6 +2,10 @@
 // right pane is one full-height slot for the chat. See #ui-layout, #ui-routes, #ui-home and
 // #how-stack-in-page-nav.
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ChatApi, httpChatApi, tokenOf } from "./chat-api";
+import { type ChatBus, makeChatBus } from "./chat-bus";
+import { ChatPane } from "./chat-pane";
+import { stashDraft } from "./draft";
 import type { LiveHandlers } from "./live";
 import { HOME, isPlainClick, type Place, pathOf, placeOf, storageKey } from "./place";
 import { Button } from "./ui/button";
@@ -17,6 +21,10 @@ export type AppProps = {
   /** The browser store of the last place. */
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   onReload: () => void;
+  /** The chat requests. Without it the page talks to its own server. */
+  chat?: ChatApi;
+  /** The tab's session storage, where the composer draft waits for a reload. */
+  session?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 };
 
 export function App(props: AppProps) {
@@ -27,6 +35,10 @@ export function App(props: AppProps) {
   const latest = useRef(props);
   latest.current = props;
   const restored = useRef(props.initial.restored);
+  const bus = useRef<ChatBus>(undefined as never);
+  bus.current ??= makeChatBus();
+  const api = useMemo(() => props.chat ?? httpChatApi(tokenOf(document)), [props.chat]);
+  const session = props.session ?? window.sessionStorage;
 
   const reader = useMemo(
     () =>
@@ -63,9 +75,18 @@ export function App(props: AppProps) {
   useEffect(() => {
     const again = () => void reader.read(placeRef.current);
     return latest.current.connect({
-      onConnect: again,
+      onConnect: () => {
+        again();
+        bus.current.emit({ type: "connect" });
+      },
       onChange: again,
-      onReload: () => latest.current.onReload(),
+      onReload: () => {
+        // The reload loses the page, so the composer draft goes to the tab's storage first.
+        const { project, session: store } = latest.current;
+        stashDraft(store ?? window.sessionStorage, project, bus.current.draft());
+        latest.current.onReload();
+      },
+      onChat: (kind, data) => bus.current.emit({ type: "event", kind, data }),
     });
   }, [reader]);
 
@@ -115,7 +136,15 @@ export function App(props: AppProps) {
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view */}
         <main data-slot="view" className="view p-4" dangerouslySetInnerHTML={{ __html: html }} />
       </section>
-      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200" />
+      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200">
+        <ChatPane
+          project={props.project}
+          card={place.kind === "card" ? place.id : undefined}
+          api={api}
+          bus={bus.current}
+          session={session}
+        />
+      </aside>
     </div>
   );
 }

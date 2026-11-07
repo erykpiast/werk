@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { App, type AppProps } from "./app";
+import { draftKey } from "./draft";
 import type { LiveHandlers } from "./live";
 import { HOME, type Place, pathOf, storageKey } from "./place";
 import type { Read } from "./view-reader";
@@ -54,6 +55,13 @@ async function mount(initial: Place = HOME, restored = false, overrides: Partial
   return { pending, handlers, view, answer, closed: () => closed };
 }
 
+/** Sets the value of a React textarea the way a keystroke does. */
+function typeInto(box: HTMLTextAreaElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
+  set?.call(box, value);
+  box.dispatchEvent(new window.Event("input", { bubbles: true }));
+}
+
 const click = (el: Element, init: MouseEventInit = {}) =>
   act(async () => {
     el.dispatchEvent(
@@ -61,12 +69,14 @@ const click = (el: Element, init: MouseEventInit = {}) =>
     );
   });
 
-test("the layout is two panes: a header with two rows over the view slot, and an empty chat slot", async () => {
+test("the layout is two panes: a header with two rows over the view slot, and the chat pane in the right slot", async () => {
   const app = await mount();
   expect(host.querySelector('[data-pane="left"] header [data-row="scope"]')).not.toBeNull();
   expect(host.querySelector('[data-pane="left"] header [data-row="controls"]')).not.toBeNull();
   expect(app.view()).not.toBeNull();
-  expect(host.querySelector('[data-pane="right"][data-slot="chat"]')?.childElementCount).toBe(0);
+  expect(
+    host.querySelector('[data-pane="right"][data-slot="chat"] [data-island="chat"]'),
+  ).not.toBeNull();
 });
 
 test("the view shows what the read returns, and nothing before it lands", async () => {
@@ -191,4 +201,19 @@ test("a reload signal reaches the page, and unmount closes the live channel", as
   act(() => root.unmount());
   expect(app.closed()).toBe(1);
   root = createRoot(host);
+});
+
+test("a reload signal stashes the composer draft in the tab's session storage first", async () => {
+  window.sessionStorage.clear();
+  let stashed: string | null = null;
+  const app = await mount(HOME, false, {
+    onReload: () => {
+      stashed = window.sessionStorage.getItem(draftKey("shop"));
+    },
+  });
+  const box = host.querySelector('[data-part="composer"]') as HTMLTextAreaElement;
+  await act(async () => typeInto(box, "half a thought"));
+  await act(async () => app.handlers.current?.onReload());
+  expect(stashed as string | null).toBe("half a thought");
+  window.sessionStorage.clear();
 });
