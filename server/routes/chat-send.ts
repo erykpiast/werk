@@ -6,7 +6,7 @@ export const chatSend: Route = {
   write: true,
   async handle(req, ctx) {
     if (req.method !== "POST") return new Response("use POST", { status: 405 });
-    let body: { text?: unknown; card?: unknown; turn?: unknown };
+    let body: { text?: unknown; card?: unknown; turn?: unknown; images?: unknown };
     try {
       body = (await req.json()) as typeof body;
     } catch {
@@ -15,7 +15,12 @@ export const chatSend: Route = {
     if (typeof body !== "object" || body === null) {
       return Response.json({ error: "the body is not an object" }, { status: 400 });
     }
-    const result = ctx.live.chat.send({ text: body.text, card: body.card, turn: body.turn });
+    const result = ctx.live.chat.send({
+      text: body.text,
+      card: body.card,
+      turn: body.turn,
+      images: body.images,
+    });
     return result.ok
       ? Response.json({ ok: true })
       : Response.json({ error: result.error }, { status: 400 });

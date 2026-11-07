@@ -64,3 +64,5 @@ server/view/hero.ts
 server/view/links.ts
 server/view/notes.ts
 server/agent/reviewer-job.ts
+server/chat/image-type.ts
+client/image-chips.ts

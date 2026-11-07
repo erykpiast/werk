@@ -15,6 +15,8 @@ export type Turn = {
   name: string;
   /** The person's words. A turn that the server opened has none. */
   text?: string;
+  /** The images of the person's message, each under its token number. */
+  images?: { n: number; name: string }[];
   status: "waiting" | "running" | "ended";
   parts: Part[];
   end?: { durationMs: number; costUsd: number; error?: string };
@@ -34,7 +36,7 @@ export const EMPTY: Thread = { turns: [], running: false, activity: undefined };
 
 export type Action =
   | { type: "read"; messages: Shown[]; open: string[] }
-  | { type: "send"; turn: string; text: string }
+  | { type: "send"; turn: string; text: string; images?: { n: number; name: string }[] }
   | { type: "refused"; turn: string }
   | { type: "event"; kind: string; data: unknown; at: number };
 
@@ -42,13 +44,42 @@ type Obj = Record<string, unknown>;
 const obj = (value: unknown): Obj | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Obj) : undefined;
 
+const IMAGE_LINE = /^\[Image #(\d+)\] is the file (.+)$/;
+const OPEN_LINE = "Open each image file above with your read tool before you answer.";
+
+/**
+ * The person's words and images of a stored message. The server appends one line per image and a
+ * request to open them; the page shows the images under their numbers instead of those lines.
+ */
+export function splitImages(text: string): { text: string; images: { n: number; name: string }[] } {
+  const lines = text.split("\n");
+  if (lines.at(-1) !== OPEN_LINE) return { text, images: [] };
+  const images: { n: number; name: string }[] = [];
+  let end = lines.length - 1;
+  while (end > 0) {
+    const found = IMAGE_LINE.exec(lines[end - 1] ?? "");
+    if (!found) break;
+    images.unshift({ n: Number(found[1]), name: (found[2] as string).split(/[\\/]/).pop() ?? "" });
+    end -= 1;
+  }
+  if (images.length === 0) return { text, images };
+  return { text: lines.slice(0, end).join("\n").replace(/\n+$/, ""), images };
+}
+
 /** The turns of a stored log: a spoken line of the person opens a turn, the agent's lines follow it. */
 export function turnsOfLog(messages: Shown[]): Turn[] {
   const turns: Turn[] = [];
   for (const line of messages) {
     if (line.speaker === "person") {
       if (line.kind !== "spoken") continue;
-      turns.push({ name: `log-${line.n}`, text: line.text, status: "ended", parts: [] });
+      const { text, images } = splitImages(line.text);
+      turns.push({
+        name: `log-${line.n}`,
+        text,
+        ...(images.length === 0 ? {} : { images }),
+        status: "ended",
+        parts: [],
+      });
       continue;
     }
     let turn = turns.at(-1);
@@ -163,7 +194,15 @@ function onEvent(thread: Thread, kind: string, data: unknown, at: number): Threa
 
 export function reduce(thread: Thread, action: Action): Thread {
   if (action.type === "send") {
-    const turn: Turn = { name: action.turn, text: action.text, status: "waiting", parts: [] };
+    const turn: Turn = {
+      name: action.turn,
+      text: action.text,
+      ...(action.images === undefined || action.images.length === 0
+        ? {}
+        : { images: action.images }),
+      status: "waiting",
+      parts: [],
+    };
     return { ...thread, turns: [...thread.turns, turn] };
   }
   if (action.type === "refused") {
