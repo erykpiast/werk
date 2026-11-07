@@ -2,6 +2,7 @@
 // Ghosts are left out. The card itself is not counted, only the cards below it.
 import type { MapState } from "./fold";
 import { staleMarks } from "./marks";
+import { pausedMarks, postponements } from "./pause";
 
 export type Rollup = {
   cards: number;
@@ -12,6 +13,10 @@ export type Rollup = {
   unchallenged: number;
   /** Cards that carry a stale mark. */
   stale: number;
+  /** Postponed cards, leaving out a card that is also stale. */
+  postponed: number;
+  /** Cards that a postponement pauses, leaving out a card that is also stale. */
+  paused: number;
 };
 
 export function rollup(map: MapState, id: string): Rollup {
@@ -20,8 +25,19 @@ export function rollup(map: MapState, id: string): Rollup {
     if (node.kind !== "card" || node.ghost || node.parent === undefined) continue;
     children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
   }
-  const counts: Rollup = { cards: 0, open: 0, proto: 0, decided: 0, unchallenged: 0, stale: 0 };
+  const counts: Rollup = {
+    cards: 0,
+    open: 0,
+    proto: 0,
+    decided: 0,
+    unchallenged: 0,
+    stale: 0,
+    postponed: 0,
+    paused: 0,
+  };
   const marked = new Set(staleMarks(map).map((mark) => mark.card));
+  const postponed = new Set(postponements(map).map((change) => change.id));
+  const paused = new Set(pausedMarks(map).map((mark) => mark.card));
   const seen = new Set([id]);
   const stack = [...(children.get(id) ?? [])];
   while (stack.length > 0) {
@@ -32,6 +48,8 @@ export function rollup(map: MapState, id: string): Rollup {
     if (!node) continue;
     counts.cards++;
     if (marked.has(next)) counts.stale++;
+    else if (postponed.has(next)) counts.postponed++;
+    else if (paused.has(next)) counts.paused++;
     if (node.status === "open") counts.open++;
     else if (node.status === "proto") counts.proto++;
     else if (node.status === "decided") {
@@ -53,6 +71,8 @@ export function formatRollup(r: Rollup): string {
   const marks = [
     [r.unchallenged, "unchallenged"],
     [r.stale, "stale"],
+    [r.postponed, "postponed"],
+    [r.paused, "paused"],
   ] as const;
   const part = (pairs: readonly (readonly [number, string])[]) =>
     pairs.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`);

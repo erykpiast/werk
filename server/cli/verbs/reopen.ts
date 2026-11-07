@@ -1,6 +1,7 @@
 // Reopens a decided or postponed card. See #agents-cli-review and #map-reopen.
 // The reason defaults to invalidated. An invalidated or rejected reopen marks the next hop stale.
 import { staleMarks } from "../../map/marks";
+import { pausedMarks } from "../../map/pause";
 import { register } from "../registry";
 
 /** Today's date as YYYY-MM-DD, the date that the trace shows. */
@@ -24,6 +25,8 @@ register({
     const marked = staleMarks(ctx.map.read().map).filter((mark) => mark.origin === id);
     for (const mark of marked)
       io.out(`  #${mark.card} is stale: review it with werk show ${mark.card}`);
+    const paused = pausedMarks(ctx.map.read().map).filter((mark) => mark.origin === id);
+    for (const mark of paused) io.out(`  #${mark.card} is paused`);
     return 0;
   },
 });

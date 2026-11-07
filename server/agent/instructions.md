@@ -51,7 +51,7 @@ If you skip this, a later reader cannot tell a card decided with no contrast fro
 
 ## Review the cards you marked, in the same turn
 
-A reopen with the reason invalidated or rejected marks the next hop: the cards that depend on the reopened card, and its children. A reopen with the reason postponed marks nothing for review. Before your turn ends, run `werk stale` and review every card that your change marked.
+A reopen with the reason invalidated or rejected marks the next hop: the cards that depend on the reopened card, and its children. A reopen with the reason postponed needs no review: it puts a paused mark on every card downstream, at any distance, until the postponed card is decided again. Before your turn ends, run `werk stale` and review every card that your change marked.
 
 1. Run `werk show <id>`. Read the card, the changed card, and the reason on each link between them.
 2. If the card still holds, confirm it and list every `depends_on` target whose reason you read. A confirm that leaves out a link is refused, and the refusal names what is missing:

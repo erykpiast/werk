@@ -4,6 +4,7 @@ import { basisState } from "../../map/decide";
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
 import { marksOf } from "../../map/marks";
+import { isPostponed, pausedOf } from "../../map/pause";
 import { outMessage } from "../../map/removal";
 import { formatRollup, rollup } from "../../map/rollup";
 import { threadOf } from "../../map/thread";
@@ -120,7 +121,9 @@ export function formatCard(map: MapState, node: Node): string {
       if (c.detail !== undefined) lines.push(`      detail: ${c.detail}`);
     }
   }
-  const marks = marksOf(map, node.id);
+  const marks = [...marksOf(map, node.id), ...pausedOf(map, node.id)];
+  if (isPostponed(map, node.id))
+    lines.push("", "postponed: this card waits; deciding it again resumes it");
   if (marks.length > 0) {
     lines.push("", "marks:");
     for (const mark of marks) lines.push(...traceLines(mark).map((text) => `  ${text}`));
