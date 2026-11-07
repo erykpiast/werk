@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { freshProject } from "../../../test/project";
+import { freshProject, seeded } from "../../../test/project";
 
 const project = freshProject();
 const run = (...argv: string[]) => project.run(argv);
@@ -15,10 +15,19 @@ function decided(id: string, parent: string, dependsOn: [string, string][] = [])
   expect(result.code).toBe(0);
 }
 
+/** The pair that most cases start from: B depends on A, both decided. */
+const pair = () =>
+  seeded(project, "pair", () => {
+    decided("a", "what");
+    decided("b", "what", [["a", "b takes a"]]);
+  });
+
 describe("reopen and stale", () => {
   test("reopening A marks B only, and a card linked after the reopen waits with no mark", () => {
-    decided("a", "what");
-    decided("b", "what", [["a", "b shows what a charges for"]]);
+    seeded(project, "pair-shows", () => {
+      decided("a", "what");
+      decided("b", "what", [["a", "b shows what a charges for"]]);
+    });
     decided("c", "what", [["b", "c takes the seat count of b"]]);
     decided("k", "b");
     const reopened = run("reopen", "a", "--why", "Charging moves to usage.");
@@ -55,8 +64,7 @@ describe("reopen and stale", () => {
   });
 
   test("a decide of a waiting card names the basis it waits on and a waiver does not end the wait", () => {
-    decided("a", "what");
-    decided("b", "what", [["a", "b takes a"]]);
+    pair();
     run("reopen", "a");
     run("add", "w", "--title", "W", "--parent", "what", "--who", "me");
     run("accept", "w", "--actor", "you");
@@ -72,8 +80,7 @@ describe("reopen and stale", () => {
   });
 
   test("a confirm of C listing B only is refused naming the link to D, and B and D clear it", () => {
-    decided("a", "what");
-    decided("b", "what", [["a", "b takes a"]]);
+    pair();
     decided("d", "what");
     decided("c", "what", [
       ["b", "c shows the seat count of b"],
@@ -97,8 +104,7 @@ describe("reopen and stale", () => {
   });
 
   test("rederive with the decided status confirms and decides, and a bad status is refused", () => {
-    decided("a", "what");
-    decided("b", "what", [["a", "b takes a"]]);
+    pair();
     run("reopen", "a", "--reason", "rejected");
     run("status", "a", "decided");
     expect(run("rederive", "b", "--confirm", "a", "--status", "open").code).toBe(1);

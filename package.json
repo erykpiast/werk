@@ -10,7 +10,7 @@
     "lint": "biome check . && bun scripts/subagent-links.ts && bun scripts/colour-scan.ts",
     "fix": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun test --parallel=4 --timeout=60000",
+    "test": "bun test --parallel=4 --timeout=15000",
     "test:coverage": "bun scripts/coverage.ts",
     "e2e": "bun scripts/with-clean-env.ts playwright test",
     "build": "vite build"

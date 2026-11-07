@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { freshProject } from "../../../test/project";
+import { freshProject, seeded } from "../../../test/project";
 
 const project = freshProject();
 const run = (...argv: string[]) => project.run(argv);
@@ -49,6 +49,10 @@ function real(id: string, extra: string[] = []) {
 
 /** Q decided by you, and D that depends on Q, decided by `who`. Accepting a new Q amend marks D. */
 function setup(who: "me" | "you") {
+  seeded(project, who, () => build(who));
+}
+
+function build(who: "me" | "you") {
   real("q", ["--who", "you"]);
   run("add", "q:o", "--kind", "option", "--title", "O", "--why_not", "no");
   run("accept", "q:o", person, "you");

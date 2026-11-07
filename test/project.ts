@@ -2,7 +2,7 @@
 // A fresh temporary folder with a git repository and a new map, removed when the test ends,
 // also when the test fails.
 import { afterEach, beforeEach } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMap } from "../server/map/create";
@@ -72,4 +72,28 @@ export function freshProject(): Project {
     made = undefined;
   });
   return current;
+}
+
+const seeds = new Map<string, string>();
+process.on("exit", () => {
+  for (const dir of seeds.values()) rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * Builds a base map once per key and copies it into each test's fresh project, so the cases
+ * of one file share a slow setup instead of repeating it. `build` runs on the project the
+ * first time only.
+ */
+export function seeded(project: Project, key: string, build: () => void): void {
+  const map = join(project.dir, MAP_FOLDER);
+  const cached = seeds.get(key);
+  if (cached) {
+    rmSync(map, { recursive: true, force: true });
+    cpSync(cached, map, { recursive: true });
+    return;
+  }
+  build();
+  const copy = mkdtempSync(join(tmpdir(), "werk-seed-"));
+  cpSync(map, copy, { recursive: true });
+  seeds.set(key, copy);
 }
