@@ -36,6 +36,48 @@ const sid = { session_id: "e2e-session" };
 const stream = (event: unknown) => ({ type: "stream_event", ...sid, event });
 const result = { type: "result", ...sid, is_error: false, duration_ms: 2000, total_cost_usd: 0.04 };
 const fence = "Here is code:\n\n```ts\nconst answer = 42;\n```";
+const asks = (prefix: string): unknown[] => [
+  {
+    ask: {
+      id: `${prefix}-call`,
+      tool: "Bash",
+      input: { command: "curl example.com" },
+      reason: "A network call",
+      suggestions: [
+        {
+          type: "addRules",
+          rules: [{ toolName: "Bash", ruleContent: "curl:*" }],
+          behavior: "allow",
+          destination: "session",
+        },
+      ],
+    },
+  },
+  {
+    ask: {
+      id: `${prefix}-form`,
+      tool: "AskUserQuestion",
+      input: {
+        questions: [
+          {
+            question: "Which store?",
+            header: "Store",
+            multiSelect: false,
+            options: [
+              { label: "File", description: "One file" },
+              { label: "Database", description: "A server" },
+            ],
+          },
+        ],
+      },
+    },
+  },
+];
+const working = [
+  stream({ type: "message_start", message: { id: "m2", usage: { output_tokens: 7 } } }),
+  stream({ type: "content_block_start", index: 0, content_block: { type: "text" } }),
+  stream({ type: "content_block_delta", index: 0, delta: { text: "Working" } }),
+];
 const replies: unknown[][] = [
   [
     stream({ type: "message_start", message: { id: "m1", usage: { output_tokens: 1 } } }),
@@ -44,54 +86,22 @@ const replies: unknown[][] = [
     { type: "assistant", ...sid, message: { id: "m1", content: [{ type: "text", text: fence }] } },
     result,
   ],
-  // Reply 2 asks two questions at once: a call with a suggested rule, and a form.
-  [
-    {
-      ask: {
-        id: "e2e-call",
-        tool: "Bash",
-        input: { command: "curl example.com" },
-        reason: "A network call",
-        suggestions: [
-          {
-            type: "addRules",
-            rules: [{ toolName: "Bash", ruleContent: "curl:*" }],
-            behavior: "allow",
-            destination: "session",
-          },
-        ],
-      },
-    },
-    {
-      ask: {
-        id: "e2e-form",
-        tool: "AskUserQuestion",
-        input: {
-          questions: [
-            {
-              question: "Which store?",
-              header: "Store",
-              multiSelect: false,
-              options: [
-                { label: "File", description: "One file" },
-                { label: "Database", description: "A server" },
-              ],
-            },
-          ],
-        },
-      },
-    },
-  ],
+  asks("e2e"),
   // Reply 3 ends the turn that waits on the questions, after an interrupt.
   [result],
-  [
-    stream({ type: "message_start", message: { id: "m2", usage: { output_tokens: 7 } } }),
-    stream({ type: "content_block_start", index: 0, content_block: { type: "text" } }),
-    stream({ type: "content_block_delta", index: 0, delta: { text: "Working" } }),
-  ],
+  working,
   [result],
+  // Replies 6 to 9 serve the principle checks: a running turn, then an open question. Replies 10
+  // and 11 crash the agent, so the pane shows the dead mark.
+  working,
+  [result],
+  asks("principles"),
+  [result],
+  [{ crash: true }],
+  [{ crash: true }],
 ];
-const step = (item: unknown) => ("ask" in (item as object) ? item : { event: item });
+const step = (item: unknown) =>
+  "ask" in (item as object) || "crash" in (item as object) ? item : { event: item };
 writeFileSync(
   scriptPath,
   JSON.stringify({ roles: { chat: { replies: replies.map((reply) => reply.map(step)) } } }),

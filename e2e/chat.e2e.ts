@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { dragBorder, expectPrinciples } from "./principles";
 
 const SHOTS = "test-results/screens";
 const PROJECT = join(tmpdir(), "werk-e2e-project-5199");
@@ -143,6 +144,64 @@ test("the header shows writing with seconds and tokens while a reply streams, an
   await pulse.hover();
   await expect(pulse).toHaveAttribute("data-mode", "still");
   await expect(page.locator('[data-part="stop-icon"]')).toHaveCount(0);
+});
+
+// The principle checks of #how-ui-text-fits and #how-ui-controls-whole, with the chat pane in each
+// state it passes through, at its minimum width and in both themes.
+async function expectPrinciplesInBothThemes(page: Page, name: string) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expectPrinciples(page);
+    await page.screenshot({ path: `${SHOTS}/principles-chat-${name}-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("a running turn passes the text and control checks with the chat pane at 320 pixels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto("/map");
+  await dragBorder(page, 2000);
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Keep working ".repeat(20));
+  await composer.press("Enter");
+  await expect(page.locator('[data-part="state"]')).toContainText("writing");
+  await expectPrinciplesInBothThemes(page, "running");
+  await stopTurn(page);
+});
+
+test("an open question passes the text and control checks with the chat pane at 320 pixels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto("/map");
+  await dragBorder(page, 2000);
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Ask me things");
+  await composer.press("Enter");
+  await expect(page.locator('[data-part="ask-bar"]')).toContainText("curl example.com");
+  await expectPrinciplesInBothThemes(page, "question");
+  await page.getByRole("button", { name: "Allow once" }).click();
+  const form = page.locator('[data-part="ask-form"]');
+  await expect(form).toContainText("One file");
+  await expectPrinciplesInBothThemes(page, "question-form");
+  await form.getByLabel(/A\. File/).check();
+  await page.getByRole("button", { name: "Submit answer" }).click();
+  await stopTurn(page);
+});
+
+test("a dead agent passes the text and control checks with the chat pane at 320 pixels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto("/map");
+  await dragBorder(page, 2000);
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Crash now");
+  await composer.press("Enter");
+  await expect(page.locator('[data-part="dead"]')).toBeVisible();
+  await expectPrinciplesInBothThemes(page, "dead");
 });
 
 test("the header row holds the pie, the model and the effort, and an effort change survives a reload", async ({

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "bun server/cli/main.ts serve --dev",
-    "lint": "biome check . && bun scripts/subagent-links.ts",
+    "lint": "biome check . && bun scripts/subagent-links.ts && bun scripts/colour-scan.ts",
     "fix": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test --parallel=4 --timeout=60000",

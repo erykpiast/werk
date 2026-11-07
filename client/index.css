@@ -3,6 +3,10 @@
 
 /* The page rules sit in the components layer, so a utility class of a shared card component wins. */
 @layer components {
+  /* A word with no break wraps inside its box instead of spilling out of it. */
+  .view {
+    overflow-wrap: anywhere;
+  }
   .view h1 {
     font-size: 1.125rem;
     font-weight: 600;
