@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { freshProject } from "../../test/project";
-import type { Route } from "../routes/route";
 import { routes } from "../routes/router";
 import { makeHandler } from "./handler";
 import { type Live, startLive } from "./live";
@@ -12,15 +11,13 @@ afterEach(() => {
   for (const close of open.splice(0)) close();
 });
 
-const echo: Route = { path: "/api/test-write", write: true, handle: () => new Response("done") };
-
 function start(): { base: string; live: Live } {
   const live = startLive(`${project.dir}/.werk`);
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,
-    fetch: makeHandler({ project: "p", pid: 1, live }, [...routes, echo]),
+    fetch: makeHandler({ project: "p", pid: 1, live }, routes),
   });
   open.push(() => {
     live.close();

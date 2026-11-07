@@ -3,5 +3,6 @@ import { live } from "./live";
 import { page } from "./page";
 import type { Route } from "./route";
 import { status } from "./status";
+import { testWrite } from "./test-write";
 
-export const routes: Route[] = [status, live, page];
+export const routes: Route[] = [status, live, page, testWrite];
