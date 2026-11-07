@@ -59,3 +59,5 @@ server/view/counts.ts
 server/view/kill.ts
 server/view/tiles.ts
 server/view/hero.ts
+server/view/links.ts
+server/view/notes.ts

@@ -221,3 +221,25 @@
   font-size: 0.75rem;
   color: rgb(115 115 115);
 }
+
+.view [data-part="link-row"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  list-style: none;
+}
+.view [data-part="link-row"][data-held] {
+  border: 1px dashed rgb(163 163 163);
+}
+.view [data-part="reason"],
+.view [data-part="evidence-text"],
+.view [data-part="pending"] {
+  font-size: 0.875rem;
+  color: rgb(82 82 82);
+}
+.view [data-part="trace"] {
+  white-space: pre-wrap;
+}
+.view [data-part="note"][data-earlier] {
+  opacity: 0.6;
+}

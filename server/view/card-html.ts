@@ -6,6 +6,8 @@ import { viewPath } from "./address";
 import { renderHero } from "./hero";
 import { escapeHtml } from "./html";
 import { renderKill } from "./kill";
+import { renderLinks } from "./links";
+import { renderNotes } from "./notes";
 import { renderLine } from "./text";
 import { renderOptions, renderSubCards } from "./tiles";
 
@@ -33,6 +35,8 @@ export function renderCard(map: MapState, id: string): string | undefined {
     renderKill(map, node) +
     renderSubCards(map, node.id) +
     renderOptions(map, node.id) +
+    renderLinks(map, node) +
+    renderNotes(map, node.id) +
     "</article>"
   );
 }
