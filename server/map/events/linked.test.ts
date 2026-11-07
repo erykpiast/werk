@@ -27,7 +27,9 @@ describe("linked", () => {
     const map = base();
     linked.apply(map, link({}));
     linked.apply(map, link({ why: "new" }));
-    expect(map.links).toEqual([{ from: "a", to: "b", type: "depends_on", why: "new" }]);
+    expect(map.links).toEqual([
+      { from: "a", to: "b", type: "depends_on", why: "new", at: expect.any(Number) },
+    ]);
   });
 
   test("a link without a reason keeps an empty reason", () => {

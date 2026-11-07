@@ -32,3 +32,9 @@ server/chat/open-card.ts
 server/chat/turns.ts
 server/chat/stream.ts
 server/chat/launch-args.ts
+server/map/marks.ts
+server/map/waiting.ts
+server/map/trace.ts
+server/map/confirm.ts
+server/map/events/reopened.ts
+server/map/events/rederived.ts

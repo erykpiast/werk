@@ -1,5 +1,5 @@
 // The tree rules, shared by every operation that sets a parent. See #map-tree.
-import type { MapState } from "./fold";
+import { type MapState, tick } from "./fold";
 
 /** The chain of parents above a node, nearest first. A loop in the log ends the walk. */
 export function ancestors(map: MapState, id: string): string[] {
@@ -38,7 +38,10 @@ export function checkParent(map: MapState, id: string, parent: string): string |
 /** Sets the parent and removes each depends_on link that the new place turns into a lineage link. */
 export function setParent(map: MapState, id: string, parent: string): void {
   const node = map.nodes.get(id);
-  if (node) node.parent = parent;
+  if (node) {
+    node.parent = parent;
+    node.parentAt = tick(map);
+  }
   map.links = map.links.filter(
     (link) => link.type !== "depends_on" || !inLineage(map, link.from, link.to),
   );

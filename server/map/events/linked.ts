@@ -1,6 +1,6 @@
 // The event that makes one link. See #map-links and #map-depends.
 // A refines link sets the parent of a card; the other three are kept as links.
-import { type EventType, registerEventType } from "../fold";
+import { type EventType, registerEventType, tick } from "../fold";
 import { checkLink, isLinkType } from "../link-rules";
 import { setParent } from "../tree";
 
@@ -26,7 +26,7 @@ export const linked: EventType = {
     const why = typeof event.why === "string" ? event.why : "";
     const same = map.links.find((l) => l.type === type && l.from === from && l.to === to);
     if (same) same.why = why;
-    else map.links.push({ from, to, type, why });
+    else map.links.push({ from, to, type, why, at: tick(map) });
   },
 };
 
