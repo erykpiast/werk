@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { bootPlace, loadPlace, projectName } from "./boot";
+import { bootPlace, loadIndex, loadPlace, projectName } from "./boot";
 import { storageKey } from "./place";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -61,4 +61,16 @@ test("loadPlace reads the home or a card, and a 404 is a missing card", async ()
   });
   await expect(loadPlace({ kind: "card", id: "boom" }, get)).rejects.toThrow("500");
   expect(urls[0]).toBe("/api/home");
+});
+
+test("the index read asks the index address and returns its JSON, and a failure throws", async () => {
+  const seen: string[] = [];
+  const get = (async (url: string) => {
+    seen.push(url);
+    return new Response(JSON.stringify({ nodes: [], counts: {} }), { status: 200 });
+  }) as unknown as typeof fetch;
+  expect(await loadIndex(get)).toEqual({ nodes: [], counts: {} });
+  expect(seen).toEqual(["/api/index"]);
+  const bad = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+  await expect(loadIndex(bad)).rejects.toThrow();
 });

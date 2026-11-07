@@ -1,5 +1,6 @@
 // Starts the client: the project name and the first place, found before the first draw.
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
+import type { HeaderIndex } from "./header-index";
 import { type Place, pathOf, readPathOf, startPlace, storageKey } from "./place";
 import type { Read } from "./view-reader";
 
@@ -25,4 +26,11 @@ export async function loadPlace(place: Place, get: typeof fetch = fetch): Promis
   const res = await get(readPathOf(place), { headers: { accept: "text/html" } });
   if (res.status !== 200 && res.status !== 404) throw new Error(`the read failed: ${res.status}`);
   return { status: res.status === 200 ? "ok" : "missing", html: await res.text() };
+}
+
+/** Reads the header index. It changes nothing, so it carries no token. See #ui-header-index. */
+export async function loadIndex(get: typeof fetch = fetch): Promise<HeaderIndex> {
+  const res = await get("/api/index", { headers: { accept: "application/json" } });
+  if (res.status !== 200) throw new Error(`the index read failed: ${res.status}`);
+  return (await res.json()) as HeaderIndex;
 }

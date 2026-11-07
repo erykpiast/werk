@@ -1,3 +1,6 @@
+import { appendFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 const SHOTS = "test-results/screens";
@@ -63,5 +66,61 @@ test("a reload of the bare address opens the last card that opened, with no draw
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Checkout retries");
   expect(await page.evaluate(() => (window as unknown as { homeDrawn?: boolean }).homeDrawn)).toBe(
     undefined,
+  );
+});
+
+test("on a card three levels down the breadcrumbs stay on one line, and the overlay shows the full path", async ({
+  page,
+}) => {
+  await page.goto("/v/map/retry-delay");
+  const crumbs = page.locator('[data-part="crumbs"]');
+  await expect(crumbs.locator('[data-part="scope-card"]')).toHaveText(
+    /The retry waits two seconds/,
+  );
+  const box = await crumbs.locator("nav").boundingBox();
+  expect(box?.height).toBeLessThanOrEqual(40);
+  await expect(page.locator('[data-part="crumbs-overlay"]')).toHaveCount(0);
+  await crumbs.hover();
+  const overlay = page.locator('[data-part="crumbs-overlay"]');
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("Home");
+  await page.screenshot({ path: `${SHOTS}/crumbs-overlay.png` });
+  await overlay.getByRole("link", { name: "Checkout retries a failed payment once" }).click();
+  await expect(page).toHaveURL(/\/v\/map\/checkout$/);
+});
+
+test("the header counts of what match the rollup, and the search opens a card by its id", async ({
+  page,
+}) => {
+  await page.goto("/v/map/what");
+  await expect(page.locator('[data-part="counts"] [data-count="cards"]')).toHaveText("3");
+  const input = page.getByRole("combobox", { name: "Search the map" });
+  await input.fill("#how");
+  const first = page.locator("[data-result]").first();
+  await expect(first).toHaveAttribute("data-result", "how");
+  await page.screenshot({ path: `${SHOTS}/search.png` });
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/v\/map\/how$/);
+  await input.fill("retr");
+  await expect(page.locator("[data-result]")).toHaveCount(2);
+});
+
+test("a card added to the log from outside shows with its count, with no reload", async ({
+  page,
+}) => {
+  const log = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
+  await page.goto("/v/map/what");
+  await page.evaluate(() => {
+    (window as unknown as { marker: string }).marker = "same-document";
+  });
+  await expect(page.locator('[data-part="counts"] [data-count="cards"]')).toHaveText("3");
+  appendFileSync(
+    log,
+    `${JSON.stringify({ type: "added", id: "fresh", kind: "card", title: "A fresh child", why: "w", body: "", parent: "what" })}\n${JSON.stringify({ type: "accepted", id: "fresh" })}\n`,
+  );
+  await expect(page.getByRole("link", { name: "A fresh child" })).toBeVisible();
+  await expect(page.locator('[data-part="counts"] [data-count="cards"]')).toHaveText("4");
+  expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe(
+    "same-document",
   );
 });

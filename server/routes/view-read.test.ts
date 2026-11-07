@@ -83,3 +83,13 @@ test("a client file comes from the client, only for a GET", async () => {
   expect(await (await fetch(`${base}/main.js`)).text()).toBe("js");
   expect((await fetch(`${base}/main.js`, { method: "POST" })).status).toBe(404);
 });
+
+test("the index read answers JSON with no token, with the counts and without a ghost", async () => {
+  const base = await start();
+  const res = await fetch(`${base}/api/index`);
+  expect(res.status).toBe(200);
+  const index = (await res.json()) as { nodes: { id: string }[]; counts: Record<string, unknown> };
+  expect(index.nodes.map((n) => n.id)).toContain("a");
+  expect(index.nodes.map((n) => n.id)).not.toContain("x:opt0");
+  expect(index.counts.what).toMatchObject({ cards: 1 });
+});

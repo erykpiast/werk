@@ -19,12 +19,39 @@ export type Rollup = {
   paused: number;
 };
 
+/** The rollup of every card, from one derivation of the marks. */
+export function rollups(map: MapState): Map<string, Rollup> {
+  const of = rollupOf(map);
+  const out = new Map<string, Rollup>();
+  for (const node of map.nodes.values()) {
+    if (node.kind === "card" && !node.ghost) out.set(node.id, of(node.id));
+  }
+  return out;
+}
+
 export function rollup(map: MapState, id: string): Rollup {
+  return rollupOf(map)(id);
+}
+
+function rollupOf(map: MapState): (id: string) => Rollup {
   const children = new Map<string, string[]>();
   for (const node of map.nodes.values()) {
     if (node.kind !== "card" || node.ghost || node.parent === undefined) continue;
     children.set(node.parent, [...(children.get(node.parent) ?? []), node.id]);
   }
+  const marked = new Set(staleMarks(map).map((mark) => mark.card));
+  const postponed = new Set(postponements(map).map((change) => change.id));
+  const paused = new Set(pausedMarks(map).map((mark) => mark.card));
+  return (id) => countBelow(map, id, children, { marked, postponed, paused });
+}
+
+function countBelow(
+  map: MapState,
+  id: string,
+  children: Map<string, string[]>,
+  sets: { marked: Set<string>; postponed: Set<string>; paused: Set<string> },
+): Rollup {
+  const { marked, postponed, paused } = sets;
   const counts: Rollup = {
     cards: 0,
     open: 0,
@@ -35,9 +62,6 @@ export function rollup(map: MapState, id: string): Rollup {
     postponed: 0,
     paused: 0,
   };
-  const marked = new Set(staleMarks(map).map((mark) => mark.card));
-  const postponed = new Set(postponements(map).map((change) => change.id));
-  const paused = new Set(pausedMarks(map).map((mark) => mark.card));
   const seen = new Set([id]);
   const stack = [...(children.get(id) ?? [])];
   while (stack.length > 0) {

@@ -53,3 +53,5 @@ client/place.ts
 client/view-reader.ts
 client/chat-thread.ts
 client/draft.ts
+server/view/header-index.ts
+client/header-index.ts

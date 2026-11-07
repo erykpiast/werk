@@ -2,6 +2,7 @@
 import { chatInterrupt } from "./chat-interrupt";
 import { chatRead } from "./chat-read";
 import { chatSend } from "./chat-send";
+import { headerIndexRead } from "./header-index";
 import { live } from "./live";
 import { page } from "./page";
 import type { Route } from "./route";
@@ -19,4 +20,5 @@ export const routes: Route[] = [
   chatInterrupt,
   cardRead,
   homeRead,
+  headerIndexRead,
 ];
