@@ -7,3 +7,4 @@ server/agent/build-rule-titles.ts
 server/map/fold.ts
 server/map/events/added.ts
 server/map/events/root-added.ts
+server/map/events/noted.ts
