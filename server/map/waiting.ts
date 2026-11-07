@@ -3,6 +3,7 @@
 import { basisOf, basisState } from "./decide";
 import type { MapState } from "./fold";
 import { isStale } from "./marks";
+import { isPaused } from "./pause";
 
 /** The basis ids of a card that do not hold: open, proto or stale, or gone. */
 export function failingBasis(map: MapState, id: string): string[] {
@@ -18,7 +19,7 @@ export function waitingCards(map: MapState): Waiting[] {
   const waiting: Waiting[] = [];
   for (const node of map.nodes.values()) {
     if (node.kind !== "card" || node.ghost || node.status === "decided") continue;
-    if (isStale(map, node.id)) continue;
+    if (isStale(map, node.id) || isPaused(map, node.id)) continue;
     const basis = failingBasis(map, node.id);
     if (basis.length > 0) waiting.push({ card: node.id, basis });
   }

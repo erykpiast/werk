@@ -3,6 +3,7 @@
 import { basisState } from "../../map/decide";
 import type { MapState } from "../../map/fold";
 import { fixOrder, staleMarks } from "../../map/marks";
+import { pausedMarks } from "../../map/pause";
 import { traceLines } from "../../map/trace";
 import { waitingCards } from "../../map/waiting";
 import { Refused, register } from "../registry";
@@ -45,6 +46,15 @@ register({
       const marks = staleMarks(map).filter((mark) => inScope(mark.card));
       for (const card of fixOrder(map, [...new Set(marks.map((mark) => mark.card))])) {
         lines.push(`stale #${card} ${map.nodes.get(card)?.title ?? ""}`);
+        for (const mark of marks.filter((m) => m.card === card)) {
+          lines.push(...traceLines(mark).map((line) => `  ${line}`));
+        }
+      }
+    }
+    if (kind === undefined || kind === "paused") {
+      const marks = pausedMarks(map).filter((mark) => inScope(mark.card));
+      for (const card of fixOrder(map, [...new Set(marks.map((mark) => mark.card))])) {
+        lines.push(`paused #${card} ${map.nodes.get(card)?.title ?? ""}`);
         for (const mark of marks.filter((m) => m.card === card)) {
           lines.push(...traceLines(mark).map((line) => `  ${line}`));
         }

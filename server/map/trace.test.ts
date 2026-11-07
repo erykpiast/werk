@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { StaleMark } from "./marks";
+import type { PausedMark } from "./pause";
 import { traceHeader, traceLines, traceLink } from "./trace";
 
 const mark: StaleMark = {
@@ -35,5 +36,28 @@ describe("trace", () => {
       "  y -> x (refines)",
     ]);
     expect(traceLink(child)).toBe("y -> x (refines)");
+  });
+
+  test("a paused mark prints the cards between, nearest first, and the last hop", () => {
+    const paused: PausedMark = {
+      kind: "paused",
+      card: "q",
+      origin: "p",
+      reason: "postponed",
+      why: "",
+      date: "2026-10-10",
+      at: 5,
+      via: ["m", "r"],
+      lastHop: "depends_on",
+    };
+    expect(traceLines(paused)).toEqual([
+      "PAUSED from #p, postponed, 2026-10-10",
+      "  via m, r (nearest to p first)",
+      "  last hop: depends_on",
+    ]);
+    expect(traceLines({ ...paused, via: [] })).toEqual([
+      "PAUSED from #p, postponed, 2026-10-10",
+      "  last hop: depends_on",
+    ]);
   });
 });
