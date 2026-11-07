@@ -394,6 +394,79 @@ describe("a session that no longer exists", () => {
   });
 });
 
+describe("an agent that exits on its own", () => {
+  test("an early exit with an unknown error is retried once on the same session", async () => {
+    const paths = chatPaths(join(project.dir, ".werk"), "chat");
+    script([[{ stderr: "boom: something odd" }, { crash: true }]]);
+    const { chat, seen } = start();
+    writeSession(paths, "keep-me");
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    await Bun.sleep(300);
+    expect(launches()).toHaveLength(2);
+    for (const launch of launches()) {
+      expect(launch.args[launch.args.indexOf("--resume") + 1]).toBe("keep-me");
+    }
+    expect(seen.filter((e) => e.kind === "chat-turn-end")).toHaveLength(1);
+    expect(chat.read().dead).toBe("boom: something odd");
+  });
+
+  test("an early exit with a login error is not retried", async () => {
+    script([[{ stderr: "Not logged in. Please run /login" }, { crash: true }]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    await Bun.sleep(300);
+    expect(launches()).toHaveLength(1);
+    expect(chat.read().dead).toContain("Not logged in");
+  });
+
+  test("a late exit is not retried, and ends the running and the waiting turn with two lines", async () => {
+    script([[init(), text("partial"), { stderr: "line one\nline two" }, { crash: true }]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    send(chat, "two", "t2");
+    await until(ended(seen, 2));
+    await Bun.sleep(300);
+    expect(launches()).toHaveLength(1);
+    const ends = seen.filter((e) => e.kind === "chat-turn-end");
+    expect(ends.map((e) => [e.data.turn, e.data.exit])).toEqual([
+      ["t1", "the agent exited before the reply ended"],
+      ["t2", "the agent exited before this message got an answer"],
+    ]);
+    expect(ends[0]?.data.error).toBe("line one\nline two");
+    expect(chat.read().open).toEqual([]);
+    expect(seen.some((e) => e.kind === "chat-dead")).toBe(true);
+  });
+
+  test("the dead mark stays until the next message starts a new agent", async () => {
+    script([
+      [init(), { stderr: "died" }, { crash: true }],
+      [text("back"), done],
+    ]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    await until(() => chat.read().dead !== undefined);
+    expect(chat.read().dead).toBe("died");
+    send(chat, "again", "t2");
+    await until(() => launches().length === 2);
+    expect(chat.read().dead).toBeUndefined();
+    expect(seen.some((e) => e.kind === "chat-alive")).toBe(true);
+  });
+
+  test("closing the chat sets no dead mark", async () => {
+    script([[init(), text("working")]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(() => seen.some((e) => e.kind === "chat-block"));
+    chat.close();
+    await Bun.sleep(300);
+    expect(chat.read().dead).toBeUndefined();
+    expect(seen.some((e) => e.kind === "chat-dead")).toBe(false);
+  });
+});
+
 describe("interrupt", () => {
   test("asks the agent to stop the running turn, and is false when no turn runs", async () => {
     script([

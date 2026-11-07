@@ -17,7 +17,7 @@ export type Turn = {
   text?: string;
   status: "waiting" | "running" | "ended";
   parts: Part[];
-  end?: { durationMs: number; costUsd: number; error?: string };
+  end?: { durationMs: number; costUsd: number; error?: string; exit?: string };
 };
 
 export type AgentState = "thinking" | "tool" | "writing";
@@ -28,12 +28,17 @@ export type Thread = {
   turns: Turn[];
   running: boolean;
   activity: Activity | undefined;
+  /** The whole error of an agent that exited on its own, until the next agent starts. */
+  dead?: string;
 };
 
 export const EMPTY: Thread = { turns: [], running: false, activity: undefined };
 
+/** The line under a message that an exit stopped. */
+export const NOT_DELIVERED = "Your message was not delivered. Send it again.";
+
 export type Action =
-  | { type: "read"; messages: Shown[]; open: string[] }
+  | { type: "read"; messages: Shown[]; open: string[]; dead?: string }
   | { type: "send"; turn: string; text: string }
   | { type: "refused"; turn: string }
   | { type: "event"; kind: string; data: unknown; at: number };
@@ -82,6 +87,13 @@ function putPart(turn: Turn, part: Part): Turn {
 
 function onEvent(thread: Thread, kind: string, data: unknown, at: number): Thread {
   const event = obj(data);
+  if (kind === "chat-dead" && typeof event?.error === "string") {
+    return { ...thread, dead: event.error };
+  }
+  if (kind === "chat-alive") {
+    const { dead: _dead, ...rest } = thread;
+    return rest;
+  }
   const name = event?.turn;
   if (!event || typeof name !== "string") return thread;
   if (kind === "chat-turn-start") {
@@ -97,6 +109,7 @@ function onEvent(thread: Thread, kind: string, data: unknown, at: number): Threa
       durationMs: Number(event.durationMs) || 0,
       costUsd: Number(event.costUsd) || 0,
       ...(typeof event.error === "string" ? { error: event.error } : {}),
+      ...(typeof event.exit === "string" ? { exit: event.exit } : {}),
     };
     const known = withTurn(thread, name);
     const next = replace(known, name, (turn) => ({
@@ -178,6 +191,7 @@ export function reduce(thread: Thread, action: Action): Thread {
       turns: [...turnsOfLog(action.messages), ...waiting],
       running: action.open.length > 0,
       activity: action.open.length > 0 ? thread.activity : undefined,
+      ...(action.dead === undefined ? {} : { dead: action.dead }),
     };
   }
   return onEvent(thread, action.kind, action.data, action.at);
@@ -228,5 +242,5 @@ export function nearBottom(top: number, height: number, total: number, slack = 8
 export function endLine(end: NonNullable<Turn["end"]>): string {
   const seconds = Math.max(0, Math.round(end.durationMs / 1000));
   const line = `${seconds}s · $${end.costUsd.toFixed(2)}`;
-  return end.error === undefined ? line : `${line} · ${end.error}`;
+  return end.error === undefined || end.exit !== undefined ? line : `${line} · ${end.error}`;
 }

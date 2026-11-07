@@ -2,7 +2,7 @@
 // The script is a JSON file: { "roles": { "<role>": { "replies": [[step, ...], ...], "exit": 0 } } }.
 // A step is { event }, { edit: { path, content } }, { ask: { id, tool, input } },
 // { run: { command } } (a shell command run as the agent, whose result goes to the launch record)
-// or { crash: true }.
+// { stderr: "text" } (text on the agent's error output) or { crash: true }.
 // Every launch and every message is appended to a launch record beside the script.
 import {
   appendFileSync,
@@ -20,6 +20,7 @@ type Step =
   | { edit: { path: string; content: string } }
   | { ask: { id: string; tool?: string; input?: unknown } }
   | { run: { command: string } }
+  | { stderr: string }
   | { crash: true };
 
 type RoleScript = { replies: Step[][]; exit?: number };
@@ -181,6 +182,8 @@ export async function runFakeAgent(): Promise<void> {
             err: ran.stderr.toString(),
           })}\n`,
         );
+      } else if ("stderr" in step) {
+        process.stderr.write(step.stderr);
       } else if ("crash" in step) {
         process.exit(1);
       }

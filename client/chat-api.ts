@@ -8,7 +8,7 @@ export type SendResult = { ok: true } | { ok: false; error: string };
 
 export type ChatApi = {
   /** The shown messages of the conversation and the names of the open turns. */
-  read: () => Promise<{ messages: Shown[]; open: string[] }>;
+  read: () => Promise<{ messages: Shown[]; open: string[]; dead?: string }>;
   send: (input: { text: string; card?: string; turn: string }) => Promise<SendResult>;
   /** Stops the running turn. */
   interrupt: () => Promise<void>;
@@ -29,8 +29,16 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
     async read() {
       const res = await get("/api/chat");
       if (!res.ok) throw new Error(`the chat read failed: ${res.status}`);
-      const body = (await res.json()) as { messages?: Shown[]; open?: string[] };
-      return { messages: body.messages ?? [], open: body.open ?? [] };
+      const body = (await res.json()) as {
+        messages?: Shown[];
+        open?: string[];
+        dead?: string;
+      };
+      return {
+        messages: body.messages ?? [],
+        open: body.open ?? [],
+        ...(body.dead === undefined ? {} : { dead: body.dead }),
+      };
     },
     async send(input) {
       try {
