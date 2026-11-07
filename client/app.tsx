@@ -1,7 +1,15 @@
 // The page: two panes. The left pane has a sticky two-row header over the view slot, and the
 // right pane is one full-height slot for the chat. See #ui-layout, #ui-routes, #ui-home and
 // #how-stack-in-page-nav.
-import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { type ChatApi, httpChatApi, tokenOf } from "./chat-api";
@@ -11,6 +19,7 @@ import { stashDraft } from "./draft";
 import { Counts, Crumbs, Search } from "./header";
 import type { HeaderIndex } from "./header-index";
 import type { LiveHandlers } from "./live";
+import { CHAT_MIN, clampChat, LEFT_MIN, storedChat, WIDTH_KEY } from "./pane-width";
 import { HOME, isPlainClick, type Place, pathOf, placeOf, storageKey } from "./place";
 import { makeViewReader, type Read } from "./view-reader";
 
@@ -44,6 +53,9 @@ export function App(props: AppProps) {
   const [index, setIndex] = useState<HeaderIndex>(EMPTY_INDEX);
   const [wide, setWide] = useState(false);
   const pane = useRef<HTMLElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  // The chat width is read in the first render, so the first draw already has it.
+  const [chatWidth, setChatWidth] = useState(() => storedChat(props.storage.getItem(WIDTH_KEY)));
   const slot = useRef<HTMLElement>(null);
   // The hosts of the card actions island in the HTML that the server rendered.
   const [hosts, setHosts] = useState<HTMLElement[]>([]);
@@ -189,6 +201,30 @@ export function App(props: AppProps) {
     go(next);
   }
 
+  /** A drag of the border: the chat pane takes the distance the pointer moved, within its limits. */
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture?.(event.pointerId);
+    const startX = event.clientX;
+    const startWidth = chatWidth;
+    const total = () => screen.current?.clientWidth ?? window.innerWidth;
+    let width = startWidth;
+    const move = (e: globalThis.PointerEvent) => {
+      width = clampChat(startWidth + (startX - e.clientX), total());
+      setChatWidth(width);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      latest.current.storage.setItem(WIDTH_KEY, String(width));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
   function go(next: Place) {
     if (pathOf(next) !== window.location.pathname) {
       window.history.pushState(null, "", pathOf(next));
@@ -200,13 +236,26 @@ export function App(props: AppProps) {
     // The click handler only catches clicks that bubble from the links of the panes.
     // biome-ignore lint/a11y/noStaticElementInteractions: it hands link clicks to the in-page move
     // biome-ignore lint/a11y/useKeyWithClickEvents: a link already handles the keyboard
-    <div className="flex h-screen bg-surface text-fg" onClick={onClick}>
-      <section ref={pane} data-pane="left" className="min-w-0 flex-1 overflow-y-auto">
+    <div
+      ref={screen}
+      className="flex h-screen bg-surface text-fg"
+      style={{ minWidth: LEFT_MIN + CHAT_MIN }}
+      onClick={onClick}
+    >
+      <section
+        ref={pane}
+        data-pane="left"
+        className="flex-1 overflow-y-auto"
+        style={{ minWidth: LEFT_MIN }}
+      >
         <header className="sticky top-0 z-10 border-b border-border bg-surface">
-          <div data-row="scope" className="flex items-center px-4">
+          <div data-row="scope" className="flex min-w-0 items-center px-4">
             <Crumbs index={index} card={lastCard.current} wide={wide} />
           </div>
-          <div data-row="controls" className="flex h-10 items-center gap-4 px-4">
+          <div
+            data-row="controls"
+            className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1"
+          >
             <Counts index={index} card={lastCard.current} />
             <Search index={index} onOpen={(id) => go({ kind: "card", id })} />
           </div>
@@ -226,7 +275,40 @@ export function App(props: AppProps) {
           ),
         )}
       </section>
-      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-border">
+      {/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the window splitter pattern, which <hr> cannot be */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the panes"
+        aria-valuenow={chatWidth}
+        aria-valuemin={CHAT_MIN}
+        data-part="pane-handle"
+        tabIndex={0}
+        className="relative z-20 w-0 shrink-0 cursor-col-resize touch-none"
+        onPointerDown={startDrag}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowLeft" ? 16 : event.key === "ArrowRight" ? -16 : 0;
+          if (step === 0) return;
+          event.preventDefault();
+          const next = clampChat(
+            chatWidth + step,
+            screen.current?.clientWidth ?? window.innerWidth,
+          );
+          setChatWidth(next);
+          props.storage.setItem(WIDTH_KEY, String(next));
+        }}
+      >
+        <span
+          aria-hidden
+          className="absolute inset-y-0 -left-1 w-2 hover:bg-hover focus-visible:bg-hover"
+        />
+      </div>
+      <aside
+        data-pane="right"
+        data-slot="chat"
+        className="shrink border-l border-border"
+        style={{ width: chatWidth, minWidth: CHAT_MIN }}
+      >
         <ChatPane
           project={props.project}
           card={place.kind === "card" ? place.id : undefined}
