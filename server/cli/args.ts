@@ -10,6 +10,8 @@ export type FlagSpec = {
   /** Omit for a flag that takes no value. */
   kind?: ArgKind;
   required?: boolean;
+  /** A flag with no value after it, or one that is followed by another flag, holds an empty string. */
+  optionalValue?: boolean;
 };
 
 export type PositionalSpec = { name: string; kind: ArgKind; optional?: boolean };
@@ -90,6 +92,10 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
       if (value !== undefined) return { ok: false, error: `flag --${name} takes no value` };
       flags[name] = "true";
       continue;
+    }
+    if (value === undefined && flag?.optionalValue) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) value = "";
     }
     if (value === undefined) {
       if (i + 1 >= argv.length) return { ok: false, error: `flag --${name} needs a value` };
