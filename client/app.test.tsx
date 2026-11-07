@@ -47,6 +47,7 @@ async function mount(initial: Place = HOME, restored = false, overrides: Partial
     loadIndex: async () => EMPTY,
     storage: window.localStorage,
     onReload: () => {},
+    send: async () => ({ ok: true }),
     ...overrides,
   };
   await act(async () => root.render(<App {...props} />));
@@ -372,4 +373,102 @@ test("a click on the id in the hero copies the id and moves nowhere", async () =
   await click(app.view().querySelector("button") as Element);
   expect(copied).toEqual(["ui-card-hero"]);
   expect(app.pending.length).toBe(reads);
+});
+
+const island = (attrs: string) =>
+  `<header><div data-island="card-actions" data-card="c" ${attrs}></div><h1>C</h1></header>`;
+
+test("a ✓ on a ghost sends the accept with the card id and reads the card again", async () => {
+  const sent: { path: string; body: unknown }[] = [];
+  const app = await mount({ kind: "card", id: "c" }, false, {
+    send: async (path, body) => {
+      sent.push({ path, body });
+      return { ok: true };
+    },
+  });
+  await app.answer(0, ok(island('data-accept="ghost"')));
+  expect(host.querySelector('[data-action="remove"]')).toBeNull();
+  await click(host.querySelector('[data-action="accept"]') as Element);
+  expect(sent).toEqual([{ path: "/api/accept/c", body: undefined }]);
+  expect(app.pending.length).toBe(2);
+  await app.answer(1, ok("<h1>C</h1>"));
+  expect(host.querySelector('[data-action="accept"]')).toBeNull();
+});
+
+test("a ✕ on a card with children asks one question with three answers, each with its count", async () => {
+  const sent: { path: string; body: unknown }[] = [];
+  const app = await mount({ kind: "card", id: "c" }, false, {
+    send: async (path, body) => {
+      sent.push({ path, body });
+      return { ok: true };
+    },
+  });
+  await app.answer(
+    0,
+    ok(
+      island(
+        'data-remove="card" data-children="2" data-subtree="5" data-parent="p" data-parent-title="Parent"',
+      ),
+    ),
+  );
+  expect(host.querySelector('[data-part="confirm"]')).toBeNull();
+  await click(host.querySelector('[data-action="remove"]') as Element);
+  const subtree = host.querySelector('[data-answer="subtree"]') as Element;
+  const only = host.querySelector('[data-answer="only"]') as Element;
+  expect(subtree.textContent).toContain("5 cards");
+  expect(only.textContent).toContain("2 children");
+  expect(only.textContent).toContain("Parent");
+  await click(only);
+  expect(sent).toEqual([{ path: "/api/remove/c", body: { reparent: true } }]);
+  // The open card went out, so the page moves to its parent.
+  expect(window.location.pathname).toBe(pathOf({ kind: "card", id: "p" }));
+});
+
+test("a card with no parent offers only the subtree answer, and cancel closes the question", async () => {
+  const app = await mount({ kind: "card", id: "c" });
+  await app.answer(0, ok(island('data-remove="card" data-children="1" data-subtree="2"')));
+  await click(host.querySelector('[data-action="remove"]') as Element);
+  expect(host.querySelector('[data-answer="only"]')).toBeNull();
+  expect(host.querySelector('[data-answer="subtree"]')).not.toBeNull();
+  await click(host.querySelector('[data-answer="cancel"]') as Element);
+  expect(host.querySelector('[data-part="confirm"]')).toBeNull();
+});
+
+test("a card with no children keeps one plain question", async () => {
+  const sent: unknown[] = [];
+  const app = await mount({ kind: "card", id: "c" }, false, {
+    send: async (_path, body) => {
+      sent.push(body);
+      return { ok: true };
+    },
+  });
+  await app.answer(0, ok(island('data-remove="card" data-children="0" data-subtree="1"')));
+  await click(host.querySelector('[data-action="remove"]') as Element);
+  expect(host.querySelector('[data-answer="subtree"]')).toBeNull();
+  await click(host.querySelector('[data-answer="plain"]') as Element);
+  expect(sent).toEqual([{ reparent: false }]);
+});
+
+test("a write the server refuses shows its reason and leaves the card in place", async () => {
+  const app = await mount({ kind: "card", id: "c" }, false, {
+    send: async () => ({ ok: false, error: "nothing waits on #c" }),
+  });
+  await app.answer(0, ok(island('data-accept="change"')));
+  await click(host.querySelector('[data-action="accept"]') as Element);
+  expect(host.querySelector('[data-part="error"]')?.textContent).toBe("nothing waits on #c");
+  expect(app.pending.length).toBe(1);
+});
+
+test("a ✓ on a pending removal of the open card moves the page to its parent", async () => {
+  const app = await mount({ kind: "card", id: "c" });
+  await app.answer(
+    0,
+    ok(
+      island(
+        'data-accept="removal" data-remove="card" data-children="0" data-subtree="1" data-parent="p" data-parent-title="P"',
+      ),
+    ),
+  );
+  await click(host.querySelector('[data-action="accept"]') as Element);
+  expect(window.location.pathname).toBe(pathOf({ kind: "card", id: "p" }));
 });

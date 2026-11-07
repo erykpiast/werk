@@ -55,3 +55,13 @@ test("a card the person decides with a stated no-option reason is unchallenged",
   node.unchallenged = "no option";
   expect(lookOf(map, node as never)).toMatchObject({ unchallenged: true, who: "you decide" });
 });
+
+test("a real card with a staged change carries the pending attribute, a removal apart from an edit", () => {
+  const map = buildMap([...openCard("a"), ...openCard("b")]);
+  (map.nodes.get("a") as { pending?: unknown }).pending = { title: "x" };
+  (map.nodes.get("b") as { pending?: unknown }).pending = { removal: { reparent: false } };
+  const a = map.nodes.get("a") as never;
+  const b = map.nodes.get("b") as never;
+  expect(lookAttrs(a, lookOf(map, a))).toContain('data-pending="edit"');
+  expect(lookAttrs(b, lookOf(map, b))).toContain('data-pending="removal"');
+});

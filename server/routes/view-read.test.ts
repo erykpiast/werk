@@ -27,7 +27,7 @@ async function start(): Promise<string> {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: makeHandler({ project: "p", pid: 1, live, read: store.read }, routes),
+    fetch: makeHandler({ project: "p", pid: 1, live, read: store.read, store }, routes),
   });
   open.push(() => {
     live.close();

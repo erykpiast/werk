@@ -74,7 +74,8 @@ register({
           fresh: call.flags.new === "true",
           ...(call.flags.allow === undefined ? {} : { allow: call.flags.allow }),
         },
-        handler: (live) => makeHandler({ project, pid: process.pid, live, read: store.read }),
+        handler: (live) =>
+          makeHandler({ project, pid: process.pid, live, read: store.read, store }),
       });
     } catch (error) {
       if (error instanceof LockHeld || error instanceof ListenFailed) {

@@ -18,7 +18,7 @@ function tile(map: MapState, node: Node): string {
     look.stale ? "stale" : "",
     look.postponed ? "postponed" : "",
     look.paused ? "paused" : "",
-    look.proposed ? "proposed" : "",
+    look.proposed || look.pending !== undefined ? "proposed" : "",
   ].filter((m) => m !== "");
   return (
     `<a class="tile" href="${escapeHtml(viewPath(node.id))}" ${lookAttrs(node, look)}>` +

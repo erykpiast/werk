@@ -10,6 +10,8 @@ export type Look = {
   postponed: boolean;
   paused: boolean;
   proposed: boolean;
+  /** A change that waits on a real card: new words, or a removal. See #align-diff-look. */
+  pending?: "edit" | "removal";
   /** The author stated that no option was weighed on a card the person decides. */
   unchallenged: boolean;
   /** "you decide", "I decide" or "build it first"; empty when nobody decides yet. */
@@ -31,6 +33,9 @@ export function lookOf(map: MapState, node: Node): Look {
     postponed,
     paused: live && !postponed && isPaused(map, node.id),
     proposed: node.ghost,
+    ...(live && node.pending !== undefined
+      ? { pending: node.pending.removal === undefined ? ("edit" as const) : ("removal" as const) }
+      : {}),
     unchallenged: node.who === "you" && node.unchallenged !== undefined,
     who: WHO[node.who ?? ""] ?? "",
   };
@@ -43,7 +48,8 @@ export function lookAttrs(node: Node, look: Look): string {
     `data-kind="${escapeHtml(node.kind)}" data-edge="${escapeHtml(edge)}"` +
     (look.stale ? " data-stale" : "") +
     (look.postponed || look.paused ? " data-striped" : "") +
-    (look.proposed ? " data-ghost" : "")
+    (look.proposed ? " data-ghost" : "") +
+    (look.pending === undefined ? "" : ` data-pending="${look.pending}"`)
   );
 }
 

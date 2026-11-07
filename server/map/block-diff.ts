@@ -112,9 +112,11 @@ export function inlineDiff(old: string | undefined, next: string | undefined): s
     .join(" ");
 }
 
-/** A word diff: the words both texts share stay plain, and only the changed middle is marked. */
-export function wordDiff(old: string, next: string): string {
-  if (old === next) return old;
+/** The words two texts share at the head and the tail, and the changed middle of each. */
+export function wordParts(
+  old: string,
+  next: string,
+): { head: string; removed: string; added: string; tail: string } {
   const a = old.match(/\s+|\w+|[^\w\s]/g) ?? [];
   const b = next.match(/\s+|\w+|[^\w\s]/g) ?? [];
   let head = 0;
@@ -127,13 +129,23 @@ export function wordDiff(old: string, next: string): string {
   ) {
     tail++;
   }
-  const removed = a.slice(head, a.length - tail).join("");
-  const added = b.slice(head, b.length - tail).join("");
+  return {
+    head: a.slice(0, head).join(""),
+    removed: a.slice(head, a.length - tail).join(""),
+    added: b.slice(head, b.length - tail).join(""),
+    tail: a.slice(a.length - tail).join(""),
+  };
+}
+
+/** A word diff: the words both texts share stay plain, and only the changed middle is marked. */
+export function wordDiff(old: string, next: string): string {
+  if (old === next) return old;
+  const { head, removed, added, tail } = wordParts(old, next);
   return [
-    a.slice(0, head).join(""),
+    head,
     removed === "" ? "" : `[-${removed}-]`,
     added === "" ? "" : `{+${added}+}`,
-    a.slice(a.length - tail).join(""),
+    tail,
   ].join("");
 }
 

@@ -142,3 +142,109 @@ test("a card page opens with the hero tags, then the kill row, the counts and th
   await expect(page).toHaveURL(/\/v\/map\/retry-delay$/);
   await page.screenshot({ path: `${SHOTS}/card-page.png` });
 });
+
+const logPath = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
+const append = (...events: object[]) =>
+  appendFileSync(logPath, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+const card = (id: string, parent: string, title = id) => ({
+  type: "added",
+  id,
+  kind: "card",
+  title,
+  why: "w",
+  body: "",
+  parent,
+});
+const sameDocument = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => {
+    (window as unknown as { marker: string }).marker = "same-document";
+  });
+const stillSameDocument = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => (window as unknown as { marker?: string }).marker);
+
+test("a ghost shows under its parent as a new card, and the ✓ makes it real with no reload", async ({
+  page,
+}) => {
+  await page.goto("/v/map/receipts");
+  await sameDocument(page);
+  append(card("ghosty", "receipts", "A proposed card"));
+  const tile = page.locator("a.tile[data-ghost]", { hasText: "A proposed card" });
+  await expect(tile).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/ghost-tile.png` });
+  await tile.click();
+  const hero = page.locator('[data-part="hero"]');
+  await expect(hero).toHaveAttribute("data-ghost", "");
+  await expect(hero.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/ghost-page.png` });
+  await hero.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(hero).not.toHaveAttribute("data-ghost", "");
+  await expect(hero.locator('[data-tag="proposed"]')).toHaveCount(0);
+  expect(await stillSameDocument(page)).toBe("same-document");
+});
+
+test("a proposed change shows its changed words in blue and its removed words in red in the one card", async ({
+  page,
+}) => {
+  append({
+    ...card("edited", "receipts", "Receipts go out"),
+    body: "Sent after payment.\n\nNo copy to support.",
+  });
+  append({ type: "accepted", id: "edited" });
+  append({
+    type: "proposed",
+    id: "edited",
+    title: "Receipts go out at once",
+    ops: [
+      { tag: "elaborated", old: "Sent after payment.", new: "Sent within a minute." },
+      { tag: "removed", old: "No copy to support." },
+      { tag: "new", new: "A copy goes to support." },
+    ],
+  });
+  await page.goto("/v/map/edited");
+  const hero = page.locator('[data-part="hero"]');
+  await expect(hero).toHaveAttribute("data-pending", "edit");
+  await expect(hero.locator('h1 ins[data-change="added"]')).toContainText("at once");
+  await expect(hero.locator('[data-block="added"] ins')).toContainText("A copy goes to support.");
+  await expect(hero.locator('[data-block="elaborated"] ins')).toContainText("within a minute");
+  await expect(hero.locator('[data-block="removed"] del')).toContainText("No copy to support.");
+  await expect(hero.locator("h1 del")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/proposal-marks.png` });
+  append({ type: "proposal_discarded", id: "edited" });
+  await expect(hero).not.toHaveAttribute("data-pending", /.+/);
+});
+
+test("a ✓ on a pending removal takes the card out of the map", async ({ page }) => {
+  append(card("doomed", "receipts", "A doomed card"), { type: "accepted", id: "doomed" });
+  append({ type: "removal_proposed", id: "doomed" });
+  await page.goto("/v/map/doomed");
+  const hero = page.locator('[data-part="hero"]');
+  await expect(hero).toHaveAttribute("data-pending", "removal");
+  await page.screenshot({ path: `${SHOTS}/pending-removal.png` });
+  await hero.getByRole("button", { name: "Accept the removal" }).click();
+  await expect(page).toHaveURL(/\/v\/map\/receipts$/);
+  await expect(page.getByRole("link", { name: "A doomed card" })).toHaveCount(0);
+});
+
+test("a ✕ on a card with children, answered only the card, moves the children up", async ({
+  page,
+}) => {
+  append(card("mid", "receipts", "A middle card"), { type: "accepted", id: "mid" });
+  append(card("kid", "mid", "A kid card"), { type: "accepted", id: "kid" });
+  await page.goto("/v/map/mid");
+  const hero = page.locator('[data-part="hero"]');
+  await hero.getByRole("button", { name: "Remove" }).click();
+  await expect(page.locator('[data-answer="subtree"]')).toContainText("2 cards");
+  await expect(page.locator('[data-answer="only"]')).toContainText("1 child");
+  await page.screenshot({ path: `${SHOTS}/remove-confirm.png` });
+  await page.locator('[data-answer="only"]').click();
+  await expect(page).toHaveURL(/\/v\/map\/receipts$/);
+  await expect(page.getByRole("link", { name: "A kid card" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "A middle card" })).toHaveCount(0);
+});
+
+test("a write request without the token is refused", async ({ page, request }) => {
+  await page.goto("/v/map/receipts");
+  const refused = await request.post("/api/remove/receipts", { data: { reparent: false } });
+  expect(refused.status()).toBe(403);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("receipt");
+});

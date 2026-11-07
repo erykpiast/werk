@@ -82,3 +82,16 @@ describe("notes", () => {
     expect(renderCard(map, "s")).not.toContain("Notes");
   });
 });
+
+describe("a pending link reason", () => {
+  test("shows the old reason struck and the new one marked on the depends_on row", () => {
+    const map = example();
+    (map.nodes.get("i") as { pending?: unknown }).pending = {
+      links: { s: "Counts seats and plans" },
+    };
+    const html = renderCard(map, "i") as string;
+    expect(html).toContain("data-pending-reason");
+    expect(html).toContain('<del data-change="removed">Counts seats</del>');
+    expect(html).toContain('<ins data-change="added">Counts seats and plans</ins>');
+  });
+});

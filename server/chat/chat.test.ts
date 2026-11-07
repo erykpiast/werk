@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { noStore } from "../../test/no-store";
 import { freshProject } from "../../test/project";
 import { foldLog } from "../map/fold";
 import { routes } from "../routes/router";
@@ -416,7 +417,10 @@ describe("the routes", () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog("") }, routes),
+      fetch: makeHandler(
+        { project: "p", pid: 1, live, read: () => foldLog(""), store: noStore },
+        routes,
+      ),
     });
     closers.push(() => {
       live.close();

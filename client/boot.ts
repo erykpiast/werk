@@ -1,5 +1,6 @@
 // Starts the client: the project name and the first place, found before the first draw.
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
+import type { WriteResult } from "./card-actions";
 import type { HeaderIndex } from "./header-index";
 import { type Place, pathOf, readPathOf, startPlace, storageKey } from "./place";
 import type { Read } from "./view-reader";
@@ -33,4 +34,37 @@ export async function loadIndex(get: typeof fetch = fetch): Promise<HeaderIndex>
   const res = await get("/api/index", { headers: { accept: "application/json" } });
   if (res.status !== 200) throw new Error(`the index read failed: ${res.status}`);
   return (await res.json()) as HeaderIndex;
+}
+
+/** The server's token, from the meta tag of the page. See #proj-serve-trust. */
+export function tokenOf(doc: Pick<Document, "querySelector">): string {
+  return doc.querySelector('meta[name="werk-token"]')?.getAttribute("content") ?? "";
+}
+
+export const TOKEN_HEADER = "x-werk-token";
+
+/** Sends a write of the page with the token and reads the server's answer. See #ui-page-writes. */
+export async function sendWrite(
+  token: string,
+  path: string,
+  body?: unknown,
+  post: typeof fetch = fetch,
+): Promise<WriteResult> {
+  const res = await post(path, {
+    method: "POST",
+    headers: {
+      [TOKEN_HEADER]: token,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (res.ok) return { ok: true };
+  let error = `the write failed: ${res.status}`;
+  try {
+    const answer = (await res.json()) as { error?: unknown };
+    if (typeof answer.error === "string") error = answer.error;
+  } catch {
+    // The answer holds no JSON, so the status stays the message.
+  }
+  return { ok: false, error };
 }
