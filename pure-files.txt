@@ -20,3 +20,7 @@ server/map/thread.ts
 server/map/events/accepted.ts
 server/map/events/discarded.ts
 server/serve/trust.ts
+server/chat/open-card.ts
+server/chat/turns.ts
+server/chat/stream.ts
+server/chat/launch-args.ts

@@ -1,24 +1,31 @@
 // What the server holds across a hot reload: the token and the live channel, with the log watcher
-// that feeds it. See #proj-serve-trust and #map-views-read.
+// that feeds it, and the chat conversation. See #proj-serve-trust, #map-views-read and #chat.
 import { join } from "node:path";
+import { type Chat, type ChatOptions, makeChat } from "../chat/chat";
 import { LOG_FILE } from "../map/store";
 import { type Channel, makeChannel } from "./channel";
 import { watchLog } from "./log-watcher";
 import { makeToken } from "./trust";
 
-export type Live = { token: string; channel: Channel; close: () => void };
+export type Live = { token: string; channel: Channel; chat: Chat; close: () => void };
+
+/** The serve flags that reach the chat agent. */
+export type ChatFlags = Pick<ChatOptions, "allow" | "fresh" | "env">;
 
 /** The event kind that tells a page the log grew. It carries no data. */
 export const MAP_CHANGED = "map-changed";
 
-/** Makes the token and the channel, and starts to watch the log before any connection. */
-export function startLive(mapDir: string): Live {
+/** Makes the token, the channel and the chat, and starts to watch the log before any connection. */
+export function startLive(mapDir: string, flags: ChatFlags = {}): Live {
   const channel = makeChannel();
   const watcher = watchLog(join(mapDir, LOG_FILE), () => channel.send(MAP_CHANGED));
+  const chat = makeChat({ mapDir, send: channel.send, ...flags });
   return {
     token: makeToken(),
     channel,
+    chat,
     close() {
+      chat.close();
       watcher.close();
       channel.close();
     },

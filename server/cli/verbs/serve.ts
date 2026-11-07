@@ -61,6 +61,10 @@ register({
         mapDir,
         port,
         parentPid,
+        chat: {
+          fresh: call.flags.new === "true",
+          ...(call.flags.allow === undefined ? {} : { allow: call.flags.allow }),
+        },
         handler: (live) => makeHandler({ project, pid: process.pid, live }),
       });
     } catch (error) {

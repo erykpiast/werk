@@ -1,6 +1,6 @@
 // The guard on the global object: the listening server, its port and its children outlive a hot
 // reload, and a reload only swaps in the new request handler. See #how-runtime-swap.
-import { type Live, startLive } from "./live";
+import { type ChatFlags, type Live, startLive } from "./live";
 import { isAlive, type Lock, takeLock } from "./lock";
 
 /** The server could not listen on its port. */
@@ -26,6 +26,8 @@ export type StartOptions = {
   port: number;
   /** Builds the request handler; a reload builds it again from the new modules. */
   handler: (live: Live) => Handler;
+  /** The serve flags for the chat agent. */
+  chat?: ChatFlags;
   /** The process id of the parent to watch, when a parent started this server. */
   parentPid?: number;
 };
@@ -43,7 +45,7 @@ export async function startOrReuse(options: StartOptions): Promise<number> {
   }
 
   const lock = await takeLock(options.mapDir);
-  const live = startLive(options.mapDir);
+  const live = startLive(options.mapDir, options.chat);
   let server: ReturnType<typeof Bun.serve>;
   try {
     server = Bun.serve({
