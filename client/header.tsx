@@ -120,7 +120,9 @@ export function Crumbs(props: { index: HeaderIndex; card: string | undefined; wi
       >
         {hidden ? (
           <>
-            <span data-part="crumb-ellipsis" className="text-muted">
+            <Crumb segment={path[0] as Segment} last={false} />
+            <Separator />
+            <span data-part="crumb-ellipsis" className="shrink-0 text-muted">
               …
             </span>
             <Separator />

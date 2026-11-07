@@ -294,7 +294,8 @@ test("the header shows the breadcrumbs and the counts, and reads the index with 
   const crumbs = host.querySelector('[data-part="crumbs"]') as HTMLElement;
   expect(crumbs.textContent).toContain("…");
   expect(crumbs.querySelector('[data-part="scope-card"]')?.textContent).toBe("Gamma");
-  expect(crumbs.querySelectorAll('a[data-part="crumb"]').length).toBe(1);
+  expect(crumbs.querySelectorAll('a[data-part="crumb"]').length).toBe(2);
+  expect(crumbs.querySelector('a[data-part="crumb"]')?.textContent).toBe("Home");
   expect(reads).toBe(1);
   await act(async () => app.handlers.current?.onChange());
   expect(reads).toBe(2);
