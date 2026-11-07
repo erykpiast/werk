@@ -1,6 +1,6 @@
 // Sub-card and option tiles, drawn by the shared component. See #ui-subcards and #ui-marks.
 // A tile is one link, so nothing inside it is a link.
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type TileProps, TileSection } from "../../client/cards/tile";
 import type { MapState, Node } from "../map/fold";
@@ -43,30 +43,40 @@ function ordered(nodes: Node[]): Node[] {
   return [...nodes.filter((n) => !n.ghost), ...nodes.filter((n) => n.ghost)];
 }
 
-function section(part: string, heading: string, nodes: Node[], map: MapState): string {
-  if (nodes.length === 0) return "";
+function section(
+  part: string,
+  heading: string,
+  nodes: Node[],
+  map: MapState,
+): ReactElement | undefined {
+  if (nodes.length === 0) return undefined;
   const proposed = nodes.filter((n) => n.ghost).length;
   const count = proposed === 0 ? `${nodes.length}` : `${nodes.length}, ${proposed} proposed`;
-  return renderToStaticMarkup(
-    createElement(TileSection, {
-      part,
-      heading: `${heading} (${count})`,
-      tiles: ordered(nodes).map((n) => tileProps(map, n)),
-    }),
-  );
+  return createElement(TileSection, {
+    key: part,
+    part,
+    heading: `${heading} (${count})`,
+    tiles: ordered(nodes).map((n) => tileProps(map, n)),
+  });
 }
 
 /** The sub-cards of a card as tiles. */
-export function renderSubCards(map: MapState, id: string): string {
+export function subCardsElement(map: MapState, id: string): ReactElement | undefined {
   const list = [...map.nodes.values()].filter((n) => n.kind === "card" && n.parent === id);
   return section("sub-cards", "Sub-cards", list, map);
 }
 
 /** The options weighed against a card, in the same tile. */
-export function renderOptions(map: MapState, id: string): string {
+export function optionsElement(map: MapState, id: string): ReactElement | undefined {
   const list = map.links
     .filter((l) => l.type === "alternative_to" && l.to === id)
     .map((l) => map.nodes.get(l.from))
     .filter((n): n is Node => n !== undefined && n.kind === "option");
   return section("options", "Options", list, map);
 }
+
+const html = (element: ReactElement | undefined) =>
+  element === undefined ? "" : renderToStaticMarkup(element);
+
+export const renderSubCards = (map: MapState, id: string): string => html(subCardsElement(map, id));
+export const renderOptions = (map: MapState, id: string): string => html(optionsElement(map, id));

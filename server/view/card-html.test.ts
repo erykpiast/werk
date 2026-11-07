@@ -30,7 +30,7 @@ describe("renderCard", () => {
 
   test("a card page links its parent and escapes its body", () => {
     const html = renderCard(map, "b") as string;
-    expect(html).toContain('Up: <a href="/map/a">A</a>');
+    expect(html).toContain('Up: <a href="/map/a"><span>A</span></a>');
     expect(html).toMatch(/data-part="body"[^>]*><p>x &amp; y<\/p>/);
     expect(html).not.toContain("Sub-cards");
   });
@@ -43,7 +43,7 @@ describe("renderCard", () => {
   test("the not-found page names the id, escaped, and links the home", () => {
     const html = renderNotFound("<x>");
     expect(html).toContain("Card not found");
-    expect(html).toContain("<code>&lt;x&gt;</code>");
+    expect(html).toContain(">&lt;x&gt;</code>");
     expect(html).toContain('href="/map"');
   });
 });
@@ -58,21 +58,21 @@ describe("renderHome", () => {
     const html = renderHome(map);
     expect(html.indexOf('data-root="what"')).toBeLessThan(html.indexOf('data-root="how"'));
     expect(html).toContain("1 card<");
-    expect(html).toContain('<a href="/map/a">A</a>');
-    expect(html).toContain('<a href="/map/r">R</a>');
+    expect(html).toMatch(/<a [^>]*\bhref="\/map\/a"/);
+    expect(html).toMatch(/<a [^>]*\bhref="\/map\/r"/);
   });
 
   test("with no children under how, the right column shows only that card", () => {
     const map = buildMap([{ type: "root_added", id: "how", title: "H", why: "h" }]);
     const how = renderHome(map).split('data-root="how"')[1] as string;
-    expect(how).toContain("H</a>");
-    expect(how).not.toContain("<ul>");
+    expect(how).toContain("H</span></a>");
+    expect(how).not.toContain('data-part="tiles"');
     expect(how).toContain("0 cards");
   });
 
   test("with no how card, the right column is empty", () => {
     const html = renderHome(buildMap());
-    expect(html).toContain('data-root="how"><p data-part="empty">');
+    expect(html).toMatch(/data-root="how"[^>]*><p data-part="empty"/);
   });
 });
 

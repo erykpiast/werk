@@ -3,6 +3,14 @@
 // only writes of the page.
 import { useState } from "react";
 import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 
 /** What the server says a card allows, read from the island's host element. */
 export type ActionsInfo = {
@@ -112,39 +120,44 @@ export function CardActions(props: {
           </Button>
         )}
       </div>
-      {confirming && (
-        <div
-          data-part="confirm"
-          role="alertdialog"
-          className="flex flex-col items-end gap-1 text-sm"
-        >
-          {info.children > 0 ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                data-answer="subtree"
-                disabled={busy}
-                onClick={() => remove(false)}
-              >
-                Remove the card and its whole subtree ({count(info.subtree, "card", "cards")})
-              </Button>
-              {lifted && info.parent && (
+      <Dialog open={confirming} onOpenChange={setConfirming} modal={false}>
+        <DialogContent inline data-part="confirm" className="mt-1 text-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {info.children > 0 ? "Remove this card?" : `Remove this ${info.remove}?`}
+            </DialogTitle>
+            <DialogDescription data-part="question">
+              {info.children > 0
+                ? `It has ${count(info.children, "child", "children")}.`
+                : "Nothing else is taken with it."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col items-stretch">
+            {info.children > 0 ? (
+              <>
                 <Button
                   type="button"
                   size="sm"
-                  data-answer="only"
+                  data-answer="subtree"
                   disabled={busy}
-                  onClick={() => remove(true)}
+                  onClick={() => remove(false)}
                 >
-                  Remove only the card and move {count(info.children, "child", "children")} up to{" "}
-                  {info.parent.title} (1 card)
+                  Remove the card and its whole subtree ({count(info.subtree, "card", "cards")})
                 </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <span data-part="question">Remove this {info.remove}?</span>
+                {lifted && info.parent && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-answer="only"
+                    disabled={busy}
+                    onClick={() => remove(true)}
+                  >
+                    Remove only the card and move {count(info.children, "child", "children")} up to{" "}
+                    {info.parent.title} (1 card)
+                  </Button>
+                )}
+              </>
+            ) : (
               <Button
                 type="button"
                 size="sm"
@@ -154,22 +167,22 @@ export function CardActions(props: {
               >
                 Remove
               </Button>
-            </>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            data-answer="cancel"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
-          >
-            Cancel
-          </Button>
-        </div>
-      )}
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-answer="cancel"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {error !== undefined && (
-        <span data-part="error" role="alert" className="text-sm text-red-700">
+        <span data-part="error" role="alert" className="text-sm text-mark-removal">
           {error}
         </span>
       )}

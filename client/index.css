@@ -30,23 +30,6 @@
     font-size: 0.875rem;
     margin-bottom: 0.5rem;
   }
-  .view [data-view="home"] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-  }
-  /* A proposal draws on the words: a new word is blue, a removed word is red. See #align-diff-look. */
-  .view ins[data-change] {
-    background-color: var(--mark-proposed-bg);
-    text-decoration: none;
-  }
-  .view del[data-change] {
-    color: var(--mark-removal);
-    text-decoration: line-through;
-  }
-  .view [data-block="added"] ins[data-change] {
-    display: inline-block;
-  }
   .view [data-island="card-actions"] {
     position: absolute;
     top: 0.5rem;
@@ -58,28 +41,6 @@
   }
   .view [data-action="accept"][data-removal] {
     color: var(--mark-removal);
-  }
-
-  .view [data-part="link-row"] {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
-    list-style: none;
-  }
-  .view [data-part="link-row"][data-held] {
-    border: 1px dashed var(--ring);
-  }
-  .view [data-part="reason"],
-  .view [data-part="evidence-text"],
-  .view [data-part="pending"] {
-    font-size: 0.875rem;
-    color: var(--muted);
-  }
-  .view [data-part="trace"] {
-    white-space: pre-wrap;
-  }
-  .view [data-part="note"][data-earlier] {
-    opacity: 0.6;
   }
 }
 

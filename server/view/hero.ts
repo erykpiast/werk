@@ -1,5 +1,5 @@
 // The hero box of the open card, drawn by the shared component. See #ui-card-hero and #ui-marks.
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Hero } from "../../client/cards/hero";
 import type { MapState, Node } from "../map/fold";
@@ -22,32 +22,34 @@ function bodyHtml(map: MapState, node: Node): string {
   return node.body === "" ? "" : renderText(map, node.body);
 }
 
-export function renderHero(map: MapState, node: Node): string {
+export function heroElement(map: MapState, node: Node): ReactElement {
   const look = lookOf(map, node);
   const pending = node.pending;
-  return renderToStaticMarkup(
-    createElement(Hero, {
-      box: boxOf(node, look),
-      icon: iconOf(node),
-      id: node.id,
-      kind: node.kind,
-      status: node.status,
-      stale: look.stale,
-      postponed: look.postponed,
-      paused: look.paused,
-      proposed: look.proposed || look.pending !== undefined,
-      unchallenged: look.unchallenged,
-      who: look.who,
-      // The heading shrinks with depth to the third level.
-      depth: Math.min(ancestors(map, node.id).length, 2),
-      titleHtml: line(pending?.title, node.title),
-      whyHtml:
-        pending?.why === undefined || pending.why === node.why
-          ? renderText(map, node.why)
-          : markedLine(node.why, pending.why),
-      bodyHtml: bodyHtml(map, node),
-      actions: actionsElement(map, node),
-      counts: countsElement(map, node.id),
-    }),
-  );
+  return createElement(Hero, {
+    box: boxOf(node, look),
+    icon: iconOf(node),
+    id: node.id,
+    kind: node.kind,
+    status: node.status,
+    stale: look.stale,
+    postponed: look.postponed,
+    paused: look.paused,
+    proposed: look.proposed || look.pending !== undefined,
+    unchallenged: look.unchallenged,
+    who: look.who,
+    // The heading shrinks with depth to the third level.
+    depth: Math.min(ancestors(map, node.id).length, 2),
+    titleHtml: line(pending?.title, node.title),
+    whyHtml:
+      pending?.why === undefined || pending.why === node.why
+        ? renderText(map, node.why)
+        : markedLine(node.why, pending.why),
+    bodyHtml: bodyHtml(map, node),
+    actions: actionsElement(map, node),
+    counts: countsElement(map, node.id),
+  });
+}
+
+export function renderHero(map: MapState, node: Node): string {
+  return renderToStaticMarkup(heroElement(map, node));
 }

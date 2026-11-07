@@ -104,9 +104,15 @@ test("a card with a pending change draws it in place: new words marked, removed 
   const html = hero(map, "a");
   expect(html).toContain('data-pending="edit"');
   expect(html).toContain('data-tag="proposed"');
-  expect(html).toContain('<ins data-change="added"> changed</ins>');
-  expect(html).toContain('<del data-change="removed">two</del>');
-  expect(html).toContain('<del data-change="removed">w</del><ins data-change="added">w2</ins>');
+  expect(html).toContain(
+    '<ins data-change="added" class="bg-mark-proposed-bg no-underline"> changed</ins>',
+  );
+  expect(html).toContain(
+    '<del data-change="removed" class="text-mark-removal line-through">two</del>',
+  );
+  expect(html).toContain(
+    '<del data-change="removed" class="text-mark-removal line-through">w</del><ins data-change="added" class="bg-mark-proposed-bg no-underline">w2</ins>',
+  );
 });
 
 test("a pending removal draws red and the hero holds the card actions host", () => {

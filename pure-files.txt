@@ -87,3 +87,10 @@ client/cards/count-line.tsx
 client/cards/kill-row.tsx
 client/cards/hero.tsx
 client/cards/html.tsx
+client/cards/diff.tsx
+client/cards/link-row.tsx
+client/cards/mark-explain.tsx
+client/cards/note-thread.tsx
+client/cards/home.tsx
+client/cards/not-found.tsx
+client/cards/page.tsx

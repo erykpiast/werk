@@ -10,7 +10,7 @@ describe("renderNotes", () => {
 
   test("a note renders with live references, by its author, in log order", () => {
     const html = renderNotes(map, "i");
-    expect(html).toContain("<h2>Notes</h2>");
+    expect(html).toContain(">Notes</h2>");
     expect(html).toContain('href="/map/s"');
     expect(html.indexOf("Agent")).toBeLessThan(html.indexOf("You"));
   });

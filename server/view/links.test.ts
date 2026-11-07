@@ -15,12 +15,12 @@ function example() {
 describe("neighbour lists", () => {
   test("the page of I shows Refines app and Depends on S with the reason on the link", () => {
     const html = renderCard(example(), "i") as string;
-    expect(html).toContain("<h2>Refines</h2>");
+    expect(html).toContain(">Refines</h2>");
     expect(html).toContain('href="/map/app"');
-    expect(html).toContain("<h2>Depends on</h2>");
-    expect(html).toContain('data-part="reason">Counts seats');
+    expect(html).toContain(">Depends on</h2>");
+    expect(html).toMatch(/data-part="reason"[^>]*>Counts seats/);
     expect(html).toContain("Counts seats");
-    expect(renderCard(example(), "s")).toContain("<h2>Depend on this card</h2>");
+    expect(renderCard(example(), "s")).toContain(">Depend on this card</h2>");
   });
 
   test("an empty list is left out, so no evidence means no Evidence heading", () => {
@@ -75,7 +75,7 @@ describe("notes", () => {
     map.markers.push({ id: "i", seq: 2 });
     map.notes.push({ seq: 3, id: "i", by: "person", text: "later" });
     const html = renderCard(map, "i") as string;
-    expect(html).toContain("<h2>Notes</h2>");
+    expect(html).toContain(">Notes</h2>");
     expect(html).toContain('href="/map/s"');
     expect(html).toContain('data-part="marker"');
     expect(html).toContain("data-earlier");
@@ -91,7 +91,11 @@ describe("a pending link reason", () => {
     };
     const html = renderCard(map, "i") as string;
     expect(html).toContain("data-pending-reason");
-    expect(html).toContain('<del data-change="removed">Counts seats</del>');
-    expect(html).toContain('<ins data-change="added">Counts seats and plans</ins>');
+    expect(html).toContain(
+      '<del data-change="removed" class="text-mark-removal line-through">Counts seats</del>',
+    );
+    expect(html).toContain(
+      '<ins data-change="added" class="bg-mark-proposed-bg no-underline">Counts seats and plans</ins>',
+    );
   });
 });

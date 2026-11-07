@@ -1,73 +1,79 @@
 // The server-rendered HTML of the map views. See #ui-card-page, #ui-home and #how-stack-islands.
-// A view is a fragment for the view slot: no script, so it never hydrates.
-import type { MapState, Node } from "../map/fold";
+// A view is a fragment for the view slot: no script, so it never hydrates. Every part is drawn by
+// a shared presentational component; this file picks what each one shows.
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Home, type HomeColumnProps } from "../../client/cards/home";
+import { NotFound } from "../../client/cards/not-found";
+import { CardPage, UpLink } from "../../client/cards/page";
+import type { MapState } from "../map/fold";
 import { rollup } from "../map/rollup";
 import { viewPath } from "./address";
-import { renderHero } from "./hero";
-import { escapeHtml } from "./html";
-import { renderKill } from "./kill";
-import { renderLinks } from "./links";
-import { renderNotes } from "./notes";
-import { renderLine } from "./text";
-import { renderOptions, renderSubCards } from "./tiles";
-
-const link = (id: string, text: string) =>
-  `<a href="${escapeHtml(viewPath(id))}">${renderLine(text)}</a>`;
-
-function children(map: MapState, id: string): Node[] {
-  return [...map.nodes.values()].filter(
-    (node) => node.kind === "card" && !node.ghost && node.parent === id,
-  );
-}
+import { countsElement } from "./counts";
+import { heroElement } from "./hero";
+import { killElement } from "./kill";
+import { linksElement } from "./links";
+import { boxOf, iconOf, lookOf } from "./look";
+import { notesElement } from "./notes";
+import { renderLine, renderText } from "./text";
+import { optionsElement, subCardsElement, tileProps } from "./tiles";
 
 /** The page of one card, or undefined when the map holds no node with that id. */
 export function renderCard(map: MapState, id: string): string | undefined {
   const node = map.nodes.get(id);
   if (!node) return undefined;
+  const parent = node.parent === undefined ? undefined : map.nodes.get(node.parent);
   const up =
     node.parent === undefined
-      ? ""
-      : `<p data-part="parent">Up: ${link(node.parent, map.nodes.get(node.parent)?.title ?? node.parent)}</p>`;
-  return (
-    `<article data-view="card" data-card="${escapeHtml(node.id)}">` +
-    up +
-    renderHero(map, node) +
-    renderKill(map, node) +
-    renderSubCards(map, node.id) +
-    renderOptions(map, node.id) +
-    renderLinks(map, node) +
-    renderNotes(map, node.id) +
-    "</article>"
+      ? undefined
+      : createElement(UpLink, {
+          href: viewPath(node.parent),
+          titleHtml: renderLine(parent?.title ?? node.parent),
+        });
+  const children = createElement(
+    Fragment,
+    null,
+    heroElement(map, node),
+    killElement(map, node),
+    subCardsElement(map, node.id),
+    optionsElement(map, node.id),
+    linksElement(map, node),
+    notesElement(map, node.id),
   );
+  return renderToStaticMarkup(createElement(CardPage, { id: node.id, up, children }));
 }
 
 /** The page that says the map holds no card with the id. */
 export function renderNotFound(id: string): string {
-  return (
-    `<article data-view="not-found"><h1>Card not found</h1>` +
-    `<p>The map holds no card <code>${escapeHtml(id)}</code>.</p>` +
-    `<p><a href="${escapeHtml(viewPath())}">Back to the home</a></p></article>`
-  );
+  return renderToStaticMarkup(createElement(NotFound, { id, home: viewPath() }));
 }
 
-function column(map: MapState, id: string): string {
+function column(map: MapState, id: string): HomeColumnProps {
   const node = map.nodes.get(id);
-  if (!node)
-    return `<section data-root="${id}"><p data-part="empty">No ${id} card yet.</p></section>`;
-  const { cards } = rollup(map, id);
-  const list = children(map, id);
-  const items = list.map((child) => `<li>${link(child.id, child.title)}</li>`).join("");
-  return (
-    `<section data-root="${id}">` +
-    `<h2>${link(node.id, node.title)}</h2>` +
-    `<div data-part="why">${renderLine(node.why)}</div>` +
-    `<p data-part="count">${cards} ${cards === 1 ? "card" : "cards"}</p>` +
-    (list.length === 0 ? "" : `<ul>${items}</ul>`) +
-    "</section>"
+  if (!node) return { root: id, tiles: [] };
+  const look = lookOf(map, node);
+  const children = [...map.nodes.values()].filter(
+    (n) => n.kind === "card" && !n.ghost && n.parent === id,
   );
+  return {
+    root: id,
+    card: {
+      box: boxOf(node, look),
+      icon: iconOf(node),
+      href: viewPath(node.id),
+      titleHtml: renderLine(node.title),
+      titleText: node.title,
+      whyHtml: renderText(map, node.why),
+      cards: rollup(map, id).cards,
+      counts: countsElement(map, id),
+    },
+    tiles: children.map((child) => tileProps(map, child)),
+  };
 }
 
 /** The home: the requirements and the build rules in two columns. */
 export function renderHome(map: MapState): string {
-  return `<div data-view="home">${column(map, "what")}${column(map, "how")}</div>`;
+  return renderToStaticMarkup(
+    createElement(Home, { columns: [column(map, "what"), column(map, "how")] }),
+  );
 }

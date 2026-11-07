@@ -1,6 +1,6 @@
 // The kill criteria of a card, one row each, drawn by the shared component.
 // See #ui-kill-rows and #map-kill. v0 watches no criterion, so a row shows its recorded state.
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type KillRowProps, KillSection } from "../../client/cards/kill-row";
 import type { Criterion, MapState, Node } from "../map/fold";
@@ -72,12 +72,17 @@ const SUGGESTED: KillRowProps = {
 };
 
 /** The section after the hero, or nothing for a node that is not a card. */
-export function renderKill(map: MapState, node: Node): string {
-  if (node.kind !== "card" || node.ghost) return "";
+export function killElement(map: MapState, node: Node): ReactElement | undefined {
+  if (node.kind !== "card" || node.ghost) return undefined;
   const criteria = node.kill ?? [];
   const rows =
     criteria.length > 0
       ? criteria.map((criterion) => row(map, criterion))
       : [node.status === "decided" ? NONE : SUGGESTED];
-  return renderToStaticMarkup(createElement(KillSection, { rows }));
+  return createElement(KillSection, { rows });
+}
+
+export function renderKill(map: MapState, node: Node): string {
+  const element = killElement(map, node);
+  return element === undefined ? "" : renderToStaticMarkup(element);
 }

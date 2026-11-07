@@ -9,8 +9,25 @@ export const DialogClose = DialogPrimitive.Close;
 export function DialogContent({
   className,
   children,
+  inline,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content>) {
+}: ComponentProps<typeof DialogPrimitive.Content> & {
+  /** Draws in place, inside its parent, with no overlay: a confirmation that stays inside a card. */
+  inline?: boolean;
+}) {
+  if (inline) {
+    return (
+      <DialogPrimitive.Content
+        className={cn(
+          "grid w-full max-w-sm gap-2 rounded-md border border-border bg-surface p-3 text-fg shadow-md outline-none",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    );
+  }
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-fg/30" />

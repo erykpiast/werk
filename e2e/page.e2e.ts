@@ -282,3 +282,27 @@ test("the view slot holds no script for the hero, the kill rows or the tiles", a
   await expect(page.locator('[data-slot="view"] script')).toHaveCount(0);
   await expect(page.locator('[data-slot="view"] [data-icon="open"]').first()).toBeVisible();
 });
+
+test("the home and a card with a pending proposal are saved as screenshots in both themes", async ({
+  page,
+}) => {
+  append({ ...card("shot", "receipts", "Receipts go out"), body: "Sent after payment." });
+  append({ type: "accepted", id: "shot" });
+  append({
+    type: "proposed",
+    id: "shot",
+    title: "Receipts go out at once",
+    ops: [{ tag: "elaborated", old: "Sent after payment.", new: "Sent within a minute." }],
+  });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/map");
+    await expect(page.locator('[data-view="home"]')).toBeVisible();
+    await expect(page.locator('[data-root="what"] [data-part="root"]')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/home-${scheme}.png` });
+    await page.goto("/map/shot");
+    await expect(page.locator('[data-part="hero"]')).toHaveAttribute("data-pending", "edit");
+    await expect(page.locator('[data-part="hero"] ins[data-change="added"]').first()).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/proposal-${scheme}.png` });
+  }
+});

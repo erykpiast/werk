@@ -65,7 +65,18 @@ export function Tile(props: TileProps) {
   );
 }
 
-/** A section of tiles under a heading that gives their count. Tiles fill as many columns as fit. */
+/** Tiles fill as many columns as fit. */
+export function TileGrid({ tiles }: { tiles: TileProps[] }) {
+  return (
+    <div data-part="tiles" className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
+      {tiles.map((tile) => (
+        <Tile key={tile.id} {...tile} />
+      ))}
+    </div>
+  );
+}
+
+/** A section of tiles under a heading that gives their count. */
 export function TileSection({
   part,
   heading,
@@ -78,11 +89,7 @@ export function TileSection({
   return (
     <section data-part={part}>
       <h2 className="mb-2 mt-4 text-[13px] font-semibold">{heading}</h2>
-      <div data-part="tiles" className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
-        {tiles.map((tile) => (
-          <Tile key={tile.id} {...tile} />
-        ))}
-      </div>
+      <TileGrid tiles={tiles} />
     </section>
   );
 }
