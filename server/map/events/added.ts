@@ -52,8 +52,9 @@ export const added: EventType = {
     if (parent !== undefined) return `a${kind === "option" ? "n" : ""} ${kind} takes no parent`;
     return undefined;
   },
-  apply(map, event) {
+  apply(map, event, line = 0) {
     const id = event.id as string;
+    if (map.gone.delete(id)) map.markers.push({ seq: line, id });
     const text = (field: string) => (typeof event[field] === "string" ? event[field] : undefined);
     const optional = (key: string, field: string) => {
       const value = text(field);

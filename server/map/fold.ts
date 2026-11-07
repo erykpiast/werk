@@ -38,8 +38,20 @@ export type Link = { from: string; to: string; type: LinkType; why: string };
 /** One note on the thread of a card id. `seq` is the line of the log that holds it. */
 export type Note = { seq: number; id: string; by: "agent" | "person"; text: string };
 
-/** The folded map. Nodes and notes keep the order of the log; links keep the order they were made. */
-export type MapState = { nodes: Map<string, Node>; links: Link[]; notes: Note[] };
+/** The place in a thread where a discarded id was proposed again. `seq` is the log line of the new add. */
+export type Marker = { seq: number; id: string };
+
+/**
+ * The folded map. Nodes and notes keep the order of the log; links keep the order they were made.
+ * `gone` holds the ids a discard took out, so the next add of one of them puts a marker in its thread.
+ */
+export type MapState = {
+  nodes: Map<string, Node>;
+  links: Link[];
+  notes: Note[];
+  markers: Marker[];
+  gone: Set<string>;
+};
 
 export type EventType = {
   type: string;
@@ -66,7 +78,7 @@ export function clearEventTypes(): void {
 }
 
 export function emptyMap(): MapState {
-  return { nodes: new Map(), links: [], notes: [] };
+  return { nodes: new Map(), links: [], notes: [], markers: [], gone: new Set() };
 }
 
 /** The rule that an event breaks against the map, or undefined. Used by the fold and by a write. */

@@ -1,5 +1,6 @@
 // Prints the notes of the person and the agent, oldest first. See #agents-cli-convos.
 import type { Note } from "../../map/fold";
+import { aboutEarlierWords } from "../../map/thread";
 import { Refused, register } from "../registry";
 
 const DEFAULT_COUNT = 20;
@@ -10,8 +11,8 @@ function count(value: string | undefined, flag: string, fallback: number): numbe
   return Number(value);
 }
 
-export function formatNote(note: Note): string {
-  return `${note.seq} #${note.id} ${note.by}: ${note.text}`;
+export function formatNote(note: Note, earlier = false): string {
+  return `${note.seq} #${note.id} ${note.by}: ${note.text}${earlier ? " (about earlier words)" : ""}`;
 }
 
 register({
@@ -26,7 +27,7 @@ register({
     const limit = count(call.flags.n, "n", DEFAULT_COUNT);
     const { map } = ctx.read();
     for (const note of map.notes.filter((n) => n.seq > since).slice(0, limit)) {
-      io.out(formatNote(note));
+      io.out(formatNote(note, aboutEarlierWords(map, note)));
     }
     return 0;
   },
