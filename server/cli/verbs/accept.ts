@@ -1,5 +1,8 @@
 // Makes a ghost real, or commits a pending change, with its ghost parents and attachments.
-// See #agents-cli-propose, #map-ghost-carry and #map-frozen.
+// See #agents-cli-propose, #map-ghost-carry and #map-frozen. An amend that marks cards starts a
+// reviewer in the background (#map-review-start).
+import { dirname } from "node:path";
+import { startReviewer } from "../../agent/reviewer";
 import { planAccept } from "../../map/accept";
 import { staleMarks } from "../../map/marks";
 import { Refused, register } from "../registry";
@@ -21,6 +24,14 @@ register({
     );
     for (const mark of marked)
       io.out(`  #${mark.card} is stale: review it with werk show ${mark.card}`);
+    if (marked.length > 0) {
+      startReviewer({
+        mapDir: ctx.map.dir,
+        projectDir: dirname(ctx.map.dir),
+        changed: id,
+        marked: [...new Set(marked.map((mark) => mark.card))],
+      });
+    }
     return 0;
   },
 });
