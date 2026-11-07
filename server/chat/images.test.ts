@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freshProject } from "../../test/project";
 import { foldLog } from "../map/fold";
+import { openStore } from "../map/store";
 import { routes } from "../routes/router";
 import { makeHandler } from "../serve/handler";
 import { startLive } from "../serve/live";
@@ -44,12 +45,13 @@ afterEach(() => {
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
-function serve() {
+async function serve() {
+  const store = await openStore(mapDir());
   const live = startLive(mapDir());
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog("") }, routes),
+    fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog(""), store }, routes),
   });
   closers.push(() => {
     live.close();
@@ -91,7 +93,7 @@ async function until(probe: () => boolean, ms = 8000) {
 
 describe("an uploaded image", () => {
   test("a PNG is stored under a new name in an attachments folder with its own ignore file", async () => {
-    const { upload } = serve();
+    const { upload } = await serve();
     const res = await upload(PNG);
     const { name } = (await res.json()) as { name: string };
     expect(res.status).toBe(200);
@@ -102,7 +104,7 @@ describe("an uploaded image", () => {
   });
 
   test("a text file is refused with its reason, whatever its name or claimed type", async () => {
-    const { upload } = serve();
+    const { upload } = await serve();
     const res = await upload(new File(["not an image"], "shot.png", { type: "image/png" }));
     expect(res.status).toBe(415);
     expect(((await res.json()) as { error: string }).error).toContain("not a PNG");
@@ -110,7 +112,7 @@ describe("an uploaded image", () => {
   });
 
   test("an image over 20 MB is refused", async () => {
-    const { upload } = serve();
+    const { upload } = await serve();
     const big = new Uint8Array(20 * 1024 * 1024 + 1);
     big.set(PNG);
     const res = await upload(big);
@@ -119,12 +121,12 @@ describe("an uploaded image", () => {
   });
 
   test("an upload without the token is refused", async () => {
-    const { upload } = serve();
+    const { upload } = await serve();
     expect((await upload(PNG, "")).status).toBe(403);
   });
 
   test("a stored image is served by its plain name, and nothing else is", async () => {
-    const { upload, base } = serve();
+    const { upload, base } = await serve();
     const { name } = (await (await upload(PNG)).json()) as { name: string };
     const got = await fetch(`${base}/api/chat/image/${name}`);
     expect(got.status).toBe(200);
@@ -141,7 +143,7 @@ describe("an uploaded image", () => {
 
 describe("a send with images", () => {
   test("the agent hears one line per token that maps it to its stored path, and asks it to open", async () => {
-    const { upload, send } = serve();
+    const { upload, send } = await serve();
     const { name } = (await (await upload(PNG)).json()) as { name: string };
     const res = await send({
       text: "see [Image #1]",
@@ -157,7 +159,7 @@ describe("a send with images", () => {
   });
 
   test("a name the server never stored is refused and no agent starts", async () => {
-    const { send } = serve();
+    const { send } = await serve();
     for (const name of ["20260101-aaaaaaaaaaaa.png", "../log.jsonl", 7, undefined]) {
       const res = await send({ text: "x [Image #1]", turn: "t1", images: [{ n: 1, name }] });
       expect(res.status).toBe(400);
@@ -168,7 +170,7 @@ describe("a send with images", () => {
   });
 
   test("a bad images field is refused", async () => {
-    const { send } = serve();
+    const { send } = await serve();
     expect((await send({ text: "x", turn: "t1", images: "no" })).status).toBe(400);
     expect((await send({ text: "x", turn: "t1", images: [{ name: "a" }] })).status).toBe(400);
   });
