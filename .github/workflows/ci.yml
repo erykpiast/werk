@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: make all
+      - name: Start werk and request the served map
+        run: |
+          dir="$(mktemp -d)"
+          cd "$dir"
+          bun "$GITHUB_WORKSPACE/server/cli/main.ts" serve --port 4123 > serve.log 2>&1 &
+          for _ in $(seq 1 30); do
+            answer="$(curl -fsS http://127.0.0.1:4123/api/status || true)"
+            [ -n "$answer" ] && break
+            sleep 1
+          done
+          echo "$answer"
+          echo "$answer" | grep -q '"status":"ok"' || { cat serve.log; exit 1; }
