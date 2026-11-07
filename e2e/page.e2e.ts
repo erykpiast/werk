@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 const SHOTS = "test-results/screens";
 
 test("the home shows what and how in two columns", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const what = page.locator('[data-root="what"]');
   const how = page.locator('[data-root="how"]');
   await expect(what.getByRole("heading")).toContainText("requirements");
@@ -22,7 +22,7 @@ test("the home shows what and how in two columns", async ({ page }) => {
 test("a click on how opens its address with no page load, and Back returns to the home", async ({
   page,
 }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   await page.evaluate(() => {
     (window as unknown as { marker: string }).marker = "same-document";
   });
@@ -30,13 +30,13 @@ test("a click on how opens its address with no page load, and Back returns to th
     .locator('[data-root="how"]')
     .getByRole("link", { name: /build rules/ })
     .click();
-  await expect(page).toHaveURL(/\/v\/map\/how$/);
+  await expect(page).toHaveURL(/\/map\/how$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("build rules");
   await expect(page.getByRole("link", { name: "The client is React" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/card-how.png` });
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/v\/map$/);
+  await expect(page).toHaveURL(/\/map$/);
   await expect(page.locator('[data-view="home"]')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe(
     "same-document",
@@ -44,7 +44,7 @@ test("a click on how opens its address with no page load, and Back returns to th
 });
 
 test("an address with an unknown id shows the not-found page", async ({ page }) => {
-  await page.goto("/v/map/no-such-card");
+  await page.goto("/map/no-such-card");
   await expect(page.getByRole("heading", { name: "Card not found" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/not-found.png` });
 });
@@ -52,7 +52,7 @@ test("an address with an unknown id shows the not-found page", async ({ page }) 
 test("a reload of the bare address opens the last card that opened, with no draw of the home first", async ({
   page,
 }) => {
-  await page.goto("/v/map/checkout");
+  await page.goto("/map/checkout");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Checkout retries");
   await page.addInitScript(() => {
     new MutationObserver(() => {
@@ -62,7 +62,7 @@ test("a reload of the bare address opens the last card that opened, with no draw
     }).observe(document, { childList: true, subtree: true });
   });
   await page.goto("/");
-  await expect(page).toHaveURL(/\/v\/map\/checkout$/);
+  await expect(page).toHaveURL(/\/map\/checkout$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Checkout retries");
   expect(await page.evaluate(() => (window as unknown as { homeDrawn?: boolean }).homeDrawn)).toBe(
     undefined,
@@ -72,7 +72,7 @@ test("a reload of the bare address opens the last card that opened, with no draw
 test("on a card three levels down the breadcrumbs stay on one line, and the overlay shows the full path", async ({
   page,
 }) => {
-  await page.goto("/v/map/retry-delay");
+  await page.goto("/map/retry-delay");
   const crumbs = page.locator('[data-part="crumbs"]');
   await expect(crumbs.locator('[data-part="scope-card"]')).toHaveText(
     /The retry waits two seconds/,
@@ -86,13 +86,13 @@ test("on a card three levels down the breadcrumbs stay on one line, and the over
   await expect(overlay).toContainText("Home");
   await page.screenshot({ path: `${SHOTS}/crumbs-overlay.png` });
   await overlay.getByRole("link", { name: "Checkout retries a failed payment once" }).click();
-  await expect(page).toHaveURL(/\/v\/map\/checkout$/);
+  await expect(page).toHaveURL(/\/map\/checkout$/);
 });
 
 test("the header counts of what match the rollup, and the search opens a card by its id", async ({
   page,
 }) => {
-  await page.goto("/v/map/what");
+  await page.goto("/map/what");
   await expect(page.locator('[data-part="counts"] [data-count="cards"]')).toHaveText("3");
   const input = page.getByRole("combobox", { name: "Search the map" });
   await input.fill("#how");
@@ -100,7 +100,7 @@ test("the header counts of what match the rollup, and the search opens a card by
   await expect(first).toHaveAttribute("data-result", "how");
   await page.screenshot({ path: `${SHOTS}/search.png` });
   await input.press("Enter");
-  await expect(page).toHaveURL(/\/v\/map\/how$/);
+  await expect(page).toHaveURL(/\/map\/how$/);
   await input.fill("retr");
   await expect(page.locator("[data-result]")).toHaveCount(2);
 });
@@ -109,7 +109,7 @@ test("a card added to the log from outside shows with its count, with no reload"
   page,
 }) => {
   const log = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
-  await page.goto("/v/map/what");
+  await page.goto("/map/what");
   await page.evaluate(() => {
     (window as unknown as { marker: string }).marker = "same-document";
   });
@@ -128,7 +128,7 @@ test("a card added to the log from outside shows with its count, with no reload"
 test("a card page opens with the hero tags, then the kill row, the counts and the sub-card tile", async ({
   page,
 }) => {
-  await page.goto("/v/map/checkout");
+  await page.goto("/map/checkout");
   const hero = page.locator('[data-part="hero"]');
   await expect(hero.locator('[data-tag="id"]')).toHaveText("checkout");
   await expect(hero.locator('[data-tag="status"]')).toHaveText("open");
@@ -139,7 +139,7 @@ test("a card page opens with the hero tags, then the kill row, the counts and th
   const tile = page.locator("a.tile", { hasText: "The retry waits two seconds" });
   await expect(tile).toContainText("0 below");
   await tile.click();
-  await expect(page).toHaveURL(/\/v\/map\/retry-delay$/);
+  await expect(page).toHaveURL(/\/map\/retry-delay$/);
   await page.screenshot({ path: `${SHOTS}/card-page.png` });
 });
 
@@ -165,7 +165,7 @@ const stillSameDocument = (page: import("@playwright/test").Page) =>
 test("a ghost shows under its parent as a new card, and the ✓ makes it real with no reload", async ({
   page,
 }) => {
-  await page.goto("/v/map/receipts");
+  await page.goto("/map/receipts");
   await sameDocument(page);
   append(card("ghosty", "receipts", "A proposed card"));
   const tile = page.locator("a.tile[data-ghost]", { hasText: "A proposed card" });
@@ -200,7 +200,7 @@ test("a proposed change shows its changed words in blue and its removed words in
       { tag: "new", new: "A copy goes to support." },
     ],
   });
-  await page.goto("/v/map/edited");
+  await page.goto("/map/edited");
   const hero = page.locator('[data-part="hero"]');
   await expect(hero).toHaveAttribute("data-pending", "edit");
   await expect(hero.locator('h1 ins[data-change="added"]')).toContainText("at once");
@@ -216,12 +216,12 @@ test("a proposed change shows its changed words in blue and its removed words in
 test("a ✓ on a pending removal takes the card out of the map", async ({ page }) => {
   append(card("doomed", "receipts", "A doomed card"), { type: "accepted", id: "doomed" });
   append({ type: "removal_proposed", id: "doomed" });
-  await page.goto("/v/map/doomed");
+  await page.goto("/map/doomed");
   const hero = page.locator('[data-part="hero"]');
   await expect(hero).toHaveAttribute("data-pending", "removal");
   await page.screenshot({ path: `${SHOTS}/pending-removal.png` });
   await hero.getByRole("button", { name: "Accept the removal" }).click();
-  await expect(page).toHaveURL(/\/v\/map\/receipts$/);
+  await expect(page).toHaveURL(/\/map\/receipts$/);
   await expect(page.getByRole("link", { name: "A doomed card" })).toHaveCount(0);
 });
 
@@ -230,20 +230,20 @@ test("a ✕ on a card with children, answered only the card, moves the children 
 }) => {
   append(card("mid", "receipts", "A middle card"), { type: "accepted", id: "mid" });
   append(card("kid", "mid", "A kid card"), { type: "accepted", id: "kid" });
-  await page.goto("/v/map/mid");
+  await page.goto("/map/mid");
   const hero = page.locator('[data-part="hero"]');
   await hero.getByRole("button", { name: "Remove" }).click();
   await expect(page.locator('[data-answer="subtree"]')).toContainText("2 cards");
   await expect(page.locator('[data-answer="only"]')).toContainText("1 child");
   await page.screenshot({ path: `${SHOTS}/remove-confirm.png` });
   await page.locator('[data-answer="only"]').click();
-  await expect(page).toHaveURL(/\/v\/map\/receipts$/);
+  await expect(page).toHaveURL(/\/map\/receipts$/);
   await expect(page.getByRole("link", { name: "A kid card" })).toBeVisible();
   await expect(page.getByRole("link", { name: "A middle card" })).toHaveCount(0);
 });
 
 test("a write request without the token is refused", async ({ page, request }) => {
-  await page.goto("/v/map/receipts");
+  await page.goto("/map/receipts");
   const refused = await request.post("/api/remove/receipts", { data: { reparent: false } });
   expect(refused.status()).toBe(403);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("receipt");

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { freshProject } from "../../test/project";
 import { openStore } from "../map/store";
 import { makeHandler } from "../serve/handler";
@@ -43,7 +44,7 @@ test("the card read answers one card's HTML with its parent link", async () => {
   expect(res.headers.get("content-type")).toContain("text/html");
   const html = await res.text();
   expect(html).toContain(">Alpha</h1>");
-  expect(html).toContain('<a href="/v/map/what">');
+  expect(html).toContain('<a href="/map/what">');
 });
 
 test("the card read takes an encoded option id, and an unknown id answers the not-found page", async () => {
@@ -66,14 +67,14 @@ test("the home read answers what and how side by side", async () => {
 
 test("the page answers the bare address and the map views with the token, and no other address", async () => {
   const base = await start();
-  for (const path of ["/", "/v/map", "/v/map/a", "/v/map/zzz"]) {
+  for (const path of ["/", "/map", "/map/a", "/map/zzz"]) {
     const res = await fetch(base + path);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('name="werk-token"');
     expect(html).toContain('name="werk-project" content="p"');
   }
-  for (const path of ["/v/board", "/v/map/a/b", "/nope"]) {
+  for (const path of ["/v/board", "/v/map", "/v/map/a", "/map/a/b", "/nope"]) {
     expect((await fetch(base + path)).status).toBe(404);
   }
 });
@@ -92,4 +93,23 @@ test("the index read answers JSON with no token, with the counts and without a g
   expect(index.nodes.map((n) => n.id)).toContain("a");
   expect(index.nodes.map((n) => n.id)).not.toContain("x:opt0");
   expect(index.counts.what).toMatchObject({ cards: 1 });
+});
+
+test("no route answers with every node of the map, and a page read leaves no fold-time file", async () => {
+  const base = await start();
+  const every = ["a", "x:opt0", "what", "how"];
+  // A read route is a GET route that is not the live channel or the client page.
+  const reads = routes.filter((r) => !r.write && !r.matches && r.path.startsWith("/api/"));
+  for (const route of reads) {
+    if (route.path === "/api/live") continue;
+    const res = await fetch(base + route.path);
+    const text = res.ok ? await res.text() : "";
+    const hits = every.filter((id) => text.includes(`"${id}"`) || text.includes(`data-id="${id}"`));
+    expect(hits.length, route.path).toBeLessThan(every.length);
+  }
+  await fetch(`${base}/map/a`);
+  await fetch(`${base}/api/card/a`);
+  await fetch(`${base}/api/index`);
+  const files = readdirSync(`${project.dir}/.werk`);
+  expect(files.filter((f) => /fold|time/i.test(f))).toEqual([]);
 });

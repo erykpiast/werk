@@ -14,7 +14,7 @@ describe("renderCard", () => {
     const html = renderCard(map, "a") as string;
     expect(html).toContain('<h1 data-depth="1">A</h1>');
     expect(html).toContain('data-part="why"><p>w</p>');
-    expect(html).toContain('<a class="tile" href="/v/map/b"');
+    expect(html).toContain('<a class="tile" href="/map/b"');
     expect(html).toContain("B &lt;b&gt;");
     expect(html).toContain("Sub-cards (2, 1 proposed)");
     expect(html).toContain("Ghost");
@@ -23,7 +23,7 @@ describe("renderCard", () => {
 
   test("a card page links its parent and escapes its body", () => {
     const html = renderCard(map, "b") as string;
-    expect(html).toContain('Up: <a href="/v/map/a">A</a>');
+    expect(html).toContain('Up: <a href="/map/a">A</a>');
     expect(html).toContain('data-part="body"><p>x &amp; y</p>');
     expect(html).not.toContain("Sub-cards");
   });
@@ -37,7 +37,7 @@ describe("renderCard", () => {
     const html = renderNotFound("<x>");
     expect(html).toContain("Card not found");
     expect(html).toContain("<code>&lt;x&gt;</code>");
-    expect(html).toContain('href="/v/map"');
+    expect(html).toContain('href="/map"');
   });
 });
 
@@ -51,8 +51,8 @@ describe("renderHome", () => {
     const html = renderHome(map);
     expect(html.indexOf('data-root="what"')).toBeLessThan(html.indexOf('data-root="how"'));
     expect(html).toContain("1 card<");
-    expect(html).toContain('<a href="/v/map/a">A</a>');
-    expect(html).toContain('<a href="/v/map/r">R</a>');
+    expect(html).toContain('<a href="/map/a">A</a>');
+    expect(html).toContain('<a href="/map/r">R</a>');
   });
 
   test("with no children under how, the right column shows only that card", () => {

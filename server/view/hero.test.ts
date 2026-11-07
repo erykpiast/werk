@@ -82,7 +82,7 @@ test("the body renders with live references, a boxed fence and a javascript link
   ]);
   const html = hero(map, "a");
   expect(html).toContain("[c](javascript:x)");
-  expect(html).toContain('href="/v/map/what"');
+  expect(html).toContain('href="/map/what"');
   expect(html).toContain("<pre");
 });
 

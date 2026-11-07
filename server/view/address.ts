@@ -2,7 +2,7 @@
 // The map view is the only view built so far: the home, and one card per address.
 
 /** The fixed prefix of every view address. */
-export const VIEW_PREFIX = "/v/map";
+export const VIEW_PREFIX = "/map";
 
 /** The address of the home, or of the card with the given id. The id is URL-encoded. */
 export function viewPath(id?: string): string {

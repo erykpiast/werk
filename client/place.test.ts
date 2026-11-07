@@ -14,10 +14,10 @@ import {
 const card = (id: string): Place => ({ kind: "card", id });
 
 test("a place and its address go both ways", () => {
-  expect(pathOf(HOME)).toBe("/v/map");
-  expect(pathOf(card("a:opt0"))).toBe("/v/map/a%3Aopt0");
-  expect(placeOf("/v/map")).toEqual(HOME);
-  expect(placeOf("/v/map/a%3Aopt0")).toEqual(card("a:opt0"));
+  expect(pathOf(HOME)).toBe("/map");
+  expect(pathOf(card("a:opt0"))).toBe("/map/a%3Aopt0");
+  expect(placeOf("/map")).toEqual(HOME);
+  expect(placeOf("/map/a%3Aopt0")).toEqual(card("a:opt0"));
   expect(placeOf("/")).toBe("bare");
   expect(placeOf("/elsewhere")).toBeUndefined();
 });
@@ -37,8 +37,8 @@ test("the bare address restores the stored card, and opens the home with nothing
 });
 
 test("an address that names a place wins over the stored one", () => {
-  expect(startPlace("/v/map/other", "checkout")).toEqual({ place: card("other"), restored: false });
-  expect(startPlace("/v/map", "checkout")).toEqual({ place: HOME, restored: false });
+  expect(startPlace("/map/other", "checkout")).toEqual({ place: card("other"), restored: false });
+  expect(startPlace("/map", "checkout")).toEqual({ place: HOME, restored: false });
   expect(startPlace("/weird", "checkout")).toEqual({ place: HOME, restored: false });
 });
 
