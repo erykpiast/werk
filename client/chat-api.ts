@@ -6,10 +6,21 @@ export const TOKEN_HEADER = "x-werk-token";
 
 export type SendResult = { ok: true } | { ok: false; error: string };
 
+export type UploadResult = { ok: true; name: string } | { ok: false; error: string };
+
+export type SentImage = { n: number; name: string };
+
 export type ChatApi = {
   /** The shown messages of the conversation and the names of the open turns. */
   read: () => Promise<{ messages: Shown[]; open: string[] }>;
-  send: (input: { text: string; card?: string; turn: string }) => Promise<SendResult>;
+  send: (input: {
+    text: string;
+    card?: string;
+    turn: string;
+    images?: SentImage[];
+  }) => Promise<SendResult>;
+  /** Uploads one image at once. The server reads its type from its bytes. */
+  upload: (image: Blob) => Promise<UploadResult>;
   /** Stops the running turn. */
   interrupt: () => Promise<void>;
 };
@@ -40,6 +51,20 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
         return { ok: false, error: body.error ?? `the send failed: ${res.status}` };
       } catch {
         return { ok: false, error: "the message did not reach the server" };
+      }
+    },
+    async upload(image) {
+      try {
+        const res = await get("/api/chat/image", {
+          method: "POST",
+          headers: { "content-type": "application/octet-stream", [TOKEN_HEADER]: token },
+          body: image,
+        });
+        const body = (await res.json().catch(() => ({}))) as { name?: string; error?: string };
+        if (res.ok && typeof body.name === "string") return { ok: true, name: body.name };
+        return { ok: false, error: body.error ?? `the upload failed: ${res.status}` };
+      } catch {
+        return { ok: false, error: "the image did not reach the server" };
       }
     },
     async interrupt() {

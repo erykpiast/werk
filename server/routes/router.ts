@@ -1,5 +1,6 @@
 // The route entries of the server. A new route is a module of its own and one line here.
 import { acceptWrite } from "./accept";
+import { chatImageRead, chatImageUpload } from "./chat-image";
 import { chatInterrupt } from "./chat-interrupt";
 import { chatRead } from "./chat-read";
 import { chatSend } from "./chat-send";
@@ -21,6 +22,8 @@ export const routes: Route[] = [
   removeWrite,
   chatRead,
   chatSend,
+  chatImageUpload,
+  chatImageRead,
   chatInterrupt,
   cardRead,
   homeRead,

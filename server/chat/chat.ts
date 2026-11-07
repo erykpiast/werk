@@ -6,6 +6,7 @@ import { buildLaunchConfig } from "../agent/launch-config";
 import type { MapState } from "../map/fold";
 import { type MapStore, openStore } from "../map/store";
 import { type Agent, type Exit, startAgent } from "./agent";
+import { type Attachments, makeAttachments } from "./attachments";
 import { makeChatLog, type Shown } from "./chat-log";
 import {
   CHAT_NAME,
@@ -15,15 +16,18 @@ import {
   readSettings,
   writeSession,
 } from "./chat-store";
+import { imageLines } from "./image-lines";
 import { chatArgs, type Settings } from "./launch-args";
 import { buildOpenCard, type CardView, cardView, HOME_CARD } from "./open-card";
 import { isNoSuchSession, makeStreamReader, type Part, type State } from "./stream";
 import { makeTurnAssigner, validTurnName } from "./turns";
 
-export type SendInput = { text: unknown; card?: unknown; turn: unknown };
+export type SendInput = { text: unknown; card?: unknown; turn: unknown; images?: unknown };
 export type SendResult = { ok: true } | { ok: false; error: string };
 
 export type Chat = {
+  /** The pasted images of the conversation. */
+  attachments: Attachments;
   /** Keeps a message as a turn and sends it to the agent when the turns before it ended. */
   send: (input: SendInput) => SendResult;
   /** Asks the running turn to stop. False when no turn runs. */
@@ -76,12 +80,14 @@ type Current = {
 const STATUS_MS = 1000;
 const MAX_TEXT = 200_000;
 const MAX_CARD_ID = 200;
+const MAX_IMAGES = 20;
 
 export function makeChat(options: ChatOptions): Chat {
   const now = options.now ?? Date.now;
   const paths = chatPaths(options.mapDir, CHAT_NAME);
   const projectDir = dirname(options.mapDir);
   const log = makeChatLog(paths);
+  const attachments = makeAttachments(options.mapDir);
   const assigner = makeTurnAssigner();
   const queue: Pending[] = [];
   let store: Promise<MapStore> | undefined;
@@ -293,6 +299,7 @@ export function makeChat(options: ChatOptions): Chat {
   };
 
   return {
+    attachments,
     send(input) {
       if (closed) return { ok: false, error: "the chat is closed" };
       const { text, card, turn } = input;
@@ -308,8 +315,10 @@ export function makeChat(options: ChatOptions): Chat {
           error: "the turn name must be short and plain: letters, digits, - and _",
         };
       }
+      const named = imageLines(input.images, attachments, MAX_IMAGES);
+      if (!named.ok) return { ok: false, error: named.error };
       if (!assigner.send(turn)) return { ok: false, error: `a turn named ${turn} is still open` };
-      queue.push({ turn, text, card: card === "" ? undefined : card });
+      queue.push({ turn, text: text + named.lines, card: card === "" ? undefined : card });
       pump();
       return { ok: true };
     },

@@ -14,6 +14,7 @@ import {
   type Turn,
 } from "./chat-thread";
 import { takeDraft } from "./draft";
+import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
 import { renderMarkdown } from "./markdown";
 import { Button } from "./ui/button";
 
@@ -28,7 +29,19 @@ export type ChatPaneProps = {
 };
 
 let sent = 0;
+let chipped = 0;
+const newChipId = () => `c${(chipped++).toString(36)}`;
+const imageUrl = (name: string) => `/api/chat/image/${encodeURIComponent(name)}`;
 const newTurnName = () => `p${Date.now().toString(36)}${(sent++).toString(36)}`;
+
+function Spinner() {
+  return (
+    <span
+      data-part="spinner"
+      className="inline-block size-3 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-600"
+    />
+  );
+}
 
 function Reply({ turn }: { turn: Turn }) {
   return (
@@ -71,9 +84,72 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
   draftRef.current = draft;
   const cardRef = useRef(card);
   cardRef.current = card;
+  const [chips, setChips] = useState<Chip[]>([]);
+  const chipsRef = useRef<Chip[]>([]);
+  const uploads = useRef(new Map<string, Promise<void>>());
+  const box = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef<number | undefined>(undefined);
+  const sending = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const toBottom = useRef(false);
   const lastHeight = useRef(0);
+
+  // After a token goes into the draft, the caret stays after it.
+  useLayoutEffect(() => {
+    if (caret.current === undefined || !box.current) return;
+    box.current.setSelectionRange(caret.current, caret.current);
+    caret.current = undefined;
+  });
+
+  const putChips = (next: Chip[]) => {
+    chipsRef.current = next;
+    setChips(next);
+  };
+  const setChip = (id: string, chip: Chip) =>
+    putChips(chipsRef.current.map((old) => (old.id === id ? chip : old)));
+
+  /** Puts a token at the caret and a chip above the composer, and uploads the image at once. */
+  function addImages(files: File[]) {
+    let text = draftRef.current;
+    let at = box.current?.selectionStart ?? text.length;
+    for (const file of files) {
+      const id = newChipId();
+      const reason = sizeReason(file.size);
+      const n = chipsRef.current.length + 1;
+      const placed = insertToken(text, at, n);
+      text = placed.draft;
+      at = placed.caret;
+      if (reason !== undefined) {
+        putChips([...chipsRef.current, { id, status: "refused", reason }]);
+        continue;
+      }
+      putChips([...chipsRef.current, { id, status: "uploading" }]);
+      const running = api.upload(file).then((result) => {
+        setChip(
+          id,
+          result.ok
+            ? { id, status: "done", name: result.name }
+            : { id, status: "refused", reason: result.error },
+        );
+        uploads.current.delete(id);
+      });
+      uploads.current.set(id, running);
+    }
+    draftRef.current = text;
+    caret.current = at;
+    setDraft(text);
+  }
+
+  /** Removes a chip with its token, and the tokens after it are renumbered. */
+  function removeChip(id: string) {
+    const at = chipsRef.current.findIndex((chip) => chip.id === id);
+    if (at < 0) return;
+    putChips(chipsRef.current.filter((chip) => chip.id !== id));
+    uploads.current.delete(id);
+    const text = dropToken(draftRef.current, at + 1);
+    draftRef.current = text;
+    setDraft(text);
+  }
 
   useEffect(() => {
     bus.setDraftSource(() => draftRef.current);
@@ -118,22 +194,54 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
   }, [thread.running]);
 
   async function send() {
-    const text = draft.trim();
-    if (text === "") return;
-    const turn = newTurnName();
-    setDraft("");
-    setError(undefined);
-    dispatch({ type: "send", turn, text });
-    const result = await api.send({ text, turn, ...(card === undefined ? {} : { card }) });
-    if (result.ok) return;
-    dispatch({ type: "refused", turn });
-    setDraft((typed) => (typed === "" ? text : `${text}\n${typed}`));
-    setError(result.error);
+    if (draftRef.current.trim() === "" || sending.current) return;
+    sending.current = true;
+    try {
+      // The send waits for the uploads that still run.
+      await Promise.all(uploads.current.values());
+      const text = draftRef.current.trim();
+      const kept = chipsRef.current;
+      const images = sendable(kept);
+      const turn = newTurnName();
+      setDraft("");
+      putChips([]);
+      setError(undefined);
+      dispatch({ type: "send", turn, text, images });
+      const result = await api.send({
+        text,
+        turn,
+        ...(card === undefined ? {} : { card }),
+        ...(images.length === 0 ? {} : { images }),
+      });
+      if (result.ok) return;
+      dispatch({ type: "refused", turn });
+      setDraft((typed) => (typed === "" ? text : `${text}\n${typed}`));
+      if (chipsRef.current.length === 0) putChips(kept);
+      setError(result.error);
+    } finally {
+      sending.current = false;
+    }
   }
+
+  const imageFiles = (files: FileList | null | undefined) =>
+    [...(files ?? [])].filter((file) => file.type.startsWith("image/"));
 
   const activity = thread.activity;
   return (
-    <div data-island="chat" className="flex h-full min-h-0 flex-col">
+    <section
+      data-island="chat"
+      aria-label="Chat"
+      className="flex h-full min-h-0 flex-col"
+      onDragOver={(event) => {
+        if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        const files = imageFiles(event.dataTransfer?.files);
+        if (files.length === 0) return;
+        event.preventDefault();
+        addImages(files);
+      }}
+    >
       <div ref={log} data-part="chat-log" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {thread.turns.map((turn) => (
           <div key={turn.name} data-turn={turn.name} className="space-y-1">
@@ -144,6 +252,20 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
               >
                 {turn.text}
               </p>
+            )}
+            {turn.images === undefined ? null : (
+              <div data-part="message-images" className="flex flex-wrap gap-2">
+                {turn.images.map((image) => (
+                  <figure key={`${image.n}-${image.name}`} data-part="message-image">
+                    <img
+                      src={imageUrl(image.name)}
+                      alt={`Screenshot ${image.n}`}
+                      className="h-20 rounded border border-neutral-200"
+                    />
+                    <figcaption className="text-xs text-neutral-500">Image #{image.n}</figcaption>
+                  </figure>
+                ))}
+              </div>
             )}
             {turn.status === "waiting" ? (
               <p data-part="waits" className="text-xs text-neutral-500">
@@ -158,6 +280,40 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         <p role="alert" data-part="error" className="px-3 py-1 text-xs text-red-700">
           {error}
         </p>
+      )}
+      {chips.length === 0 ? null : (
+        <div
+          data-row="chat-chips"
+          className="flex flex-wrap gap-2 border-t border-neutral-200 px-3 py-2"
+        >
+          {chips.map((chip, i) => (
+            <div
+              key={chip.id}
+              data-part="chip"
+              data-status={chip.status}
+              className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 py-1 text-xs"
+            >
+              {chip.status === "uploading" ? <Spinner /> : null}
+              {chip.status === "done" ? (
+                <img src={imageUrl(chip.name)} alt="" className="size-6 rounded object-cover" />
+              ) : null}
+              <span>Image #{i + 1}</span>
+              {chip.status === "refused" ? (
+                <span data-part="chip-reason" className="text-red-700">
+                  {chip.reason}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                aria-label={`Remove Image #${i + 1}`}
+                className="text-neutral-500 hover:text-neutral-900"
+                onClick={() => removeChip(chip.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
       )}
       <div
         data-row="chat-header"
@@ -185,6 +341,7 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         </Button>
       </div>
       <textarea
+        ref={box}
         aria-label="Message"
         data-part="composer"
         rows={3}
@@ -192,12 +349,18 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         placeholder="Write to the agent"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
+        onPaste={(event) => {
+          const files = imageFiles(event.clipboardData?.files);
+          if (files.length === 0) return;
+          event.preventDefault();
+          addImages(files);
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
           void send();
         }}
       />
-    </div>
+    </section>
   );
 }

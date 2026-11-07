@@ -66,3 +66,5 @@ server/view/notes.ts
 server/agent/reviewer-job.ts
 server/view/diff.ts
 server/view/actions.ts
+server/chat/image-type.ts
+client/image-chips.ts
