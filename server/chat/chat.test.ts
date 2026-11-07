@@ -119,6 +119,22 @@ function send(chat: Chat, words: string, turn: string, card?: string) {
   expect(result).toEqual({ ok: true });
 }
 
+describe("the chat log records what sent a message", () => {
+  test("a button's message is logged with button true, and a typed one with button false", async () => {
+    script([[init(), done], [done]]);
+    const { chat, seen } = start();
+    expect(chat.send({ text: "typed", turn: "t1" })).toEqual({ ok: true });
+    await until(ended(seen, 1));
+    expect(chat.send({ text: "go, 2", turn: "t2", button: true })).toEqual({ ok: true });
+    await until(ended(seen, 2));
+    const spoken = logLines().filter((l) => l.speaker === "person" && l.kind === "spoken");
+    expect(spoken.map((l) => [l.text, l.button])).toEqual([
+      ["typed", false],
+      ["go, 2", true],
+    ]);
+  });
+});
+
 describe("the command list", () => {
   const commandsInit = (names: string[]) => ({
     event: { type: "system", subtype: "init", session_id: "sess-1", slash_commands: names },

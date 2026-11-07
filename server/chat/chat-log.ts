@@ -7,7 +7,13 @@ export type Speaker = "person" | "agent";
 export type LineKind = "spoken" | "tool call" | "tool result" | "tooling";
 
 /** What a caller says about a line. The log adds the time and the session. */
-export type Entry = { speaker: Speaker; kind: LineKind; text: string };
+export type Entry = {
+  speaker: Speaker;
+  kind: LineKind;
+  text: string;
+  /** On a person's spoken line: whether a button of the pane sent it. See #chat-next-button. */
+  button?: boolean;
+};
 
 export type LogLine = Entry & { at: string; session: string };
 
@@ -56,6 +62,7 @@ export type StoredLine = {
   session?: string;
   kind?: LineKind;
   text?: string;
+  button?: boolean;
 };
 
 /**
@@ -81,6 +88,7 @@ export function readStored(paths: ChatPaths): StoredLine[] {
       for (const key of ["speaker", "at", "session"] as const) {
         if (typeof value[key] === "string") line[key] = value[key] as string;
       }
+      if (typeof value.button === "boolean") line.button = value.button;
       return line;
     } catch {
       return { n };
@@ -98,6 +106,7 @@ export function makeChatLog(paths: ChatPaths, now: () => Date = () => new Date()
     session: id,
     kind: entry.kind,
     text: entry.text,
+    ...(entry.button === undefined ? {} : { button: entry.button }),
   });
   const write = (lines: LogLine[]) => {
     if (lines.length === 0) return;
