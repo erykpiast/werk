@@ -65,3 +65,21 @@ test("a reload of the bare address opens the last card that opened, with no draw
     undefined,
   );
 });
+
+test("a card page opens with the hero tags, then the kill row, the counts and the sub-card tile", async ({
+  page,
+}) => {
+  await page.goto("/v/map/checkout");
+  const hero = page.locator('[data-part="hero"]');
+  await expect(hero.locator('[data-tag="id"]')).toHaveText("checkout");
+  await expect(hero.locator('[data-tag="status"]')).toHaveText("open");
+  await expect(hero.locator('[data-part="count"]')).toContainText(
+    "this card and everything below it",
+  );
+  await expect(page.locator('[data-part="kill-row"]')).toHaveCount(1);
+  const tile = page.locator("a.tile", { hasText: "The retry waits two seconds" });
+  await expect(tile).toContainText("0 below");
+  await tile.click();
+  await expect(page).toHaveURL(/\/v\/map\/retry-delay$/);
+  await page.screenshot({ path: `${SHOTS}/card-page.png` });
+});

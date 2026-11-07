@@ -51,3 +51,9 @@ server/view/card-html.ts
 server/view/shell.ts
 client/place.ts
 client/view-reader.ts
+server/view/text.ts
+server/view/look.ts
+server/view/counts.ts
+server/view/kill.ts
+server/view/tiles.ts
+server/view/hero.ts

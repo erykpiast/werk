@@ -3,22 +3,19 @@
 import type { MapState, Node } from "../map/fold";
 import { rollup } from "../map/rollup";
 import { viewPath } from "./address";
+import { renderHero } from "./hero";
 import { escapeHtml } from "./html";
+import { renderKill } from "./kill";
+import { renderLine } from "./text";
+import { renderOptions, renderSubCards } from "./tiles";
 
 const link = (id: string, text: string) =>
-  `<a href="${escapeHtml(viewPath(id))}">${escapeHtml(text)}</a>`;
+  `<a href="${escapeHtml(viewPath(id))}">${renderLine(text)}</a>`;
 
 function children(map: MapState, id: string): Node[] {
   return [...map.nodes.values()].filter(
     (node) => node.kind === "card" && !node.ghost && node.parent === id,
   );
-}
-
-function subCards(map: MapState, id: string): string {
-  const list = children(map, id);
-  if (list.length === 0) return "";
-  const items = list.map((node) => `<li>${link(node.id, node.title)}</li>`).join("");
-  return `<section data-part="sub-cards"><h2>Sub-cards (${list.length})</h2><ul>${items}</ul></section>`;
 }
 
 /** The page of one card, or undefined when the map holds no node with that id. */
@@ -29,14 +26,13 @@ export function renderCard(map: MapState, id: string): string | undefined {
     node.parent === undefined
       ? ""
       : `<p data-part="parent">Up: ${link(node.parent, map.nodes.get(node.parent)?.title ?? node.parent)}</p>`;
-  const body = node.body === "" ? "" : `<div data-part="body">${escapeHtml(node.body)}</div>`;
   return (
     `<article data-view="card" data-card="${escapeHtml(node.id)}">` +
     up +
-    `<h1>${escapeHtml(node.title)}</h1>` +
-    `<p data-part="why">${escapeHtml(node.why)}</p>` +
-    body +
-    subCards(map, node.id) +
+    renderHero(map, node) +
+    renderKill(map, node) +
+    renderSubCards(map, node.id) +
+    renderOptions(map, node.id) +
     "</article>"
   );
 }
@@ -60,7 +56,7 @@ function column(map: MapState, id: string): string {
   return (
     `<section data-root="${id}">` +
     `<h2>${link(node.id, node.title)}</h2>` +
-    `<p data-part="why">${escapeHtml(node.why)}</p>` +
+    `<div data-part="why">${renderLine(node.why)}</div>` +
     `<p data-part="count">${cards} ${cards === 1 ? "card" : "cards"}</p>` +
     (list.length === 0 ? "" : `<ul>${items}</ul>`) +
     "</section>"

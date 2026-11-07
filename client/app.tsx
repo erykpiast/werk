@@ -79,6 +79,12 @@ export function App(props: AppProps) {
   }, []);
 
   function onClick(event: MouseEvent) {
+    const copy = (event.target as Element).closest("[data-copy]");
+    if (copy) {
+      // The id in the hero copies itself on a click.
+      void navigator.clipboard?.writeText(copy.getAttribute("data-copy") ?? "");
+      return;
+    }
     const anchor = (event.target as Element).closest("a");
     if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
     if (!isPlainClick(event)) return;
