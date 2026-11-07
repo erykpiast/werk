@@ -200,9 +200,9 @@ export function App(props: AppProps) {
     // The click handler only catches clicks that bubble from the links of the panes.
     // biome-ignore lint/a11y/noStaticElementInteractions: it hands link clicks to the in-page move
     // biome-ignore lint/a11y/useKeyWithClickEvents: a link already handles the keyboard
-    <div className="flex h-screen bg-white text-neutral-900" onClick={onClick}>
+    <div className="flex h-screen bg-surface text-fg" onClick={onClick}>
       <section ref={pane} data-pane="left" className="min-w-0 flex-1 overflow-y-auto">
-        <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white">
+        <header className="sticky top-0 z-10 border-b border-border bg-surface">
           <div data-row="scope" className="flex items-center px-4">
             <Crumbs index={index} card={lastCard.current} wide={wide} />
           </div>
@@ -226,7 +226,7 @@ export function App(props: AppProps) {
           ),
         )}
       </section>
-      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200">
+      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-border">
         <ChatPane
           project={props.project}
           card={place.kind === "card" ? place.id : undefined}

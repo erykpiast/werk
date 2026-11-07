@@ -76,3 +76,4 @@ client/ask-form.ts
 client/composer-menu.ts
 client/next-line.ts
 client/tool-summary.ts
+scripts/colour-check.ts

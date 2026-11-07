@@ -1,0 +1,101 @@
+/* The colour roles. Every colour on screen comes from a role here, with a light and a dark value.
+   The dark values apply when the operating system asks for dark, and change at once with it.
+   The colour check ignores this file and reads every other. See #how-ui-colour-roles and #ui-theme. */
+:root {
+  color-scheme: light dark;
+
+  --surface: #ffffff;
+  --surface-sunken: #f7f7f8;
+  --hover: #f0f0f2;
+  --fg: #171717;
+  --muted: #737373;
+  --border: #e4e4e7;
+  --accent: #171717;
+  --accent-fg: #fafafa;
+  --ring: #a3a3a3;
+
+  --status-open: #d97706;
+  --status-proto: #7c3aed;
+  --status-decided: #16a34a;
+
+  --mark-stale: #dc2626;
+  --mark-stale-bg: #fef2f2;
+  --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb;
+  --mark-proposed-bg: #eff6ff;
+  --mark-removal: #dc2626;
+  --mark-removal-bg: #fef2f2;
+  --mark-unchallenged: #ca8a04;
+  --mark-dead: #52525b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10;
+    --surface-sunken: #161618;
+    --hover: #222225;
+    --fg: #ededee;
+    --muted: #9a9aa2;
+    --border: #2c2c30;
+    --accent: #ededee;
+    --accent-fg: #0f0f10;
+    --ring: #5a5a62;
+
+    --status-open: #f59e0b;
+    --status-proto: #a78bfa;
+    --status-decided: #4ade80;
+
+    --mark-stale: #f87171;
+    --mark-stale-bg: #2a1517;
+    --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa;
+    --mark-proposed-bg: #13203a;
+    --mark-removal: #f87171;
+    --mark-removal-bg: #2a1517;
+    --mark-unchallenged: #facc15;
+    --mark-dead: #a1a1aa;
+  }
+}
+
+/* Tailwind classes name the roles: bg-surface, text-muted, border-border, bg-status-open ... */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-hover: var(--hover);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-ring: var(--ring);
+
+  --color-status-open: var(--status-open);
+  --color-status-proto: var(--status-proto);
+  --color-status-decided: var(--status-decided);
+
+  --color-mark-stale: var(--mark-stale);
+  --color-mark-stale-bg: var(--mark-stale-bg);
+  --color-mark-postponed: var(--mark-postponed);
+  --color-mark-proposed: var(--mark-proposed);
+  --color-mark-proposed-bg: var(--mark-proposed-bg);
+  --color-mark-removal: var(--mark-removal);
+  --color-mark-removal-bg: var(--mark-removal-bg);
+  --color-mark-unchallenged: var(--mark-unchallenged);
+  --color-mark-dead: var(--mark-dead);
+}
+
+/* The base: Linear's 13-pixel type, and hairline borders in the border role. */
+@layer base {
+  body {
+    background-color: var(--surface);
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}
