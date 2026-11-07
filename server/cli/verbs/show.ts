@@ -1,5 +1,6 @@
 // Prints one card. See #agents-cli-read.
 import type { MapState, Node } from "../../map/fold";
+import { isHeld } from "../../map/held";
 import { Refused, register } from "../registry";
 
 /** The first real card that refines no other: the top card that the map holds first. */
@@ -10,13 +11,47 @@ export function firstCard(map: MapState): Node | undefined {
   return undefined;
 }
 
-export function formatCard(node: Node): string {
+/** One line per link of the node, each with its reason under it and a held mark. */
+function linkLines(map: MapState, node: Node): string[] {
+  const lines: string[] = [];
+  const line = (arrow: string, type: string, other: string, why: string, held: boolean) => {
+    lines.push(`  ${arrow} ${type} #${other}${held ? " (held)" : ""}`);
+    if (why !== "") lines.push(`      why: ${why}`);
+  };
+  if (node.parent !== undefined) {
+    line("->", "refines", node.parent, "", isHeld(map, node.id, node.parent));
+  }
+  for (const child of map.nodes.values()) {
+    if (child.parent === node.id)
+      line("<-", "refines", child.id, "", isHeld(map, child.id, node.id));
+  }
+  for (const link of map.links) {
+    const held = isHeld(map, link.from, link.to);
+    if (link.from === node.id) line("->", link.type, link.to, link.why, held);
+    if (link.to === node.id) line("<-", link.type, link.from, link.why, held);
+  }
+  return lines;
+}
+
+export function formatCard(map: MapState, node: Node): string {
   const lines = [
     `#${node.id} ${node.title}`,
     `status: ${node.ghost ? "proposed" : node.status}`,
     `why: ${node.why}`,
   ];
+  const facts: [string, string | undefined][] = [
+    ["who", node.who],
+    ["no basis", node.noBasis],
+    ["unchallenged", node.unchallenged],
+    ["why not", node.whyNot],
+    ["url", node.url],
+    ["finding", node.finding],
+  ];
+  for (const [label, value] of facts) if (value !== undefined) lines.push(`${label}: ${value}`);
+  if (node.parent !== undefined) lines.push(`under: #${node.parent}`);
   if (node.body !== "") lines.push("", node.body);
+  const links = linkLines(map, node);
+  if (links.length > 0) lines.push("", "links:", ...links);
   return lines.join("\n");
 }
 
@@ -29,7 +64,7 @@ register({
     const id = call.positionals.id;
     const node = id === undefined ? firstCard(map) : map.nodes.get(id);
     if (!node) throw new Refused(id === undefined ? "the map has no card" : `no node ${id}`);
-    io.out(formatCard(node));
+    io.out(formatCard(map, node));
     return 0;
   },
 });

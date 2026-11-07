@@ -7,3 +7,9 @@ server/agent/build-rule-titles.ts
 server/map/fold.ts
 server/map/events/added.ts
 server/map/events/root-added.ts
+server/map/tree.ts
+server/map/held.ts
+server/map/link-rules.ts
+server/map/events/linked.ts
+server/map/events/unlinked.ts
+server/map/events/moved.ts
