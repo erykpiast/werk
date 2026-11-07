@@ -151,6 +151,11 @@ describe("serve", () => {
       recursive: true,
       filter: (src) => !src.endsWith(".test.ts"),
     });
+    // The server's page modules import the shared Markdown renderer from the client folder.
+    cpSync(join(import.meta.dirname, "..", "..", "..", "client"), join(copy, "client"), {
+      recursive: true,
+      filter: (src) => !src.endsWith(".test.ts") && !src.endsWith(".test.tsx"),
+    });
     const first = await serve(project.dir, join(copy, "server", "cli", "main.ts"));
     const url = `http://127.0.0.1:${first.port}/api/status`;
     const answer = async () => (await (await fetch(url)).json()) as { status: string; pid: number };
