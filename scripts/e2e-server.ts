@@ -1,6 +1,6 @@
 // Starts the browser test server: a real werk server on a copy of the fixture project, in dev mode.
 // It refuses when the fake agent is not first on PATH. See #how-test-browser.
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertFakeFirst } from "../test/clean-env";
@@ -26,7 +26,11 @@ writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\
 
 // The chat agent is the fake one. Reply 1 ends at once with a code fence. Reply 4 streams and never
 // ends, so a test sees the header while it runs. Reply 5 answers the interrupt.
-const scripts = mkdtempSync(join(tmpdir(), "werk-e2e-script-"));
+// The folder is named by the port too, so a browser test can read the launch record beside the script.
+const scriptFolder = (port: string) => join(tmpdir(), `werk-e2e-script-${port}`);
+const scripts = scriptFolder(port);
+rmSync(scripts, { recursive: true, force: true });
+mkdirSync(scripts);
 const scriptPath = join(scripts, "script.json");
 const sid = { session_id: "e2e-session" };
 const stream = (event: unknown) => ({ type: "stream_event", ...sid, event });

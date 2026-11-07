@@ -13,9 +13,9 @@ import {
 } from "../server/chat/model";
 
 export const PIE_COLORS: Record<PieColor, string> = {
-  blue: "#3b82f6",
-  yellow: "#eab308",
-  red: "#ef4444",
+  blue: "var(--pie-blue)",
+  yellow: "var(--pie-yellow)",
+  red: "var(--pie-red)",
 };
 
 export type Pie = { percent: number; color: PieColor; background: string };
@@ -28,7 +28,7 @@ export function pieOf(fill: Pick<ChatSettings, "used" | "window">): Pie {
   return {
     percent: Math.round(share * 100),
     color,
-    background: `conic-gradient(${PIE_COLORS[color]} ${degrees}deg, #e5e5e5 0deg)`,
+    background: `conic-gradient(${PIE_COLORS[color]} ${degrees}deg, var(--pie-track) 0deg)`,
   };
 }
 

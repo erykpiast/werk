@@ -29,6 +29,16 @@
   --mark-stripe: rgb(115 115 115 / 0.12);
   --mark-dead: #52525b;
 
+  --pie-blue: #3b82f6;
+  --pie-yellow: #eab308;
+  --pie-red: #ef4444;
+  --pie-track: #e5e5e5;
+
+  --pulse: #16a34a;
+  --warn-bg: #fffbeb;
+  --code-bg: #171717;
+  --code-fg: #fafafa;
+
   --kind-option: #0ea5e9;
   --kind-source: #14b8a6;
   --kind-excerpt: #ec4899;
@@ -61,6 +71,16 @@
     --mark-stripe: rgb(156 163 175 / 0.14);
     --mark-dead: #a1a1aa;
 
+    --pie-blue: #60a5fa;
+    --pie-yellow: #facc15;
+    --pie-red: #f87171;
+    --pie-track: #2c2c30;
+
+    --pulse: #4ade80;
+    --warn-bg: #2a2410;
+    --code-bg: #1c1c1f;
+    --code-fg: #ededee;
+
     --kind-option: #38bdf8;
     --kind-source: #2dd4bf;
     --kind-excerpt: #f472b6;
@@ -92,6 +112,11 @@
   --color-mark-removal-bg: var(--mark-removal-bg);
   --color-mark-unchallenged: var(--mark-unchallenged);
   --color-mark-dead: var(--mark-dead);
+
+  --color-pulse: var(--pulse);
+  --color-warn-bg: var(--warn-bg);
+  --color-code-bg: var(--code-bg);
+  --color-code-fg: var(--code-fg);
 
   --color-kind-option: var(--kind-option);
   --color-kind-source: var(--kind-source);
