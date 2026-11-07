@@ -23,6 +23,8 @@ import type { HeaderIndex } from "./header-index";
 import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
 import { cn } from "./lib/utils";
 import { renderMarkdown } from "./markdown";
+import { nextOffer } from "./next-line";
+import { toolSummary } from "./tool-summary";
 import { Button } from "./ui/button";
 
 export type ChatPaneProps = {
@@ -58,29 +60,63 @@ function Spinner() {
   );
 }
 
-function Reply({ turn }: { turn: Turn }) {
+/** Only the last turn offers its buttons: the person's next message opens a later turn. */
+function Reply({
+  turn,
+  offers,
+  onOffer,
+}: {
+  turn: Turn;
+  offers: boolean;
+  onOffer: (phrase: string) => void;
+}) {
   return (
     <>
-      {groupParts(turn.parts).map((group) =>
-        group.kind === "text" ? (
-          <div
-            key={group.part.id}
-            data-part="reply"
-            className="chat-md text-sm"
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: the renderer escapes raw HTML
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(group.part.text) }}
-          />
-        ) : (
-          <p
-            key={`tools-${group.latest}-${group.calls}`}
-            data-part="tools"
-            className="text-xs text-neutral-500"
-          >
-            ran {group.calls} tool {group.calls === 1 ? "call" : "calls"}
-            {group.latest ? ` · latest: ${group.latest.slice(0, 80)}` : ""}
-          </p>
-        ),
-      )}
+      {groupParts(turn.parts).map((group) => {
+        if (group.kind === "tools") {
+          return (
+            <details
+              key={group.parts[0]?.id ?? "tools"}
+              data-part="tools"
+              className="text-xs text-neutral-500"
+            >
+              <summary data-part="tools-line" className="cursor-pointer">
+                {toolSummary(group.latest, group.calls)}
+              </summary>
+              {group.parts.map((part) => (
+                <pre
+                  key={part.id}
+                  data-part={part.kind === "tool call" ? "tool-call" : "tool-result"}
+                  className="max-h-60 overflow-auto whitespace-pre-wrap"
+                >
+                  {part.text}
+                </pre>
+              ))}
+            </details>
+          );
+        }
+        const phrase = offers && !group.part.streaming ? nextOffer(group.part.text) : undefined;
+        return (
+          <div key={group.part.id} className="space-y-1">
+            <div
+              data-part="reply"
+              className="chat-md text-sm"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: the renderer escapes raw HTML
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(group.part.text) }}
+            />
+            {phrase === undefined ? null : (
+              <Button
+                variant="default"
+                size="sm"
+                data-part="next-button"
+                onClick={() => onOffer(phrase)}
+              >
+                {phrase}
+              </Button>
+            )}
+          </div>
+        );
+      })}
       {turn.end ? (
         <p data-part="turn-end" className="text-xs text-neutral-500">
           {endLine(turn.end)}
@@ -231,13 +267,14 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
         }
         api
           .read()
-          .then(({ messages, open, asks, dead, settings: saved }) => {
+          .then(({ messages, open, asks, dead, tasks, settings: saved }) => {
             if (saved) setSettings(saved);
             toBottom.current = true;
             dispatch({
               type: "read",
               messages,
               open,
+              ...(tasks === undefined ? {} : { tasks }),
               ...(asks === undefined ? {} : { asks }),
               ...(dead === undefined ? {} : { dead }),
             });
@@ -322,11 +359,23 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
     }
   }
 
+  /** Sends a suggested reply as a normal message. The composer, its draft and its images stay. */
+  async function sendOffer(text: string) {
+    const turn = newTurnName();
+    setError(undefined);
+    dispatch({ type: "send", turn, text });
+    const result = await api.send({ text, turn, ...(card === undefined ? {} : { card }) });
+    if (result.ok) return;
+    dispatch({ type: "refused", turn });
+    setError(result.error);
+  }
+
   const imageFiles = (files: FileList | null | undefined) =>
     [...(files ?? [])].filter((file) => file.type.startsWith("image/"));
 
   const activity = thread.activity;
   const open = thread.running || thread.turns.some((turn) => turn.status !== "ended");
+  const busy = thread.running || thread.tasks > 0;
   const pie = pieOf(settings);
   return (
     <section
@@ -373,10 +422,22 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
                 ○ waits for the reply above
               </p>
             ) : null}
-            <Reply turn={turn} />
+            <Reply
+              turn={turn}
+              offers={turn === thread.turns.at(-1)}
+              onOffer={(phrase) => void sendOffer(phrase)}
+            />
           </div>
         ))}
       </div>
+      {thread.tasks === 0 ? null : (
+        <p
+          data-part="background"
+          className="border-t border-neutral-200 px-3 py-1 text-xs text-neutral-500"
+        >
+          {thread.tasks} background {thread.tasks === 1 ? "task runs" : "tasks run"}
+        </p>
+      )}
       {thread.dead === undefined ? null : (
         <div role="alert" data-part="dead-error" className="px-3 py-1 text-xs text-red-700">
           <p>The agent exited. Send a message to start a new one.</p>
@@ -436,7 +497,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       >
         <span
           data-part="pulse"
-          className={`inline-block size-2 rounded-full ${thread.running ? "animate-pulse bg-emerald-500" : "bg-neutral-300"}`}
+          className={`inline-block size-2 rounded-full ${busy ? "animate-pulse bg-emerald-500" : "bg-neutral-300"}`}
         />
         {thread.dead === undefined ? null : (
           <span
@@ -449,7 +510,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
         <span data-part="state">
           {thread.running && activity
             ? `${stateLabel(activity.state)} · ${secondsNow(activity, now)}s · ${activity.tokens} tokens`
-            : thread.running
+            : busy
               ? "working"
               : "idle"}
         </span>

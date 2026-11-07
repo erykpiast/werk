@@ -72,6 +72,8 @@ export type Chat = {
     open: string[];
     asks: PublicAsk[];
     dead: string | undefined;
+    /** How many background tasks the agent runs. */
+    tasks: number;
   };
   /** The command names that the latest agent start named, without the leading slash. */
   commands: () => string[];
@@ -112,6 +114,8 @@ type Run = {
   /** The questions that the agent waits on. */
   asks: Map<string, Ask>;
   lastError: string | undefined;
+  /** How many background tasks the agent's last task list held. See #chat-background-agents. */
+  tasks: number;
 };
 
 type Current = {
@@ -183,10 +187,18 @@ export function makeChat(options: ChatOptions): Chat {
     }
   };
 
+  /** The agent's tasks end with it, so the count goes to zero. */
+  const dropTasks = (r: Run) => {
+    if (r.tasks === 0) return;
+    r.tasks = 0;
+    emit("tasks", { count: 0 });
+  };
+
   /** Stops the agent on purpose. True when one ran. */
   const stopRun = (): boolean => {
     if (!run) return false;
     dropAsks(run);
+    dropTasks(run);
     run.stopped = true;
     run.agent.stop();
     run = undefined;
@@ -258,6 +270,7 @@ export function makeChat(options: ChatOptions): Chat {
       stopped: false,
       asks: new Map(),
       lastError: undefined,
+      tasks: 0,
     };
     void agent.exited.then((exit) => onExit(started, exit));
     return started;
@@ -298,6 +311,7 @@ export function makeChat(options: ChatOptions): Chat {
   /** The stored session does not exist: drop it and send the waiting message on a new session. */
   const recover = (failed: Run) => {
     dropAsks(failed);
+    dropTasks(failed);
     failed.stopped = true;
     failed.agent.stop();
     run = undefined;
@@ -326,6 +340,13 @@ export function makeChat(options: ChatOptions): Chat {
   const onPart = (r: Run, part: Part) => {
     if (part.kind === "commands") {
       commands = part.names;
+      return;
+    }
+    if (part.kind === "tasks") {
+      if (r.tasks !== part.count) {
+        r.tasks = part.count;
+        emit("tasks", { count: part.count });
+      }
       return;
     }
     if (part.kind === "session") {
@@ -403,6 +424,7 @@ export function makeChat(options: ChatOptions): Chat {
     if (r !== run) return;
     run = undefined;
     dropAsks(r);
+    dropTasks(r);
     if (r.stopped) return;
     if (!r.named && r.resumed && isNoSuchSession(exit.stderr)) {
       recover(r);
@@ -566,6 +588,7 @@ export function makeChat(options: ChatOptions): Chat {
       open: assigner.open(),
       asks: [...(run?.asks.values() ?? [])].map(publicAsk),
       dead,
+      tasks: run?.tasks ?? 0,
     }),
     commands: () => commands,
     close() {

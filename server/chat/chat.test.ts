@@ -461,6 +461,25 @@ describe("an agent that exits on its own", () => {
     expect(seen.some((e) => e.kind === "chat-dead")).toBe(true);
   });
 
+  test("each full task list replaces the background count, and the exit of the agent zeroes it", async () => {
+    const list = (n: number) => ({
+      event: {
+        type: "system",
+        subtype: "background_tasks_changed",
+        tasks: Array.from({ length: n }, (_, i) => ({ task_id: `t${i}` })),
+      },
+    });
+    script([
+      [init(), list(2), list(2), text("hi"), done, list(1), { stderr: "died" }, { crash: true }],
+    ]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(() => seen.some((e) => e.kind === "chat-dead"));
+    const counts = seen.filter((e) => e.kind === "chat-tasks").map((e) => e.data.count);
+    expect(counts).toEqual([2, 1, 0]);
+    expect(chat.read().tasks).toBe(0);
+  });
+
   test("the dead mark stays until the next message starts a new agent", async () => {
     script([[init(), { stderr: "died" }, { crash: true }]]);
     const { chat, seen } = start();

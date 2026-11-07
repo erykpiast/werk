@@ -35,15 +35,24 @@ export type Thread = {
   asks: PublicAsk[];
   /** The whole error of an agent that exited on its own, until the next agent starts. */
   dead?: string;
+  /** How many background tasks of the agent run. See #chat-background-agents. */
+  tasks: number;
 };
 
-export const EMPTY: Thread = { turns: [], running: false, activity: undefined, asks: [] };
+export const EMPTY: Thread = { turns: [], running: false, activity: undefined, asks: [], tasks: 0 };
 
 /** The line under a message that an exit stopped. */
 export const NOT_DELIVERED = "Your message was not delivered. Send it again.";
 
 export type Action =
-  | { type: "read"; messages: Shown[]; open: string[]; asks?: PublicAsk[]; dead?: string }
+  | {
+      type: "read";
+      messages: Shown[];
+      open: string[];
+      asks?: PublicAsk[];
+      dead?: string;
+      tasks?: number;
+    }
   | { type: "send"; turn: string; text: string; images?: { n: number; name: string }[] }
   | { type: "refused"; turn: string }
   | { type: "event"; kind: string; data: unknown; at: number };
@@ -125,6 +134,9 @@ function onEvent(thread: Thread, kind: string, data: unknown, at: number): Threa
     return { ...thread, dead: event.error };
   }
   if (kind === "chat-cleared") return EMPTY;
+  if (kind === "chat-tasks") {
+    return typeof event?.count === "number" ? { ...thread, tasks: event.count } : thread;
+  }
   if (kind === "chat-ask") {
     const ask = obj(event?.ask) as PublicAsk | undefined;
     if (!ask || typeof ask.id !== "string") return thread;
@@ -244,6 +256,7 @@ export function reduce(thread: Thread, action: Action): Thread {
       running: action.open.length > 0,
       activity: action.open.length > 0 ? thread.activity : undefined,
       asks: action.asks ?? [],
+      tasks: action.tasks ?? 0,
       ...(action.dead === undefined ? {} : { dead: action.dead }),
     };
   }
@@ -261,7 +274,9 @@ export function secondsNow(activity: Activity, now: number): number {
 }
 
 /** A group of parts of one turn: one text part, or a run of tool parts that shows as one line. */
-export type Group = { kind: "text"; part: Part } | { kind: "tools"; calls: number; latest: string };
+export type Group =
+  | { kind: "text"; part: Part }
+  | { kind: "tools"; calls: number; latest: string; parts: Part[] };
 
 /** Consecutive tool calls and results collapse into one group that names the latest call. */
 export function groupParts(parts: Part[]): Group[] {
@@ -279,8 +294,14 @@ export function groupParts(parts: Part[]): Group[] {
         last.calls += 1;
         last.latest = part.text;
       }
+      last.parts.push(part);
     } else {
-      groups.push({ kind: "tools", calls: isCall ? 1 : 0, latest: isCall ? part.text : "" });
+      groups.push({
+        kind: "tools",
+        calls: isCall ? 1 : 0,
+        latest: isCall ? part.text : "",
+        parts: [part],
+      });
     }
   }
   return groups;

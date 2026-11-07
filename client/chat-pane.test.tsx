@@ -765,3 +765,73 @@ test("the arrows move, Tab chooses, and Escape closes the menu", async () => {
   await key("Tab");
   expect(box().value).toBe("/revert ");
 });
+
+const textBlock = (turn: string, id: string, words: string) =>
+  event("chat-block", { turn, id, block: "text", text: words });
+
+test("a reply that ends in a Next say line shows a button, a click sends it, and the draft stays", async () => {
+  const s = setup({ card: "retry" });
+  await mountPane(s);
+  await act(async () => typeInto(box(), "half written"));
+  await event("chat-turn-start", { turn: "a" });
+  await textBlock("a", "m:0", 'Done.\n\n**Next: say "merge it"**');
+  const button = host.querySelector('[data-part="next-button"]') as HTMLButtonElement;
+  expect(button.textContent).toBe("merge it");
+  await act(async () => button.click());
+  expect(s.sent).toHaveLength(1);
+  expect(s.sent[0]).toMatchObject({ text: "merge it", card: "retry" });
+  expect(s.sent[0]?.images).toBeUndefined();
+  expect(box().value).toBe("half written");
+  // The person's message opened a later turn, so no button of the earlier turn is left.
+  expect(host.querySelector('[data-part="next-button"]')).toBeNull();
+});
+
+test("a reply that ends in another wording shows no button", async () => {
+  const s = setup();
+  await mountPane(s);
+  await event("chat-turn-start", { turn: "a" });
+  await textBlock("a", "m:0", "Next: merge it");
+  expect(host.querySelector('[data-part="next-button"]')).toBeNull();
+});
+
+test("a refused click returns the buttons and shows the error", async () => {
+  const s = setup({ result: { ok: false, error: "nope" } });
+  await mountPane(s);
+  await event("chat-turn-start", { turn: "a" });
+  await textBlock("a", "m:0", 'Next: reply "go"');
+  await act(async () => (host.querySelector('[data-part="next-button"]') as HTMLElement).click());
+  expect(host.querySelector('[data-part="error"]')?.textContent).toBe("nope");
+  expect(host.querySelector('[data-part="next-button"]')).not.toBeNull();
+});
+
+test("two Bash calls draw one closed line, and opening it shows every call with its output", async () => {
+  const s = setup();
+  await mountPane(s);
+  await event("chat-turn-start", { turn: "a" });
+  const call = (id: string, command: string) =>
+    event("chat-block", {
+      turn: "a",
+      id,
+      block: "tool call",
+      text: `Bash ${JSON.stringify({ command })}`,
+    });
+  await call("c1", "ls");
+  await call("c2", "werk show retry");
+  await event("chat-block", { turn: "a", id: "c2:result", block: "tool result", text: "the card" });
+  const tools = host.querySelector('[data-part="tools"]') as HTMLDetailsElement;
+  expect(tools.open).toBe(false);
+  expect(tools.querySelector("summary")?.textContent).toBe("Bash werk show retry · 2 calls");
+  expect(tools.textContent).toContain("the card");
+  expect(tools.querySelectorAll("pre")).toHaveLength(3);
+});
+
+test("a task list of two shows the background line under the log, and a list of zero hides it", async () => {
+  const s = setup();
+  await mountPane(s);
+  expect(host.querySelector('[data-part="background"]')).toBeNull();
+  await event("chat-tasks", { count: 2 });
+  expect(host.querySelector('[data-part="background"]')?.textContent).toContain("2 background");
+  expect(host.querySelector('[data-part="pulse"]')?.className).toContain("animate-pulse");
+  await event("chat-tasks", { count: 0 });
+  expect(host.querySelector('[data-part="background"]')).toBeNull();
+});

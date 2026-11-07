@@ -154,10 +154,31 @@ test("tool parts collapse into one group that names the latest call, and thinkin
       p("tool call", "Grep c"),
     ]),
   ).toEqual([
-    { kind: "tools", calls: 2, latest: "Bash b" },
+    {
+      kind: "tools",
+      calls: 2,
+      latest: "Bash b",
+      parts: [
+        p("tool result", "orphan"),
+        p("tool call", "Read a"),
+        p("tool result", "r"),
+        p("tool call", "Bash b"),
+      ],
+    },
     { kind: "text", part: p("text", "done") },
-    { kind: "tools", calls: 1, latest: "Grep c" },
+    { kind: "tools", calls: 1, latest: "Grep c", parts: [p("tool call", "Grep c")] },
   ]);
+});
+
+test("a task list event sets the background count, a read brings it back, a clear zeroes it", () => {
+  let t = run([ev("chat-tasks", { count: 2 })]);
+  expect(t.tasks).toBe(2);
+  expect(run([ev("chat-tasks", { count: "x" })], t).tasks).toBe(2);
+  t = run([{ type: "read", messages: [], open: [], tasks: 3 }], t);
+  expect(t.tasks).toBe(3);
+  expect(run([{ type: "read", messages: [], open: [] }], t).tasks).toBe(0);
+  expect(run([ev("chat-tasks", { count: 0 })], t).tasks).toBe(0);
+  expect(run([ev("chat-cleared", {})], t).tasks).toBe(0);
 });
 
 test("the header labels, the clock, the scroll rule and the end line", () => {

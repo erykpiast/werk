@@ -30,6 +30,19 @@ describe("makeStreamReader", () => {
     expect(read({ type: "system", subtype: "status", slash_commands: ["x"] })).toEqual([]);
   });
 
+  test("reads the length of a full background task list, and nothing else sets a count", () => {
+    const list = (tasks: unknown) => ({
+      type: "system",
+      subtype: "background_tasks_changed",
+      tasks,
+    });
+    expect(read(list([{ task_id: "a" }, { task_id: "b" }]), list([]))).toEqual([
+      { kind: "tasks", count: 2 },
+      { kind: "tasks", count: 0 },
+    ]);
+    expect(read(list("x"), { type: "system", subtype: "task_started" })).toEqual([]);
+  });
+
   test("streams states, tokens and usage, and gives a streamed block its finished id", () => {
     const stream = (event: unknown) => ({ type: "stream_event", event });
     const parts = read(

@@ -27,6 +27,7 @@ export type ChatApi = {
     open: string[];
     asks?: PublicAsk[];
     dead?: string;
+    tasks?: number;
     settings?: ChatSettings;
   }>;
   /** Answers one open question. The server refuses a question that is already closed. */
@@ -79,6 +80,7 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
         open?: string[];
         asks?: PublicAsk[];
         dead?: string;
+        tasks?: number;
         settings?: unknown;
       };
       const settings = parseSettings(body.settings);
@@ -86,6 +88,7 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
         messages: body.messages ?? [],
         open: body.open ?? [],
         asks: body.asks ?? [],
+        tasks: body.tasks ?? 0,
         ...(body.dead === undefined ? {} : { dead: body.dead }),
         ...(settings === undefined ? {} : { settings }),
       };

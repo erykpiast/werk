@@ -16,6 +16,8 @@ export type Part =
   | { kind: "usage"; used: number }
   /** The command names of an agent's start event, without the leading slash. */
   | { kind: "commands"; names: string[] }
+  /** The length of the full list of running background tasks. */
+  | { kind: "tasks"; count: number }
   | { kind: "ask"; ask: Ask }
   | { kind: "ask-cancel"; id: string }
   | {
@@ -103,6 +105,14 @@ export function makeStreamReader(): (line: string) => Part[] {
         .map((name) => name.replace(/^\//, ""))
         .filter((name) => name !== "");
       parts.push({ kind: "commands", names });
+    }
+
+    if (
+      event.type === "system" &&
+      event.subtype === "background_tasks_changed" &&
+      Array.isArray(event.tasks)
+    ) {
+      parts.push({ kind: "tasks", count: event.tasks.length });
     }
 
     const ask = parseAsk(event);
