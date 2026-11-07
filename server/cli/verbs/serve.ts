@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { createMap } from "../../map/create";
-import { findMapDir } from "../../map/store";
+import { findMapDir, openStore } from "../../map/store";
 import { ListenFailed, startOrReuse } from "../../serve/guard";
 import { makeHandler } from "../../serve/handler";
 import { LockHeld } from "../../serve/lock";
@@ -36,7 +36,12 @@ register({
   verb: "serve",
   summary: "Serve the map; create one in this folder when none exists at or above it",
   noMap: true,
-  flags: [{ name: "port", kind: "text" }, { name: "allow", kind: "text" }, { name: "new" }],
+  flags: [
+    { name: "port", kind: "text" },
+    { name: "allow", kind: "text" },
+    { name: "new" },
+    { name: "dev" },
+  ],
   async run(call, io) {
     const port = parsePort(call.flags.port);
     const cwd = process.cwd();
@@ -56,16 +61,20 @@ register({
     }
 
     const project = basename(dirname(mapDir));
+    const store = await openStore(mapDir);
+    // Dev mode needs the dev flag and a werk that runs from source. A built werk serves the built client.
+    const dev = call.flags.dev === "true" && existsSync(MAIN_FILE);
     try {
       return await startOrReuse({
         mapDir,
         port,
         parentPid,
+        dev,
         chat: {
           fresh: call.flags.new === "true",
           ...(call.flags.allow === undefined ? {} : { allow: call.flags.allow }),
         },
-        handler: (live) => makeHandler({ project, pid: process.pid, live }),
+        handler: (live) => makeHandler({ project, pid: process.pid, live, read: store.read }),
       });
     } catch (error) {
       if (error instanceof LockHeld || error instanceof ListenFailed) {

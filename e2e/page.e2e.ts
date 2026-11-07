@@ -1,6 +1,67 @@
 import { expect, test } from "@playwright/test";
 
-test("the client page renders its React root", async ({ page }) => {
+const SHOTS = "test-results/screens";
+
+test("the home shows what and how in two columns", async ({ page }) => {
+  await page.goto("/v/map");
+  const what = page.locator('[data-root="what"]');
+  const how = page.locator('[data-root="how"]');
+  await expect(what.getByRole("heading")).toContainText("requirements");
+  await expect(how.getByRole("heading")).toContainText("build rules");
+  await expect(
+    what.getByRole("link", { name: "Checkout retries a failed payment once" }),
+  ).toBeVisible();
+  const [a, b] = await Promise.all([what.boundingBox(), how.boundingBox()]);
+  expect(a && b && a.y === b.y && a.x < b.x).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/home.png` });
+});
+
+test("a click on how opens its address with no page load, and Back returns to the home", async ({
+  page,
+}) => {
+  await page.goto("/v/map");
+  await page.evaluate(() => {
+    (window as unknown as { marker: string }).marker = "same-document";
+  });
+  await page
+    .locator('[data-root="how"]')
+    .getByRole("link", { name: /build rules/ })
+    .click();
+  await expect(page).toHaveURL(/\/v\/map\/how$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("build rules");
+  await expect(page.getByRole("link", { name: "The client is React" })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/card-how.png` });
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/v\/map$/);
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe(
+    "same-document",
+  );
+});
+
+test("an address with an unknown id shows the not-found page", async ({ page }) => {
+  await page.goto("/v/map/no-such-card");
+  await expect(page.getByRole("heading", { name: "Card not found" })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/not-found.png` });
+});
+
+test("a reload of the bare address opens the last card that opened, with no draw of the home first", async ({
+  page,
+}) => {
+  await page.goto("/v/map/checkout");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Checkout retries");
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[data-view="home"]')) {
+        (window as unknown as { homeDrawn: boolean }).homeDrawn = true;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "werk" })).toBeVisible();
+  await expect(page).toHaveURL(/\/v\/map\/checkout$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Checkout retries");
+  expect(await page.evaluate(() => (window as unknown as { homeDrawn?: boolean }).homeDrawn)).toBe(
+    undefined,
+  );
 });

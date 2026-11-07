@@ -6,7 +6,7 @@
     "werk": "server/cli/main.ts"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "bun server/cli/main.ts serve --dev",
     "lint": "biome check . && bun scripts/subagent-links.ts",
     "fix": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -16,16 +16,24 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@radix-ui/react-slot": "1.5.0",
+    "@tailwindcss/vite": "4.3.3",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.0",
+    "tailwindcss": "4.3.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "@happy-dom/global-registrator": "21.0.4",
     "@playwright/test": "1.64.1",
     "@types/bun": "1.4.4",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
+    "happy-dom": "21.0.4",
     "typescript": "7.0.2",
     "vite": "8.3.5"
   }

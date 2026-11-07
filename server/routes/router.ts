@@ -7,5 +7,16 @@ import { page } from "./page";
 import type { Route } from "./route";
 import { status } from "./status";
 import { testWrite } from "./test-write";
+import { cardRead, homeRead } from "./view-read";
 
-export const routes: Route[] = [status, live, page, testWrite, chatRead, chatSend, chatInterrupt];
+export const routes: Route[] = [
+  status,
+  live,
+  page,
+  testWrite,
+  chatRead,
+  chatSend,
+  chatInterrupt,
+  cardRead,
+  homeRead,
+];

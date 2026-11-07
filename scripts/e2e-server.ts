@@ -1,18 +1,32 @@
-// Starts the browser test server, and refuses when the fake agent is not first on PATH.
+// Starts the browser test server: a real werk server on a copy of the fixture project, in dev mode.
+// It refuses when the fake agent is not first on PATH. See #how-test-browser.
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertFakeFirst } from "../test/clean-env";
 
-const fakeDir = join(import.meta.dirname, "..", "test", "fake-bin");
+const root = join(import.meta.dirname, "..");
+const fakeDir = join(root, "test", "fake-bin");
 try {
   assertFakeFirst(process.env.PATH, fakeDir);
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);
 }
+
 const port = process.argv[2] ?? "5199";
-const proc = Bun.spawn(["bunx", "vite", "--host", "127.0.0.1", "--port", port, "--strictPort"], {
-  stdio: ["inherit", "inherit", "inherit"],
-});
-process.on("SIGTERM", () => proc.kill());
-process.on("SIGINT", () => proc.kill());
-process.exit(await proc.exited);
+const project = mkdtempSync(join(tmpdir(), "werk-e2e-project-"));
+mkdirSync(join(project, ".werk"));
+cpSync(join(root, "e2e", "fixture", "log.jsonl"), join(project, ".werk", "log.jsonl"));
+writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\n");
+
+const proc = Bun.spawn(
+  [process.execPath, join(root, "server", "cli", "main.ts"), "serve", "--dev", "--port", port],
+  { cwd: project, stdio: ["inherit", "inherit", "inherit"] },
+);
+const stop = () => proc.kill();
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);
+const code = await proc.exited;
+rmSync(project, { recursive: true, force: true });
+process.exit(code);

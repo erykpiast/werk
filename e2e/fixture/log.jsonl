@@ -1,0 +1,10 @@
+{"type":"root_added","id":"what","title":"The requirements say what the product does","why":"Every requirement sits under this card, so each one has a decided basis."}
+{"type":"root_added","id":"how","title":"The build rules say how the product is built","why":"Every build rule sits under this card, so each one has a decided basis."}
+{"type":"added","id":"checkout","kind":"card","title":"Checkout retries a failed payment once","why":"A second try recovers most card declines.","body":"One retry, after two seconds.","parent":"what"}
+{"type":"accepted","id":"checkout"}
+{"type":"added","id":"receipts","kind":"card","title":"A receipt is emailed after every payment","why":"A person keeps proof of what they paid.","body":"","parent":"what"}
+{"type":"accepted","id":"receipts"}
+{"type":"added","id":"how-stack","kind":"card","title":"The client is React","why":"One framework gives every screen one way to do layout.","body":"","parent":"how"}
+{"type":"accepted","id":"how-stack"}
+{"type":"added","id":"retry-delay","kind":"card","title":"The retry waits two seconds","why":"A short wait lets a bank timeout clear.","body":"","parent":"checkout"}
+{"type":"accepted","id":"retry-delay"}

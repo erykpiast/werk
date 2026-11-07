@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { freshProject } from "../../test/project";
+import { foldLog } from "../map/fold";
 import { routes } from "../routes/router";
 import { makeHandler } from "./handler";
 import { type Live, startLive } from "./live";
@@ -17,7 +18,7 @@ function start(): { base: string; live: Live } {
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,
-    fetch: makeHandler({ project: "p", pid: 1, live }, routes),
+    fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog("") }, routes),
   });
   open.push(() => {
     live.close();
