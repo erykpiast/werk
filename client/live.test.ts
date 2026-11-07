@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { connectLive, LIVE_PATH, type Source } from "./live";
 
 function fakeSource() {
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, (event: { data?: string }) => void>();
   const state = { closed: false, url: "" };
   const source: Source = {
     onopen: null,
@@ -30,9 +30,27 @@ test("connect, map-changed and reload reach their handlers, and close closes the
   );
   expect(fake.state.url).toBe(LIVE_PATH);
   (fake.source.onopen as () => void)();
-  fake.listeners.get("map-changed")?.();
-  fake.listeners.get("reload")?.();
+  fake.listeners.get("map-changed")?.({});
+  fake.listeners.get("reload")?.({});
   expect(seen).toEqual(["connect", "change", "reload"]);
   close();
   expect(fake.state.closed).toBe(true);
+});
+
+test("a chat event reaches onChat with its data parsed, and a broken one is dropped", () => {
+  const fake = fakeSource();
+  const seen: unknown[] = [];
+  connectLive(
+    {
+      onConnect() {},
+      onChange() {},
+      onReload() {},
+      onChat: (kind, data) => seen.push([kind, data]),
+    },
+    () => fake.source,
+  );
+  fake.listeners.get("chat-status")?.({ data: '{"turn":"a","state":"writing"}' });
+  fake.listeners.get("chat-block")?.({ data: "not json" });
+  fake.listeners.get("chat-token")?.({});
+  expect(seen).toEqual([["chat-status", { turn: "a", state: "writing" }]]);
 });

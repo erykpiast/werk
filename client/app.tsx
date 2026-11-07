@@ -4,6 +4,10 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
+import { type ChatApi, httpChatApi, tokenOf } from "./chat-api";
+import { type ChatBus, makeChatBus } from "./chat-bus";
+import { ChatPane } from "./chat-pane";
+import { stashDraft } from "./draft";
 import { Counts, Crumbs, Search } from "./header";
 import type { HeaderIndex } from "./header-index";
 import type { LiveHandlers } from "./live";
@@ -24,6 +28,10 @@ export type AppProps = {
   onReload: () => void;
   /** Sends one of the page's two writes, the accept and the remove, with the server's token. */
   send: Write;
+  /** The chat requests. Without it the page talks to its own server. */
+  chat?: ChatApi;
+  /** The tab's session storage, where the composer draft waits for a reload. */
+  session?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 };
 
 const EMPTY_INDEX: HeaderIndex = { nodes: [], counts: {} };
@@ -48,6 +56,10 @@ export function App(props: AppProps) {
   const latest = useRef(props);
   latest.current = props;
   const restored = useRef(props.initial.restored);
+  const bus = useRef<ChatBus>(undefined as never);
+  bus.current ??= makeChatBus();
+  const api = useMemo(() => props.chat ?? httpChatApi(tokenOf(document)), [props.chat]);
+  const session = props.session ?? window.sessionStorage;
 
   const reader = useMemo(
     () =>
@@ -105,9 +117,18 @@ export function App(props: AppProps) {
       readIndex();
     };
     return latest.current.connect({
-      onConnect: again,
+      onConnect: () => {
+        again();
+        bus.current.emit({ type: "connect" });
+      },
       onChange: again,
-      onReload: () => latest.current.onReload(),
+      onReload: () => {
+        // The reload loses the page, so the composer draft goes to the tab's storage first.
+        const { project, session: store } = latest.current;
+        stashDraft(store ?? window.sessionStorage, project, bus.current.draft());
+        latest.current.onReload();
+      },
+      onChat: (kind, data) => bus.current.emit({ type: "event", kind, data }),
     });
   }, [reader, readIndex]);
 
@@ -205,7 +226,15 @@ export function App(props: AppProps) {
           ),
         )}
       </section>
-      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200" />
+      <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200">
+        <ChatPane
+          project={props.project}
+          card={place.kind === "card" ? place.id : undefined}
+          api={api}
+          bus={bus.current}
+          session={session}
+        />
+      </aside>
     </div>
   );
 }
