@@ -16,6 +16,7 @@ import {
   readSettings,
   writeSession,
 } from "./chat-store";
+import { EXIT_STARTED, EXIT_UNSTARTED, exitError, retryCannotFix } from "./exit";
 import { imageLines } from "./image-lines";
 import { chatArgs, type Settings } from "./launch-args";
 import { buildOpenCard, type CardView, cardView, HOME_CARD } from "./open-card";
@@ -32,8 +33,8 @@ export type Chat = {
   send: (input: SendInput) => SendResult;
   /** Asks the running turn to stop. False when no turn runs. */
   interrupt: () => boolean;
-  /** The shown messages, the settings and the open turns. */
-  read: () => { messages: Shown[]; settings: Settings; open: string[] };
+  /** The shown messages, the settings, the open turns and the whole error of a dead agent. */
+  read: () => { messages: Shown[]; settings: Settings; open: string[]; dead: string | undefined };
   /** Stops the agent on purpose. */
   close: () => void;
 };
@@ -58,6 +59,10 @@ type Run = {
   read: (line: string) => Part[];
   /** The agent named its session. */
   named: boolean;
+  /** The agent wrote something of the turn: its session id or a part of a reply. */
+  wrote: boolean;
+  /** This launch is the one retry of an early exit, or a replay into a new session. */
+  retried: boolean;
   /** The launch carried a stored session to resume. */
   resumed: boolean;
   /** What this agent last heard of the open card. */
@@ -96,6 +101,8 @@ export function makeChat(options: ChatOptions): Chat {
   let inflight: Pending | undefined;
   let closed = false;
   let interrupts = 0;
+  /** The whole error of the agent that exited on its own, until the next agent starts. */
+  let dead: string | undefined;
 
   if (options.fresh) clearSession(paths);
 
@@ -122,7 +129,11 @@ export function makeChat(options: ChatOptions): Chat {
     return { turn, startedAt: now(), state: "thinking", base: 0, streaming: 0, statusAt: 0 };
   };
 
-  const launch = (map: MapState | undefined): Run => {
+  const launch = (map: MapState | undefined, retried: boolean): Run => {
+    if (dead !== undefined) {
+      dead = undefined;
+      emit("alive", {});
+    }
     const session = readSession(paths);
     const config = buildLaunchConfig({
       role: "chat",
@@ -150,6 +161,8 @@ export function makeChat(options: ChatOptions): Chat {
       agent,
       read: makeStreamReader(),
       named: false,
+      wrote: false,
+      retried,
       resumed: session !== undefined,
       heard: undefined,
       stopped: false,
@@ -160,7 +173,7 @@ export function makeChat(options: ChatOptions): Chat {
   };
 
   /** Tells the agent a message with its open-card line. */
-  const deliver = async (next: Pending, record: boolean) => {
+  const deliver = async (next: Pending, record: boolean, retried = false) => {
     const id = next.card ?? HOME_CARD;
     let card: CardView | undefined;
     let map: MapState | undefined;
@@ -169,7 +182,7 @@ export function makeChat(options: ChatOptions): Chat {
       card = cardView(map, id);
     } catch {}
     if (closed) return;
-    run ??= launch(map);
+    run ??= launch(map, retried);
     const open = buildOpenCard({ id, card, heard: run.heard });
     run.heard = open.heard;
     if (record) {
@@ -198,7 +211,7 @@ export function makeChat(options: ChatOptions): Chat {
     run = undefined;
     clearSession(paths);
     log.endAgent({ keep: true });
-    if (inflight) void deliver(inflight, false);
+    if (inflight) void deliver(inflight, false, true);
   };
 
   const finishTurn = (end: { durationMs: number; costUsd: number; error?: string }) => {
@@ -220,6 +233,7 @@ export function makeChat(options: ChatOptions): Chat {
     if (part.kind === "session") {
       if (readSession(paths) !== part.id) writeSession(paths, part.id);
       r.named = true;
+      r.wrote = true;
       log.name(part.id);
       return;
     }
@@ -230,6 +244,7 @@ export function makeChat(options: ChatOptions): Chat {
       return;
     }
 
+    r.wrote = true;
     const { turn, opened } = assigner.part();
     if (opened || current === undefined) current = begin(turn);
     const c = current;
@@ -280,22 +295,32 @@ export function makeChat(options: ChatOptions): Chat {
       recover(r);
       return;
     }
+    const error = exitError({ ...exit, lastError: r.lastError });
+    if (!r.wrote && !r.retried && inflight && !retryCannotFix(error)) {
+      // The agent wrote nothing of the turn, so one more run on the same session repeats nothing.
+      log.endAgent({ keep: true });
+      void deliver(inflight, false, true);
+      return;
+    }
     log.endAgent();
-    const error =
-      exit.stderr.trim() || r.lastError || `the agent exited with code ${exit.code ?? "unknown"}`;
+    const started = current !== undefined;
+    const startedAt = current?.startedAt ?? now();
     const turns = assigner.endAll();
     queue.length = 0;
     inflight = undefined;
-    const startedAt = current?.startedAt ?? now();
-    for (const turn of turns) {
+    current = undefined;
+    dead = error;
+    for (const [index, turn] of turns.entries()) {
+      const ran = started && index === 0;
       emit("turn-end", {
         turn,
-        durationMs: turn === turns[0] ? now() - startedAt : 0,
+        durationMs: ran ? now() - startedAt : 0,
         costUsd: 0,
         error,
+        exit: ran ? EXIT_STARTED : EXIT_UNSTARTED,
       });
     }
-    current = undefined;
+    emit("dead", { error });
   };
 
   return {
@@ -336,6 +361,7 @@ export function makeChat(options: ChatOptions): Chat {
       messages: log.shown(),
       settings: readSettings(paths),
       open: assigner.open(),
+      dead,
     }),
     close() {
       closed = true;

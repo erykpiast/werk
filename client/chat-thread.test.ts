@@ -11,6 +11,7 @@ import {
   splitImages,
   stateLabel,
   type Thread,
+  type Turn,
   turnsOfLog,
 } from "./chat-thread";
 
@@ -168,6 +169,23 @@ test("the header labels, the clock, the scroll rule and the end line", () => {
   expect(nearBottom(0, 100, 1000)).toBe(false);
   expect(endLine({ durationMs: 12400, costUsd: 0.041 })).toBe("12s · $0.04");
   expect(endLine({ durationMs: 0, costUsd: 0, error: "x" })).toBe("0s · $0.00 · x");
+});
+
+test("a dead event sets the dead error, an alive event clears it, and a read brings it back", () => {
+  let t = run([ev("chat-dead", { error: "whole\nerror" })]);
+  expect(t.dead).toBe("whole\nerror");
+  t = run([ev("chat-alive", {})], t);
+  expect(t.dead).toBeUndefined();
+  t = reduce(EMPTY, { type: "read", messages: [], open: [], dead: "again" });
+  expect(t.dead).toBe("again");
+});
+
+test("an exit end keeps its line, and its error stays out of the end line", () => {
+  const t = run([
+    ev("chat-turn-end", { turn: "a", durationMs: 0, costUsd: 0, error: "boom", exit: "gone" }),
+  ]);
+  expect(t.turns[0]?.end?.exit).toBe("gone");
+  expect(endLine(t.turns[0]?.end as NonNullable<Turn["end"]>)).toBe("0s · $0.00");
 });
 
 describe("splitImages", () => {

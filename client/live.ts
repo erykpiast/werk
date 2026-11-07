@@ -25,6 +25,8 @@ export const CHAT_KINDS = [
   "chat-status",
   "chat-token",
   "chat-block",
+  "chat-dead",
+  "chat-alive",
 ] as const;
 
 /** Connects, and returns the function that closes the connection. */

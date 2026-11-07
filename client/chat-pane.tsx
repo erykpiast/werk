@@ -7,6 +7,7 @@ import {
   EMPTY,
   endLine,
   groupParts,
+  NOT_DELIVERED,
   nearBottom,
   reduce,
   secondsNow,
@@ -27,6 +28,9 @@ export type ChatPaneProps = {
   /** The tab's session storage, where the draft waits for a reload. */
   session: Pick<Storage, "getItem" | "removeItem">;
 };
+
+/** An error longer than this folds behind a disclosure. */
+const FOLD_AT = 200;
 
 let sent = 0;
 let chipped = 0;
@@ -71,6 +75,11 @@ function Reply({ turn }: { turn: Turn }) {
           {endLine(turn.end)}
         </p>
       ) : null}
+      {turn.end?.exit === undefined ? null : (
+        <p data-part="exit" className="text-xs text-red-700">
+          {turn.end.exit}. {NOT_DELIVERED}
+        </p>
+      )}
     </>
   );
 }
@@ -165,9 +174,9 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         }
         api
           .read()
-          .then(({ messages, open }) => {
+          .then(({ messages, open, dead }) => {
             toBottom.current = true;
-            dispatch({ type: "read", messages, open });
+            dispatch({ type: "read", messages, open, ...(dead === undefined ? {} : { dead }) });
           })
           .catch(() => {
             // The server is away. The thread stays as drawn, and the next connect reads again.
@@ -276,6 +285,19 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           </div>
         ))}
       </div>
+      {thread.dead === undefined ? null : (
+        <div role="alert" data-part="dead-error" className="px-3 py-1 text-xs text-red-700">
+          <p>The agent exited. Send a message to start a new one.</p>
+          {thread.dead.length > FOLD_AT || thread.dead.includes("\n") ? (
+            <details>
+              <summary className="cursor-pointer">Show the whole error</summary>
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap">{thread.dead}</pre>
+            </details>
+          ) : (
+            <pre className="whitespace-pre-wrap">{thread.dead}</pre>
+          )}
+        </div>
+      )}
       {error === undefined ? null : (
         <p role="alert" data-part="error" className="px-3 py-1 text-xs text-red-700">
           {error}
@@ -323,6 +345,14 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           data-part="pulse"
           className={`inline-block size-2 rounded-full ${thread.running ? "animate-pulse bg-emerald-500" : "bg-neutral-300"}`}
         />
+        {thread.dead === undefined ? null : (
+          <span
+            data-part="dead"
+            className="rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-700"
+          >
+            agent exited
+          </span>
+        )}
         <span data-part="state">
           {thread.running && activity
             ? `${stateLabel(activity.state)} · ${secondsNow(activity, now)}s · ${activity.tokens} tokens`

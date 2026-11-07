@@ -263,6 +263,41 @@ test("on open the log scrolls to the bottom; later it follows only from the bott
   expect(log().scrollTop).toBe(1200);
 });
 
+test("a death shows the dead mark in the header row and the whole error in the pane, until the next agent", async () => {
+  const s = setup();
+  await mountPane(s);
+  const long = `first line\n${"x".repeat(300)}`;
+  await event("chat-turn-start", { turn: "a" });
+  await event("chat-turn-end", {
+    turn: "a",
+    durationMs: 0,
+    costUsd: 0,
+    error: long,
+    exit: "the agent exited before the reply ended",
+  });
+  await event("chat-dead", { error: long });
+  const header = host.querySelector('[data-row="chat-header"]') as Element;
+  expect(header.querySelector('[data-part="dead"]')).not.toBeNull();
+  const pane = host.querySelector('[data-part="dead-error"]') as Element;
+  expect(pane.querySelector("details")).not.toBeNull();
+  expect(pane.querySelector("pre")?.textContent).toBe(long);
+  expect(host.querySelector('[data-part="exit"]')?.textContent).toBe(
+    "the agent exited before the reply ended. Your message was not delivered. Send it again.",
+  );
+  await event("chat-alive", {});
+  expect(host.querySelector('[data-part="dead"]')).toBeNull();
+  expect(host.querySelector('[data-part="dead-error"]')).toBeNull();
+});
+
+test("a short one-line error shows without a fold", async () => {
+  const s = setup();
+  await mountPane(s);
+  await event("chat-dead", { error: "boom" });
+  const pane = host.querySelector('[data-part="dead-error"]') as Element;
+  expect(pane.querySelector("details")).toBeNull();
+  expect(pane.querySelector("pre")?.textContent).toBe("boom");
+});
+
 describe("pasted images", () => {
   const paste = (...files: File[]) =>
     act(async () => {
