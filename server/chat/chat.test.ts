@@ -440,19 +440,20 @@ describe("an agent that exits on its own", () => {
   });
 
   test("the dead mark stays until the next message starts a new agent", async () => {
-    script([
-      [init(), { stderr: "died" }, { crash: true }],
-      [text("back"), done],
-    ]);
+    script([[init(), { stderr: "died" }, { crash: true }]]);
     const { chat, seen } = start();
     send(chat, "one", "t1");
     await until(ended(seen, 1));
     await until(() => chat.read().dead !== undefined);
     expect(chat.read().dead).toBe("died");
     send(chat, "again", "t2");
+    // A chat launch replays the script from its first reply, so the new agent dies the same way.
     await until(() => launches().length === 2);
-    expect(chat.read().dead).toBeUndefined();
-    expect(seen.some((e) => e.kind === "chat-alive")).toBe(true);
+    await until(() => seen.filter((e) => e.kind === "chat-dead").length === 2);
+    const kinds = seen.map((e) => e.kind);
+    const alive = kinds.indexOf("chat-alive");
+    expect(alive).toBeGreaterThan(kinds.indexOf("chat-dead"));
+    expect(alive).toBeLessThan(kinds.lastIndexOf("chat-dead"));
   });
 
   test("closing the chat sets no dead mark", async () => {
