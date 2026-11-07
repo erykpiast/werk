@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { freshProject } from "../../test/project";
 import { routes } from "../routes/router";
 import { makeHandler } from "../serve/handler";
@@ -70,7 +70,9 @@ function script(replies: unknown[][]) {
 
 type Seen = { kind: string; data: Record<string, unknown> };
 
-function start(flags: { fresh?: boolean; allow?: string } = {}) {
+function start(
+  flags: { fresh?: boolean; allow?: string; env?: Record<string, string | undefined> } = {},
+) {
   const seen: Seen[] = [];
   const chat = makeChat({
     mapDir: join(project.dir, ".werk"),
@@ -478,5 +480,82 @@ describe("the routes", () => {
     expect(get.status).toBe(405);
     const none = await post(base, "/api/chat/interrupt", {}, live.token);
     expect(await none.json()).toEqual({ interrupted: false });
+  });
+});
+
+describe("the agent launch config", () => {
+  const promptOf = (args: string[]) => args[args.indexOf("--append-system-prompt") + 1] as string;
+
+  function rule(id: string, decide: boolean) {
+    project.run([
+      "add",
+      id,
+      "--title",
+      `Rule ${id}`,
+      "--why",
+      "w",
+      "--parent",
+      "how",
+      "--who",
+      "me",
+    ]);
+    project.run(["accept", id, "--actor", "you"]);
+    if (decide) {
+      project.run(["kill", id, "--form", "revisit"]);
+      project.run(["status", id, "decided"]);
+    }
+  }
+
+  test("appends the instruction text and hands over the test-scope subagent", async () => {
+    script([[init(), done]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(ended(seen, 1));
+    const args = launches()[0].args as string[];
+    expect(promptOf(args)).toContain("# Working with the decision map");
+    const agents = JSON.parse(args[args.indexOf("--agents") + 1] as string);
+    expect(Object.keys(agents)).toEqual(["test-scope"]);
+  });
+
+  test("lists a decided build rule and leaves an open one out", async () => {
+    rule("rule-decided", true);
+    rule("rule-open", false);
+    script([[init(), done]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(ended(seen, 1));
+    const prompt = promptOf(launches()[0].args as string[]);
+    expect(prompt).toContain("#rule-decided — Rule rule-decided");
+    expect(prompt).not.toContain("rule-open");
+  });
+
+  test("a scripted werk say writes a note through the launcher, with the role and no token", async () => {
+    script([[init(), { run: { command: 'werk say what "hello from the agent"' } }, done]]);
+    const { chat, seen } = start({ env: { ...process.env, WERK_TOKEN: "secret" } });
+    send(chat, "go", "t1");
+    await until(ended(seen, 1));
+    const ran = records().find((r) => r.type === "run");
+    expect(ran.code).toBe(0);
+    expect(project.run(["inbox"]).out + project.run(["show", "what"]).out).toContain(
+      "hello from the agent",
+    );
+    const env = launches()[0].env as Record<string, string>;
+    expect(env.WERK_AGENT_ROLE).toBe("chat");
+    expect(env.WERK_TOKEN).toBeUndefined();
+    expect(env.PATH?.split(":")[0]).toContain("launcher");
+  });
+
+  test("appends no second copy when the project holds the shipped instruction file", async () => {
+    const shipped = join(import.meta.dirname, "..", "agent", "instructions.md");
+    const copy = join(project.dir, "server", "agent", "instructions.md");
+    mkdirSync(dirname(copy), { recursive: true });
+    writeFileSync(copy, readFileSync(shipped, "utf8"));
+    script([[init(), done]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(ended(seen, 1));
+    expect((launches()[0].args as string[]).join(" ")).not.toContain(
+      "# Working with the decision map",
+    );
   });
 });

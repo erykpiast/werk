@@ -1,6 +1,8 @@
 // The script player of the fake agent (see test/fake-bin/claude).
 // The script is a JSON file: { "roles": { "<role>": { "replies": [[step, ...], ...], "exit": 0 } } }.
-// A step is { event }, { edit: { path, content } }, { ask: { id, tool, input } } or { crash: true }.
+// A step is { event }, { edit: { path, content } }, { ask: { id, tool, input } },
+// { run: { command } } (a shell command run as the agent, whose result goes to the launch record)
+// or { crash: true }.
 // Every launch and every message is appended to a launch record beside the script.
 import {
   appendFileSync,
@@ -17,10 +19,20 @@ type Step =
   | { event: unknown }
   | { edit: { path: string; content: string } }
   | { ask: { id: string; tool?: string; input?: unknown } }
+  | { run: { command: string } }
   | { crash: true };
 
 type RoleScript = { replies: Step[][]; exit?: number };
 type Script = { roles: Record<string, RoleScript> };
+
+/** The part of the launch environment that a test checks: the role, the token settings and the search list. */
+function launchEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { PATH: process.env.PATH };
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith("WERK_")) env[name] = process.env[name];
+  }
+  return env;
+}
 
 /** The launch record sits beside the script, one JSON line per launch or message. */
 export function recordPath(scriptPath: string): string {
@@ -104,7 +116,7 @@ export async function runFakeAgent(): Promise<void> {
   const launch = previous + 1;
   appendFileSync(
     record,
-    `${JSON.stringify({ type: "launch", role, launch, args: process.argv.slice(2) })}\n`,
+    `${JSON.stringify({ type: "launch", role, launch, args: process.argv.slice(2), env: launchEnv() })}\n`,
   );
 
   const isChat = role === "chat";
@@ -155,6 +167,20 @@ export async function runFakeAgent(): Promise<void> {
             input: step.ask.input ?? {},
           },
         });
+      } else if ("run" in step) {
+        const ran = Bun.spawnSync(["sh", "-c", step.run.command], { cwd: process.cwd() });
+        appendFileSync(
+          record,
+          `${JSON.stringify({
+            type: "run",
+            role,
+            launch,
+            command: step.run.command,
+            code: ran.exitCode,
+            out: ran.stdout.toString(),
+            err: ran.stderr.toString(),
+          })}\n`,
+        );
       } else if ("crash" in step) {
         process.exit(1);
       }

@@ -3,6 +3,7 @@
 // and #chat-resume.
 import { dirname } from "node:path";
 import { buildLaunchConfig } from "../agent/launch-config";
+import type { MapState } from "../map/fold";
 import { type MapStore, openStore } from "../map/store";
 import { type Agent, type Exit, startAgent } from "./agent";
 import { makeChatLog, type Shown } from "./chat-log";
@@ -115,10 +116,23 @@ export function makeChat(options: ChatOptions): Chat {
     return { turn, startedAt: now(), state: "thinking", base: 0, streaming: 0, statusAt: 0 };
   };
 
-  const launch = (): Run => {
+  const launch = (map: MapState | undefined): Run => {
     const session = readSession(paths);
-    const args = chatArgs({ session, settings: readSettings(paths), allow: options.allow });
-    const env = buildLaunchConfig({ role: "chat", projectDir, baseEnv: options.env }).env;
+    const config = buildLaunchConfig({
+      role: "chat",
+      projectDir,
+      baseEnv: options.env,
+      map: map && {
+        cards: [...map.nodes.values()]
+          .filter((node) => node.kind === "card")
+          .map(({ id, title, status, parent, ghost }) => ({ id, title, status, parent, ghost })),
+      },
+    });
+    const args = [
+      ...chatArgs({ session, settings: readSettings(paths), allow: options.allow }),
+      ...config.args,
+    ];
+    const env = config.env;
     log.beginAgent();
     const agent = startAgent({
       args,
@@ -143,11 +157,13 @@ export function makeChat(options: ChatOptions): Chat {
   const deliver = async (next: Pending, record: boolean) => {
     const id = next.card ?? HOME_CARD;
     let card: CardView | undefined;
+    let map: MapState | undefined;
     try {
-      card = cardView(await readMap(), id);
+      map = await readMap();
+      card = cardView(map, id);
     } catch {}
     if (closed) return;
-    run ??= launch();
+    run ??= launch(map);
     const open = buildOpenCard({ id, card, heard: run.heard });
     run.heard = open.heard;
     if (record) {
