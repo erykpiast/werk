@@ -49,7 +49,10 @@ function serve() {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: makeHandler({ project: "p", pid: 1, live, read: () => foldLog("") }, routes),
+    fetch: makeHandler(
+      { project: "p", pid: 1, live, read: () => foldLog(""), store: noStore },
+      routes,
+    ),
   });
   closers.push(() => {
     live.close();
