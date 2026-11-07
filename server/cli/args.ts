@@ -5,6 +5,8 @@ export type ArgKind = "id" | "text";
 
 export type FlagSpec = {
   name: string;
+  /** A one-letter name written with one dash, as in `-n 5`. */
+  short?: string;
   /** Omit for a flag that takes no value. */
   kind?: ArgKind;
   required?: boolean;
@@ -68,7 +70,11 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
   let actor: Actor = DEFAULT_ACTOR;
 
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] as string;
+    let arg = argv[i] as string;
+    const shortFlag = (spec.flags ?? []).find(
+      (f) => f.short !== undefined && arg === `-${f.short}`,
+    );
+    if (shortFlag) arg = `--${shortFlag.name}`;
     if (!arg.startsWith("--") || arg === "--") {
       words.push(arg);
       continue;

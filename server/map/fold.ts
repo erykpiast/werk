@@ -18,15 +18,18 @@ export type Node = {
   ghost: boolean;
 };
 
-/** The folded map. Nodes keep the order of the log. */
-export type MapState = { nodes: Map<string, Node> };
+/** One note on the thread of a card id. `seq` is the line of the log that holds it. */
+export type Note = { seq: number; id: string; by: "agent" | "person"; text: string };
+
+/** The folded map. Nodes and notes keep the order of the log. */
+export type MapState = { nodes: Map<string, Node>; notes: Note[] };
 
 export type EventType = {
   type: string;
   /** Returns the rule that the event breaks against the map, or undefined when it holds. */
   check: (map: MapState, event: Event) => string | undefined;
-  /** Applies an event that passed its check. */
-  apply: (map: MapState, event: Event) => void;
+  /** Applies an event that passed its check. `line` is the log line of the event, 0 before it is written. */
+  apply: (map: MapState, event: Event, line?: number) => void;
 };
 
 /** A line of the log that the fold did not apply, with the rule it broke. */
@@ -46,7 +49,7 @@ export function clearEventTypes(): void {
 }
 
 export function emptyMap(): MapState {
-  return { nodes: new Map() };
+  return { nodes: new Map(), notes: [] };
 }
 
 /** The rule that an event breaks against the map, or undefined. Used by the fold and by a write. */
@@ -57,10 +60,10 @@ export function checkEvent(map: MapState, event: Event): string | undefined {
 }
 
 /** Checks one event and applies it. Returns the rule it breaks, or undefined when applied. */
-export function applyEvent(map: MapState, event: Event): string | undefined {
+export function applyEvent(map: MapState, event: Event, line = 0): string | undefined {
   const rule = checkEvent(map, event);
   if (rule !== undefined) return rule;
-  (eventTypes.get(event.type) as EventType).apply(map, event);
+  (eventTypes.get(event.type) as EventType).apply(map, event, line);
   return undefined;
 }
 
@@ -85,7 +88,7 @@ export function foldLog(text: string): Folded {
   for (const [index, raw] of text.split("\n").entries()) {
     if (raw.trim() === "") continue;
     const event = parseLine(raw);
-    const rule = typeof event === "string" ? event : applyEvent(map, event);
+    const rule = typeof event === "string" ? event : applyEvent(map, event, index + 1);
     if (rule !== undefined) setAside.push({ line: index + 1, rule });
   }
   return { map, setAside };
