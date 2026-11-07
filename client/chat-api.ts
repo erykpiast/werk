@@ -45,6 +45,8 @@ export type ChatApi = {
   upload: (image: Blob) => Promise<UploadResult>;
   /** Stops the running turn. */
   interrupt: () => Promise<void>;
+  /** The command names the agent gave at its start, without the leading slash. */
+  commands: () => Promise<string[]>;
 };
 
 export function tokenOf(doc: Pick<Document, "querySelector">): string {
@@ -114,6 +116,14 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
       } catch {
         return { ok: false, error: "the image did not reach the server" };
       }
+    },
+    async commands() {
+      const res = await get("/api/chat/commands");
+      if (!res.ok) throw new Error(`the command read failed: ${res.status}`);
+      const body = (await res.json()) as { commands?: unknown };
+      return Array.isArray(body.commands)
+        ? body.commands.filter((name): name is string => typeof name === "string")
+        : [];
     },
     async interrupt() {
       await post("/api/chat/interrupt", {}).catch(() => undefined);

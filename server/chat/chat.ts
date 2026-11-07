@@ -73,6 +73,8 @@ export type Chat = {
     asks: PublicAsk[];
     dead: string | undefined;
   };
+  /** The command names that the latest agent start named, without the leading slash. */
+  commands: () => string[];
   /** Stops the agent on purpose. */
   close: () => void;
 };
@@ -143,6 +145,8 @@ export function makeChat(options: ChatOptions): Chat {
   let interrupts = 0;
   /** The whole error of the agent that exited on its own, until the next agent starts. */
   let dead: string | undefined;
+  /** The command names of the latest start event. See #chat-command-source. */
+  let commands: string[] = [];
 
   if (options.fresh) clearSession(paths);
 
@@ -320,6 +324,10 @@ export function makeChat(options: ChatOptions): Chat {
   };
 
   const onPart = (r: Run, part: Part) => {
+    if (part.kind === "commands") {
+      commands = part.names;
+      return;
+    }
     if (part.kind === "session") {
       if (readSession(paths) !== part.id) writeSession(paths, part.id);
       r.named = true;
@@ -559,6 +567,7 @@ export function makeChat(options: ChatOptions): Chat {
       asks: [...(run?.asks.values() ?? [])].map(publicAsk),
       dead,
     }),
+    commands: () => commands,
     close() {
       closed = true;
       stopRun();

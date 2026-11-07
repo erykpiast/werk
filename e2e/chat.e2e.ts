@@ -105,3 +105,18 @@ test("the header row holds the pie, the model and the effort, and an effort chan
   await effort.selectOption("high");
   await page.screenshot({ path: `${SHOTS}/chat-header.png` });
 });
+
+test("a hash in the composer opens a menu of cards, and a choice writes the id and a space", async ({
+  page,
+}) => {
+  await page.goto("/v/map");
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.click();
+  await composer.pressSequentially("#chec");
+  const menu = page.locator('[data-part="composer-menu"]');
+  await expect(menu.locator('[data-item="checkout"]')).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/chat-menu.png` });
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("#checkout ");
+  await expect(menu).toHaveCount(0);
+});

@@ -2,6 +2,7 @@
 import { acceptWrite } from "./accept";
 import { chatAnswer } from "./chat-answer";
 import { chatClear } from "./chat-clear";
+import { chatCommands } from "./chat-commands";
 import { chatImageRead, chatImageUpload } from "./chat-image";
 import { chatInterrupt } from "./chat-interrupt";
 import { chatRead } from "./chat-read";
@@ -31,6 +32,7 @@ export const routes: Route[] = [
   chatAnswer,
   chatSettings,
   chatClear,
+  chatCommands,
   cardRead,
   homeRead,
   headerIndexRead,

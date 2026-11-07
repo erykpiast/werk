@@ -16,9 +16,12 @@ import {
   stateLabel,
   type Turn,
 } from "./chat-thread";
+import { choose, hashItems, slashItems, type Trigger, triggerAt } from "./composer-menu";
 import { choiceOf, INITIAL_SETTINGS, parseSettings, pieOf, requestOf } from "./context-pie";
 import { takeDraft } from "./draft";
+import type { HeaderIndex } from "./header-index";
 import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
+import { cn } from "./lib/utils";
 import { renderMarkdown } from "./markdown";
 import { Button } from "./ui/button";
 
@@ -30,7 +33,12 @@ export type ChatPaneProps = {
   bus: ChatBus;
   /** The tab's session storage, where the draft waits for a reload. */
   session: Pick<Storage, "getItem" | "removeItem">;
+  /** The map's header index, where the hash menu finds cards. */
+  index?: HeaderIndex;
 };
+
+/** One row of the composer menu: the name a choice writes, and the title beside a card id. */
+type MenuItem = { name: string; title?: string };
 
 /** An error longer than this folds behind a disclosure. */
 const FOLD_AT = 200;
@@ -87,13 +95,17 @@ function Reply({ turn }: { turn: Turn }) {
   );
 }
 
-export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
+export function ChatPane({ project, card, api, bus, session, index }: ChatPaneProps) {
   const [thread, dispatch] = useReducer(reduce, EMPTY);
   const [draft, setDraft] = useState(() => takeDraft(session, project));
   const [error, setError] = useState<string | undefined>();
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
   const [popover, setPopover] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [at, setAt] = useState(0);
+  const [commands, setCommands] = useState<string[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [dismissed, setDismissed] = useState<string | undefined>();
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const cardRef = useRef(card);
@@ -114,6 +126,40 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
     box.current.setSelectionRange(caret.current, caret.current);
     caret.current = undefined;
   });
+
+  // The menu: the word at the caret asks for one, and the slash menu reads the commands each time.
+  const found = triggerAt(draft, Math.min(at, draft.length));
+  const trigger =
+    found && dismissed !== `${found.start}${found.kind}${found.text}` ? found : undefined;
+  const slashStart = trigger?.kind === "/" ? trigger.start : -1;
+  useEffect(() => {
+    if (slashStart < 0) return;
+    let live = true;
+    api
+      .commands()
+      .then((names) => live && setCommands(names))
+      .catch(() => live && setCommands([]));
+    return () => {
+      live = false;
+    };
+  }, [api, slashStart]);
+  const items: MenuItem[] =
+    trigger === undefined
+      ? []
+      : trigger.kind === "/"
+        ? slashItems(commands, trigger.text).map((name) => ({ name }))
+        : hashItems(index?.nodes ?? [], trigger.text).map((n) => ({ name: n.id, title: n.title }));
+  const menuOpen = trigger !== undefined && items.length > 0;
+  const active = Math.min(selected, Math.max(items.length - 1, 0));
+
+  function pick(trigger: Trigger, name: string) {
+    const next = choose(draftRef.current, trigger, name);
+    draftRef.current = next.draft;
+    caret.current = next.caret;
+    setAt(next.caret);
+    setSelected(0);
+    setDraft(next.draft);
+  }
 
   const putChips = (next: Chip[]) => {
     chipsRef.current = next;
@@ -479,6 +525,43 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           ))}
         </select>
       </div>
+      {menuOpen ? (
+        <div
+          role="listbox"
+          aria-label={trigger.kind === "/" ? "Commands" : "Cards"}
+          data-part="composer-menu"
+          className="max-h-60 shrink-0 overflow-y-auto border-t border-neutral-200 bg-white py-1"
+        >
+          {items.map((item, i) => (
+            <div
+              key={item.name}
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === active}
+              data-item={item.name}
+              data-selected={i === active ? "true" : undefined}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 px-3 py-1 text-sm",
+                i === active && "bg-neutral-100",
+              )}
+              onMouseEnter={() => setSelected(i)}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                pick(trigger, item.name);
+              }}
+              onKeyDown={undefined}
+            >
+              <code className="shrink-0 font-mono text-xs">
+                {trigger.kind}
+                {item.name}
+              </code>
+              {item.title === undefined ? null : (
+                <span className="min-w-0 flex-1 truncate text-neutral-500">{item.title}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <textarea
         ref={box}
         aria-label="Message"
@@ -487,7 +570,12 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         className="resize-none border-t border-neutral-200 p-3 text-sm outline-none"
         placeholder="Write to the agent"
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setAt(event.target.selectionStart);
+          setSelected(0);
+        }}
+        onSelect={(event) => setAt(event.currentTarget.selectionStart)}
         onPaste={(event) => {
           const files = imageFiles(event.clipboardData?.files);
           if (files.length === 0) return;
@@ -495,6 +583,24 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           addImages(files);
         }}
         onKeyDown={(event) => {
+          if (menuOpen && !event.nativeEvent.isComposing) {
+            const key = event.key;
+            if (key === "ArrowDown" || key === "ArrowUp") {
+              event.preventDefault();
+              setSelected((active + (key === "ArrowDown" ? 1 : items.length - 1)) % items.length);
+              return;
+            }
+            if (key === "Enter" || key === "Tab") {
+              event.preventDefault();
+              pick(trigger, (items[active] as MenuItem).name);
+              return;
+            }
+            if (key === "Escape") {
+              event.preventDefault();
+              setDismissed(`${trigger.start}${trigger.kind}${trigger.text}`);
+              return;
+            }
+          }
           // Cmd+Enter and Ctrl+Enter answer the first question, so the composer leaves them alone.
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           if (event.metaKey || event.ctrlKey) return;

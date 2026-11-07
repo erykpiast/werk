@@ -119,6 +119,27 @@ function send(chat: Chat, words: string, turn: string, card?: string) {
   expect(result).toEqual({ ok: true });
 }
 
+describe("the command list", () => {
+  const commandsInit = (names: string[]) => ({
+    event: { type: "system", subtype: "init", session_id: "sess-1", slash_commands: names },
+  });
+
+  test("is empty before an agent starts, keeps the names of a start, and each start replaces them", async () => {
+    script([[commandsInit(["review", "/compact"]), done], [done]]);
+    const { chat, seen } = start();
+    expect(chat.commands()).toEqual([]);
+    send(chat, "first", "t1");
+    await until(ended(seen, 1));
+    expect(chat.commands()).toEqual(["review", "compact"]);
+    expect(chat.configure({ effort: "low" })).toEqual({ ok: true });
+    script([[commandsInit([]), done]]);
+    await until(() => launches().length >= 2);
+    send(chat, "second", "t2");
+    await until(ended(seen, 2));
+    expect(chat.commands()).toEqual([]);
+  });
+});
+
 describe("turns on the live channel", () => {
   test("two sends make two turns in order, and every part names its turn", async () => {
     script([
@@ -508,6 +529,32 @@ describe("the routes", () => {
       body: JSON.stringify(body),
       headers: token ? { [TOKEN_HEADER]: token } : {},
     });
+
+  test("the command read answers the names of the agent's start with no token", async () => {
+    script([
+      [
+        {
+          event: {
+            type: "system",
+            subtype: "init",
+            session_id: "sess-1",
+            slash_commands: ["review", "init"],
+          },
+        },
+        done,
+      ],
+    ]);
+    const { base, live } = serve();
+    expect(await (await fetch(`${base}/api/chat/commands`)).json()).toEqual({ commands: [] });
+    await post(base, "/api/chat/send", { text: "hi", turn: "t1" }, live.token);
+    await until(() => logLines().length >= 2);
+    const read = async () =>
+      ((await (await fetch(`${base}/api/chat/commands`)).json()) as { commands: string[] })
+        .commands;
+    const end = Date.now() + 8000;
+    while ((await read()).length === 0 && Date.now() < end) await Bun.sleep(20);
+    expect(await read()).toEqual(["review", "init"]);
+  });
 
   test("a send without the token is refused and no agent starts", async () => {
     script([[init(), done]]);

@@ -21,6 +21,15 @@ describe("makeStreamReader", () => {
     ]);
   });
 
+  test("reads the command names of a start event without the leading slash", () => {
+    const init = (slash_commands: unknown) => ({ type: "system", subtype: "init", slash_commands });
+    expect(read(init(["/review", "compact", "", 7]))).toEqual([
+      { kind: "commands", names: ["review", "compact"] },
+    ]);
+    expect(read(init([]))).toEqual([{ kind: "commands", names: [] }]);
+    expect(read({ type: "system", subtype: "status", slash_commands: ["x"] })).toEqual([]);
+  });
+
   test("streams states, tokens and usage, and gives a streamed block its finished id", () => {
     const stream = (event: unknown) => ({ type: "stream_event", event });
     const parts = read(

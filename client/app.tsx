@@ -233,6 +233,7 @@ export function App(props: AppProps) {
           api={api}
           bus={bus.current}
           session={session}
+          index={index}
         />
       </aside>
     </div>

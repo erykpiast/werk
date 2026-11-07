@@ -14,6 +14,8 @@ export type Part =
   | { kind: "tokens"; output: number; start: boolean }
   | { kind: "block"; id: string; block: BlockKind; text: string; tool?: string }
   | { kind: "usage"; used: number }
+  /** The command names of an agent's start event, without the leading slash. */
+  | { kind: "commands"; names: string[] }
   | { kind: "ask"; ask: Ask }
   | { kind: "ask-cancel"; id: string }
   | {
@@ -89,6 +91,18 @@ export function makeStreamReader(): (line: string) => Part[] {
     if (id !== undefined && id !== "" && id !== session) {
       session = id;
       parts.push({ kind: "session", id });
+    }
+
+    if (
+      event.type === "system" &&
+      event.subtype === "init" &&
+      Array.isArray(event.slash_commands)
+    ) {
+      const names = event.slash_commands
+        .filter((name): name is string => typeof name === "string")
+        .map((name) => name.replace(/^\//, ""))
+        .filter((name) => name !== "");
+      parts.push({ kind: "commands", names });
     }
 
     const ask = parseAsk(event);

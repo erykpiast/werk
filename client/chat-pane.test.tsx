@@ -7,6 +7,7 @@ import type { AnswerInput, ChatApi, SendResult, UploadResult } from "./chat-api"
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
 import { draftKey } from "./draft";
+import type { HeaderIndex } from "./header-index";
 
 let host: HTMLElement;
 let root: Root;
@@ -40,6 +41,8 @@ function setup(
     upload?: (file: Blob) => Promise<UploadResult>;
     answer?: SendResult;
     asks?: PublicAsk[];
+    commands?: string[];
+    index?: HeaderIndex;
   } = {},
 ) {
   const sent: Sent[] = [];
@@ -83,10 +86,22 @@ function setup(
     interrupt: async () => {
       state.interrupts++;
     },
+    commands: async () => overrides.commands ?? [],
   };
   const bus = makeChatBus();
   current = bus;
-  return { api, bus, sent, uploaded, state, configured, clears, answered, card: overrides.card };
+  return {
+    api,
+    bus,
+    sent,
+    uploaded,
+    state,
+    configured,
+    clears,
+    answered,
+    card: overrides.card,
+    index: overrides.index,
+  };
 }
 
 async function mountPane(s: ReturnType<typeof setup>) {
@@ -98,6 +113,7 @@ async function mountPane(s: ReturnType<typeof setup>) {
         api={s.api}
         bus={s.bus as ChatBus}
         session={window.sessionStorage}
+        index={s.index}
       />,
     ),
   );
@@ -663,4 +679,89 @@ describe("the question bar", () => {
     await act(async () => button("Decline")?.click());
     expect(s.answered).toEqual([{ id: "q9", decision: "deny" }]);
   });
+});
+
+// The composer menus. See #chat-composer-menus.
+const menu = () => host.querySelector('[data-part="composer-menu"]');
+const shown = () =>
+  [...host.querySelectorAll('[data-part="composer-menu"] [data-item]')].map((el) =>
+    el.getAttribute("data-item"),
+  );
+const key = (name: string) =>
+  act(async () => {
+    box().dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+    );
+  });
+async function typeWord(value: string) {
+  await act(async () => {
+    typeInto(box(), value);
+    box().setSelectionRange(value.length, value.length);
+    box().dispatchEvent(new window.Event("select", { bubbles: true }));
+  });
+}
+
+const indexOf = (...rows: [string, string][]): HeaderIndex => ({
+  counts: {},
+  nodes: rows.map(([id, title]) => ({
+    id,
+    kind: "card",
+    title,
+    why: "",
+    finding: "",
+    status: "decided",
+    stale: false,
+    postponed: false,
+  })),
+});
+
+test("a slash lists every command the agent named, and more text keeps the matching ones", async () => {
+  const s = setup({ commands: ["review", "compact"] });
+  await mountPane(s);
+  await typeWord("/");
+  expect(shown()).toEqual(["review", "compact"]);
+  await typeWord("/re");
+  expect(shown()).toEqual(["review"]);
+});
+
+test("a slash opens no menu before an agent named commands", async () => {
+  const s = setup();
+  await mountPane(s);
+  await typeWord("/");
+  expect(menu()).toBeNull();
+});
+
+test("a path and a backtick before the slash open no menu", async () => {
+  const s = setup({ commands: ["src", "review"] });
+  await mountPane(s);
+  await typeWord("/src/app");
+  expect(menu()).toBeNull();
+  await typeWord("`/");
+  expect(menu()).toBeNull();
+});
+
+test("choosing a card id writes the id and one space, and the caret sits after the space", async () => {
+  const s = setup({ index: indexOf(["how", "Build rules"], ["what", "Requirements"]) });
+  await mountPane(s);
+  await typeWord("#how");
+  expect(shown()).toEqual(["how"]);
+  await key("Enter");
+  expect(box().value).toBe("#how ");
+  expect(box().selectionStart).toBe(5);
+  expect(s.sent).toEqual([]);
+  expect(menu()).toBeNull();
+});
+
+test("the arrows move, Tab chooses, and Escape closes the menu", async () => {
+  const s = setup({ commands: ["review", "revert"] });
+  await mountPane(s);
+  await typeWord("/re");
+  await key("ArrowDown");
+  expect(host.querySelector('[data-selected="true"]')?.getAttribute("data-item")).toBe("revert");
+  await key("Escape");
+  expect(menu()).toBeNull();
+  await typeWord("/r");
+  await key("ArrowDown");
+  await key("Tab");
+  expect(box().value).toBe("/revert ");
 });
