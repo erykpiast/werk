@@ -2,6 +2,9 @@
   "name": "werk",
   "private": true,
   "type": "module",
+  "bin": {
+    "werk": "server/cli/main.ts"
+  },
   "scripts": {
     "dev": "vite",
     "lint": "biome check .",
