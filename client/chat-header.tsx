@@ -1,7 +1,7 @@
 // The chat header row island: the turn state with its stop control, the context pie, and the model
 // and effort selectors. See #chat-pane-layout, #chat-stop-hover, #chat-model, #chat-effort,
 // #chat-context-pie, #how-ui-text-fits and #how-ui-controls-whole.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CHOICES, type ChatSettings, EFFORTS } from "../server/chat/model";
 import { choiceOf, type Pie, requestOf } from "./context-pie";
 import { cn } from "./lib/utils";
@@ -102,6 +102,30 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { running, busy, open, state, dead, settings, pie, popover } = props;
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
+  const target = useRef<HTMLDivElement>(null);
+  // The pointer is tracked on the document: a dot that is swapped under a still pointer sends no
+  // leave event of its own, so an element-level enter and leave can stick.
+  useEffect(() => {
+    if (!running) return;
+    const track = (event: PointerEvent) =>
+      setHover(event.target instanceof Node && !!target.current?.contains(event.target));
+    const out = () => setHover(false);
+    const leave = (event: PointerEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !target.current?.contains(event.relatedTarget))
+        setHover(false);
+    };
+    document.addEventListener("pointerout", leave);
+    document.addEventListener("pointermove", track);
+    document.addEventListener("pointerover", track);
+    document.documentElement.addEventListener("pointerleave", out);
+    return () => {
+      document.removeEventListener("pointerout", leave);
+      document.removeEventListener("pointermove", track);
+      document.removeEventListener("pointerover", track);
+      document.documentElement.removeEventListener("pointerleave", out);
+      setHover(false);
+    };
+  }, [running]);
   const stopping = running && (hover || focus);
   const dot = (
     <span
@@ -124,11 +148,7 @@ export function ChatHeader(props: ChatHeaderProps) {
           </span>
         ) : null}
         {/* The dot and the state text share one hover target, so the stop icon shows under either. */}
-        <div
-          className="flex min-w-0 flex-1 items-center gap-2"
-          onPointerEnter={() => setHover(true)}
-          onPointerLeave={() => setHover(false)}
-        >
+        <div ref={target} className="flex min-w-0 flex-1 items-center gap-2">
           {running ? (
             <button
               type="button"
