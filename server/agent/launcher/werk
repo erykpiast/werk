@@ -1,0 +1,5 @@
+#!/bin/sh
+# The agent launcher: runs the werk program of the checkout that holds this file,
+# so an agent writes the log under the same code as the server. See #agents-launcher.
+here=$(cd "${0%/*}" && pwd -P)
+exec bun "$here/../../cli/main.ts" "$@"
