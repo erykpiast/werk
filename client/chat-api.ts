@@ -1,6 +1,8 @@
 // The chat requests of the page. The token of the server goes on every write. See #chat and
 // #proj-serve-trust.
+import type { ChatSettings } from "../server/chat/model";
 import type { Shown } from "./chat-thread";
+import { parseSettings } from "./context-pie";
 
 export const TOKEN_HEADER = "x-werk-token";
 
@@ -12,7 +14,16 @@ export type SentImage = { n: number; name: string };
 
 export type ChatApi = {
   /** The shown messages of the conversation and the names of the open turns. */
-  read: () => Promise<{ messages: Shown[]; open: string[]; dead?: string }>;
+  read: () => Promise<{
+    messages: Shown[];
+    open: string[];
+    dead?: string;
+    settings?: ChatSettings;
+  }>;
+  /** Changes the model with its advisor, or the effort. The server refuses it while a turn is open. */
+  configure: (input: { model?: string; advisor?: string; effort?: string }) => Promise<SendResult>;
+  /** Forgets the session and the shown chat. The server refuses it while a turn is open. */
+  clear: () => Promise<SendResult>;
   send: (input: {
     text: string;
     card?: string;
@@ -36,6 +47,16 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
       headers: { "content-type": "application/json", [TOKEN_HEADER]: token },
       body: JSON.stringify(body),
     });
+  const answer = async (request: Promise<Response>, what: string): Promise<SendResult> => {
+    try {
+      const res = await request;
+      if (res.ok) return { ok: true };
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, error: body.error ?? `${what} failed: ${res.status}` };
+    } catch {
+      return { ok: false, error: `${what} did not reach the server` };
+    }
+  };
   return {
     async read() {
       const res = await get("/api/chat");
@@ -44,13 +65,18 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
         messages?: Shown[];
         open?: string[];
         dead?: string;
+        settings?: unknown;
       };
+      const settings = parseSettings(body.settings);
       return {
         messages: body.messages ?? [],
         open: body.open ?? [],
         ...(body.dead === undefined ? {} : { dead: body.dead }),
+        ...(settings === undefined ? {} : { settings }),
       };
     },
+    configure: (input) => answer(post("/api/chat/settings", input), "the change"),
+    clear: () => answer(post("/api/chat/clear", {}), "the clear"),
     async send(input) {
       try {
         const res = await post("/api/chat/send", input);

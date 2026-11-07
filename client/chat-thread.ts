@@ -121,6 +121,7 @@ function onEvent(thread: Thread, kind: string, data: unknown, at: number): Threa
   if (kind === "chat-dead" && typeof event?.error === "string") {
     return { ...thread, dead: event.error };
   }
+  if (kind === "chat-cleared") return EMPTY;
   if (kind === "chat-alive") {
     const { dead: _dead, ...rest } = thread;
     return rest;

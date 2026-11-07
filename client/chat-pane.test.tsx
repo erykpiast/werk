@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { ChatSettings } from "../server/chat/model";
 import type { ChatApi, SendResult, UploadResult } from "./chat-api";
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
@@ -33,16 +34,32 @@ function setup(
     card?: string;
     result?: SendResult;
     open?: string[];
+    settings?: ChatSettings;
+    configure?: SendResult;
     upload?: (file: Blob) => Promise<UploadResult>;
   } = {},
 ) {
   const sent: Sent[] = [];
   const uploaded: Blob[] = [];
   const state = { interrupts: 0, reads: 0 };
+  const configured: Record<string, string>[] = [];
+  const clears = { count: 0 };
   const api: ChatApi = {
     read: async () => {
       state.reads++;
-      return { messages: [], open: overrides.open ?? [] };
+      return {
+        messages: [],
+        open: overrides.open ?? [],
+        ...(overrides.settings ? { settings: overrides.settings } : {}),
+      };
+    },
+    configure: async (input) => {
+      configured.push(input as Record<string, string>);
+      return overrides.configure ?? { ok: true };
+    },
+    clear: async () => {
+      clears.count++;
+      return { ok: true };
     },
     send: async (input) => {
       sent.push(input);
@@ -60,7 +77,7 @@ function setup(
   };
   const bus = makeChatBus();
   current = bus;
-  return { api, bus, sent, uploaded, state, card: overrides.card };
+  return { api, bus, sent, uploaded, state, configured, clears, card: overrides.card };
 }
 
 async function mountPane(s: ReturnType<typeof setup>) {
@@ -394,5 +411,100 @@ describe("pasted images", () => {
     });
     expect(box().value).toBe("[Image #1]");
     expect(chipsOf()).toHaveLength(1);
+  });
+});
+
+describe("the model, the effort and the context pie", () => {
+  const settings: ChatSettings = {
+    model: "claude-sonnet-5-5[1m]",
+    advisor: "claude-opus-5-5",
+    effort: "high",
+    used: 70_000,
+    window: 200_000,
+  };
+  const pie = () => host.querySelector('[data-part="context-pie"]') as HTMLElement;
+  const select = (part: string) => host.querySelector(`[data-part="${part}"]`) as HTMLSelectElement;
+  const clearButton = () =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent === "Clear context");
+  const connect = () => act(async () => current?.emit({ type: "connect" }));
+  const pick = (el: HTMLSelectElement, value: string) =>
+    act(async () => {
+      const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+      set?.call(el, value);
+      el.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+
+  test("the saved values show before any message", async () => {
+    const s = setup({
+      settings: { ...settings, model: "claude-opus-5-5", advisor: "", effort: "max" },
+    });
+    await mountPane(s);
+    await connect();
+    expect(select("model").value).toBe("opus");
+    expect(select("effort").value).toBe("max");
+    expect(pie().getAttribute("data-percent")).toBe("35");
+  });
+
+  test("70,000 tokens of 200,000 draw a yellow pie at 35%, and a live event moves it", async () => {
+    const s = setup({ settings });
+    await mountPane(s);
+    await connect();
+    expect(pie().getAttribute("data-color")).toBe("yellow");
+    expect(pie().getAttribute("data-percent")).toBe("35");
+    await event("chat-settings", { settings: { ...settings, used: 150_000 } });
+    expect(pie().getAttribute("data-color")).toBe("red");
+  });
+
+  test("picking Opus sends the model, and picking an effort sends the effort", async () => {
+    const s = setup({ settings });
+    await mountPane(s);
+    await connect();
+    await pick(select("model"), "opus");
+    await pick(select("effort"), "low");
+    expect(s.configured).toEqual([{ model: "claude-opus-5-5", advisor: "" }, { effort: "low" }]);
+  });
+
+  test("a refused change shows the error", async () => {
+    const s = setup({ settings, configure: { ok: false, error: "a turn is open" } });
+    await mountPane(s);
+    await connect();
+    await pick(select("effort"), "low");
+    expect(host.querySelector('[data-part="error"]')?.textContent).toBe("a turn is open");
+  });
+
+  test("the selectors and Clear context wait while a turn is open", async () => {
+    const s = setup({ settings });
+    await mountPane(s);
+    await act(async () => typeInto(box(), "Hello"));
+    await enter();
+    expect(select("model").disabled).toBe(true);
+    expect(select("effort").disabled).toBe(true);
+    await act(async () => pie().click());
+    expect(clearButton()?.disabled).toBe(true);
+  });
+
+  test("the popover shows the percentage, and Clear context empties the shown chat", async () => {
+    const s = setup({ settings });
+    await mountPane(s);
+    await connect();
+    await event("chat-turn-start", { turn: "t1" });
+    await event("chat-block", { turn: "t1", id: "b1", block: "text", text: "Old reply" });
+    await event("chat-turn-end", { turn: "t1", durationMs: 1000, costUsd: 0 });
+    expect(host.textContent).toContain("Old reply");
+    await act(async () => pie().click());
+    expect(host.querySelector('[data-part="context-percent"]')?.textContent).toContain("35%");
+    await act(async () => clearButton()?.click());
+    expect(s.clears.count).toBe(1);
+    expect(host.textContent).not.toContain("Old reply");
+    expect(host.querySelector('[data-part="context-popover"]')).toBeNull();
+  });
+
+  test("a clear from another page empties this page's chat", async () => {
+    const s = setup({ settings });
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "t1" });
+    await event("chat-block", { turn: "t1", id: "b1", block: "text", text: "Old reply" });
+    await event("chat-cleared", {});
+    expect(host.textContent).not.toContain("Old reply");
   });
 });

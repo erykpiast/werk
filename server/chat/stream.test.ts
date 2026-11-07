@@ -87,12 +87,48 @@ describe("makeStreamReader", () => {
     expect(read({ type: "user", message: { content: "plain" } })).toEqual([]);
   });
 
+  test("a call of the conversation reports its four token counts, and a subagent's call does not", () => {
+    const usage = {
+      input_tokens: 10,
+      output_tokens: 20,
+      cache_read_input_tokens: 30_000,
+      cache_creation_input_tokens: 40,
+    };
+    const own = read({ type: "assistant", message: { id: "m1", content: [], usage } });
+    expect(own).toEqual([{ kind: "usage", used: 30_070 }]);
+    expect(
+      read({
+        type: "assistant",
+        parent_tool_use_id: "tu9",
+        message: { id: "m2", content: [], usage },
+      }),
+    ).toEqual([]);
+    expect(read({ type: "assistant", message: { id: "m3", content: [], usage: {} } })).toEqual([]);
+  });
+
+  test("a result lists the window of each model", () => {
+    const parts = read({
+      type: "result",
+      is_error: false,
+      modelUsage: {
+        "claude-sonnet-5-5[1m]": { contextWindow: 200_000 },
+        "claude-opus-5-5": { contextWindow: 1_000_000 },
+        bad: { contextWindow: "x" },
+      },
+    });
+    expect(parts[0]).toMatchObject({
+      windows: { "claude-sonnet-5-5[1m]": 200_000, "claude-opus-5-5": 1_000_000 },
+    });
+  });
+
   test("a result ends the turn with its duration and cost, and an error carries its text", () => {
     expect(
       read({ type: "result", is_error: false, duration_ms: 1200, total_cost_usd: 0.04 }),
-    ).toEqual([{ kind: "end", durationMs: 1200, costUsd: 0.04 }]);
+    ).toEqual([{ kind: "end", durationMs: 1200, costUsd: 0.04, windows: {} }]);
     const failed = read({ type: "result", is_error: true, errors: ["a", "b"] });
-    expect(failed).toEqual([{ kind: "end", error: "a\nb", durationMs: 0, costUsd: 0 }]);
+    expect(failed).toEqual([
+      { kind: "end", error: "a\nb", durationMs: 0, costUsd: 0, windows: {} },
+    ]);
     expect(read({ type: "result", is_error: true, result: "boom" })[0]).toMatchObject({
       error: "boom",
     });

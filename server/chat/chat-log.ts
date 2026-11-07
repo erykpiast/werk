@@ -24,6 +24,8 @@ export type ChatLog = {
   endAgent: (options?: { keep?: boolean }) => void;
   /** The lines the pane shows, waiting lines included. */
   shown: () => Shown[];
+  /** How many lines the log holds, waiting lines included: the position of the next line. */
+  count: () => number;
 };
 
 const KINDS = new Set<string>(["spoken", "tool call", "tool result", "tooling"]);
@@ -122,6 +124,10 @@ export function makeChatLog(paths: ChatPaths, now: () => Date = () => new Date()
         waiting = [];
       }
       session = undefined;
+    },
+    count() {
+      const stored = existsSync(paths.log) ? readFileSync(paths.log, "utf8").split("\n") : [];
+      return stored.filter((l) => l !== "").length + waiting.length;
     },
     shown() {
       const stored = existsSync(paths.log) ? readFileSync(paths.log, "utf8").split("\n") : [];

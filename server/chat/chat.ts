@@ -14,17 +14,23 @@ import {
   clearSession,
   readSession,
   readSettings,
+  readStored,
   writeSession,
+  writeStored,
 } from "./chat-store";
 import { EXIT_STARTED, EXIT_UNSTARTED, exitError, retryCannotFix } from "./exit";
 import { imageLines } from "./image-lines";
-import { chatArgs, type Settings } from "./launch-args";
+import { chatArgs } from "./launch-args";
+import { type ChatSettings, defaultWindow, isEffort, pairOf, startEffort } from "./model";
 import { buildOpenCard, type CardView, cardView, HOME_CARD } from "./open-card";
 import { isNoSuchSession, makeStreamReader, type Part, type State } from "./stream";
 import { makeTurnAssigner, validTurnName } from "./turns";
 
 export type SendInput = { text: unknown; card?: unknown; turn: unknown; images?: unknown };
 export type SendResult = { ok: true } | { ok: false; error: string };
+
+/** What a person may change: the model with its advisor, and the effort. */
+export type ConfigureInput = { model?: unknown; advisor?: unknown; effort?: unknown };
 
 export type Chat = {
   /** The pasted images of the conversation. */
@@ -33,8 +39,20 @@ export type Chat = {
   send: (input: SendInput) => SendResult;
   /** Asks the running turn to stop. False when no turn runs. */
   interrupt: () => boolean;
+  /**
+   * Changes the model, the advisor or the effort. The agent stops on purpose and starts again on the
+   * same session. Refused while any turn is open. See #chat-model and #chat-effort.
+   */
+  configure: (input: ConfigureInput) => SendResult;
+  /** Forgets the stored session and the shown chat, and keeps the chat log. See #chat-context-pie. */
+  clear: () => SendResult;
   /** The shown messages, the settings, the open turns and the whole error of a dead agent. */
-  read: () => { messages: Shown[]; settings: Settings; open: string[]; dead: string | undefined };
+  read: () => {
+    messages: Shown[];
+    settings: ChatSettings;
+    open: string[];
+    dead: string | undefined;
+  };
   /** Stops the agent on purpose. */
   close: () => void;
 };
@@ -108,6 +126,38 @@ export function makeChat(options: ChatOptions): Chat {
 
   const emit = (kind: string, payload: Record<string, unknown>) =>
     options.send(`chat-${kind}`, JSON.stringify({ conversation: CHAT_NAME, ...payload }));
+
+  const emitSettings = () => emit("settings", { settings: readSettings(paths) });
+
+  /** Saves a new context fill and tells the pages. */
+  const setFill = (change: { used?: number; window?: number }) => {
+    const { settings, from } = readStored(paths);
+    const next = { ...settings, ...change };
+    if (next.used === settings.used && next.window === settings.window) return;
+    writeStored(paths, { settings: next, from });
+    emitSettings();
+  };
+
+  /** The window of the conversation's own model, not the advisor's, from the result of a turn. */
+  const reportWindow = (windows: Record<string, number>) => {
+    const { model } = readSettings(paths);
+    const base = (id: string) => id.replace(/\[1m\]$/, "");
+    const key =
+      Object.keys(windows).find((id) => id === model) ??
+      Object.keys(windows).find((id) => base(id) === base(model));
+    const window = key === undefined ? undefined : windows[key];
+    if (window !== undefined) setFill({ window });
+  };
+
+  /** Stops the agent on purpose. True when one ran. */
+  const stopRun = (): boolean => {
+    if (!run) return false;
+    run.stopped = true;
+    run.agent.stop();
+    run = undefined;
+    log.endAgent();
+    return true;
+  };
 
   const readMap = async () => {
     store ??= openStore(options.mapDir);
@@ -245,6 +295,10 @@ export function makeChat(options: ChatOptions): Chat {
     }
 
     r.wrote = true;
+    if (part.kind === "usage") {
+      setFill({ used: part.used });
+      return;
+    }
     const { turn, opened } = assigner.part();
     if (opened || current === undefined) current = begin(turn);
     const c = current;
@@ -275,6 +329,7 @@ export function makeChat(options: ChatOptions): Chat {
         });
       }
     } else {
+      reportWindow(part.windows);
       finishTurn(part);
     }
   };
@@ -357,19 +412,61 @@ export function makeChat(options: ChatOptions): Chat {
       });
       return true;
     },
+    configure(input) {
+      if (closed) return { ok: false, error: "the chat is closed" };
+      if (assigner.open().length > 0) {
+        return { ok: false, error: "a turn is open: wait for the reply to end" };
+      }
+      const { settings: old, from } = readStored(paths);
+      const pair = pairOf(input.model ?? old.model, input.advisor);
+      if (!pair)
+        return { ok: false, error: "the model and the advisor are not one of the two choices" };
+      if (input.effort !== undefined && !isEffort(input.effort)) {
+        return { ok: false, error: "the effort is not one of low, medium, high, xhigh and max" };
+      }
+      const switched = pair.model !== old.model;
+      const effort = input.effort ?? (switched ? startEffort(pair.model) : old.effort);
+      if (!switched && pair.advisor === old.advisor && effort === old.effort) return { ok: true };
+      const next: ChatSettings = {
+        ...pair,
+        effort,
+        used: old.used,
+        window: switched ? defaultWindow(pair.model) : old.window,
+      };
+      writeStored(paths, { settings: next, from });
+      const wasRunning = stopRun();
+      emitSettings();
+      if (wasRunning) {
+        void readMap()
+          .catch(() => undefined)
+          .then((map) => {
+            if (!closed) run ??= launch(map, false);
+          });
+      }
+      return { ok: true };
+    },
+    clear() {
+      if (closed) return { ok: false, error: "the chat is closed" };
+      if (assigner.open().length > 0) {
+        return { ok: false, error: "a turn is open: wait for the reply to end" };
+      }
+      clearSession(paths);
+      stopRun();
+      const { settings } = readStored(paths);
+      writeStored(paths, { settings: { ...settings, used: 0 }, from: log.count() });
+      emit("cleared", {});
+      emitSettings();
+      return { ok: true };
+    },
     read: () => ({
-      messages: log.shown(),
+      messages: log.shown().filter((line) => line.n >= readStored(paths).from),
       settings: readSettings(paths),
       open: assigner.open(),
       dead,
     }),
     close() {
       closed = true;
-      if (run) {
-        run.stopped = true;
-        run.agent.stop();
-        run = undefined;
-      }
+      stopRun();
       log.endAgent();
     },
   };

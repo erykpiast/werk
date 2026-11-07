@@ -10,7 +10,7 @@ import { makeHandler } from "../serve/handler";
 import { type Live, startLive } from "../serve/live";
 import { TOKEN_HEADER } from "../serve/trust";
 import { type Chat, makeChat } from "./chat";
-import { chatPaths, writeSession } from "./chat-store";
+import { chatPaths, readSession, writeSession } from "./chat-store";
 
 const project = freshProject();
 let scriptDir: string;
@@ -636,5 +636,185 @@ describe("the agent launch config", () => {
     expect((launches()[0].args as string[]).join(" ")).not.toContain(
       "# Working with the decision map",
     );
+  });
+});
+
+describe("the model, the effort and the context fill", () => {
+  const OPUS_ID = "claude-opus-5-5";
+  const usageText = (words: string) => ({
+    event: {
+      type: "assistant",
+      session_id: "sess-1",
+      message: {
+        id: `m${++counter}`,
+        content: [{ type: "text", text: words }],
+        usage: {
+          input_tokens: 50_000,
+          output_tokens: 10_000,
+          cache_read_input_tokens: 9_000,
+          cache_creation_input_tokens: 1_000,
+        },
+      },
+    },
+  });
+  const reported = {
+    event: {
+      type: "result",
+      is_error: false,
+      duration_ms: 10,
+      total_cost_usd: 0,
+      modelUsage: {
+        "claude-sonnet-5-5[1m]": { contextWindow: 200_000 },
+        [OPUS_ID]: { contextWindow: 1_000_000 },
+      },
+    },
+  };
+  const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+
+  test("a switch restarts the agent on the same session with the Opus id and effort medium", async () => {
+    script([[init("sess-1"), done], [done]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    expect(chat.configure({ model: OPUS_ID })).toEqual({ ok: true });
+    await until(() => launches().length === 2);
+    const args = launches()[1].args;
+    expect(arg(args, "--model")).toBe(OPUS_ID);
+    expect(arg(args, "--effort")).toBe("medium");
+    expect(arg(args, "--resume")).toBe("sess-1");
+    expect(args).not.toContain("--settings");
+    expect(chat.read().settings).toMatchObject({ model: OPUS_ID, advisor: "", effort: "medium" });
+    expect(seen.some((e) => e.kind === "chat-dead")).toBe(false);
+  });
+
+  test("an effort change restarts the agent at that effort", async () => {
+    script([[init("sess-1"), done]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    expect(chat.configure({ effort: "max" })).toEqual({ ok: true });
+    await until(() => launches().length === 2);
+    expect(arg(launches()[1].args, "--effort")).toBe("max");
+    expect(arg(launches()[1].args, "--model")).toBe("claude-sonnet-5-5[1m]");
+  });
+
+  test("a switch and a clear are refused while a turn is open, and nothing changes", async () => {
+    script([[init("sess-1"), text("working")]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(() => seen.some((e) => e.kind === "chat-block"));
+    expect(chat.configure({ model: OPUS_ID })).toMatchObject({ ok: false });
+    expect(chat.configure({ effort: "low" })).toMatchObject({ ok: false });
+    expect(chat.clear()).toMatchObject({ ok: false });
+    expect(chat.read().settings.model).toBe("claude-sonnet-5-5[1m]");
+    expect(readSession(chatPaths(join(project.dir, ".werk"), "chat"))).toBe("sess-1");
+    expect(launches()).toHaveLength(1);
+  });
+
+  test("any other pair or effort is refused", () => {
+    const { chat } = start();
+    expect(chat.configure({ model: "sonnet" })).toMatchObject({ ok: false });
+    expect(chat.configure({ model: "claude-sonnet-5-5[1m]", advisor: "" })).toMatchObject({
+      ok: false,
+    });
+    expect(chat.configure({ model: OPUS_ID, advisor: "claude-sonnet-5-5[1m]" })).toMatchObject({
+      ok: false,
+    });
+    expect(chat.configure({ effort: "extreme" })).toMatchObject({ ok: false });
+    expect(chat.read().settings.effort).toBe("high");
+  });
+
+  test("70,000 tokens of a call over the window of the turn result make a 35% fill that is saved", async () => {
+    script([[init("sess-1"), usageText("hi"), reported]]);
+    const { chat, seen } = start();
+    expect(chat.read().settings).toMatchObject({ used: 0, window: 1_000_000 });
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    expect(chat.read().settings).toMatchObject({ used: 70_000, window: 200_000 });
+    expect(seen.filter((e) => e.kind === "chat-settings").length).toBeGreaterThan(0);
+    chat.close();
+    // A new server reads the saved fill before any message.
+    expect(start().chat.read().settings).toMatchObject({ used: 70_000, window: 200_000 });
+  });
+
+  test("a switch keeps the fill and resets the window to the size of the new model", async () => {
+    script([[init("sess-1"), usageText("hi"), reported]]);
+    const { chat, seen } = start();
+    send(chat, "one", "t1");
+    await until(ended(seen, 1));
+    chat.configure({ model: OPUS_ID });
+    expect(chat.read().settings).toMatchObject({ used: 70_000, window: 200_000 });
+    chat.configure({ model: "claude-sonnet-5-5[1m]" });
+    expect(chat.read().settings).toMatchObject({ window: 1_000_000, effort: "high" });
+  });
+
+  test("the saved model and effort come back after a restart, and the next launch uses them", async () => {
+    script([[init("sess-1"), done], [done]]);
+    const first = start();
+    first.chat.configure({ model: OPUS_ID, effort: "xhigh" });
+    first.chat.close();
+    const second = start();
+    expect(second.chat.read().settings).toMatchObject({ model: OPUS_ID, effort: "xhigh" });
+    send(second.chat, "one", "t1");
+    await until(ended(second.seen, 1));
+    expect(arg(launches()[0].args, "--model")).toBe(OPUS_ID);
+    expect(arg(launches()[0].args, "--effort")).toBe("xhigh");
+  });
+
+  test("a clear forgets the session and the shown chat, keeps the log, the model and the effort", async () => {
+    // Each launch of the fake plays its first reply to its first message.
+    script([[init("sess-1"), usageText("a reply"), reported]]);
+    const { chat, seen } = start();
+    chat.configure({ effort: "low" });
+    send(chat, "first question", "t1");
+    await until(ended(seen, 1));
+    const before = logLines().length;
+    expect(chat.read().messages.length).toBeGreaterThan(0);
+    expect(chat.clear()).toEqual({ ok: true });
+    expect(seen.some((e) => e.kind === "chat-cleared")).toBe(true);
+    const paths = chatPaths(join(project.dir, ".werk"), "chat");
+    expect(readSession(paths)).toBeUndefined();
+    expect(chat.read().messages).toEqual([]);
+    expect(chat.read().settings).toMatchObject({ used: 0, effort: "low" });
+    expect(logLines()).toHaveLength(before);
+
+    send(chat, "second question", "t2");
+    await until(ended(seen, 2));
+    expect(launches().at(-1).args).not.toContain("--resume");
+    expect(chat.read().messages.map((m) => m.text)).toEqual(["second question", "a reply"]);
+    expect(logLines().map((l) => l.text)).toContain("first question");
+  });
+
+  test("the settings and clear routes need the token, and answer a refusal with an error", async () => {
+    script([[init(), text("working")]]);
+    const live: Live = startLive(join(project.dir, ".werk"));
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: makeHandler(
+        { project: "p", pid: 1, live, read: () => foldLog(""), store: noStore },
+        routes,
+      ),
+    });
+    closers.push(() => {
+      live.close();
+      void server.stop(true);
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (path: string, body: unknown, token?: string) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: token ? { [TOKEN_HEADER]: token } : {},
+      });
+    expect((await post("/api/chat/settings", { effort: "low" })).status).toBe(403);
+    expect((await post("/api/chat/clear", {})).status).toBe(403);
+    expect((await post("/api/chat/settings", { effort: "low" }, live.token)).status).toBe(200);
+    expect((await post("/api/chat/settings", { model: "x" }, live.token)).status).toBe(400);
+    expect((await post("/api/chat/clear", {}, live.token)).status).toBe(200);
+    await post("/api/chat/send", { text: "go", turn: "t1" }, live.token);
+    await until(() => launches().length === 1);
+    expect((await post("/api/chat/settings", { effort: "max" }, live.token)).status).toBe(400);
+    expect((await post("/api/chat/clear", {}, live.token)).status).toBe(400);
   });
 });

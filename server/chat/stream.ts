@@ -1,5 +1,7 @@
 // Reads the agent's streaming JSON output into parts. See #chat-stream, #chat-log and #chat-resume.
 
+import { callTokens } from "./model";
+
 /** The state the pane shows while a turn runs. */
 export type State = "thinking" | "tool" | "writing";
 export type BlockKind = "text" | "thinking" | "tool call" | "tool result";
@@ -10,7 +12,15 @@ export type Part =
   | { kind: "token"; id: string; text: string }
   | { kind: "tokens"; output: number; start: boolean }
   | { kind: "block"; id: string; block: BlockKind; text: string; tool?: string }
-  | { kind: "end"; error?: string; durationMs: number; costUsd: number };
+  | { kind: "usage"; used: number }
+  | {
+      kind: "end";
+      error?: string;
+      durationMs: number;
+      costUsd: number;
+      /** The context window of each model that the result lists, by model id. */
+      windows: Record<string, number>;
+    };
 
 /** The text that Claude Code prints when the stored session does not exist. */
 const NO_SUCH_SESSION = "No conversation found with session ID";
@@ -37,6 +47,15 @@ function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.map((part) => str(obj(part)?.text) ?? "").join("");
+}
+
+function windowsOf(modelUsage: unknown): Record<string, number> {
+  const windows: Record<string, number> = {};
+  for (const [model, entry] of Object.entries(obj(modelUsage) ?? {})) {
+    const size = obj(entry)?.contextWindow;
+    if (typeof size === "number" && size > 0) windows[model] = size;
+  }
+  return windows;
 }
 
 /**
@@ -97,6 +116,10 @@ export function makeStreamReader(): (line: string) => Part[] {
     } else if (event.type === "assistant") {
       const message = obj(event.message);
       const messageId = str(message?.id) ?? "";
+      const usage = obj(message?.usage);
+      // A call of a subagent has its own context, so only the conversation's own calls count.
+      const used = usage ? callTokens(usage) : 0;
+      if (used > 0 && event.parent_tool_use_id == null) parts.push({ kind: "usage", used });
       const content = Array.isArray(message?.content) ? message.content : [];
       for (const raw of content) {
         const block = obj(raw);
@@ -149,6 +172,7 @@ export function makeStreamReader(): (line: string) => Part[] {
         ...(failed ? { error: text } : {}),
         durationMs: num(event.duration_ms),
         costUsd: num(event.total_cost_usd),
+        windows: windowsOf(event.modelUsage),
       });
     }
     return parts;

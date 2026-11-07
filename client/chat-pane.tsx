@@ -1,6 +1,7 @@
 // The chat pane island: the chat log, the chat header row with a border above it, then the
 // composer. See #chat, #chat-stream, #chat-turns, #chat-pane-layout and #chat-scroll.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { CHOICES, EFFORTS } from "../server/chat/model";
 import type { ChatApi } from "./chat-api";
 import type { ChatBus } from "./chat-bus";
 import {
@@ -14,6 +15,7 @@ import {
   stateLabel,
   type Turn,
 } from "./chat-thread";
+import { choiceOf, INITIAL_SETTINGS, parseSettings, pieOf, requestOf } from "./context-pie";
 import { takeDraft } from "./draft";
 import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
 import { renderMarkdown } from "./markdown";
@@ -88,6 +90,8 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
   const [thread, dispatch] = useReducer(reduce, EMPTY);
   const [draft, setDraft] = useState(() => takeDraft(session, project));
   const [error, setError] = useState<string | undefined>();
+  const [settings, setSettings] = useState(INITIAL_SETTINGS);
+  const [popover, setPopover] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -169,12 +173,19 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
     () =>
       bus.subscribe((message) => {
         if (message.type === "event") {
+          if (message.kind === "chat-settings") {
+            const next = parseSettings((message.data as { settings?: unknown } | null)?.settings);
+            if (next) setSettings(next);
+            return;
+          }
+          if (message.kind === "chat-cleared") setPopover(false);
           dispatch({ type: "event", kind: message.kind, data: message.data, at: Date.now() });
           return;
         }
         api
           .read()
-          .then(({ messages, open, dead }) => {
+          .then(({ messages, open, dead, settings: saved }) => {
+            if (saved) setSettings(saved);
             toBottom.current = true;
             dispatch({ type: "read", messages, open, ...(dead === undefined ? {} : { dead }) });
           })
@@ -201,6 +212,25 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [thread.running]);
+
+  /** A change of model or effort. The agent restarts, so the selectors wait while a turn is open. */
+  async function change(input: { model?: string; advisor?: string; effort?: string }) {
+    setError(undefined);
+    const result = await api.configure(input);
+    if (!result.ok) return setError(result.error);
+    const read = await api.read().catch(() => undefined);
+    if (read?.settings) setSettings(read.settings);
+  }
+
+  async function clearContext() {
+    setError(undefined);
+    const result = await api.clear();
+    if (!result.ok) return setError(result.error);
+    setPopover(false);
+    dispatch({ type: "event", kind: "chat-cleared", data: {}, at: Date.now() });
+    const read = await api.read().catch(() => undefined);
+    if (read?.settings) setSettings(read.settings);
+  }
 
   async function send() {
     if (draftRef.current.trim() === "" || sending.current) return;
@@ -236,6 +266,8 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
     [...(files ?? [])].filter((file) => file.type.startsWith("image/"));
 
   const activity = thread.activity;
+  const open = thread.running || thread.turns.some((turn) => turn.status !== "ended");
+  const pie = pieOf(settings);
   return (
     <section
       data-island="chat"
@@ -369,6 +401,68 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         >
           Interrupt
         </Button>
+        <div className="relative">
+          <button
+            type="button"
+            data-part="context-pie"
+            data-color={pie.color}
+            data-percent={pie.percent}
+            aria-label={`Context ${pie.percent}% full`}
+            aria-expanded={popover}
+            className="block size-4 rounded-full"
+            style={{ background: pie.background }}
+            onClick={() => setPopover(!popover)}
+          />
+          {popover ? (
+            <div
+              role="dialog"
+              aria-label="Context"
+              data-part="context-popover"
+              className="absolute right-0 bottom-6 z-10 w-40 space-y-2 rounded-md border border-neutral-200 bg-white p-2 shadow"
+            >
+              <p data-part="context-percent">{pie.percent}% of the context is full</p>
+              <Button
+                variant="default"
+                size="sm"
+                disabled={open}
+                onClick={() => void clearContext()}
+              >
+                Clear context
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <select
+          aria-label="Model"
+          data-part="model"
+          disabled={open}
+          className="rounded border border-neutral-200 bg-white px-1 py-0.5"
+          value={choiceOf(settings)}
+          onChange={(event) => {
+            const request = requestOf(event.target.value);
+            if (request) void change(request);
+          }}
+        >
+          {CHOICES.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Effort"
+          data-part="effort"
+          disabled={open}
+          className="rounded border border-neutral-200 bg-white px-1 py-0.5"
+          value={settings.effort}
+          onChange={(event) => void change({ effort: event.target.value })}
+        >
+          {EFFORTS.map((effort) => (
+            <option key={effort.id} value={effort.id}>
+              {effort.label}
+            </option>
+          ))}
+        </select>
       </div>
       <textarea
         ref={box}

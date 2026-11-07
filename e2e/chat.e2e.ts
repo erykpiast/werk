@@ -44,3 +44,22 @@ test("the header shows writing with seconds and tokens while a reply streams, an
   await page.getByRole("button", { name: "Interrupt" }).click();
   await expect(state).toHaveText("idle");
 });
+
+test("the header row holds the pie, the model and the effort, and an effort change survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/v/map");
+  const header = page.locator('[data-row="chat-header"]');
+  await expect(header.locator('[data-part="context-pie"]')).toBeVisible();
+  const model = header.getByRole("combobox", { name: "Model" });
+  const effort = header.getByRole("combobox", { name: "Effort" });
+  await expect(model.locator("option")).toHaveText(["Sonnet + Opus advisor", "Opus"]);
+  await expect(effort.locator("option")).toHaveText(["Low", "Medium", "High", "Extra high", "Max"]);
+  await expect(effort).toBeEnabled();
+  await effort.selectOption("max");
+  await expect(effort).toHaveValue("max");
+  await page.reload();
+  await expect(effort).toHaveValue("max");
+  await effort.selectOption("high");
+  await page.screenshot({ path: `${SHOTS}/chat-header.png` });
+});

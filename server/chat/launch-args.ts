@@ -1,5 +1,6 @@
 // The arguments of the chat agent's launch. See #chat-agent-process, #chat-permissions,
 // #chat-model, #chat-effort and #chat-resume.
+import type { Settings } from "./model";
 
 /** What the agent may run with no question: the file tools, the map's command and a few interpreters. */
 export const DEFAULT_ALLOW = [
@@ -14,14 +15,7 @@ export const DEFAULT_ALLOW = [
   "Bash(python3:*)",
 ];
 
-export type Settings = { model: string; advisor: string; effort: string };
-
-/** Sonnet with the Opus advisor, at its own start effort. */
-export const DEFAULT_SETTINGS: Settings = {
-  model: "claude-sonnet-5-5[1m]",
-  advisor: "claude-opus-5-5",
-  effort: "high",
-};
+export { DEFAULT_SETTINGS, type Settings } from "./model";
 
 const toolName = (entry: string) => entry.split("(")[0] ?? entry;
 
@@ -60,8 +54,9 @@ export function chatArgs(input: {
     settings.model,
     "--effort",
     settings.effort,
-    "--settings",
-    JSON.stringify({ advisorModel: settings.advisor }),
+    ...(settings.advisor === ""
+      ? []
+      : ["--settings", JSON.stringify({ advisorModel: settings.advisor })]),
   ];
   if (session !== undefined) args.push("--resume", session);
   return args;
