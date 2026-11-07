@@ -45,3 +45,9 @@ server/chat/quote.ts
 server/chat/recall.ts
 server/map/events/quoted.ts
 server/map/block-diff.ts
+server/view/address.ts
+server/view/html.ts
+server/view/card-html.ts
+server/view/shell.ts
+client/place.ts
+client/view-reader.ts

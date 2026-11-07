@@ -1,0 +1,64 @@
+import { afterEach, expect, test } from "bun:test";
+import { bootPlace, loadPlace, projectName } from "./boot";
+import { storageKey } from "./place";
+
+afterEach(() => window.history.replaceState(null, "", "/"));
+
+const storeWith = (value: string | null) => ({ getItem: () => value });
+
+test("the project name comes from the page's meta tag", () => {
+  document.head.innerHTML = '<meta name="werk-project" content="shop">';
+  expect(projectName(document)).toBe("shop");
+  document.head.innerHTML = "";
+  expect(projectName(document)).toBe("");
+});
+
+test("the bare address is replaced by the stored card before the first draw", () => {
+  window.history.replaceState(null, "", "/");
+  const start = bootPlace(window, storeWith("checkout"), "shop");
+  expect(start).toEqual({ place: { kind: "card", id: "checkout" }, restored: true });
+  expect(window.location.pathname).toBe("/v/map/checkout");
+});
+
+test("the bare address opens the home when nothing is stored", () => {
+  window.history.replaceState(null, "", "/");
+  bootPlace(window, storeWith(null), "shop");
+  expect(window.location.pathname).toBe("/v/map");
+});
+
+test("an address that names a card stays as it is, and the key holds the project", () => {
+  const asked: string[] = [];
+  window.history.replaceState(null, "", "/v/map/other");
+  const start = bootPlace(
+    window,
+    {
+      getItem: (key) => {
+        asked.push(key);
+        return "checkout";
+      },
+    },
+    "shop",
+  );
+  expect(start.place).toEqual({ kind: "card", id: "other" });
+  expect(window.location.pathname).toBe("/v/map/other");
+  expect(asked).toEqual([storageKey("shop")]);
+});
+
+test("loadPlace reads the home or a card, and a 404 is a missing card", async () => {
+  const urls: string[] = [];
+  const get = (async (url: string) => {
+    urls.push(url);
+    return url.includes("gone")
+      ? new Response("nf", { status: 404 })
+      : url.includes("boom")
+        ? new Response("x", { status: 500 })
+        : new Response("<p>ok</p>");
+  }) as unknown as typeof fetch;
+  expect(await loadPlace({ kind: "home" }, get)).toEqual({ status: "ok", html: "<p>ok</p>" });
+  expect(await loadPlace({ kind: "card", id: "gone" }, get)).toEqual({
+    status: "missing",
+    html: "nf",
+  });
+  await expect(loadPlace({ kind: "card", id: "boom" }, get)).rejects.toThrow("500");
+  expect(urls[0]).toBe("/api/home");
+});

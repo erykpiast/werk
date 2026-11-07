@@ -1,11 +1,25 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { App } from "./app";
+import { bootPlace, loadPlace, projectName } from "./boot";
+import { connectLive } from "./live";
+import "./index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The page has no root element");
 
+const project = projectName(document);
+const initial = bootPlace(window, window.localStorage, project);
+
 createRoot(root).render(
   <StrictMode>
-    <h1>werk</h1>
+    <App
+      project={project}
+      initial={initial}
+      load={(place) => loadPlace(place)}
+      connect={(handlers) => connectLive(handlers)}
+      storage={window.localStorage}
+      onReload={() => window.location.reload()}
+    />
   </StrictMode>,
 );

@@ -4,10 +4,17 @@ import { join } from "node:path";
 import { type Chat, type ChatOptions, makeChat } from "../chat/chat";
 import { LOG_FILE } from "../map/store";
 import { type Channel, makeChannel } from "./channel";
+import { builtClient, type Client } from "./client";
 import { watchLog } from "./log-watcher";
 import { makeToken } from "./trust";
 
-export type Live = { token: string; channel: Channel; chat: Chat; close: () => void };
+export type Live = {
+  token: string;
+  channel: Channel;
+  chat: Chat;
+  client: Client;
+  close: () => void;
+};
 
 /** The serve flags that reach the chat agent. */
 export type ChatFlags = Pick<ChatOptions, "allow" | "fresh" | "env">;
@@ -16,15 +23,22 @@ export type ChatFlags = Pick<ChatOptions, "allow" | "fresh" | "env">;
 export const MAP_CHANGED = "map-changed";
 
 /** Makes the token, the channel and the chat, and starts to watch the log before any connection. */
-export function startLive(mapDir: string, flags: ChatFlags = {}): Live {
+export function startLive(
+  mapDir: string,
+  flags: ChatFlags = {},
+  makeClient: (channel: Channel) => Client = () => builtClient(),
+): Live {
   const channel = makeChannel();
   const watcher = watchLog(join(mapDir, LOG_FILE), () => channel.send(MAP_CHANGED));
+  const client = makeClient(channel);
   const chat = makeChat({ mapDir, send: channel.send, ...flags });
   return {
     token: makeToken(),
     channel,
     chat,
+    client,
     close() {
+      client.close();
       chat.close();
       watcher.close();
       channel.close();
