@@ -68,7 +68,7 @@ function checkDependsOn(map: MapState, from: string, to: string, why: string): s
   }
   const same = map.links.find((l) => l.type === "depends_on" && l.from === from && l.to === to);
   if (same && map.nodes.get(from)?.ghost === false) {
-    return `#${from} already depends on #${to}: a new reason on a real card is a proposal the person accepts`;
+    return `#${from} already depends on #${to}: a new reason on a real card is a proposal the person accepts: stage it with werk propose ${from} --why-${to} "..."`;
   }
   return undefined;
 }

@@ -26,6 +26,8 @@ export type ArgSpec = {
   /** Words after the positionals are kept in `rest` instead of refused. */
   rest?: boolean;
   flags?: FlagSpec[];
+  /** Any flag that starts with this text is a text flag that the verb reads by its full name. */
+  flagPrefix?: string;
 };
 
 export type Actor = "agent" | "you";
@@ -65,6 +67,7 @@ export function usageLine(spec: ArgSpec): string {
     const body = f.kind === undefined ? `--${f.name}` : `--${f.name} <${f.kind}>`;
     parts.push(f.required ? body : `[${body}]`);
   }
+  if (spec.flagPrefix !== undefined) parts.push(`[--${spec.flagPrefix}<id> <text>]`);
   parts.push(`[--${ACTOR_FLAG} <agent|you>]`);
   return parts.join(" ");
 }
@@ -90,7 +93,11 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
     const eq = arg.indexOf("=");
     const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
     let value: string | undefined = eq === -1 ? undefined : arg.slice(eq + 1);
-    const flag = flagSpecs.get(name);
+    const prefixed =
+      spec.flagPrefix !== undefined &&
+      name.startsWith(spec.flagPrefix) &&
+      name.length > spec.flagPrefix.length;
+    const flag = flagSpecs.get(name) ?? (prefixed ? { name, kind: "text" as const } : undefined);
     const isActor = name === ACTOR_FLAG;
     if (!flag && !isActor) return { ok: false, error: `unknown flag --${name}` };
     const kind: ArgKind | undefined = isActor ? "text" : flag?.kind;

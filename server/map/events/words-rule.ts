@@ -13,6 +13,9 @@ export function wordsRule(map: MapState, id: unknown): string | undefined {
     return `#${id} is a proposed ghost and its words are frozen: discard it and propose it again with the new words`;
   }
   if (node.kind !== "card") return `#${id} is not a card`;
+  if (node.pending !== undefined) {
+    return `#${id} has a pending change: the person accepts or discards it before the words change`;
+  }
   if (node.status === "decided") {
     return `#${id} is decided and its words are frozen: stage the change as a proposal that the person accepts`;
   }

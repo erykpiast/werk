@@ -1,6 +1,8 @@
 // The fold core of the map. See #map-log, #map-fold-replay and #map-log-refuse.
 // It holds no list of event types: each type module registers its own fold rule and write check.
 
+import type { ResolvedOp } from "./block-diff";
+
 export type Event = { type: string } & Record<string, unknown>;
 
 /** One kill criterion of a card: the form, the words it needs, and its state. See #map-kill. */
@@ -12,6 +14,22 @@ export type Criterion = {
   fallback?: string;
   state: "monitored" | "unmonitored" | "fired";
   detail?: string;
+};
+
+/** The one change staged on a real node, waiting for the person. See #map-proposal and #map-remove. */
+export type Pending = {
+  title?: string;
+  why?: string;
+  /** The new body, spelled by `ops`; absent when the proposal leaves the body alone. */
+  body?: string;
+  ops?: ResolvedOp[];
+  who?: string;
+  noBasis?: string;
+  unchallenged?: string;
+  /** A new reason for a depends_on link, by the card it points at. See #map-proposal-reason. */
+  links?: Record<string, string>;
+  /** A staged removal. It is the whole change: a removal never shares a card with a change of words. */
+  removal?: { reparent: boolean };
 };
 
 export type NodeKind = "card" | "option" | "source" | "excerpt";
@@ -62,6 +80,8 @@ export type Node = {
   liveAt?: number;
   /** The clock tick of the card's last confirm of a stale mark. */
   confirmedAt?: number;
+  /** The change that waits for the person's accept or discard. */
+  pending?: Pending;
 };
 
 export type LinkType = "refines" | "depends_on" | "supported_by" | "alternative_to";

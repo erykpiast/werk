@@ -1,6 +1,7 @@
 // The removal derivation: what a removal takes, and how a restore brings it back. See #map-remove and #map-restore.
 // The fold keeps removed nodes, each removal's record and the links with an end out apart from the live
 // map, so a read that knows nothing of removals sees none of them.
+import { lastOptionRule } from "./decide";
 import type { Link, MapState, Node, Removal, TakenNode } from "./fold";
 
 /** The id of the removal that took a node, or undefined when the node is not out. */
@@ -84,6 +85,10 @@ export function checkRemoval(map: MapState, id: string, reparent: boolean): stri
     if (reparent && children(map, id).length > 0) {
       return `#${id} has no parent, so a card with no parent cannot be reparented: remove it without the reparent choice`;
     }
+  }
+  if (node.kind === "option") {
+    const link = map.links.find((l) => l.type === "alternative_to" && l.from === id);
+    if (link) return lastOptionRule(map, link.to, id);
   }
   return undefined;
 }

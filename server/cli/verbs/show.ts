@@ -1,5 +1,6 @@
 // Prints one card. See #agents-cli-read.
 
+import { formatOps, inlineDiff } from "../../map/block-diff";
 import { basisState } from "../../map/decide";
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
@@ -90,6 +91,43 @@ function proofLines(map: MapState, node: Node): string[] {
   return lines;
 }
 
+/** The pending change as one inline diff: removed text in [- -] and added text in {+ +}. */
+function pendingLines(map: MapState, node: Node): string[] {
+  const pending = node.pending;
+  if (pending === undefined) return [];
+  if (pending.removal !== undefined) {
+    const how = pending.removal.reparent
+      ? "with its children lifted to its parent"
+      : "with its subtree";
+    return [
+      "",
+      `pending removal: accepting takes #${node.id} out of the map ${how}; a restore brings it back`,
+    ];
+  }
+  const lines = ["", "pending change: accepting applies it; discarding drops it"];
+  const field = (label: string, old: string | undefined, next: string | undefined) => {
+    if (next !== undefined) lines.push(`  ${label}: ${inlineDiff(old, next)}`);
+  };
+  field("title", node.title, pending.title);
+  field("why", node.why, pending.why);
+  field("who", node.who, pending.who);
+  field("no basis", node.noBasis, pending.noBasis);
+  field("unchallenged", node.unchallenged, pending.unchallenged);
+  for (const [target, next] of Object.entries(pending.links ?? {})) {
+    const old = map.links.find(
+      (l) => l.type === "depends_on" && l.from === node.id && l.to === target,
+    )?.why;
+    field(`link to #${target} why`, old, next);
+  }
+  if (pending.ops !== undefined) {
+    lines.push(
+      "  body:",
+      ...formatOps(pending.ops).map((text) => (text === "" ? "" : `    ${text}`)),
+    );
+  }
+  return lines;
+}
+
 export function formatCard(map: MapState, node: Node): string {
   const lines = [
     `#${node.id} ${node.title}`,
@@ -109,6 +147,7 @@ export function formatCard(map: MapState, node: Node): string {
   if (node.kind === "card" && !node.ghost)
     lines.push(`rollup: ${formatRollup(rollup(map, node.id))}`);
   if (node.body !== "") lines.push("", node.body);
+  lines.push(...pendingLines(map, node));
   const kill = node.kill ?? [];
   if (kill.length > 0) {
     lines.push("", "kill criteria:");
