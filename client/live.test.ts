@@ -54,3 +54,23 @@ test("a chat event reaches onChat with its data parsed, and a broken one is drop
   fake.listeners.get("chat-token")?.({});
   expect(seen).toEqual([["chat-status", { turn: "a", state: "writing" }]]);
 });
+
+test("a question and its closing reach the chat as events", () => {
+  const fake = fakeSource();
+  const seen: unknown[] = [];
+  connectLive(
+    {
+      onConnect() {},
+      onChange() {},
+      onReload() {},
+      onChat: (kind, data) => seen.push([kind, data]),
+    },
+    () => fake.source,
+  );
+  fake.listeners.get("chat-ask")?.({ data: '{"ask":{"id":"q1"}}' });
+  fake.listeners.get("chat-ask-closed")?.({ data: '{"id":"q1"}' });
+  expect(seen).toEqual([
+    ["chat-ask", { ask: { id: "q1" } }],
+    ["chat-ask-closed", { id: "q1" }],
+  ]);
+});

@@ -818,3 +818,221 @@ describe("the model, the effort and the context fill", () => {
     expect((await post("/api/chat/clear", {}, live.token)).status).toBe(400);
   });
 });
+
+describe("questions from the agent", () => {
+  const ask = (id: string, extra: Record<string, unknown> = {}) => ({
+    ask: {
+      id,
+      tool: "Bash",
+      input: { command: "curl example.com" },
+      reason: "A network call",
+      ...extra,
+    },
+  });
+  const answers = () => records().filter((r) => r.type === "answer");
+  const askLines = () => {
+    const path = chatPaths(join(project.dir, ".werk"), "chat").asks;
+    if (!existsSync(path)) return [];
+    return readFileSync(path, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+  };
+  const asked = (seen: Seen[]) => () => seen.some((e) => e.kind === "chat-ask");
+  const closedAsks = (seen: Seen[]) => seen.filter((e) => e.kind === "chat-ask-closed");
+  // The reply after the question ends the turn once the test sends an interrupt.
+  const questionScript = (step: unknown) => script([[init(), step], [done]]);
+
+  test("a question goes on the live channel and into the read, and an allow answers the agent once", async () => {
+    questionScript(ask("q1"));
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(asked(seen));
+    const event = seen.find((e) => e.kind === "chat-ask") as Seen;
+    expect(event.data.ask).toMatchObject({
+      id: "q1",
+      tool: "Bash",
+      reason: "A network call",
+      call: JSON.stringify({ command: "curl example.com" }, null, 2),
+    });
+    expect((event.data.ask as { rule?: string }).rule).toBeUndefined();
+    expect(chat.read().asks.map((a) => a.id)).toEqual(["q1"]);
+
+    expect(chat.answer({ id: "q1", decision: "allow" })).toEqual({ ok: true });
+    await until(() => answers().length === 1);
+    expect(answers()[0]).toMatchObject({ id: "q1", behavior: "allow" });
+    expect(closedAsks(seen)).toHaveLength(1);
+    expect(chat.read().asks).toEqual([]);
+    expect(chat.answer({ id: "q1", decision: "deny" })).toEqual({
+      ok: false,
+      error: "the question is closed",
+    });
+    expect(chat.answer({ id: "never", decision: "allow" }).ok).toBe(false);
+    expect(answers()).toHaveLength(1);
+  });
+
+  test("a deny answers the agent with a refusal, and the log line says deny", async () => {
+    questionScript(ask("q1"));
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(asked(seen));
+    chat.answer({ id: "q1", decision: "deny" });
+    await until(() => answers().length === 1);
+    expect(answers()[0]).toMatchObject({ behavior: "deny" });
+    await until(() => logLines().some((l) => l.kind === "tool result"));
+    expect(askLines()).toHaveLength(1);
+    expect(askLines()[0]).toMatchObject({
+      tool: "Bash",
+      reason: "A network call",
+      decision: "deny",
+      rules: [],
+    });
+  });
+
+  test("a question form returns one line per question as the refusal reason, with no error shown", async () => {
+    const input = {
+      questions: [
+        {
+          question: "Which store?",
+          header: "Store",
+          multiSelect: false,
+          options: [
+            { label: "File", description: "One file" },
+            { label: "Database", description: "A server" },
+          ],
+        },
+        {
+          question: "Which extras?",
+          header: "Extras",
+          multiSelect: true,
+          options: [{ label: "Cache", description: "" }],
+        },
+      ],
+    };
+    questionScript(ask("q1", { tool: "AskUserQuestion", input }));
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(asked(seen));
+    const shown = chat.read().asks[0];
+    expect(shown?.form?.questions.map((q) => [q.question, q.multi])).toEqual([
+      ["Which store?", false],
+      ["Which extras?", true],
+    ]);
+    expect(chat.answer({ id: "q1", decision: "answer", picks: [] }).ok).toBe(false);
+    expect(
+      chat.answer({
+        id: "q1",
+        decision: "answer",
+        picks: [
+          { labels: ["File"], other: "" },
+          { labels: ["Cache"], other: "Redis" },
+        ],
+      }),
+    ).toEqual({ ok: true });
+    await until(() => answers().length === 1);
+    expect(answers()[0].message).toBe(
+      'For "Which store?": File\nFor "Which extras?": Cache, Redis',
+    );
+    expect(askLines().map((l) => l.decision)).toEqual(["answer"]);
+    chat.interrupt();
+    await until(ended(seen, 1));
+    expect(
+      seen.filter((e) => e.kind === "chat-turn-end").every((e) => e.data.error === undefined),
+    ).toBe(true);
+  });
+
+  test("Always allow needs a suggestion, stores each rule once, and the next launch carries it", async () => {
+    const suggestions = [
+      {
+        type: "addRules",
+        rules: [{ toolName: "Bash", ruleContent: "curl:*" }],
+        behavior: "allow",
+        destination: "localSettings",
+      },
+      { type: "addDirectories", directories: ["/tmp/shared"], destination: "session" },
+      { type: "setMode", mode: "acceptEdits", destination: "session" },
+    ];
+    script([[init(), ask("q1")], [ask("q2", { suggestions })], [done], [done]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(asked(seen));
+    expect(chat.answer({ id: "q1", decision: "always" })).toEqual({
+      ok: false,
+      error: "the call came with no suggested rule",
+    });
+    chat.answer({ id: "q1", decision: "allow" });
+    await until(() => answers().length === 1);
+    chat.interrupt();
+    await until(() => chat.read().asks.some((a) => a.id === "q2"));
+    expect(chat.read().asks[0]?.rule).toBe("Bash(curl:*), /tmp/shared");
+    chat.answer({ id: "q2", decision: "always" });
+    await until(() => answers().length === 2);
+    expect(answers()[1].updatedPermissions).toEqual([
+      {
+        type: "addRules",
+        rules: [{ toolName: "Bash", ruleContent: "curl:*" }],
+        behavior: "allow",
+        destination: "session",
+      },
+      { type: "addDirectories", directories: ["/tmp/shared"], destination: "session" },
+    ]);
+    chat.interrupt();
+    await until(ended(seen, 1));
+
+    const paths = chatPaths(join(project.dir, ".werk"), "chat");
+    const stored = () => JSON.parse(readFileSync(paths.allow, "utf8"));
+    expect(stored()).toEqual({ chat: { rules: ["Bash(curl:*)"], dirs: ["/tmp/shared"] } });
+    expect(askLines().map((l) => l.decision)).toEqual(["allow", "always"]);
+    expect(askLines()[1].rules).toEqual(["Bash(curl:*)", "/tmp/shared"]);
+
+    // The next agent starts with the rule and the folder.
+    chat.configure({ effort: "low" });
+    await until(() => launches().length === 2);
+    const args = launches()[1].args as string[];
+    expect(args[args.indexOf("--allowedTools") + 1]?.split(",")).toContain("Bash(curl:*)");
+    expect(args[args.indexOf("--add-dir") + 1]).toBe("/tmp/shared");
+  });
+
+  test("the answer route needs the token and refuses a second answer with a conflict", async () => {
+    questionScript(ask("q1"));
+    const live: Live = startLive(join(project.dir, ".werk"));
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: makeHandler(
+        { project: "p", pid: 1, live, read: () => foldLog(""), store: noStore },
+        routes,
+      ),
+    });
+    closers.push(() => {
+      live.close();
+      void server.stop(true);
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (path: string, body: unknown, token?: string) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: token ? { [TOKEN_HEADER]: token } : {},
+      });
+    await post("/api/chat/send", { text: "go", turn: "t1" }, live.token);
+    await until(() => live.chat.read().asks.length === 1);
+    const body = { id: "q1", decision: "deny" };
+    expect((await post("/api/chat/answer", body)).status).toBe(403);
+    expect(
+      (await post("/api/chat/answer", { id: "q1", decision: "maybe" }, live.token)).status,
+    ).toBe(400);
+    expect((await post("/api/chat/answer", body, live.token)).status).toBe(200);
+    expect((await post("/api/chat/answer", body, live.token)).status).toBe(409);
+    expect(answers()).toHaveLength(1);
+  });
+
+  test("an agent that exits closes its open questions", async () => {
+    script([[init(), ask("q1"), { crash: true }]]);
+    const { chat, seen } = start();
+    send(chat, "go", "t1");
+    await until(() => seen.some((e) => e.kind === "chat-dead"));
+    expect(closedAsks(seen).length).toBeGreaterThan(0);
+    expect(chat.read().asks).toEqual([]);
+  });
+});

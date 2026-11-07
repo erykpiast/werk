@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 const SHOTS = "test-results/screens";
 
-// The tests share one chat agent and one script: reply 1 ends, reply 2 streams, reply 3 ends the
-// interrupted turn. They run in order.
+// The tests share one chat agent and one script: reply 1 ends, reply 2 asks two questions, reply 3
+// ends the interrupted turn, reply 4 streams, reply 5 ends the interrupted turn. They run in order.
 test.describe.configure({ mode: "serial" });
 
 test("the header row sits directly above the composer, in the right pane", async ({ page }) => {
@@ -27,6 +27,48 @@ test("a reply with a code fence renders in a box under its message", async ({ pa
   await expect(box).toContainText("const answer = 42;");
   await expect(page.locator('[data-part="turn-end"]')).toContainText("$0.04");
   await page.screenshot({ path: `${SHOTS}/chat-reply.png` });
+});
+
+test("a question shows on two pages, an answer on one removes it from both, and a form answer shows no error", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/v/map");
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Ask me things");
+  await composer.press("Enter");
+  const other = await context.newPage();
+  await other.goto("/v/map");
+
+  for (const view of [page, other]) {
+    const bar = view.locator('[data-part="ask-bar"]');
+    await expect(bar).toContainText("curl example.com");
+    await expect(bar).toContainText("A network call");
+    await expect(bar.getByRole("button", { name: "Allow once" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: /Always allow/ })).toContainText("Bash(curl:*)");
+    await expect(bar.getByRole("button", { name: "Deny" })).toBeVisible();
+  }
+  await page.screenshot({ path: `${SHOTS}/chat-question.png` });
+
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.locator('[data-part="ask"][data-ask="e2e-call"]')).toHaveCount(0);
+  await expect(other.locator('[data-part="ask"][data-ask="e2e-call"]')).toHaveCount(0);
+
+  // The form is the first question now.
+  const form = other.locator('[data-part="ask-form"]');
+  await expect(form).toContainText("A. File");
+  await expect(form).toContainText("One file");
+  await form.getByLabel(/B\. Database/).check();
+  await other.screenshot({ path: `${SHOTS}/chat-question-form.png` });
+  await other.getByRole("button", { name: "Submit answer" }).click();
+  await expect(other.locator('[data-part="ask-bar"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="ask-bar"]')).toHaveCount(0);
+  await expect(other.locator('[data-part="error"]')).toHaveCount(0);
+  // The reply that follows ends the turn, so the next test starts on a quiet agent.
+  await page.getByRole("button", { name: "Interrupt" }).click();
+  await expect(page.locator('[data-part="state"]')).toHaveText("idle");
+  await expect(page.locator('[data-part="turn-end"]').last()).not.toContainText("error");
+  await other.close();
 });
 
 test("the header shows writing with seconds and tokens while a reply streams, and interrupt ends the turn", async ({

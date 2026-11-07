@@ -24,15 +24,15 @@ mkdirSync(join(project, ".werk"));
 cpSync(join(root, "e2e", "fixture", "log.jsonl"), join(project, ".werk", "log.jsonl"));
 writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\n");
 
-// The chat agent is the fake one. Reply 1 ends at once with a code fence. Reply 2 streams and never
-// ends, so a test sees the header while it runs. Reply 3 answers the interrupt.
+// The chat agent is the fake one. Reply 1 ends at once with a code fence. Reply 4 streams and never
+// ends, so a test sees the header while it runs. Reply 5 answers the interrupt.
 const scripts = mkdtempSync(join(tmpdir(), "werk-e2e-script-"));
 const scriptPath = join(scripts, "script.json");
 const sid = { session_id: "e2e-session" };
 const stream = (event: unknown) => ({ type: "stream_event", ...sid, event });
 const result = { type: "result", ...sid, is_error: false, duration_ms: 2000, total_cost_usd: 0.04 };
 const fence = "Here is code:\n\n```ts\nconst answer = 42;\n```";
-const replies = [
+const replies: unknown[][] = [
   [
     stream({ type: "message_start", message: { id: "m1", usage: { output_tokens: 1 } } }),
     stream({ type: "content_block_start", index: 0, content_block: { type: "text" } }),
@@ -40,6 +40,46 @@ const replies = [
     { type: "assistant", ...sid, message: { id: "m1", content: [{ type: "text", text: fence }] } },
     result,
   ],
+  // Reply 2 asks two questions at once: a call with a suggested rule, and a form.
+  [
+    {
+      ask: {
+        id: "e2e-call",
+        tool: "Bash",
+        input: { command: "curl example.com" },
+        reason: "A network call",
+        suggestions: [
+          {
+            type: "addRules",
+            rules: [{ toolName: "Bash", ruleContent: "curl:*" }],
+            behavior: "allow",
+            destination: "session",
+          },
+        ],
+      },
+    },
+    {
+      ask: {
+        id: "e2e-form",
+        tool: "AskUserQuestion",
+        input: {
+          questions: [
+            {
+              question: "Which store?",
+              header: "Store",
+              multiSelect: false,
+              options: [
+                { label: "File", description: "One file" },
+                { label: "Database", description: "A server" },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  ],
+  // Reply 3 ends the turn that waits on the questions, after an interrupt.
+  [result],
   [
     stream({ type: "message_start", message: { id: "m2", usage: { output_tokens: 7 } } }),
     stream({ type: "content_block_start", index: 0, content_block: { type: "text" } }),
@@ -47,11 +87,10 @@ const replies = [
   ],
   [result],
 ];
+const step = (item: unknown) => ("ask" in (item as object) ? item : { event: item });
 writeFileSync(
   scriptPath,
-  JSON.stringify({
-    roles: { chat: { replies: replies.map((reply) => reply.map((event) => ({ event }))) } },
-  }),
+  JSON.stringify({ roles: { chat: { replies: replies.map((reply) => reply.map(step)) } } }),
 );
 
 const proc = Bun.spawn(

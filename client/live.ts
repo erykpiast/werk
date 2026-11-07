@@ -1,4 +1,5 @@
-// The page's side of the live channel. See #map-views-read, #chat-stream and #how-dev-loop.
+// The page's side of the live channel. See #map-views-read, #chat-stream, #chat-approval and
+// #how-dev-loop.
 export type LiveHandlers = {
   /** The channel connected, on the first load and after every restart of the server. */
   onConnect: () => void;
@@ -29,6 +30,8 @@ export const CHAT_KINDS = [
   "chat-alive",
   "chat-settings",
   "chat-cleared",
+  "chat-ask",
+  "chat-ask-closed",
 ] as const;
 
 /** Connects, and returns the function that closes the connection. */

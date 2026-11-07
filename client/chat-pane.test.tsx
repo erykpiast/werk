@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { PublicAsk } from "../server/chat/ask";
 import type { ChatSettings } from "../server/chat/model";
-import type { ChatApi, SendResult, UploadResult } from "./chat-api";
+import type { AnswerInput, ChatApi, SendResult, UploadResult } from "./chat-api";
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
 import { draftKey } from "./draft";
@@ -37,6 +38,8 @@ function setup(
     settings?: ChatSettings;
     configure?: SendResult;
     upload?: (file: Blob) => Promise<UploadResult>;
+    answer?: SendResult;
+    asks?: PublicAsk[];
   } = {},
 ) {
   const sent: Sent[] = [];
@@ -44,12 +47,14 @@ function setup(
   const state = { interrupts: 0, reads: 0 };
   const configured: Record<string, string>[] = [];
   const clears = { count: 0 };
+  const answered: AnswerInput[] = [];
   const api: ChatApi = {
     read: async () => {
       state.reads++;
       return {
         messages: [],
         open: overrides.open ?? [],
+        asks: overrides.asks ?? [],
         ...(overrides.settings ? { settings: overrides.settings } : {}),
       };
     },
@@ -71,13 +76,17 @@ function setup(
         ? overrides.upload(file)
         : { ok: true, name: `s${uploaded.length}.png` };
     },
+    answer: async (input) => {
+      answered.push(input);
+      return overrides.answer ?? { ok: true };
+    },
     interrupt: async () => {
       state.interrupts++;
     },
   };
   const bus = makeChatBus();
   current = bus;
-  return { api, bus, sent, uploaded, state, configured, clears, card: overrides.card };
+  return { api, bus, sent, uploaded, state, configured, clears, answered, card: overrides.card };
 }
 
 async function mountPane(s: ReturnType<typeof setup>) {
@@ -506,5 +515,152 @@ describe("the model, the effort and the context pie", () => {
     await event("chat-block", { turn: "t1", id: "b1", block: "text", text: "Old reply" });
     await event("chat-cleared", {});
     expect(host.textContent).not.toContain("Old reply");
+  });
+});
+
+describe("the question bar", () => {
+  const call: PublicAsk = {
+    id: "q1",
+    tool: "Bash",
+    call: '{\n  "command": "curl example.com"\n}',
+    reason: "A network call",
+    rule: undefined,
+    form: undefined,
+  };
+  const form: PublicAsk = {
+    id: "q2",
+    tool: "AskUserQuestion",
+    call: "{}",
+    reason: "",
+    rule: undefined,
+    form: {
+      questions: [
+        {
+          question: "Which store?",
+          header: "Store",
+          multi: false,
+          options: [
+            { label: "File", description: "One file" },
+            { label: "Database", description: "A server" },
+          ],
+        },
+      ],
+    },
+  };
+  const bar = () => host.querySelector('[data-part="ask-bar"]');
+  const button = (name: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith(name)) as
+      | HTMLButtonElement
+      | undefined;
+  const key = (init: KeyboardEventInit, target: EventTarget = window) =>
+    act(async () => {
+      target.dispatchEvent(new window.KeyboardEvent("keydown", { bubbles: true, ...init }));
+    });
+
+  test("shows the tool, the whole call and the reason, and no Always allow without a rule", async () => {
+    const s = setup({ asks: [call] });
+    await mountPane(s);
+    await act(async () => s.bus.emit({ type: "connect" }));
+    expect(host.querySelector('[data-part="ask-tool"]')?.textContent).toBe("Bash");
+    expect(host.querySelector('[data-part="ask-call"]')?.textContent).toContain("curl example.com");
+    expect(host.querySelector('[data-part="ask-reason"]')?.textContent).toBe("A network call");
+    expect(button("Allow once")).toBeDefined();
+    expect(button("Deny")).toBeDefined();
+    expect(button("Always allow")).toBeUndefined();
+  });
+
+  test("shows Always allow with its rule when a suggestion came", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-ask", { ask: { ...call, rule: "Bash(curl:*)" } });
+    expect(button("Always allow")?.textContent).toContain("Bash(curl:*)");
+    await act(async () => button("Always allow")?.click());
+    expect(s.answered).toEqual([{ id: "q1", decision: "always" }]);
+  });
+
+  test("one click disables the bar, and the event that closes the question removes it", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-ask", { ask: call });
+    await act(async () => button("Allow once")?.click());
+    await act(async () => button("Allow once")?.click());
+    expect(s.answered).toEqual([{ id: "q1", decision: "allow" }]);
+    expect(button("Allow once")?.disabled).toBe(true);
+    await event("chat-ask-closed", { id: "q1" });
+    expect(bar()).toBeNull();
+  });
+
+  test("a refused answer keeps the bar and shows the error", async () => {
+    const s = setup({ answer: { ok: false, error: "the question is closed" } });
+    await mountPane(s);
+    await event("chat-ask", { ask: call });
+    await act(async () => button("Deny")?.click());
+    expect(bar()).not.toBeNull();
+    expect(host.querySelector('[data-part="error"]')?.textContent).toBe("the question is closed");
+    expect(button("Deny")?.disabled).toBe(false);
+  });
+
+  test("several questions stack, and Cmd+Enter allows and Escape denies the first", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-ask", { ask: call });
+    await event("chat-ask", { ask: { ...call, id: "q3" } });
+    expect(host.querySelectorAll('[data-part="ask"]').length).toBe(2);
+    await key({ key: "Enter", metaKey: true });
+    await key({ key: "Escape" });
+    // The first question is taken by the allow, so the Escape that follows does not answer it again.
+    expect(s.answered).toEqual([{ id: "q1", decision: "allow" }]);
+    await event("chat-ask-closed", { id: "q1" });
+    await key({ key: "Escape" });
+    expect(s.answered.at(-1)).toEqual({ id: "q3", decision: "deny" });
+  });
+
+  test("the composer ignores Enter while Cmd or Ctrl is held", async () => {
+    const s = setup();
+    await mountPane(s);
+    await act(async () => typeInto(box(), "hello"));
+    for (const mod of [{ metaKey: true }, { ctrlKey: true }]) {
+      await act(async () => {
+        box().dispatchEvent(
+          new window.KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            cancelable: true,
+            ...mod,
+          }),
+        );
+      });
+    }
+    expect(s.sent).toEqual([]);
+  });
+
+  test("a question form sends the picks, and the picks survive a remount", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-ask", { ask: form });
+    expect(host.textContent).toContain("A. File");
+    expect(host.textContent).toContain("One file");
+    expect(host.textContent).toContain("C. Other");
+    const radios = host.querySelectorAll('input[type="radio"]');
+    await act(async () => (radios[1] as HTMLInputElement).click());
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mountPane(s);
+    await event("chat-ask", { ask: form });
+    expect((host.querySelectorAll('input[type="radio"]')[1] as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await act(async () => button("Submit answer")?.click());
+    expect(s.answered).toEqual([
+      { id: "q2", decision: "answer", picks: [{ labels: ["Database"], other: "" }] },
+    ]);
+  });
+
+  test("Decline refuses the form", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-ask", { ask: { ...form, id: "q9" } });
+    await act(async () => button("Decline")?.click());
+    expect(s.answered).toEqual([{ id: "q9", decision: "deny" }]);
   });
 });

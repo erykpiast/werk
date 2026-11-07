@@ -154,3 +154,20 @@ describe("isNoSuchSession", () => {
     expect(isNoSuchSession("login required")).toBe(false);
   });
 });
+
+describe("control requests", () => {
+  test("a permission request is an ask part, and a cancel names its id", () => {
+    const read = makeStreamReader();
+    const parts = read(
+      JSON.stringify({
+        type: "control_request",
+        request_id: "r1",
+        request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } },
+      }),
+    );
+    expect(parts).toMatchObject([{ kind: "ask", ask: { id: "r1", tool: "Bash" } }]);
+    expect(read(JSON.stringify({ type: "control_cancel_request", request_id: "r1" }))).toEqual([
+      { kind: "ask-cancel", id: "r1" },
+    ]);
+  });
+});

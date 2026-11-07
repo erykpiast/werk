@@ -215,3 +215,30 @@ describe("splitImages", () => {
     expect(turns[0]).toMatchObject({ text: "x", images: [{ n: 1, name: "a.png" }] });
   });
 });
+
+describe("questions", () => {
+  const ask = { id: "q1", tool: "Bash", call: "{}", reason: "", rule: undefined, form: undefined };
+
+  test("a question joins the thread once, and the event that closes it removes it", () => {
+    let thread = reduce(EMPTY, { type: "event", kind: "chat-ask", data: { ask }, at: 0 });
+    thread = reduce(thread, { type: "event", kind: "chat-ask", data: { ask }, at: 0 });
+    thread = reduce(thread, {
+      type: "event",
+      kind: "chat-ask",
+      data: { ask: { ...ask, id: "q2" } },
+      at: 0,
+    });
+    expect(thread.asks.map((a) => a.id)).toEqual(["q1", "q2"]);
+    thread = reduce(thread, { type: "event", kind: "chat-ask-closed", data: { id: "q1" }, at: 0 });
+    expect(thread.asks.map((a) => a.id)).toEqual(["q2"]);
+    thread = reduce(thread, { type: "event", kind: "chat-ask", data: {}, at: 0 });
+    expect(thread.asks).toHaveLength(1);
+  });
+
+  test("a read brings the open questions, and a clear drops them", () => {
+    const read = reduce(EMPTY, { type: "read", messages: [], open: ["t"], asks: [ask] });
+    expect(read.asks).toEqual([ask]);
+    expect(reduce(read, { type: "read", messages: [], open: [] }).asks).toEqual([]);
+    expect(reduce(read, { type: "event", kind: "chat-cleared", data: {}, at: 0 }).asks).toEqual([]);
+  });
+});

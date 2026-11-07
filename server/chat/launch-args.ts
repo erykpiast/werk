@@ -1,5 +1,6 @@
 // The arguments of the chat agent's launch. See #chat-agent-process, #chat-permissions,
 // #chat-model, #chat-effort and #chat-resume.
+import type { Grant } from "./ask";
 import type { Settings } from "./model";
 
 /** What the agent may run with no question: the file tools, the map's command and a few interpreters. */
@@ -36,8 +37,11 @@ export function chatArgs(input: {
   session: string | undefined;
   settings: Settings;
   allow: string | undefined;
+  /** The rules and folders that Always allow stored for this conversation. */
+  grant?: Grant;
 }): string[] {
   const { session, settings } = input;
+  const grant = input.grant ?? { rules: [], dirs: [] };
   const args = [
     "-p",
     "--input-format",
@@ -49,7 +53,7 @@ export function chatArgs(input: {
     "--permission-mode",
     "auto",
     "--allowedTools",
-    allowedTools(input.allow).join(","),
+    [...new Set([...allowedTools(input.allow), ...grant.rules])].join(","),
     "--model",
     settings.model,
     "--effort",
@@ -58,6 +62,7 @@ export function chatArgs(input: {
       ? []
       : ["--settings", JSON.stringify({ advisorModel: settings.advisor })]),
   ];
+  for (const dir of grant.dirs) args.push("--add-dir", dir);
   if (session !== undefined) args.push("--resume", session);
   return args;
 }

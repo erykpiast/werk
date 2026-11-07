@@ -44,4 +44,16 @@ describe("chatArgs", () => {
     expect(after(chatArgs({ ...base, session: "s-1" }), "--resume")).toBe("s-1");
     expect(chatArgs(base)).not.toContain("--resume");
   });
+
+  test("the stored grant adds its rules once to the allowed tools and its folders as directories", () => {
+    const args = chatArgs({
+      ...base,
+      grant: { rules: ["Bash(curl:*)", "Read"], dirs: ["/a", "/b"] },
+    });
+    const tools = (after(args, "--allowedTools") ?? "").split(",");
+    expect(tools).toContain("Bash(curl:*)");
+    expect(tools.filter((entry) => entry === "Read")).toHaveLength(1);
+    expect(args.filter((arg) => arg === "--add-dir")).toHaveLength(2);
+    expect(chatArgs(base)).not.toContain("--add-dir");
+  });
 });

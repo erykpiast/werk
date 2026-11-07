@@ -2,6 +2,7 @@
 // composer. See #chat, #chat-stream, #chat-turns, #chat-pane-layout and #chat-scroll.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { CHOICES, EFFORTS } from "../server/chat/model";
+import { AskBar } from "./ask-bar";
 import type { ChatApi } from "./chat-api";
 import type { ChatBus } from "./chat-bus";
 import {
@@ -184,10 +185,16 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
         }
         api
           .read()
-          .then(({ messages, open, dead, settings: saved }) => {
+          .then(({ messages, open, asks, dead, settings: saved }) => {
             if (saved) setSettings(saved);
             toBottom.current = true;
-            dispatch({ type: "read", messages, open, ...(dead === undefined ? {} : { dead }) });
+            dispatch({
+              type: "read",
+              messages,
+              open,
+              ...(asks === undefined ? {} : { asks }),
+              ...(dead === undefined ? {} : { dead }),
+            });
           })
           .catch(() => {
             // The server is away. The thread stays as drawn, and the next connect reads again.
@@ -230,6 +237,13 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
     dispatch({ type: "event", kind: "chat-cleared", data: {}, at: Date.now() });
     const read = await api.read().catch(() => undefined);
     if (read?.settings) setSettings(read.settings);
+  }
+
+  /** Sends a decision on a question. A refusal shows as the pane's error and the bar stays. */
+  async function answerAsk(input: Parameters<ChatApi["answer"]>[0]): Promise<boolean> {
+    const result = await api.answer(input);
+    if (!result.ok) setError(result.error);
+    return result.ok;
   }
 
   async function send() {
@@ -335,6 +349,7 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           {error}
         </p>
       )}
+      <AskBar asks={thread.asks} onAnswer={answerAsk} />
       {chips.length === 0 ? null : (
         <div
           data-row="chat-chips"
@@ -480,7 +495,9 @@ export function ChatPane({ project, card, api, bus, session }: ChatPaneProps) {
           addImages(files);
         }}
         onKeyDown={(event) => {
+          // Cmd+Enter and Ctrl+Enter answer the first question, so the composer leaves them alone.
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          if (event.metaKey || event.ctrlKey) return;
           event.preventDefault();
           void send();
         }}

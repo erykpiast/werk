@@ -1,5 +1,6 @@
 // The chat thread as a pure state: turns with their parts, and the state of the header row.
-// See #chat-turns, #chat-stream and #chat-pane-layout.
+// See #chat-turns, #chat-stream, #chat-pane-layout and #chat-approval.
+import type { PublicAsk } from "../server/chat/ask";
 
 export type Shown = { n: number; speaker: "person" | "agent"; kind: string; text: string };
 
@@ -30,17 +31,19 @@ export type Thread = {
   turns: Turn[];
   running: boolean;
   activity: Activity | undefined;
+  /** The questions that wait for the person, the oldest first. */
+  asks: PublicAsk[];
   /** The whole error of an agent that exited on its own, until the next agent starts. */
   dead?: string;
 };
 
-export const EMPTY: Thread = { turns: [], running: false, activity: undefined };
+export const EMPTY: Thread = { turns: [], running: false, activity: undefined, asks: [] };
 
 /** The line under a message that an exit stopped. */
 export const NOT_DELIVERED = "Your message was not delivered. Send it again.";
 
 export type Action =
-  | { type: "read"; messages: Shown[]; open: string[]; dead?: string }
+  | { type: "read"; messages: Shown[]; open: string[]; asks?: PublicAsk[]; dead?: string }
   | { type: "send"; turn: string; text: string; images?: { n: number; name: string }[] }
   | { type: "refused"; turn: string }
   | { type: "event"; kind: string; data: unknown; at: number };
@@ -122,6 +125,15 @@ function onEvent(thread: Thread, kind: string, data: unknown, at: number): Threa
     return { ...thread, dead: event.error };
   }
   if (kind === "chat-cleared") return EMPTY;
+  if (kind === "chat-ask") {
+    const ask = obj(event?.ask) as PublicAsk | undefined;
+    if (!ask || typeof ask.id !== "string") return thread;
+    if (thread.asks.some((have) => have.id === ask.id)) return thread;
+    return { ...thread, asks: [...thread.asks, ask] };
+  }
+  if (kind === "chat-ask-closed") {
+    return { ...thread, asks: thread.asks.filter((have) => have.id !== event?.id) };
+  }
   if (kind === "chat-alive") {
     const { dead: _dead, ...rest } = thread;
     return rest;
@@ -231,6 +243,7 @@ export function reduce(thread: Thread, action: Action): Thread {
       turns: [...turnsOfLog(action.messages), ...waiting],
       running: action.open.length > 0,
       activity: action.open.length > 0 ? thread.activity : undefined,
+      asks: action.asks ?? [],
       ...(action.dead === undefined ? {} : { dead: action.dead }),
     };
   }

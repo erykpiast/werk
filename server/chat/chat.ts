@@ -6,6 +6,17 @@ import { buildLaunchConfig } from "../agent/launch-config";
 import type { MapState } from "../map/fold";
 import { type MapStore, openStore } from "../map/store";
 import { type Agent, type Exit, startAgent } from "./agent";
+import { addGrant, readGrant } from "./allow-store";
+import {
+  type Ask,
+  answerText,
+  controlResponse,
+  type Decision,
+  type PublicAsk,
+  picksOf,
+  publicAsk,
+} from "./ask";
+import { type AskDecision, appendAsk } from "./ask-log";
 import { type Attachments, makeAttachments } from "./attachments";
 import { makeChatLog, type Shown } from "./chat-log";
 import {
@@ -29,6 +40,9 @@ import { makeTurnAssigner, validTurnName } from "./turns";
 export type SendInput = { text: unknown; card?: unknown; turn: unknown; images?: unknown };
 export type SendResult = { ok: true } | { ok: false; error: string };
 
+/** What a page says about a question: the id, and the decision with its picks for a form. */
+export type AnswerInput = { id: unknown; decision: unknown; picks?: unknown };
+
 /** What a person may change: the model with its advisor, and the effort. */
 export type ConfigureInput = { model?: unknown; advisor?: unknown; effort?: unknown };
 
@@ -46,11 +60,17 @@ export type Chat = {
   configure: (input: ConfigureInput) => SendResult;
   /** Forgets the stored session and the shown chat, and keeps the chat log. See #chat-context-pie. */
   clear: () => SendResult;
-  /** The shown messages, the settings, the open turns and the whole error of a dead agent. */
+  /**
+   * Answers one open question of the agent. A question that is closed, or was never asked, is
+   * refused, so a question is answered once. See #chat-approval.
+   */
+  answer: (input: AnswerInput) => SendResult;
+  /** The shown messages, the settings, the open turns, the open questions and the whole error of a dead agent. */
   read: () => {
     messages: Shown[];
     settings: ChatSettings;
     open: string[];
+    asks: PublicAsk[];
     dead: string | undefined;
   };
   /** Stops the agent on purpose. */
@@ -87,6 +107,8 @@ type Run = {
   heard: string | undefined;
   /** werk stopped it on purpose. */
   stopped: boolean;
+  /** The questions that the agent waits on. */
+  asks: Map<string, Ask>;
   lastError: string | undefined;
 };
 
@@ -149,9 +171,18 @@ export function makeChat(options: ChatOptions): Chat {
     if (window !== undefined) setFill({ window });
   };
 
+  /** Closes the questions of an agent that no longer waits on them, and tells the pages. */
+  const dropAsks = (r: Run) => {
+    for (const id of [...r.asks.keys()]) {
+      r.asks.delete(id);
+      emit("ask-closed", { id });
+    }
+  };
+
   /** Stops the agent on purpose. True when one ran. */
   const stopRun = (): boolean => {
     if (!run) return false;
+    dropAsks(run);
     run.stopped = true;
     run.agent.stop();
     run = undefined;
@@ -196,7 +227,12 @@ export function makeChat(options: ChatOptions): Chat {
       },
     });
     const args = [
-      ...chatArgs({ session, settings: readSettings(paths), allow: options.allow }),
+      ...chatArgs({
+        session,
+        settings: readSettings(paths),
+        allow: options.allow,
+        grant: readGrant(paths, CHAT_NAME),
+      }),
       ...config.args,
     ];
     const env = config.env;
@@ -216,6 +252,7 @@ export function makeChat(options: ChatOptions): Chat {
       resumed: session !== undefined,
       heard: undefined,
       stopped: false,
+      asks: new Map(),
       lastError: undefined,
     };
     void agent.exited.then((exit) => onExit(started, exit));
@@ -256,6 +293,7 @@ export function makeChat(options: ChatOptions): Chat {
 
   /** The stored session does not exist: drop it and send the waiting message on a new session. */
   const recover = (failed: Run) => {
+    dropAsks(failed);
     failed.stopped = true;
     failed.agent.stop();
     run = undefined;
@@ -267,6 +305,8 @@ export function makeChat(options: ChatOptions): Chat {
   const finishTurn = (end: { durationMs: number; costUsd: number; error?: string }) => {
     const turn = assigner.end();
     if (turn === undefined) return;
+    // A turn that ended waits on nothing.
+    if (run) dropAsks(run);
     const duration = end.durationMs > 0 ? end.durationMs : now() - (current?.startedAt ?? now());
     emit("turn-end", {
       turn,
@@ -295,6 +335,15 @@ export function makeChat(options: ChatOptions): Chat {
     }
 
     r.wrote = true;
+    if (part.kind === "ask") {
+      r.asks.set(part.ask.id, part.ask);
+      emit("ask", { ask: publicAsk(part.ask) });
+      return;
+    }
+    if (part.kind === "ask-cancel") {
+      if (r.asks.delete(part.id)) emit("ask-closed", { id: part.id });
+      return;
+    }
     if (part.kind === "usage") {
       setFill({ used: part.used });
       return;
@@ -345,6 +394,7 @@ export function makeChat(options: ChatOptions): Chat {
   const onExit = (r: Run, exit: Exit) => {
     if (r !== run) return;
     run = undefined;
+    dropAsks(r);
     if (r.stopped) return;
     if (!r.named && r.resumed && isNoSuchSession(exit.stderr)) {
       recover(r);
@@ -412,6 +462,50 @@ export function makeChat(options: ChatOptions): Chat {
       });
       return true;
     },
+    answer(input) {
+      const ask = typeof input.id === "string" ? run?.asks.get(input.id) : undefined;
+      if (!run || !ask) return { ok: false, error: "the question is closed" };
+      const { decision } = input;
+      let sent: Decision;
+      let logged: AskDecision;
+      if (decision === "allow") {
+        sent = { behavior: "allow", input: ask.input };
+        logged = "allow";
+      } else if (decision === "always") {
+        const { rules, dirs } = ask.grant;
+        if (rules.length === 0 && dirs.length === 0) {
+          return { ok: false, error: "the call came with no suggested rule" };
+        }
+        sent = { behavior: "allow", input: ask.input, grant: ask.grant };
+        logged = "always";
+      } else if (decision === "deny") {
+        sent = { behavior: "deny", message: "The person denied this call." };
+        logged = "deny";
+      } else if (decision === "answer") {
+        const picks = ask.form ? picksOf(input.picks, ask.form) : undefined;
+        const message = ask.form && picks ? answerText(ask.form, picks) : "";
+        if (message === "") return { ok: false, error: "the answer picks nothing" };
+        sent = { behavior: "deny", message };
+        logged = "answer";
+      } else {
+        return { ok: false, error: "the decision is not allow, always, deny or answer" };
+      }
+      run.asks.delete(ask.id);
+      run.agent.write(controlResponse(ask.id, sent));
+      const added =
+        sent.behavior === "allow" && sent.grant ? [...sent.grant.rules, ...sent.grant.dirs] : [];
+      if (sent.behavior === "allow" && sent.grant) addGrant(paths, CHAT_NAME, sent.grant);
+      appendAsk(paths, {
+        at: new Date(now()).toISOString(),
+        tool: ask.tool,
+        call: JSON.stringify(ask.input),
+        reason: ask.reason,
+        decision: logged,
+        rules: added,
+      });
+      emit("ask-closed", { id: ask.id });
+      return { ok: true };
+    },
     configure(input) {
       if (closed) return { ok: false, error: "the chat is closed" };
       if (assigner.open().length > 0) {
@@ -462,6 +556,7 @@ export function makeChat(options: ChatOptions): Chat {
       messages: log.shown().filter((line) => line.n >= readStored(paths).from),
       settings: readSettings(paths),
       open: assigner.open(),
+      asks: [...(run?.asks.values() ?? [])].map(publicAsk),
       dead,
     }),
     close() {

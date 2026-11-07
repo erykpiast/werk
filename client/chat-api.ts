@@ -1,5 +1,6 @@
 // The chat requests of the page. The token of the server goes on every write. See #chat and
 // #proj-serve-trust.
+import type { PublicAsk } from "../server/chat/ask";
 import type { ChatSettings } from "../server/chat/model";
 import type { Shown } from "./chat-thread";
 import { parseSettings } from "./context-pie";
@@ -12,14 +13,24 @@ export type UploadResult = { ok: true; name: string } | { ok: false; error: stri
 
 export type SentImage = { n: number; name: string };
 
+/** A decision on a question. A form answer carries one pick per question. */
+export type AnswerInput = {
+  id: string;
+  decision: "allow" | "always" | "deny" | "answer";
+  picks?: { labels: string[]; other: string }[];
+};
+
 export type ChatApi = {
   /** The shown messages of the conversation and the names of the open turns. */
   read: () => Promise<{
     messages: Shown[];
     open: string[];
+    asks?: PublicAsk[];
     dead?: string;
     settings?: ChatSettings;
   }>;
+  /** Answers one open question. The server refuses a question that is already closed. */
+  answer: (input: AnswerInput) => Promise<SendResult>;
   /** Changes the model with its advisor, or the effort. The server refuses it while a turn is open. */
   configure: (input: { model?: string; advisor?: string; effort?: string }) => Promise<SendResult>;
   /** Forgets the session and the shown chat. The server refuses it while a turn is open. */
@@ -64,6 +75,7 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
       const body = (await res.json()) as {
         messages?: Shown[];
         open?: string[];
+        asks?: PublicAsk[];
         dead?: string;
         settings?: unknown;
       };
@@ -71,12 +83,14 @@ export function httpChatApi(token: string, get: typeof fetch = fetch): ChatApi {
       return {
         messages: body.messages ?? [],
         open: body.open ?? [],
+        asks: body.asks ?? [],
         ...(body.dead === undefined ? {} : { dead: body.dead }),
         ...(settings === undefined ? {} : { settings }),
       };
     },
     configure: (input) => answer(post("/api/chat/settings", input), "the change"),
     clear: () => answer(post("/api/chat/clear", {}), "the clear"),
+    answer: (input) => answer(post("/api/chat/answer", input), "the answer"),
     async send(input) {
       try {
         const res = await post("/api/chat/send", input);

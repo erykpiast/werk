@@ -71,3 +71,5 @@ server/chat/image-type.ts
 client/image-chips.ts
 server/chat/model.ts
 client/context-pie.ts
+server/chat/ask.ts
+client/ask-form.ts

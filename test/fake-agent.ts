@@ -1,6 +1,8 @@
 // The script player of the fake agent (see test/fake-bin/claude).
 // The script is a JSON file: { "roles": { "<role>": { "replies": [[step, ...], ...], "exit": 0 } } }.
-// A step is { event }, { edit: { path, content } }, { ask: { id, tool, input } },
+// A step is { event }, { edit: { path, content } },
+// { ask: { id, tool, input, reason, suggestions } } (a permission question: the answer goes to the
+// launch record and the call's result is printed when it arrives),
 // { run: { command } } (a shell command run as the agent, whose result goes to the launch record)
 // { stderr: "text" } (text on the agent's error output) or { crash: true }.
 // Every launch and every message is appended to a launch record beside the script.
@@ -18,7 +20,15 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 type Step =
   | { event: unknown }
   | { edit: { path: string; content: string } }
-  | { ask: { id: string; tool?: string; input?: unknown } }
+  | {
+      ask: {
+        id: string;
+        tool?: string;
+        input?: unknown;
+        reason?: string;
+        suggestions?: unknown[];
+      };
+    }
   | { run: { command: string } }
   | { stderr: string }
   | { crash: true };
@@ -124,7 +134,7 @@ export async function runFakeAgent(): Promise<void> {
   const open = new Set<string>();
   let played = 0;
 
-  const settle = (id: string, denied: boolean) => {
+  const settle = (id: string, denied: boolean, message = "denied") => {
     open.delete(id);
     emit({
       type: "user",
@@ -134,7 +144,7 @@ export async function runFakeAgent(): Promise<void> {
           {
             type: "tool_result",
             tool_use_id: id,
-            content: denied ? "denied" : "ok",
+            content: denied ? message : "ok",
             is_error: denied,
           },
         ],
@@ -166,6 +176,10 @@ export async function runFakeAgent(): Promise<void> {
             subtype: "can_use_tool",
             tool_name: step.ask.tool ?? "Bash",
             input: step.ask.input ?? {},
+            ...(step.ask.reason === undefined ? {} : { decision_reason: step.ask.reason }),
+            ...(step.ask.suggestions === undefined
+              ? {}
+              : { permission_suggestions: step.ask.suggestions }),
           },
         });
       } else if ("run" in step) {
@@ -197,14 +211,35 @@ export async function runFakeAgent(): Promise<void> {
 
   const handle = (line: string): boolean => {
     let parsed:
-      | { type?: string; response?: { request_id?: string; response?: { behavior?: string } } }
+      | {
+          type?: string;
+          response?: {
+            request_id?: string;
+            response?: { behavior?: string; message?: string; updatedPermissions?: unknown };
+          };
+        }
       | undefined;
     try {
       parsed = JSON.parse(line);
     } catch {}
     if (parsed?.type === "control_response") {
       const id = parsed.response?.request_id;
-      if (id && open.has(id)) settle(id, parsed.response?.response?.behavior !== "allow");
+      if (id && open.has(id)) {
+        const answer = parsed.response?.response;
+        appendFileSync(
+          record,
+          `${JSON.stringify({
+            type: "answer",
+            role,
+            launch,
+            id,
+            behavior: answer?.behavior,
+            message: answer?.message,
+            updatedPermissions: answer?.updatedPermissions,
+          })}\n`,
+        );
+        settle(id, answer?.behavior !== "allow", answer?.message);
+      }
       return !isChat && played > 0 && open.size === 0;
     }
     appendFileSync(

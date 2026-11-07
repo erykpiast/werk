@@ -1,5 +1,6 @@
 // Reads the agent's streaming JSON output into parts. See #chat-stream, #chat-log and #chat-resume.
 
+import { type Ask, cancelledAsk, parseAsk } from "./ask";
 import { callTokens } from "./model";
 
 /** The state the pane shows while a turn runs. */
@@ -13,6 +14,8 @@ export type Part =
   | { kind: "tokens"; output: number; start: boolean }
   | { kind: "block"; id: string; block: BlockKind; text: string; tool?: string }
   | { kind: "usage"; used: number }
+  | { kind: "ask"; ask: Ask }
+  | { kind: "ask-cancel"; id: string }
   | {
       kind: "end";
       error?: string;
@@ -88,7 +91,13 @@ export function makeStreamReader(): (line: string) => Part[] {
       parts.push({ kind: "session", id });
     }
 
-    if (event.type === "stream_event") {
+    const ask = parseAsk(event);
+    const cancelled = cancelledAsk(event);
+    if (ask) {
+      parts.push({ kind: "ask", ask });
+    } else if (cancelled !== undefined) {
+      parts.push({ kind: "ask-cancel", id: cancelled });
+    } else if (event.type === "stream_event") {
       const inner = obj(event.event);
       const type = str(inner?.type);
       if (type === "message_start") {

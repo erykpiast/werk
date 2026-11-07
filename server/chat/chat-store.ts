@@ -15,7 +15,16 @@ export function isConversationName(name: string): boolean {
   return NAME.test(name);
 }
 
-export type ChatPaths = { folder: string; log: string; session: string; settings: string };
+export type ChatPaths = {
+  folder: string;
+  log: string;
+  session: string;
+  settings: string;
+  /** The allow file of every conversation: one entry each. See #chat-always-allow. */
+  allow: string;
+  /** The ask log of every conversation. See #chat-ask-log. */
+  asks: string;
+};
 
 /** The paths of a conversation. A name that could point outside the folder is refused first. */
 export function chatPaths(mapDir: string, name: string): ChatPaths {
@@ -27,6 +36,8 @@ export function chatPaths(mapDir: string, name: string): ChatPaths {
     log: join(folder, `${name}.jsonl`),
     session: join(folder, `${name}.session`),
     settings: join(folder, `${name}.settings.json`),
+    allow: join(folder, "allow.json"),
+    asks: join(folder, "asks.jsonl"),
   };
 }
 
