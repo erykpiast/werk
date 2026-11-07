@@ -15,3 +15,7 @@ server/map/events/unlinked.ts
 server/map/events/moved.ts
 server/map/events/noted.ts
 scripts/subagent-links-check.ts
+server/map/accept.ts
+server/map/thread.ts
+server/map/events/accepted.ts
+server/map/events/discarded.ts

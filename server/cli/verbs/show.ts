@@ -1,6 +1,7 @@
 // Prints one card. See #agents-cli-read.
 import type { MapState, Node } from "../../map/fold";
 import { isHeld } from "../../map/held";
+import { threadOf } from "../../map/thread";
 import { Refused, register } from "../registry";
 
 /** The first real card that refines no other: the top card that the map holds first. */
@@ -52,6 +53,17 @@ export function formatCard(map: MapState, node: Node): string {
   if (node.body !== "") lines.push("", node.body);
   const links = linkLines(map, node);
   if (links.length > 0) lines.push("", "links:", ...links);
+  const thread = threadOf(map, node.id);
+  if (thread.length > 0) {
+    lines.push("", "thread:");
+    for (const item of thread) {
+      lines.push(
+        item.kind === "marker"
+          ? "  | proposed again"
+          : `  ${item.note.seq} ${item.note.by}: ${item.note.text}`,
+      );
+    }
+  }
   return lines.join("\n");
 }
 
