@@ -1,2 +1,3 @@
 scripts/coverage-gate.ts
 test/clean-env.ts
+server/cli/args.ts

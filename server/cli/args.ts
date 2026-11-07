@@ -1,0 +1,134 @@
+// The one argument parser for every verb. See #agents-cli-args and #agents-cli-name.
+
+/** What a flag or a positional holds: an id loses one leading hash sign, text stays as written. */
+export type ArgKind = "id" | "text";
+
+export type FlagSpec = {
+  name: string;
+  /** Omit for a flag that takes no value. */
+  kind?: ArgKind;
+  required?: boolean;
+};
+
+export type PositionalSpec = { name: string; kind: ArgKind; optional?: boolean };
+
+export type ArgSpec = {
+  verb: string;
+  /** When set, the first argument must be one of these. */
+  subverbs?: string[];
+  positionals?: PositionalSpec[];
+  flags?: FlagSpec[];
+};
+
+export type Actor = "agent" | "you";
+
+export type Call = {
+  subverb?: string;
+  positionals: Record<string, string>;
+  /** A flag with a value holds its value; a flag without one holds "true". */
+  flags: Record<string, string>;
+  actor: Actor;
+};
+
+export type Parsed = { ok: true; call: Call } | { ok: false; error: string };
+
+export const ACTOR_FLAG = "actor";
+export const PERSON_ACTOR: Actor = "you";
+export const DEFAULT_ACTOR: Actor = "agent";
+
+/** The command line's printed name. Every printed command starts with it. */
+export const PROGRAM = "werk";
+
+/** A card or ticket id: one leading hash sign is dropped. */
+export function normalizeId(value: string): string {
+  return value.startsWith("#") ? value.slice(1) : value;
+}
+
+/** The usage line of a verb. It starts with the word werk. */
+export function usageLine(spec: ArgSpec): string {
+  const parts: string[] = [PROGRAM, spec.verb];
+  if (spec.subverbs && spec.subverbs.length > 0) parts.push(`<${spec.subverbs.join("|")}>`);
+  for (const p of spec.positionals ?? []) {
+    parts.push(p.optional ? `[<${p.name}>]` : `<${p.name}>`);
+  }
+  for (const f of spec.flags ?? []) {
+    const body = f.kind === undefined ? `--${f.name}` : `--${f.name} <${f.kind}>`;
+    parts.push(f.required ? body : `[${body}]`);
+  }
+  parts.push(`[--${ACTOR_FLAG} <agent|you>]`);
+  return parts.join(" ");
+}
+
+/** Reads one call. Any failure is a call that cannot be read, which the caller ends with exit 2. */
+export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
+  const flagSpecs = new Map<string, FlagSpec>();
+  for (const f of spec.flags ?? []) flagSpecs.set(f.name, f);
+  const flags: Record<string, string> = {};
+  const words: string[] = [];
+  let actor: Actor = DEFAULT_ACTOR;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    if (!arg.startsWith("--") || arg === "--") {
+      words.push(arg);
+      continue;
+    }
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+    let value: string | undefined = eq === -1 ? undefined : arg.slice(eq + 1);
+    const flag = flagSpecs.get(name);
+    const isActor = name === ACTOR_FLAG;
+    if (!flag && !isActor) return { ok: false, error: `unknown flag --${name}` };
+    const kind: ArgKind | undefined = isActor ? "text" : flag?.kind;
+    if (kind === undefined) {
+      if (value !== undefined) return { ok: false, error: `flag --${name} takes no value` };
+      flags[name] = "true";
+      continue;
+    }
+    if (value === undefined) {
+      if (i + 1 >= argv.length) return { ok: false, error: `flag --${name} needs a value` };
+      i++;
+      value = argv[i] as string;
+    }
+    if (isActor) {
+      if (value !== PERSON_ACTOR && value !== DEFAULT_ACTOR) {
+        return { ok: false, error: `unknown actor ${value}` };
+      }
+      actor = value;
+      continue;
+    }
+    flags[name] = kind === "id" ? normalizeId(value) : value;
+  }
+
+  for (const f of spec.flags ?? []) {
+    if (f.required && flags[f.name] === undefined) {
+      return { ok: false, error: `missing flag --${f.name}` };
+    }
+  }
+
+  let subverb: string | undefined;
+  if (spec.subverbs && spec.subverbs.length > 0) {
+    const first = words.shift();
+    if (first === undefined) return { ok: false, error: "missing subverb" };
+    if (!spec.subverbs.includes(first)) return { ok: false, error: `unknown subverb ${first}` };
+    subverb = first;
+  }
+
+  const positionals: Record<string, string> = {};
+  const specs = spec.positionals ?? [];
+  for (const [index, p] of specs.entries()) {
+    const word = words[index];
+    if (word === undefined || word === "") {
+      if (p.optional) continue;
+      return { ok: false, error: `missing ${p.kind === "id" ? "id" : "argument"} <${p.name}>` };
+    }
+    positionals[p.name] = p.kind === "id" ? normalizeId(word) : word;
+  }
+  if (words.length > specs.length) {
+    return { ok: false, error: `unexpected argument ${words[specs.length]}` };
+  }
+
+  const call: Call = { positionals, flags, actor };
+  if (subverb !== undefined) call.subverb = subverb;
+  return { ok: true, call };
+}
