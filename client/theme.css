@@ -37,6 +37,10 @@
   --warn-bg: #fffbeb;
   --code-bg: #171717;
   --code-fg: #fafafa;
+
+  --kind-option: #0ea5e9;
+  --kind-source: #14b8a6;
+  --kind-excerpt: #ec4899;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -74,6 +78,10 @@
     --warn-bg: #2a2410;
     --code-bg: #1c1c1f;
     --code-fg: #ededee;
+
+    --kind-option: #38bdf8;
+    --kind-source: #2dd4bf;
+    --kind-excerpt: #f472b6;
   }
 }
 
@@ -107,6 +115,10 @@
   --color-warn-bg: var(--warn-bg);
   --color-code-bg: var(--code-bg);
   --color-code-fg: var(--code-fg);
+
+  --color-kind-option: var(--kind-option);
+  --color-kind-source: var(--kind-source);
+  --color-kind-excerpt: var(--kind-excerpt);
 }
 
 /* The base: Linear's 13-pixel type, and hairline borders in the border role. */

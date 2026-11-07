@@ -294,7 +294,8 @@ test("the header shows the breadcrumbs and the counts, and reads the index with 
   const crumbs = host.querySelector('[data-part="crumbs"]') as HTMLElement;
   expect(crumbs.textContent).toContain("…");
   expect(crumbs.querySelector('[data-part="scope-card"]')?.textContent).toBe("Gamma");
-  expect(crumbs.querySelectorAll('a[data-part="crumb"]').length).toBe(1);
+  expect(crumbs.querySelectorAll('a[data-part="crumb"]').length).toBe(2);
+  expect(crumbs.querySelector('a[data-part="crumb"]')?.textContent).toBe("Home");
   expect(reads).toBe(1);
   await act(async () => app.handlers.current?.onChange());
   expect(reads).toBe(2);
@@ -356,13 +357,15 @@ test("the search lists results, the arrows move, Enter opens, and Escape clears"
   await app.answer(0, ok("<p>home</p>"));
   const input = host.querySelector('[data-part="search"] input') as HTMLInputElement;
   await type(input, "retry");
-  expect(host.querySelectorAll("[data-result]").length).toBe(1);
+  expect(document.querySelectorAll("[data-result]").length).toBe(1);
   await type(input, "a");
   const rows = () =>
-    [...host.querySelectorAll("[data-result]")].map((r) => r.getAttribute("data-result"));
+    [...document.querySelectorAll("[data-result]")].map((r) => r.getAttribute("data-result"));
   expect(rows().length).toBeGreaterThan(1);
   await press(input, "ArrowDown");
-  expect(host.querySelector('[data-selected="true"]')?.getAttribute("data-result")).toBe(rows()[1]);
+  expect(document.querySelector('[data-selected="true"]')?.getAttribute("data-result")).toBe(
+    rows()[1],
+  );
   await press(input, "ArrowUp");
   await press(input, "Escape");
   expect(input.value).toBe("");
@@ -380,9 +383,9 @@ test("a click on a search row opens that node", async () => {
   await app.answer(0, ok("<p>home</p>"));
   const input = host.querySelector('[data-part="search"] input') as HTMLInputElement;
   await type(input, "#alpha");
-  expect(host.querySelectorAll("[data-result]").length).toBe(0);
+  expect(document.querySelectorAll("[data-result]").length).toBe(0);
   await type(input, "#a");
-  await click(host.querySelector('[data-result="a"]') as Element);
+  await click(document.querySelector('[data-result="a"]') as Element);
   expect(window.location.pathname).toBe("/map/a");
 });
 

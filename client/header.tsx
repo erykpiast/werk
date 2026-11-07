@@ -13,25 +13,27 @@ import {
 } from "./header-index";
 import { cn } from "./lib/utils";
 import { HOME, pathOf } from "./place";
+import { Input } from "./ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
 const KIND_COLOUR: Record<string, string> = {
-  option: "bg-sky-500",
-  source: "bg-teal-500",
-  excerpt: "bg-pink-500",
+  option: "bg-kind-option",
+  source: "bg-kind-source",
+  excerpt: "bg-kind-excerpt",
 };
 const STATUS_COLOUR: Record<string, string> = {
-  open: "bg-amber-500",
-  proto: "bg-violet-500",
-  decided: "bg-emerald-600",
+  open: "bg-status-open",
+  proto: "bg-status-proto",
+  decided: "bg-status-decided",
 };
 
 /** The dot of a node: the status colour, red when stale, split with grey when postponed. */
 export function Dot({ node }: { node: IndexNode }) {
   const base =
     node.kind === "card"
-      ? (STATUS_COLOUR[node.status] ?? "bg-neutral-400")
+      ? (STATUS_COLOUR[node.status] ?? "bg-mark-postponed")
       : KIND_COLOUR[node.kind];
-  const colour = node.stale ? "bg-red-600" : base;
+  const colour = node.stale ? "bg-mark-stale" : base;
   return (
     <span
       data-part="dot"
@@ -39,7 +41,10 @@ export function Dot({ node }: { node: IndexNode }) {
       className={cn("inline-block size-2.5 shrink-0 rounded-full", colour)}
       style={
         node.postponed
-          ? { backgroundImage: "linear-gradient(135deg, transparent 50%, rgb(163 163 163) 50%)" }
+          ? {
+              backgroundImage:
+                "linear-gradient(135deg, transparent 50%, var(--mark-postponed) 50%)",
+            }
           : undefined
       }
     />
@@ -73,7 +78,7 @@ function Crumb({ segment, last, full }: { segment: Segment; last: boolean; full?
       href={hrefOf(segment)}
       data-part="crumb"
       title={label(segment)}
-      className={cn("truncate text-neutral-600 hover:underline", width)}
+      className={cn("truncate text-muted hover:underline", width)}
     >
       {label(segment)}
     </a>
@@ -82,7 +87,7 @@ function Crumb({ segment, last, full }: { segment: Segment; last: boolean; full?
 
 function Separator() {
   return (
-    <span aria-hidden className="text-neutral-400">
+    <span aria-hidden className="text-muted">
       /
     </span>
   );
@@ -111,11 +116,13 @@ export function Crumbs(props: { index: HeaderIndex; card: string | undefined; wi
     >
       <nav
         aria-label="Scope"
-        className="flex h-10 items-center gap-2 overflow-hidden whitespace-nowrap text-sm"
+        className="flex h-10 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-sm"
       >
         {hidden ? (
           <>
-            <span data-part="crumb-ellipsis" className="text-neutral-500">
+            <Crumb segment={path[0] as Segment} last={false} />
+            <Separator />
+            <span data-part="crumb-ellipsis" className="shrink-0 text-muted">
               …
             </span>
             <Separator />
@@ -126,7 +133,7 @@ export function Crumbs(props: { index: HeaderIndex; card: string | undefined; wi
       {over && path.length > 2 ? (
         <div
           data-part="crumbs-overlay"
-          className="absolute top-full left-0 z-30 flex max-w-full flex-wrap items-center gap-2 rounded-b-md border border-neutral-200 bg-white px-3 py-2 text-sm shadow-md"
+          className="absolute top-full left-0 z-30 flex max-w-full flex-wrap items-center gap-2 rounded-b-md border border-border bg-surface px-3 py-2 text-sm shadow-sm"
         >
           {line(path, true)}
         </div>
@@ -137,12 +144,12 @@ export function Crumbs(props: { index: HeaderIndex; card: string | undefined; wi
 
 const COUNT_STYLE: Record<Count["key"], string> = {
   cards: "font-semibold",
-  open: "bg-amber-500",
-  proto: "bg-violet-500",
-  decided: "bg-emerald-600",
-  unchallenged: "border-neutral-500",
-  stale: "border-red-600",
-  postponed: "border-neutral-400",
+  open: "bg-status-open",
+  proto: "bg-status-proto",
+  decided: "bg-status-decided",
+  unchallenged: "border-mark-unchallenged",
+  stale: "border-mark-stale",
+  postponed: "border-mark-postponed",
 };
 const DOTS = new Set<Count["key"]>(["open", "proto", "decided"]);
 
@@ -151,7 +158,7 @@ export function Counts({ index, card }: { index: HeaderIndex; card: string | und
   const rows = countsOf(index.counts[card ?? "what"]);
   if (rows.length === 0) return <div data-part="counts" />;
   return (
-    <div data-part="counts" className="flex items-center gap-3 text-xs text-neutral-700">
+    <div data-part="counts" className="flex shrink-0 items-center gap-3 text-xs text-fg">
       {rows.map((row) => (
         <span
           key={row.key}
@@ -177,11 +184,17 @@ export function Counts({ index, card }: { index: HeaderIndex; card: string | und
 export function Search({ index, onOpen }: { index: HeaderIndex; onOpen: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
   const results = search(index.nodes, query);
 
-  function open(id: string) {
+  function clear() {
     setQuery("");
     setSelected(0);
+    setDismissed(false);
+  }
+
+  function open(id: string) {
+    clear();
     onOpen(id);
   }
 
@@ -196,58 +209,68 @@ export function Search({ index, onOpen }: { index: HeaderIndex; onOpen: (id: str
       const row = results[selected];
       if (row) open(row.id);
     } else if (event.key === "Escape") {
-      setQuery("");
-      setSelected(0);
+      clear();
     }
   }
 
   return (
-    <div data-part="search" className="relative ml-auto w-72">
-      <input
-        type="search"
-        role="combobox"
-        aria-label="Search the map"
-        aria-expanded={results.length > 0}
-        aria-controls="search-results"
-        placeholder="Search by id or words"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setSelected(0);
-        }}
-        onKeyDown={onKeyDown}
-        className="h-8 w-full rounded-md border border-neutral-300 px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-400"
-      />
-      {results.length > 0 ? (
-        <div
-          id="search-results"
-          role="listbox"
-          className="absolute right-0 top-full z-30 mt-1 w-[28rem] max-w-[80vw] rounded-md border border-neutral-200 bg-white py-1 shadow-md"
-        >
-          {results.map((node, i) => (
-            <div
-              key={node.id}
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === selected}
-              data-result={node.id}
-              data-selected={i === selected ? "true" : undefined}
-              className={cn(
-                "flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm",
-                i === selected && "bg-neutral-100",
-              )}
-              onMouseEnter={() => setSelected(i)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => open(node.id)}
-              onKeyDown={undefined}
-            >
-              <Dot node={node} />
-              <span className="min-w-0 flex-1 truncate">{node.title}</span>
-              <code className="shrink-0 font-mono text-xs text-neutral-500">{node.id}</code>
-            </div>
-          ))}
+    <Popover open={results.length > 0 && !dismissed} onOpenChange={(next) => setDismissed(!next)}>
+      <PopoverAnchor asChild>
+        <div data-part="search" className="ml-auto min-w-0 max-w-72 flex-1 basis-40">
+          <Input
+            type="search"
+            role="combobox"
+            aria-label="Search the map"
+            aria-expanded={results.length > 0}
+            aria-controls="search-results"
+            placeholder="Search by id or words"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(0);
+              setDismissed(false);
+            }}
+            onKeyDown={onKeyDown}
+          />
         </div>
-      ) : null}
-    </div>
+      </PopoverAnchor>
+      <PopoverContent
+        id="search-results"
+        role="listbox"
+        align="end"
+        className="w-[28rem] max-w-[calc(100vw-2rem)] p-1"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          // A click in the box itself keeps the list open.
+          if ((event.target as Element).closest('[data-part="search"]')) event.preventDefault();
+        }}
+      >
+        {results.map((node, i) => (
+          <div
+            key={node.id}
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === selected}
+            data-result={node.id}
+            data-selected={i === selected ? "true" : undefined}
+            className={cn(
+              "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5",
+              i === selected && "bg-hover",
+            )}
+            onMouseEnter={() => setSelected(i)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => open(node.id)}
+            onKeyDown={undefined}
+          >
+            <Dot node={node} />
+            <span title={node.title} className="min-w-0 flex-1 truncate">
+              {node.title}
+            </span>
+            <code className="shrink-0 font-mono text-xs text-muted">{node.id}</code>
+          </div>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
