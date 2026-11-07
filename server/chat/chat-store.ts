@@ -10,11 +10,17 @@ export const CHAT_FOLDER = "chat";
 
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
+/** True for letters, digits, dots, dashes and underscores, with no leading dot. */
+export function isConversationName(name: string): boolean {
+  return NAME.test(name);
+}
+
 export type ChatPaths = { folder: string; log: string; session: string; settings: string };
 
 /** The paths of a conversation. A name that could point outside the folder is refused first. */
 export function chatPaths(mapDir: string, name: string): ChatPaths {
-  if (!NAME.test(name)) throw new Error(`not a conversation name: ${JSON.stringify(name)}`);
+  if (!isConversationName(name))
+    throw new Error(`not a conversation name: ${JSON.stringify(name)}`);
   const folder = join(mapDir, CHAT_FOLDER);
   return {
     folder,

@@ -48,11 +48,12 @@ function linkLines(map: MapState, node: Node): string[] {
   return lines;
 }
 
-/** The words of a card's options and sources. See #agents-cli-show-proof. */
+/** The words of a card's options, excerpts and sources. See #agents-cli-show-proof. */
 function proofLines(map: MapState, node: Node): string[] {
   if (node.kind !== "card") return [];
   const options: Node[] = [];
   const sources: Node[] = [];
+  const excerpts: Node[] = [];
   for (const link of map.links) {
     if (link.type === "alternative_to" && link.to === node.id) {
       const other = map.nodes.get(link.from);
@@ -60,6 +61,7 @@ function proofLines(map: MapState, node: Node): string[] {
     } else if (link.type === "supported_by" && link.from === node.id) {
       const other = map.nodes.get(link.to);
       if (other?.kind === "source") sources.push(other);
+      if (other?.kind === "excerpt") excerpts.push(other);
     }
   }
   const lines: string[] = [];
@@ -69,6 +71,12 @@ function proofLines(map: MapState, node: Node): string[] {
     for (const o of options) {
       lines.push(`  ${o.id}${proposed(o)}  ${o.title}`);
       lines.push(`    why not: ${o.whyNot ?? ""}`);
+    }
+  }
+  if (excerpts.length > 0) {
+    lines.push("", "Say");
+    for (const e of excerpts) {
+      lines.push(`  ${e.id}${proposed(e)}  ${e.quote?.speaker ?? "?"}: "${e.quote?.words ?? ""}"`);
     }
   }
   if (sources.length > 0) {

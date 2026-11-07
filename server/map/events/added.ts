@@ -25,6 +25,9 @@ export const added: EventType = {
     if (typeof kind !== "string" || !KINDS.includes(kind as NodeKind)) {
       return `a node kind is one of ${KINDS.join(", ")}`;
     }
+    if (kind === "excerpt") {
+      return "an add refuses an excerpt: only a quote of a conversation makes one";
+    }
     if (typeof title !== "string" || title === "") return "a node needs a title";
     if (typeof why !== "string") return "a node needs a why";
     if (body !== undefined && typeof body !== "string") return "a body is text";

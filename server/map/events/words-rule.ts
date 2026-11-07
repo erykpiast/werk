@@ -6,6 +6,9 @@ export function wordsRule(map: MapState, id: unknown): string | undefined {
   if (typeof id !== "string" || id === "") return "a change of words needs a card id";
   const node = map.nodes.get(id);
   if (!node) return `unknown node ${id}`;
+  if (node.kind === "excerpt") {
+    return `#${id} is an excerpt and its words never change: discard it and quote again`;
+  }
   if (node.ghost) {
     return `#${id} is a proposed ghost and its words are frozen: discard it and propose it again with the new words`;
   }

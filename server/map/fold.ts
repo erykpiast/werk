@@ -16,6 +16,19 @@ export type Criterion = {
 
 export type NodeKind = "card" | "option" | "source" | "excerpt";
 
+/** Where an excerpt's words were said: one spoken message of a conversation. See #map-excerpt-pointer. */
+export type Quote = {
+  words: string;
+  conversation: string;
+  session: string;
+  /** The zero-based position of the message among all lines of the chat log. */
+  line: number;
+  start: number;
+  end: number;
+  speaker: "person" | "agent";
+  at: string;
+};
+
 export type Node = {
   id: string;
   kind: NodeKind;
@@ -37,6 +50,8 @@ export type Node = {
   /** A source's address and its finding. */
   url?: string;
   finding?: string;
+  /** An excerpt's words and pointer. */
+  quote?: Quote;
   /** The kill criteria in the order they were recorded. */
   kill?: Criterion[];
   /** The card obligation that an add answers. */

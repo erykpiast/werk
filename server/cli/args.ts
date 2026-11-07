@@ -12,6 +12,8 @@ export type FlagSpec = {
   required?: boolean;
   /** A flag with no value after it, or one that is followed by another flag, holds an empty string. */
   optionalValue?: boolean;
+  /** A flag given more than once keeps every value, joined with a newline, instead of the last. */
+  repeatable?: boolean;
 };
 
 export type PositionalSpec = { name: string; kind: ArgKind; optional?: boolean };
@@ -113,7 +115,9 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
       actor = value;
       continue;
     }
-    flags[name] = kind === "id" ? normalizeId(value) : value;
+    const kept = kind === "id" ? normalizeId(value) : value;
+    const before = flags[name];
+    flags[name] = flag?.repeatable && before !== undefined ? `${before}\n${kept}` : kept;
   }
 
   for (const f of spec.flags ?? []) {

@@ -113,3 +113,11 @@ describe("short flags", () => {
     expect(ok(["-n", "3"], withShort).flags.n).toBe("3");
   });
 });
+
+describe("a repeatable flag", () => {
+  test("keeps every value, joined with a newline", () => {
+    const spec = { verb: "v", flags: [{ name: "g", kind: "text" as const, repeatable: true }] };
+    const parsed = parseArgs(spec, ["--g", "a", "--g", "b"]);
+    expect(parsed.ok && parsed.call.flags.g).toBe("a\nb");
+  });
+});

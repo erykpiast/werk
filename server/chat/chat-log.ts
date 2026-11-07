@@ -46,6 +46,46 @@ function parse(text: string): LogLine | undefined {
   return undefined;
 }
 
+/** A stored line as it reads, with its position. A missing or unreadable field is left out. */
+export type StoredLine = {
+  n: number;
+  speaker?: string;
+  at?: string;
+  session?: string;
+  kind?: LineKind;
+  text?: string;
+};
+
+/**
+ * Every non-blank line of the stored log, by position from zero. A line that cannot be read, or
+ * has an unknown kind, keeps its position and carries no fields. See #map-excerpt-pointer.
+ */
+export function readStored(paths: ChatPaths): StoredLine[] {
+  if (!existsSync(paths.log)) return [];
+  const stored = readFileSync(paths.log, "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
+  return stored.map((text, n) => {
+    try {
+      const value = JSON.parse(text) as Record<string, unknown>;
+      if (
+        typeof value.kind !== "string" ||
+        !KINDS.has(value.kind) ||
+        typeof value.text !== "string"
+      ) {
+        return { n };
+      }
+      const line: StoredLine = { n, kind: value.kind as LineKind, text: value.text };
+      for (const key of ["speaker", "at", "session"] as const) {
+        if (typeof value[key] === "string") line[key] = value[key] as string;
+      }
+      return line;
+    } catch {
+      return { n };
+    }
+  });
+}
+
 export function makeChatLog(paths: ChatPaths, now: () => Date = () => new Date()): ChatLog {
   let session: string | undefined;
   let waiting: LogLine[] = [];

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeChatLog } from "./chat-log";
+import { makeChatLog, readStored } from "./chat-log";
 import { chatPaths } from "./chat-store";
 
 let dir: string;
@@ -91,5 +91,24 @@ describe("the chat log", () => {
 
   test("a log that does not exist shows nothing", () => {
     expect(makeChatLog(chatPaths(dir, "chat")).shown()).toEqual([]);
+  });
+});
+
+describe("readStored", () => {
+  test("keeps the position of an unreadable line and of an unknown kind, and leaves out missing fields", () => {
+    const paths = chatPaths(dir, "chat");
+    expect(readStored(paths)).toEqual([]);
+    mkdirSync(paths.folder, { recursive: true });
+    const good = { speaker: "person", at: "t", session: "s", kind: "spoken", text: "hi" } as const;
+    appendFileSync(
+      paths.log,
+      `not json\n${JSON.stringify({ ...good, kind: "mystery" })}\n\n${JSON.stringify({ kind: "spoken", text: "x" })}\n${JSON.stringify(good)}\n`,
+    );
+    expect(readStored(paths)).toEqual([
+      { n: 0 },
+      { n: 1 },
+      { n: 2, kind: "spoken", text: "x" },
+      { n: 3, ...good },
+    ]);
   });
 });

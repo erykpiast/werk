@@ -29,6 +29,9 @@ export function checkLink(
   if (!a) return `unknown node ${from}`;
   if (!b) return `unknown node ${to}`;
   for (const node of [a, b]) {
+    if (node.kind === "excerpt") {
+      return `#${node.id} is an excerpt: only the quote that made it links it`;
+    }
     if (node.kind === "option" && !(type === "alternative_to" && node === a)) {
       return `an option takes exactly one alternative_to link and nothing else: #${node.id} is an option`;
     }
