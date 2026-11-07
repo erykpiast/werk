@@ -77,3 +77,4 @@ client/composer-menu.ts
 client/next-line.ts
 client/tool-summary.ts
 server/map/root-titles.ts
+scripts/colour-check.ts
