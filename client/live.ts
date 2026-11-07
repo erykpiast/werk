@@ -30,6 +30,7 @@ export const CHAT_KINDS = [
   "chat-alive",
   "chat-settings",
   "chat-cleared",
+  "chat-tasks",
   "chat-ask",
   "chat-ask-closed",
 ] as const;
