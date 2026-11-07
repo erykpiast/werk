@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { mainPort } from "./ports";
 
 const SHOTS = "test-results/screens";
 
@@ -86,7 +87,7 @@ test("at 480 pixels the counts and the search lie inside the pane and nothing co
 test("on a card six levels deep with long titles the breadcrumb line stays one line", async ({
   page,
 }) => {
-  const log = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
+  const log = join(tmpdir(), `werk-e2e-project-${mainPort()}`, ".werk", "log.jsonl");
   let parent = "how";
   const lines: string[] = [];
   for (let i = 1; i <= 5; i++) {

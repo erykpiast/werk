@@ -2,11 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { mainPort } from "./ports";
 import { dragBorder, expectPrinciples } from "./principles";
 
 const SHOTS = "test-results/screens";
-const PROJECT = join(tmpdir(), "werk-e2e-project-5199");
-const LAUNCHES = join(tmpdir(), "werk-e2e-script-5199", "script.json.launches.jsonl");
+const PROJECT = join(tmpdir(), `werk-e2e-project-${mainPort()}`);
+const LAUNCHES = join(tmpdir(), `werk-e2e-script-${mainPort()}`, "script.json.launches.jsonl");
 
 /** The turn pulse turns into a stop icon under the pointer, and a click on it ends the turn. */
 async function stopTurn(page: Page) {

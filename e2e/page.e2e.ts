@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { mainPort } from "./ports";
 
 const SHOTS = "test-results/screens";
 
@@ -108,7 +109,7 @@ test("the header counts of what match the rollup, and the search opens a card by
 test("a card added to the log from outside shows with its count, with no reload", async ({
   page,
 }) => {
-  const log = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
+  const log = join(tmpdir(), `werk-e2e-project-${mainPort()}`, ".werk", "log.jsonl");
   await page.goto("/map/what");
   await page.evaluate(() => {
     (window as unknown as { marker: string }).marker = "same-document";
@@ -143,7 +144,7 @@ test("a card page opens with the hero tags, then the kill row, the counts and th
   await page.screenshot({ path: `${SHOTS}/card-page.png` });
 });
 
-const logPath = join(tmpdir(), "werk-e2e-project-5199", ".werk", "log.jsonl");
+const logPath = join(tmpdir(), `werk-e2e-project-${mainPort()}`, ".werk", "log.jsonl");
 const append = (...events: object[]) =>
   appendFileSync(logPath, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
 const card = (id: string, parent: string, title = id) => ({

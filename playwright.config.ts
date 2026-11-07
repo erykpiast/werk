@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test";
+import { mainPort, emptyPort as pickEmpty } from "./e2e/ports";
 
-const port = 5199;
+const port = mainPort();
 // A second server on a new project: a folder with no map.
-const emptyPort = 5198;
+const emptyPort = pickEmpty();
 
 export default defineConfig({
   testDir: ".",

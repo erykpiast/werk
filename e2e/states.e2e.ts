@@ -2,9 +2,10 @@
 // The map view and the chat pane have an empty, a loading, a failed and a running state, and the
 // not-found page. The tests pass on structure; the screenshots are evidence.
 import { expect, type Page, test } from "@playwright/test";
+import { emptyPort } from "./ports";
 
 const SHOTS = "test-results/screens";
-const EMPTY_PROJECT = "http://127.0.0.1:5198";
+const EMPTY_PROJECT = `http://127.0.0.1:${emptyPort()}`;
 
 /** Keeps one screenshot of the page in each theme. */
 async function shoot(page: Page, name: string) {
