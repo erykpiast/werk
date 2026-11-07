@@ -58,3 +58,14 @@ test("a column counts cards in the plural", () => {
     "3 cards<",
   );
 });
+
+test("a top card with no children says what to do next, and one with children does not", () => {
+  const empty = bothHtml(createElement(Home, { columns: [{ ...full, tiles: [] }] }));
+  expect(empty.dom).toBe(empty.server);
+  expect(empty.server).toContain('data-part="empty-children"');
+  expect(empty.server).toContain("Ask the agent in the chat");
+  expect(bothHtml(createElement(Home, { columns: [full] })).server).not.toContain("empty-children");
+  expect(
+    bothHtml(createElement(Home, { columns: [{ root: "how", tiles: [] }] })).server,
+  ).not.toContain("empty-children");
+});

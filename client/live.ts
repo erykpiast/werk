@@ -3,6 +3,8 @@
 export type LiveHandlers = {
   /** The channel connected, on the first load and after every restart of the server. */
   onConnect: () => void;
+  /** The channel broke. It reconnects on its own, and the next connect reads again. */
+  onDisconnect?: () => void;
   /** The server says the log grew. The signal carries no data. */
   onChange: () => void;
   /** The server says an edit of the client needs a page load. */
@@ -13,6 +15,7 @@ export type LiveHandlers = {
 
 export type Source = {
   onopen: ((event: never) => void) | null;
+  onerror?: ((event: never) => void) | null;
   addEventListener: (kind: string, listener: (event: { data?: string }) => void) => void;
   close: () => void;
 };
@@ -42,6 +45,7 @@ export function connectLive(
 ): () => void {
   const source = create(LIVE_PATH);
   source.onopen = () => handlers.onConnect();
+  source.onerror = () => handlers.onDisconnect?.();
   source.addEventListener("map-changed", () => handlers.onChange());
   source.addEventListener("reload", () => handlers.onReload());
   for (const kind of CHAT_KINDS) {
