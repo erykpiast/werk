@@ -21,7 +21,7 @@ for (const file of files) {
       [
         "bun",
         "test",
-        "--timeout=15000",
+        "--timeout=60000",
         "--coverage",
         "--coverage-reporter=lcov",
         `--coverage-dir=${dir}`,

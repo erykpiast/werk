@@ -123,6 +123,8 @@ test("a card added to the log from outside shows with its count, with no reload"
   expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe(
     "same-document",
   );
+});
+
 test("a card page opens with the hero tags, then the kill row, the counts and the sub-card tile", async ({
   page,
 }) => {
