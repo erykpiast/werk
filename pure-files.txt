@@ -4,3 +4,6 @@ server/cli/args.ts
 client/reflink.ts
 client/markdown.ts
 server/agent/build-rule-titles.ts
+server/map/fold.ts
+server/map/events/added.ts
+server/map/events/root-added.ts
