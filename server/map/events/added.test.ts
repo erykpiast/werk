@@ -66,6 +66,40 @@ describe("added", () => {
     });
   }
 
+  test("who, waivers, why-not, url and finding fold onto the node", () => {
+    const map = base();
+    added.apply(map, card({ who: "you", no_basis: "r", unchallenged: "u", obligation: "ob" }));
+    expect(map.nodes.get("x")).toMatchObject({ who: "you", noBasis: "r", unchallenged: "u" });
+    const option: Event = {
+      type: "added",
+      id: "o",
+      kind: "option",
+      title: "O",
+      why: "",
+      why_not: "n",
+    };
+    const source: Event = {
+      type: "added",
+      id: "s",
+      kind: "source",
+      title: "S",
+      why: "",
+      url: "u",
+      finding: "f",
+    };
+    added.apply(map, option);
+    added.apply(map, source);
+    expect(map.nodes.get("o")?.whyNot).toBe("n");
+    expect(map.nodes.get("s")).toMatchObject({ url: "u", finding: "f" });
+  });
+
+  test("refuses a bad who, an empty waiver and a field of the wrong kind", () => {
+    const map = base();
+    expect(added.check(map, card({ who: "them" }))).toContain("who decides");
+    expect(added.check(map, card({ no_basis: " " }))).toContain("no_basis");
+    expect(added.check(map, card({ why_not: "n" }))).toContain("belongs to a option");
+  });
+
   test("an option takes no parent and folds", () => {
     const map = base();
     const option: Event = { type: "added", id: "o", kind: "option", title: "O", why: "w" };
