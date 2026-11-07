@@ -14,7 +14,7 @@ let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
-  window.history.replaceState(null, "", "/v/map");
+  window.history.replaceState(null, "", "/map");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -28,7 +28,7 @@ afterEach(() => {
 
 const EMPTY: HeaderIndex = { nodes: [], counts: {} };
 const ok = (html: string): Read => ({ status: "ok", html });
-const link = (id: string, text = id) => `<a href="/v/map/${id}">${text}</a>`;
+const link = (id: string, text = id) => `<a href="/map/${id}">${text}</a>`;
 
 /** Renders the app with a server that answers each read when the test says so. */
 async function mount(initial: Place = HOME, restored = false, overrides: Partial<AppProps> = {}) {
@@ -112,7 +112,7 @@ test("Back reads the home again", async () => {
     window.history.back();
     await Bun.sleep(20);
   });
-  expect(window.location.pathname).toBe("/v/map");
+  expect(window.location.pathname).toBe("/map");
   expect(app.pending.at(-1)?.place).toEqual(HOME);
 });
 
@@ -132,7 +132,7 @@ test("a click with a modifier key is left to the browser", async () => {
 
 test("a link outside the map views is left to the browser", async () => {
   const app = await mount();
-  await app.answer(0, ok('<a href="/elsewhere">x</a><a href="https://example.com/v/map/a">y</a>'));
+  await app.answer(0, ok('<a href="/elsewhere">x</a><a href="https://example.com/map/a">y</a>'));
   const reads = app.pending.length;
   for (const a of app.view().querySelectorAll("a")) await click(a);
   expect(app.pending.length).toBe(reads);
@@ -187,10 +187,10 @@ test("a card that opened is stored, the home is not, and a missing card is not",
 
 test("a restored card that the map no longer holds sends the person to the home", async () => {
   window.localStorage.setItem(storageKey("shop"), "gone");
-  window.history.replaceState(null, "", "/v/map/gone");
+  window.history.replaceState(null, "", "/map/gone");
   const app = await mount({ kind: "card", id: "gone" }, true);
   await app.answer(0, { status: "missing", html: "<h1>Card not found</h1>" });
-  expect(window.location.pathname).toBe("/v/map");
+  expect(window.location.pathname).toBe("/map");
   expect(window.localStorage.getItem(storageKey("shop"))).toBeNull();
   expect(app.pending.at(-1)?.place).toEqual(HOME);
   await app.answer(app.pending.length - 1, ok("<p>home</p>"));
@@ -316,7 +316,7 @@ test("hovering the line shows the full path in an overlay whose segment opens th
     (a) => a.textContent === "Alpha",
   ) as Element;
   await click(alpha);
-  expect(window.location.pathname).toBe("/v/map/a");
+  expect(window.location.pathname).toBe("/map/a");
 });
 
 test("a path of two segments or fewer has no overlay", async () => {
@@ -371,7 +371,7 @@ test("the search lists results, the arrows move, Enter opens, and Escape clears"
   await type(input, "#b");
   expect(rows()[0]).toBe("b");
   await press(input, "Enter");
-  expect(window.location.pathname).toBe("/v/map/b");
+  expect(window.location.pathname).toBe("/map/b");
   expect(input.value).toBe("");
 });
 
@@ -383,7 +383,7 @@ test("a click on a search row opens that node", async () => {
   expect(host.querySelectorAll("[data-result]").length).toBe(0);
   await type(input, "#a");
   await click(host.querySelector('[data-result="a"]') as Element);
-  expect(window.location.pathname).toBe("/v/map/a");
+  expect(window.location.pathname).toBe("/map/a");
 });
 
 test("a click on the id in the hero copies the id and moves nowhere", async () => {

@@ -17,18 +17,18 @@ test("the bare address is replaced by the stored card before the first draw", ()
   window.history.replaceState(null, "", "/");
   const start = bootPlace(window, storeWith("checkout"), "shop");
   expect(start).toEqual({ place: { kind: "card", id: "checkout" }, restored: true });
-  expect(window.location.pathname).toBe("/v/map/checkout");
+  expect(window.location.pathname).toBe("/map/checkout");
 });
 
 test("the bare address opens the home when nothing is stored", () => {
   window.history.replaceState(null, "", "/");
   bootPlace(window, storeWith(null), "shop");
-  expect(window.location.pathname).toBe("/v/map");
+  expect(window.location.pathname).toBe("/map");
 });
 
 test("an address that names a card stays as it is, and the key holds the project", () => {
   const asked: string[] = [];
-  window.history.replaceState(null, "", "/v/map/other");
+  window.history.replaceState(null, "", "/map/other");
   const start = bootPlace(
     window,
     {
@@ -40,7 +40,7 @@ test("an address that names a card stays as it is, and the key holds the project
     "shop",
   );
   expect(start.place).toEqual({ kind: "card", id: "other" });
-  expect(window.location.pathname).toBe("/v/map/other");
+  expect(window.location.pathname).toBe("/map/other");
   expect(asked).toEqual([storageKey("shop")]);
 });
 

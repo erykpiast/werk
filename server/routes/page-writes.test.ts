@@ -43,7 +43,7 @@ async function start() {
     void server.stop(true);
   });
   const base = `http://127.0.0.1:${server.port}`;
-  const html = await (await fetch(`${base}/v/map`)).text();
+  const html = await (await fetch(`${base}/map`)).text();
   const token = /name="werk-token" content="([^"]+)"/.exec(html)?.[1] as string;
   const post = (path: string, body?: unknown, withToken = true) =>
     fetch(`${base}${path}`, {

@@ -16,7 +16,7 @@ describe("neighbour lists", () => {
   test("the page of I shows Refines app and Depends on S with the reason on the link", () => {
     const html = renderCard(example(), "i") as string;
     expect(html).toContain("<h2>Refines</h2>");
-    expect(html).toContain('href="/v/map/app"');
+    expect(html).toContain('href="/map/app"');
     expect(html).toContain("<h2>Depends on</h2>");
     expect(html).toContain('data-part="reason">Counts seats');
     expect(html).toContain("Counts seats");
@@ -76,7 +76,7 @@ describe("notes", () => {
     map.notes.push({ seq: 3, id: "i", by: "person", text: "later" });
     const html = renderCard(map, "i") as string;
     expect(html).toContain("<h2>Notes</h2>");
-    expect(html).toContain('href="/v/map/s"');
+    expect(html).toContain('href="/map/s"');
     expect(html).toContain('data-part="marker"');
     expect(html).toContain("data-earlier");
     expect(renderCard(map, "s")).not.toContain("Notes");

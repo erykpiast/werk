@@ -56,7 +56,7 @@ test("a fallback shows as a link to the rejected option", () => {
     { type: "linked", from: "a:opt0", to: "a", link: "alternative_to", why: "" },
     { type: "killed", id: "a", form: "revisit", fallback: "a:opt0" },
   ]);
-  expect(html).toContain('href="/v/map/a%3Aopt0"');
+  expect(html).toContain('href="/map/a%3Aopt0"');
   expect(html).toContain("<code>x</code>");
 });
 

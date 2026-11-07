@@ -7,7 +7,7 @@ const SHOTS = "test-results/screens";
 test.describe.configure({ mode: "serial" });
 
 test("the header row sits directly above the composer, in the right pane", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const header = page.locator('[data-row="chat-header"]');
   const composer = page.getByRole("textbox", { name: "Message" });
   await expect(header).toBeVisible();
@@ -17,7 +17,7 @@ test("the header row sits directly above the composer, in the right pane", async
 });
 
 test("a reply with a code fence renders in a box under its message", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("Show me code");
   await composer.press("Enter");
@@ -33,12 +33,12 @@ test("a question shows on two pages, an answer on one removes it from both, and 
   page,
   context,
 }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("Ask me things");
   await composer.press("Enter");
   const other = await context.newPage();
-  await other.goto("/v/map");
+  await other.goto("/map");
 
   for (const view of [page, other]) {
     const bar = view.locator('[data-part="ask-bar"]');
@@ -74,7 +74,7 @@ test("a question shows on two pages, an answer on one removes it from both, and 
 test("the header shows writing with seconds and tokens while a reply streams, and interrupt ends the turn", async ({
   page,
 }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("Keep working");
   await composer.press("Enter");
@@ -90,7 +90,7 @@ test("the header shows writing with seconds and tokens while a reply streams, an
 test("the header row holds the pie, the model and the effort, and an effort change survives a reload", async ({
   page,
 }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const header = page.locator('[data-row="chat-header"]');
   await expect(header.locator('[data-part="context-pie"]')).toBeVisible();
   const model = header.getByRole("combobox", { name: "Model" });
@@ -109,7 +109,7 @@ test("the header row holds the pie, the model and the effort, and an effort chan
 test("a hash in the composer opens a menu of cards, and a choice writes the id and a space", async ({
   page,
 }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.click();
   await composer.pressSequentially("#chec");

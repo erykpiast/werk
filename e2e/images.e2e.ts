@@ -29,7 +29,7 @@ const PNG = [
 ];
 
 test("a pasted PNG shows a token and a chip that finishes uploading", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   await paste(page, { name: "shot.png", type: "image/png", bytes: PNG });
   await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("[Image #1]");
   const chip = page.locator('[data-part="chip"]');
@@ -39,13 +39,13 @@ test("a pasted PNG shows a token and a chip that finishes uploading", async ({ p
 });
 
 test("a text file renamed to .png is refused with its reason on the chip", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   await paste(page, { name: "notes.png", type: "image/png", text: "just words" });
   await expect(page.locator('[data-part="chip-reason"]')).toContainText("not a PNG");
 });
 
 test("a 21 MB image is refused before the upload", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   let uploads = 0;
   page.on("request", (req) => {
     if (req.url().endsWith("/api/chat/image")) uploads++;
@@ -56,7 +56,7 @@ test("a 21 MB image is refused before the upload", async ({ page }) => {
 });
 
 test("removing chip 1 of two renumbers the second token to Image #1", async ({ page }) => {
-  await page.goto("/v/map");
+  await page.goto("/map");
   await paste(page, { name: "a.png", type: "image/png", bytes: PNG });
   await paste(page, { name: "b.png", type: "image/png", bytes: PNG });
   const composer = page.getByRole("textbox", { name: "Message" });
