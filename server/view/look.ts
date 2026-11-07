@@ -1,9 +1,11 @@
 // What a card looks like wherever it is drawn: its marks as words and its who label.
 // See #ui-marks and #ui-card-hero.
+
+import type { BoxProps } from "../../client/cards/box";
+import type { IconKind } from "../../client/cards/status-icon";
 import type { MapState, Node } from "../map/fold";
 import { isStale } from "../map/marks";
 import { isPaused, isPostponed } from "../map/pause";
-import { escapeHtml } from "./html";
 
 export type Look = {
   stale: boolean;
@@ -41,29 +43,19 @@ export function lookOf(map: MapState, node: Node): Look {
   };
 }
 
-/** The attributes that the stylesheet reads: the edge colour, the red tint and the stripes. */
-export function lookAttrs(node: Node, look: Look): string {
-  const edge = node.kind === "card" ? node.status : node.kind;
-  return (
-    `data-kind="${escapeHtml(node.kind)}" data-edge="${escapeHtml(edge)}"` +
-    (look.stale ? " data-stale" : "") +
-    (look.postponed || look.paused ? " data-striped" : "") +
-    (look.proposed ? " data-ghost" : "") +
-    (look.pending === undefined ? "" : ` data-pending="${look.pending}"`)
-  );
+/** The box props of a node: its kind or status for the edge, and the marks that tint it. */
+export function boxOf(node: Node, look: Look): Omit<BoxProps, "children"> {
+  return {
+    kind: node.kind,
+    edge: node.kind === "card" ? node.status : node.kind,
+    stale: look.stale,
+    striped: look.postponed || look.paused,
+    ghost: look.proposed,
+    pending: look.pending,
+  };
 }
 
-export const ring = (mark: string) =>
-  `<span class="ring" data-mark="${mark}" aria-hidden="true"></span>`;
-export const dot = (status: string) =>
-  `<span class="dot" data-status="${status}" aria-hidden="true"></span>`;
-
-/** The who label, with the unchallenged ring beside it. */
-export function whoLabel(look: Look): string {
-  if (look.who === "" && !look.unchallenged) return "";
-  return (
-    `<span data-part="who">${escapeHtml(look.who)}` +
-    (look.unchallenged ? ring("unchallenged") : "") +
-    "</span>"
-  );
+/** The icon before a node's title: its status for a card, its kind for any other node. */
+export function iconOf(node: Node): IconKind {
+  return node.kind === "card" ? (node.status as IconKind) : (node.kind as IconKind);
 }

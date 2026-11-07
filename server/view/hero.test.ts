@@ -22,7 +22,7 @@ test("a stale card shows the word stale, its tint and its status colour on the e
     reopen("a"),
   ]);
   const html = hero(map, "b");
-  expect(html).toContain('data-tag="stale">stale');
+  expect(html).toMatch(/data-tag="stale"[^>]*>stale</);
   expect(html).toContain('data-edge="decided" data-stale');
 });
 
@@ -61,8 +61,9 @@ test("the title shrinks with depth to the third level and renders a backtick spa
     ...openCard("c", "b"),
     ...openCard("d", "c"),
   ]);
-  expect(hero(map, "what")).toContain('<h1 data-depth="0">');
-  expect(hero(map, "a")).toContain('<h1 data-depth="1">Use <code>x</code> here</h1>');
+  expect(hero(map, "what")).toContain('<h1 data-depth="0"');
+  expect(hero(map, "a")).toContain('<h1 data-depth="1"');
+  expect(hero(map, "a")).toContain("Use <code>x</code> here</span></h1>");
   expect(hero(map, "b")).toContain('data-depth="2"');
   expect(hero(map, "d")).toContain('data-depth="2"');
 });

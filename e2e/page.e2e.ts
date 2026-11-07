@@ -248,3 +248,37 @@ test("a write request without the token is refused", async ({ page, request }) =
   expect(refused.status()).toBe(403);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("receipt");
 });
+
+test("a card page with tiles keeps a long title on one line and saves a screenshot in both themes", async ({
+  page,
+}) => {
+  const long = `A long tile title ${"that keeps going ".repeat(12)}`.slice(0, 200);
+  append(card("long-tile", "receipts", long), { type: "accepted", id: "long-tile" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/map/receipts");
+    const title = page.locator(`a.tile [title="${long}"]`);
+    await expect(title).toBeVisible();
+    const fits = await title.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+      clipped: el.scrollWidth > el.clientWidth,
+      overflow: getComputedStyle(el).textOverflow,
+    }));
+    expect(fits.height).toBeLessThanOrEqual(fits.lineHeight + 1);
+    expect(fits.clipped).toBe(true);
+    expect(fits.overflow).toBe("ellipsis");
+    const tile = await page.locator("a.tile", { hasText: "long tile title" }).boundingBox();
+    expect(tile && tile.y + tile.height <= 900).toBe(true);
+    await page.screenshot({ path: `${SHOTS}/card-tiles-${scheme}.png` });
+  }
+});
+
+test("the view slot holds no script for the hero, the kill rows or the tiles", async ({ page }) => {
+  await page.goto("/map/checkout");
+  await expect(page.locator('[data-part="hero"]')).toBeVisible();
+  await expect(page.locator('[data-part="kill-row"]')).toHaveCount(1);
+  await expect(page.locator('[data-slot="view"] script')).toHaveCount(0);
+  await expect(page.locator('[data-slot="view"] [data-icon="open"]').first()).toBeVisible();
+});

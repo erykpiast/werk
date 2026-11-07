@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildMap, decidedCard, dependsOn, openCard, reopen } from "../../test/map-build";
-import { dot, lookAttrs, lookOf, ring, whoLabel } from "./look";
+import { boxOf, iconOf, lookOf } from "./look";
 
 const state = () =>
   buildMap([...decidedCard("a"), ...decidedCard("b"), dependsOn("b", "a"), reopen("a")]);
@@ -9,9 +9,13 @@ test("a card whose basis was reopened is stale and reads its who label", () => {
   const map = state();
   const look = lookOf(map, map.nodes.get("b") as never);
   expect(look).toMatchObject({ stale: true, postponed: false, paused: false, who: "I decide" });
-  expect(lookAttrs(map.nodes.get("b") as never, look)).toBe(
-    'data-kind="card" data-edge="decided" data-stale',
-  );
+  expect(boxOf(map.nodes.get("b") as never, look)).toMatchObject({
+    kind: "card",
+    edge: "decided",
+    stale: true,
+    striped: false,
+  });
+  expect(iconOf(map.nodes.get("b") as never)).toBe("decided");
 });
 
 test("a postponed card is postponed and the card below it is paused, both striped", () => {
@@ -24,7 +28,7 @@ test("a postponed card is postponed and the card below it is paused, both stripe
   const p = lookOf(map, map.nodes.get("p") as never);
   const m = lookOf(map, map.nodes.get("m") as never);
   expect([p.postponed, p.paused, m.postponed, m.paused]).toEqual([true, false, false, true]);
-  expect(lookAttrs(map.nodes.get("m") as never, m)).toContain("data-striped");
+  expect(boxOf(map.nodes.get("m") as never, m).striped).toBe(true);
 });
 
 test("a ghost carries only the proposed mark, and an option's edge is its kind", () => {
@@ -35,18 +39,10 @@ test("a ghost carries only the proposed mark, and an option's edge is its kind",
   ]);
   const ghost = map.nodes.get("g") as never;
   expect(lookOf(map, ghost).proposed).toBe(true);
-  expect(lookAttrs(ghost, lookOf(map, ghost))).toContain("data-ghost");
+  expect(boxOf(ghost, lookOf(map, ghost)).ghost).toBe(true);
   const option = map.nodes.get("a:opt0") as never;
-  expect(lookAttrs(option, lookOf(map, option))).toContain('data-edge="option"');
-});
-
-test("the who label names who decides and adds the ring for an unchallenged card", () => {
-  const base = { stale: false, postponed: false, paused: false, proposed: false };
-  expect(whoLabel({ ...base, who: "you decide", unchallenged: true })).toBe(
-    `<span data-part="who">you decide${ring("unchallenged")}</span>`,
-  );
-  expect(whoLabel({ ...base, who: "", unchallenged: false })).toBe("");
-  expect(dot("open")).toContain('data-status="open"');
+  expect(boxOf(option, lookOf(map, option)).edge).toBe("option");
+  expect(iconOf(option)).toBe("option");
 });
 
 test("a card the person decides with a stated no-option reason is unchallenged", () => {
@@ -62,6 +58,6 @@ test("a real card with a staged change carries the pending attribute, a removal 
   (map.nodes.get("b") as { pending?: unknown }).pending = { removal: { reparent: false } };
   const a = map.nodes.get("a") as never;
   const b = map.nodes.get("b") as never;
-  expect(lookAttrs(a, lookOf(map, a))).toContain('data-pending="edit"');
-  expect(lookAttrs(b, lookOf(map, b))).toContain('data-pending="removal"');
+  expect(boxOf(a, lookOf(map, a)).pending).toBe("edit");
+  expect(boxOf(b, lookOf(map, b)).pending).toBe("removal");
 });
