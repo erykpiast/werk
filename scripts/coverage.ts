@@ -21,6 +21,7 @@ for (const file of files) {
       [
         "bun",
         "test",
+        "--parallel=4",
         "--timeout=15000",
         "--coverage",
         "--coverage-reporter=lcov",
