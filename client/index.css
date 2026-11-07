@@ -33,6 +33,10 @@
   grid-template-columns: 1fr 1fr;
   gap: 1.5rem;
 }
+.chat-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .chat-md p {
   margin-bottom: 0.5rem;
   white-space: pre-wrap;
@@ -53,6 +57,7 @@
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
   padding: 0.5rem;
+  overflow-x: auto;
 }
 .chat-md a {
   color: var(--mark-proposed);

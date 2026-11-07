@@ -27,6 +27,16 @@
   --mark-removal-bg: #fef2f2;
   --mark-unchallenged: #ca8a04;
   --mark-dead: #52525b;
+
+  --pie-blue: #3b82f6;
+  --pie-yellow: #eab308;
+  --pie-red: #ef4444;
+  --pie-track: #e5e5e5;
+
+  --pulse: #16a34a;
+  --warn-bg: #fffbeb;
+  --code-bg: #171717;
+  --code-fg: #fafafa;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +64,16 @@
     --mark-removal-bg: #2a1517;
     --mark-unchallenged: #facc15;
     --mark-dead: #a1a1aa;
+
+    --pie-blue: #60a5fa;
+    --pie-yellow: #facc15;
+    --pie-red: #f87171;
+    --pie-track: #2c2c30;
+
+    --pulse: #4ade80;
+    --warn-bg: #2a2410;
+    --code-bg: #1c1c1f;
+    --code-fg: #ededee;
   }
 }
 
@@ -82,6 +102,11 @@
   --color-mark-removal-bg: var(--mark-removal-bg);
   --color-mark-unchallenged: var(--mark-unchallenged);
   --color-mark-dead: var(--mark-dead);
+
+  --color-pulse: var(--pulse);
+  --color-warn-bg: var(--warn-bg);
+  --color-code-bg: var(--code-bg);
+  --color-code-fg: var(--code-fg);
 }
 
 /* The base: Linear's 13-pixel type, and hairline borders in the border role. */

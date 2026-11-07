@@ -13,6 +13,15 @@ let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
+  // Radix reads these from the browser; the test DOM has none.
+  const g = globalThis as Record<string, unknown>;
+  g.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView ??= () => {};
+  Element.prototype.hasPointerCapture ??= () => false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -234,15 +243,87 @@ test("the turns worked example, with Markdown, a code box, the header and the en
   expect(host.querySelector('[data-part="waits"]')).toBeNull();
 });
 
-test("the interrupt button stops the running turn, and is off while nothing runs", async () => {
-  const s = setup();
-  await mountPane(s);
-  const button = () => host.querySelector('[data-row="chat-header"] button') as HTMLButtonElement;
-  expect(button().disabled).toBe(true);
-  await event("chat-turn-start", { turn: "srv-1" });
-  expect(button().disabled).toBe(false);
-  await act(async () => button().click());
-  expect(s.state.interrupts).toBe(1);
+describe("the pulse and the stop control", () => {
+  const pulse = () => host.querySelector('[data-part="pulse"]') as HTMLElement;
+  const over = (el: Element) =>
+    act(async () => {
+      el.dispatchEvent(new window.Event("pointerover", { bubbles: true }));
+    });
+  const out = (el: Element) =>
+    act(async () => {
+      el.dispatchEvent(new window.Event("pointerout", { bubbles: true }));
+    });
+  const stopIcon = () => host.querySelector('[data-part="stop-icon"]');
+
+  test("the header row holds no button named Interrupt", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "srv-1" });
+    const names = [...host.querySelectorAll('[data-row="chat-header"] button')].map(
+      (b) => b.textContent,
+    );
+    expect(names).not.toContain("Interrupt");
+  });
+
+  test("with no turn running, the dot is still, and hovering it shows nothing", async () => {
+    const s = setup();
+    await mountPane(s);
+    expect(pulse().tagName).toBe("SPAN");
+    expect(pulse().getAttribute("data-mode")).toBe("still");
+    await over(pulse());
+    expect(stopIcon()).toBeNull();
+    expect(host.querySelector('[data-row="chat-header"] [data-part="pulse"][role]')).toBeNull();
+  });
+
+  test("while a turn runs the dot pulses, turns into a stop icon under the pointer, and a click interrupts", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "srv-1" });
+    expect(pulse().getAttribute("data-mode")).toBe("pulse");
+    expect(pulse().className).toContain("animate-pulse");
+    expect(stopIcon()).toBeNull();
+    await over(pulse());
+    expect(pulse().getAttribute("data-mode")).toBe("stop");
+    expect(stopIcon()).not.toBeNull();
+    await act(async () => pulse().click());
+    expect(s.state.interrupts).toBe(1);
+    await out(pulse());
+    expect(stopIcon()).toBeNull();
+  });
+
+  test("the pointer over the state text also shows the stop icon", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "srv-1" });
+    await over(host.querySelector('[data-part="state"]') as Element);
+    expect(stopIcon()).not.toBeNull();
+  });
+
+  test("keyboard focus on the dot shows the stop icon", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "srv-1" });
+    await act(async () => pulse().focus());
+    expect(stopIcon()).not.toBeNull();
+    await act(async () => pulse().blur());
+    expect(stopIcon()).toBeNull();
+  });
+
+  test("the turn state keeps its full text in its title", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-turn-start", { turn: "srv-1" });
+    const state = host.querySelector('[data-part="state"]') as HTMLElement;
+    expect(state.getAttribute("title")).toBe(state.textContent);
+    expect(state.className).toContain("truncate");
+  });
+
+  test("the dead mark sits in the header row", async () => {
+    const s = setup();
+    await mountPane(s);
+    await event("chat-dead", { error: "boom" });
+    expect(host.querySelector('[data-row="chat-header"] [data-part="dead"]')).not.toBeNull();
+  });
 });
 
 test("each connect reads the conversation again and draws it", async () => {
@@ -448,16 +529,24 @@ describe("the model, the effort and the context pie", () => {
     window: 200_000,
   };
   const pie = () => host.querySelector('[data-part="context-pie"]') as HTMLElement;
-  const select = (part: string) => host.querySelector(`[data-part="${part}"]`) as HTMLSelectElement;
+  const select = (part: string) => host.querySelector(`[data-part="${part}"]`) as HTMLButtonElement;
+  const selected = (part: string) => select(part).getAttribute("data-value");
+  const popover = () => document.body.querySelector('[data-part="context-popover"]');
   const clearButton = () =>
-    [...host.querySelectorAll("button")].find((b) => b.textContent === "Clear context");
+    [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Clear context");
   const connect = () => act(async () => current?.emit({ type: "connect" }));
-  const pick = (el: HTMLSelectElement, value: string) =>
-    act(async () => {
-      const set = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
-      set?.call(el, value);
-      el.dispatchEvent(new window.Event("change", { bubbles: true }));
+  /** Opens a shadcn select with the keyboard and clicks the option with this label. */
+  const pick = async (part: string, label: string) => {
+    await act(async () => {
+      select(part).dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
     });
+    const option = [...document.body.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent === label,
+    ) as HTMLElement;
+    await act(async () => option.click());
+  };
 
   test("the saved values show before any message", async () => {
     const s = setup({
@@ -465,8 +554,8 @@ describe("the model, the effort and the context pie", () => {
     });
     await mountPane(s);
     await connect();
-    expect(select("model").value).toBe("opus");
-    expect(select("effort").value).toBe("max");
+    expect(selected("model")).toBe("opus");
+    expect(selected("effort")).toBe("max");
     expect(pie().getAttribute("data-percent")).toBe("35");
   });
 
@@ -484,8 +573,8 @@ describe("the model, the effort and the context pie", () => {
     const s = setup({ settings });
     await mountPane(s);
     await connect();
-    await pick(select("model"), "opus");
-    await pick(select("effort"), "low");
+    await pick("model", "Opus");
+    await pick("effort", "Low");
     expect(s.configured).toEqual([{ model: "claude-opus-5-5", advisor: "" }, { effort: "low" }]);
   });
 
@@ -493,7 +582,7 @@ describe("the model, the effort and the context pie", () => {
     const s = setup({ settings, configure: { ok: false, error: "a turn is open" } });
     await mountPane(s);
     await connect();
-    await pick(select("effort"), "low");
+    await pick("effort", "Low");
     expect(host.querySelector('[data-part="error"]')?.textContent).toBe("a turn is open");
   });
 
@@ -505,6 +594,7 @@ describe("the model, the effort and the context pie", () => {
     expect(select("model").disabled).toBe(true);
     expect(select("effort").disabled).toBe(true);
     await act(async () => pie().click());
+    expect(popover()).not.toBeNull();
     expect(clearButton()?.disabled).toBe(true);
   });
 
@@ -517,11 +607,13 @@ describe("the model, the effort and the context pie", () => {
     await event("chat-turn-end", { turn: "t1", durationMs: 1000, costUsd: 0 });
     expect(host.textContent).toContain("Old reply");
     await act(async () => pie().click());
-    expect(host.querySelector('[data-part="context-percent"]')?.textContent).toContain("35%");
+    expect(document.body.querySelector('[data-part="context-percent"]')?.textContent).toContain(
+      "35%",
+    );
     await act(async () => clearButton()?.click());
     expect(s.clears.count).toBe(1);
     expect(host.textContent).not.toContain("Old reply");
-    expect(host.querySelector('[data-part="context-popover"]')).toBeNull();
+    expect(popover()).toBeNull();
   });
 
   test("a clear from another page empties this page's chat", async () => {

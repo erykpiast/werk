@@ -20,7 +20,7 @@ test("the page takes the dark role values in the dark scheme and switches with n
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/v/map");
+  await page.goto("/map");
   await expect(page.locator('[data-view="home"]')).toBeVisible();
   await page.evaluate(() => {
     (window as unknown as { marker: string }).marker = "same-document";

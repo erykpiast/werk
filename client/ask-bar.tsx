@@ -21,10 +21,10 @@ function FormFields({ ask, form, busy }: { ask: PublicAsk; form: Form; busy: boo
   return (
     <div data-part="ask-form" className="space-y-3">
       {form.questions.map((question, qi) => (
-        <fieldset key={question.question} data-part="ask-question" className="space-y-1">
-          <legend className="text-sm font-medium">
+        <fieldset key={question.question} data-part="ask-question" className="min-w-0 space-y-1">
+          <legend className="break-words text-sm font-medium">
             {question.header === "" ? null : (
-              <span className="mr-2 rounded bg-neutral-200 px-1.5 py-0.5 text-xs">
+              <span className="mr-2 rounded bg-surface-sunken px-1.5 py-0.5 text-xs">
                 {question.header}
               </span>
             )}
@@ -33,7 +33,7 @@ function FormFields({ ask, form, busy }: { ask: PublicAsk; form: Form; busy: boo
           {question.options.map((option, oi) => {
             const checked = picks[qi]?.labels.includes(option.label) === true;
             return (
-              <label key={option.label} className="flex items-start gap-2 text-sm">
+              <label key={option.label} className="flex min-w-0 items-start gap-2 text-sm">
                 <input
                   type={question.multi ? "checkbox" : "radio"}
                   name={`${ask.id}-${qi}`}
@@ -45,23 +45,23 @@ function FormFields({ ask, form, busy }: { ask: PublicAsk; form: Form; busy: boo
                     if (!question.multi && checked) change(toggle(picks, form, qi, option.label));
                   }}
                 />
-                <span>
+                <span className="min-w-0 break-words">
                   <span className="font-medium">
                     {letter(oi)}. {option.label}
                   </span>
                   {option.description === "" ? null : (
-                    <span className="block text-xs text-neutral-500">{option.description}</span>
+                    <span className="block text-xs text-muted">{option.description}</span>
                   )}
                 </span>
               </label>
             );
           })}
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-w-0 items-center gap-2 text-sm">
             <span className="font-medium">{letter(question.options.length)}. Other</span>
             <input
               type="text"
               aria-label={`Other answer for ${question.question}`}
-              className="flex-1 rounded border border-neutral-200 px-1 py-0.5"
+              className="min-w-0 flex-1 rounded border border-border bg-surface px-1 py-0.5 text-fg"
               value={picks[qi]?.other ?? ""}
               disabled={busy}
               onChange={(event) => change(setOther(picks, qi, event.target.value))}
@@ -113,7 +113,10 @@ export function AskBar({ asks, onAnswer }: AskBarProps) {
 
   if (asks.length === 0) return null;
   return (
-    <div data-part="ask-bar" className="space-y-2 border-t border-neutral-200 bg-amber-50 p-3">
+    <div
+      data-part="ask-bar"
+      className="max-h-[60%] min-w-0 shrink-0 space-y-2 overflow-y-auto border-t border-border bg-warn-bg p-3"
+    >
       {asks.map((ask, index) => {
         const waiting = busy.has(ask.id);
         const { form } = ask;
@@ -155,12 +158,12 @@ export function AskBar({ asks, onAnswer }: AskBarProps) {
                 </p>
                 <pre
                   data-part="ask-call"
-                  className="max-h-40 overflow-auto rounded bg-neutral-900 p-2 text-xs text-neutral-100"
+                  className="max-h-40 max-w-full overflow-auto rounded bg-code-bg p-2 text-xs text-code-fg"
                 >
                   <code>{ask.call}</code>
                 </pre>
                 {ask.reason === "" ? null : (
-                  <p data-part="ask-reason" className="text-xs text-neutral-600">
+                  <p data-part="ask-reason" className="text-xs text-muted">
                     {ask.reason}
                   </p>
                 )}
@@ -176,11 +179,14 @@ export function AskBar({ asks, onAnswer }: AskBarProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="border border-neutral-300"
+                      className="min-w-0 max-w-full border border-border"
                       disabled={waiting}
                       onClick={() => void act(ask, { decision: "always" })}
                     >
-                      Always allow <code data-part="ask-rule">{ask.rule}</code>
+                      Always allow{" "}
+                      <code data-part="ask-rule" className="truncate">
+                        {ask.rule}
+                      </code>
                     </Button>
                   )}
                   <Button

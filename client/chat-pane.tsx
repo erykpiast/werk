@@ -1,10 +1,10 @@
 // The chat pane island: the chat log, the chat header row with a border above it, then the
 // composer. See #chat, #chat-stream, #chat-turns, #chat-pane-layout and #chat-scroll.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { CHOICES, EFFORTS } from "../server/chat/model";
 import { AskBar } from "./ask-bar";
 import type { ChatApi } from "./chat-api";
 import type { ChatBus } from "./chat-bus";
+import { ChatHeader } from "./chat-header";
 import {
   EMPTY,
   endLine,
@@ -17,7 +17,7 @@ import {
   type Turn,
 } from "./chat-thread";
 import { choose, hashItems, slashItems, type Trigger, triggerAt } from "./composer-menu";
-import { choiceOf, INITIAL_SETTINGS, parseSettings, pieOf, requestOf } from "./context-pie";
+import { INITIAL_SETTINGS, parseSettings, pieOf } from "./context-pie";
 import { takeDraft } from "./draft";
 import type { HeaderIndex } from "./header-index";
 import { type Chip, dropToken, insertToken, sendable, sizeReason } from "./image-chips";
@@ -55,7 +55,7 @@ function Spinner() {
   return (
     <span
       data-part="spinner"
-      className="inline-block size-3 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-600"
+      className="inline-block size-3 animate-spin rounded-full border-2 border-border border-t-fg"
     />
   );
 }
@@ -78,7 +78,7 @@ function Reply({
             <details
               key={group.parts[0]?.id ?? "tools"}
               data-part="tools"
-              className="text-xs text-neutral-500"
+              className="text-xs text-muted"
             >
               <summary data-part="tools-line" className="cursor-pointer">
                 {toolSummary(group.latest, group.calls)}
@@ -123,12 +123,12 @@ function Reply({
         );
       })}
       {turn.end ? (
-        <p data-part="turn-end" className="text-xs text-neutral-500">
+        <p data-part="turn-end" className="text-xs text-muted">
           {endLine(turn.end)}
         </p>
       ) : null}
       {turn.end?.exit === undefined ? null : (
-        <p data-part="exit" className="text-xs text-red-700">
+        <p data-part="exit" className="text-xs text-mark-stale">
           {turn.end.exit}. {NOT_DELIVERED}
         </p>
       )}
@@ -403,13 +403,17 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
         addImages(files);
       }}
     >
-      <div ref={log} data-part="chat-log" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+      <div
+        ref={log}
+        data-part="chat-log"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3"
+      >
         {thread.turns.map((turn) => (
           <div key={turn.name} data-turn={turn.name} className="space-y-1">
             {turn.text === undefined ? null : (
               <p
                 data-part="message"
-                className="whitespace-pre-wrap rounded-md bg-neutral-100 p-2 text-sm"
+                className="whitespace-pre-wrap break-words rounded-md bg-surface-sunken p-2 text-sm"
               >
                 {turn.text}
               </p>
@@ -421,15 +425,15 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
                     <img
                       src={imageUrl(image.name)}
                       alt={`Screenshot ${image.n}`}
-                      className="h-20 rounded border border-neutral-200"
+                      className="h-20 rounded border border-border"
                     />
-                    <figcaption className="text-xs text-neutral-500">Image #{image.n}</figcaption>
+                    <figcaption className="text-xs text-muted">Image #{image.n}</figcaption>
                   </figure>
                 ))}
               </div>
             )}
             {turn.status === "waiting" ? (
-              <p data-part="waits" className="text-xs text-neutral-500">
+              <p data-part="waits" className="text-xs text-muted">
                 ○ waits for the reply above
               </p>
             ) : null}
@@ -444,26 +448,36 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       {thread.tasks === 0 ? null : (
         <p
           data-part="background"
-          className="border-t border-neutral-200 px-3 py-1 text-xs text-neutral-500"
+          className="shrink-0 truncate border-t border-border px-3 py-1 text-xs text-muted"
         >
           {thread.tasks} background {thread.tasks === 1 ? "task runs" : "tasks run"}
         </p>
       )}
       {thread.dead === undefined ? null : (
-        <div role="alert" data-part="dead-error" className="px-3 py-1 text-xs text-red-700">
+        <div
+          role="alert"
+          data-part="dead-error"
+          className="shrink-0 break-words px-3 py-1 text-xs text-mark-stale"
+        >
           <p>The agent exited. Send a message to start a new one.</p>
           {thread.dead.length > FOLD_AT || thread.dead.includes("\n") ? (
             <details>
               <summary className="cursor-pointer">Show the whole error</summary>
-              <pre className="max-h-60 overflow-auto whitespace-pre-wrap">{thread.dead}</pre>
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words">
+                {thread.dead}
+              </pre>
             </details>
           ) : (
-            <pre className="whitespace-pre-wrap">{thread.dead}</pre>
+            <pre className="whitespace-pre-wrap break-words">{thread.dead}</pre>
           )}
         </div>
       )}
       {error === undefined ? null : (
-        <p role="alert" data-part="error" className="px-3 py-1 text-xs text-red-700">
+        <p
+          role="alert"
+          data-part="error"
+          className="shrink-0 break-words px-3 py-1 text-xs text-mark-stale"
+        >
           {error}
         </p>
       )}
@@ -471,14 +485,14 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       {chips.length === 0 ? null : (
         <div
           data-row="chat-chips"
-          className="flex flex-wrap gap-2 border-t border-neutral-200 px-3 py-2"
+          className="flex min-w-0 shrink-0 flex-wrap gap-2 border-t border-border px-3 py-2"
         >
           {chips.map((chip, i) => (
             <div
               key={chip.id}
               data-part="chip"
               data-status={chip.status}
-              className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 py-1 text-xs"
+              className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-border px-2 py-1 text-xs"
             >
               {chip.status === "uploading" ? <Spinner /> : null}
               {chip.status === "done" ? (
@@ -486,14 +500,14 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
               ) : null}
               <span>Image #{i + 1}</span>
               {chip.status === "refused" ? (
-                <span data-part="chip-reason" className="text-red-700">
+                <span data-part="chip-reason" className="min-w-0 break-words text-mark-stale">
                   {chip.reason}
                 </span>
               ) : null}
               <button
                 type="button"
                 aria-label={`Remove Image #${i + 1}`}
-                className="text-neutral-500 hover:text-neutral-900"
+                className="text-muted hover:text-fg"
                 onClick={() => removeChip(chip.id)}
               >
                 ×
@@ -502,107 +516,32 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
           ))}
         </div>
       )}
-      <div
-        data-row="chat-header"
-        className="flex h-9 items-center gap-2 border-t border-neutral-200 px-3 text-xs"
-      >
-        <span
-          data-part="pulse"
-          className={`inline-block size-2 rounded-full ${busy ? "animate-pulse bg-emerald-500" : "bg-neutral-300"}`}
-        />
-        {thread.dead === undefined ? null : (
-          <span
-            data-part="dead"
-            className="rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-700"
-          >
-            agent exited
-          </span>
-        )}
-        <span data-part="state">
-          {thread.running && activity
+      <ChatHeader
+        running={thread.running}
+        busy={busy}
+        open={open}
+        state={
+          thread.running && activity
             ? `${stateLabel(activity.state)} · ${secondsNow(activity, now)}s · ${activity.tokens} tokens`
             : busy
               ? "working"
-              : "idle"}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          disabled={!thread.running}
-          onClick={() => void api.interrupt()}
-        >
-          Interrupt
-        </Button>
-        <div className="relative">
-          <button
-            type="button"
-            data-part="context-pie"
-            data-color={pie.color}
-            data-percent={pie.percent}
-            aria-label={`Context ${pie.percent}% full`}
-            aria-expanded={popover}
-            className="block size-4 rounded-full"
-            style={{ background: pie.background }}
-            onClick={() => setPopover(!popover)}
-          />
-          {popover ? (
-            <div
-              role="dialog"
-              aria-label="Context"
-              data-part="context-popover"
-              className="absolute right-0 bottom-6 z-10 w-40 space-y-2 rounded-md border border-neutral-200 bg-white p-2 shadow"
-            >
-              <p data-part="context-percent">{pie.percent}% of the context is full</p>
-              <Button
-                variant="default"
-                size="sm"
-                disabled={open}
-                onClick={() => void clearContext()}
-              >
-                Clear context
-              </Button>
-            </div>
-          ) : null}
-        </div>
-        <select
-          aria-label="Model"
-          data-part="model"
-          disabled={open}
-          className="rounded border border-neutral-200 bg-white px-1 py-0.5"
-          value={choiceOf(settings)}
-          onChange={(event) => {
-            const request = requestOf(event.target.value);
-            if (request) void change(request);
-          }}
-        >
-          {CHOICES.map((choice) => (
-            <option key={choice.id} value={choice.id}>
-              {choice.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Effort"
-          data-part="effort"
-          disabled={open}
-          className="rounded border border-neutral-200 bg-white px-1 py-0.5"
-          value={settings.effort}
-          onChange={(event) => void change({ effort: event.target.value })}
-        >
-          {EFFORTS.map((effort) => (
-            <option key={effort.id} value={effort.id}>
-              {effort.label}
-            </option>
-          ))}
-        </select>
-      </div>
+              : "idle"
+        }
+        dead={thread.dead !== undefined}
+        settings={settings}
+        pie={pie}
+        popover={popover}
+        onPopover={setPopover}
+        onInterrupt={() => void api.interrupt()}
+        onChange={(input) => void change(input)}
+        onClear={() => void clearContext()}
+      />
       {menuOpen ? (
         <div
           role="listbox"
           aria-label={trigger.kind === "/" ? "Commands" : "Cards"}
           data-part="composer-menu"
-          className="max-h-60 shrink-0 overflow-y-auto border-t border-neutral-200 bg-white py-1"
+          className="max-h-60 shrink-0 overflow-y-auto border-t border-border bg-surface py-1"
         >
           {items.map((item, i) => (
             <div
@@ -614,7 +553,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
               data-selected={i === active ? "true" : undefined}
               className={cn(
                 "flex cursor-pointer items-center gap-2 px-3 py-1 text-sm",
-                i === active && "bg-neutral-100",
+                i === active && "bg-surface-sunken",
               )}
               onMouseEnter={() => setSelected(i)}
               onMouseDown={(event) => {
@@ -628,7 +567,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
                 {item.name}
               </code>
               {item.title === undefined ? null : (
-                <span className="min-w-0 flex-1 truncate text-neutral-500">{item.title}</span>
+                <span className="min-w-0 flex-1 truncate text-muted">{item.title}</span>
               )}
             </div>
           ))}
@@ -639,7 +578,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
         aria-label="Message"
         data-part="composer"
         rows={3}
-        className="resize-none border-t border-neutral-200 p-3 text-sm outline-none"
+        className="w-full shrink-0 resize-none border-t border-border bg-surface p-3 text-sm text-fg outline-none"
         placeholder="Write to the agent"
         value={draft}
         onChange={(event) => {
