@@ -1,6 +1,7 @@
 // Starts a reviewer for the cards an amend marked, as a detached one-shot process that the caller
 // does not wait for. See #map-review-start, #map-review and #map-review-asks.
 import { join } from "node:path";
+import type { FoldedMap } from "./build-rule-titles";
 import { buildLaunchConfig } from "./launch-config";
 import { REVIEWER_ROLE, reviewerArgs, reviewerPrompt } from "./reviewer-job";
 
@@ -18,11 +19,14 @@ export function startReviewer(options: {
   projectDir: string;
   changed: string;
   marked: string[];
+  /** The folded map, for the build-rule titles. */
+  map?: FoldedMap;
   baseEnv?: Record<string, string | undefined>;
 }): void {
   const config = buildLaunchConfig({
     role: REVIEWER_ROLE,
     projectDir: options.projectDir,
+    map: options.map,
     baseEnv: options.baseEnv,
   });
   const job = {

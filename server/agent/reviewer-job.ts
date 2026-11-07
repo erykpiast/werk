@@ -4,6 +4,10 @@
 /** A reviewer reads cards and runs a short check, so it takes the cheaper model. */
 export const REVIEWER_MODEL = "claude-sonnet-5-5";
 
+/** The Opus advisor and the effort of every review, whatever model the chat runs on. See #map-review-model. */
+export const REVIEWER_ADVISOR = "claude-opus-5-5";
+export const REVIEWER_EFFORT = "high";
+
 /** The reviewer's role, which the launch config puts in its environment. */
 export const REVIEWER_ROLE = "reviewer";
 
@@ -25,6 +29,10 @@ export function reviewerArgs(extra: string[] = []): string[] {
     REVIEWER_ALLOW.join(","),
     "--model",
     REVIEWER_MODEL,
+    "--effort",
+    REVIEWER_EFFORT,
+    "--settings",
+    JSON.stringify({ advisorModel: REVIEWER_ADVISOR }),
     ...extra,
   ];
 }

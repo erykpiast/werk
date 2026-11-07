@@ -61,8 +61,9 @@ export function buildLaunchConfig(options: LaunchOptions): LaunchConfig {
     options.projectDir !== undefined &&
     same(join(sourceDir, relative), join(options.projectDir, relative));
 
+  const imported = held(INSTRUCTIONS_PATH);
   const parts: string[] = [];
-  if (!held(INSTRUCTIONS_PATH)) {
+  if (!imported) {
     parts.push(readFileSync(join(sourceDir, INSTRUCTIONS_PATH), "utf8").trim());
   }
   if (options.map) {
@@ -74,7 +75,7 @@ export function buildLaunchConfig(options: LaunchOptions): LaunchConfig {
   if (parts.length > 0) args.push("--append-system-prompt", parts.join("\n\n"));
 
   const agents: Record<string, AgentDefinition> = {};
-  for (const relative of Object.values(SUBAGENT_PATHS)) {
+  for (const relative of imported ? [] : Object.values(SUBAGENT_PATHS)) {
     const projectCopy = options.projectDir && join(options.projectDir, ".claude", "agents");
     const file = join(sourceDir, relative);
     const { name, definition } = parseSubagent(readFileSync(file, "utf8"));

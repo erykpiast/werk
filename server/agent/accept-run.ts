@@ -19,7 +19,8 @@ export function runAccept(store: MapStore, id: string): Accepted | string {
   const events = planAccept(store.read().map, id);
   if (typeof events === "string") return events;
   store.write(events);
-  const marked = staleMarks(store.read().map)
+  const { map } = store.read();
+  const marked = staleMarks(map)
     .filter((mark) => mark.origin === id && mark.reason === "amended")
     .map((mark) => mark.card);
   if (marked.length > 0) {
@@ -28,6 +29,11 @@ export function runAccept(store: MapStore, id: string): Accepted | string {
       projectDir: dirname(store.dir),
       changed: id,
       marked: [...new Set(marked)],
+      map: {
+        cards: [...map.nodes.values()]
+          .filter((node) => node.kind === "card")
+          .map(({ id, title, status, parent, ghost }) => ({ id, title, status, parent, ghost })),
+      },
     });
   }
   return { ids: [...new Set(events.map((e) => e.id as string))], marked };
