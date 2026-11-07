@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "lint": "biome check .",
+    "lint": "biome check . && bun scripts/subagent-links.ts",
     "fix": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test --parallel=4 --timeout=15000",
