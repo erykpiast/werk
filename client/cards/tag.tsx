@@ -35,7 +35,7 @@ export function Tag({ name, children, title, copy, tone }: TagProps): ReactNode 
         type="button"
         data-tag={name}
         data-copy={copy}
-        title="Copy the id"
+        title={`Copy ${copy}`}
         className={className}
       >
         {children}

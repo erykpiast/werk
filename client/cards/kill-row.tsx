@@ -12,7 +12,7 @@ export type KillRowProps = {
   ring?: string;
   stateChip?: string;
   trigger: string;
-  fallback?: { href: string; titleHtml: string };
+  fallback?: { href: string; titleHtml: string; titleText: string };
   text?: string;
   fields?: { label: string; value: string }[];
   detail?: string;
@@ -50,7 +50,12 @@ export function KillRow(props: KillRowProps) {
           {props.trigger}
         </span>
         {props.fallback === undefined ? null : (
-          <a data-part="fallback" href={props.fallback.href} className="ml-auto min-w-0 truncate">
+          <a
+            data-part="fallback"
+            href={props.fallback.href}
+            title={`falls back to ${props.fallback.titleText}`}
+            className="ml-auto min-w-0 truncate"
+          >
             {"falls back to "}
             <Html html={props.fallback.titleHtml} />
           </a>

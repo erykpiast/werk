@@ -24,6 +24,7 @@ test("the id tag is a button that copies the id, and a stale tag uses the stale 
   const id = tag({ name: "id", copy: "checkout" }, "checkout").server;
   expect(id).toContain("<button");
   expect(id).toContain('data-copy="checkout"');
+  expect(id).toContain('title="Copy checkout"');
   expect(tag({ name: "stale" }, "stale").server).toContain("border-mark-stale");
   const removal = tag({ name: "proposed", tone: "proposed-removal" }, "proposed").server;
   expect(removal).toContain("text-mark-removal");

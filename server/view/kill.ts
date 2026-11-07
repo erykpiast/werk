@@ -49,6 +49,7 @@ function row(map: MapState, criterion: Criterion): KillRowProps {
           fallback: {
             href: viewPath(fallback),
             titleHtml: renderLine(option?.title ?? fallback),
+            titleText: option?.title ?? fallback,
           },
         }),
     ...words(criterion),

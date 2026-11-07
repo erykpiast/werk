@@ -28,7 +28,7 @@ test("a metric row lists its fields, and a fallback is a link on the right", () 
       row({
         fields: [{ label: "source", value: "db" }],
         detail: "the check failed",
-        fallback: { href: "/map/a%3Aopt0", titleHtml: "<code>x</code>" },
+        fallback: { href: "/map/a%3Aopt0", titleHtml: "<code>x</code>", titleText: "x opt" },
       }),
     ),
   );
@@ -37,6 +37,7 @@ test("a metric row lists its fields, and a fallback is a link on the right", () 
   expect(server).toContain("the check failed");
   expect(server).toContain('href="/map/a%3Aopt0"');
   expect(server).toContain("ml-auto");
+  expect(server).toContain('title="falls back to x opt"');
 });
 
 test("a fired row is red and an unmonitored one grey", () => {
