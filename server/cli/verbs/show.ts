@@ -24,8 +24,10 @@ function linkLines(map: MapState, node: Node): string[] {
     line("->", "refines", node.parent, "", isHeld(map, node.id, node.parent));
   }
   for (const child of map.nodes.values()) {
-    if (child.parent === node.id)
-      line("<-", "refines", child.id, "", isHeld(map, child.id, node.id));
+    if (child.parent !== node.id) continue;
+    line("<-", "refines", child.id, "", isHeld(map, child.id, node.id));
+    if (child.kind === "card" && !child.ghost)
+      lines.push(`      rollup: ${formatRollup(rollup(map, child.id))}`);
   }
   for (const link of map.links) {
     const held = isHeld(map, link.from, link.to);

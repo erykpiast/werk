@@ -32,6 +32,13 @@ describe("a project", () => {
     expect(project.run(["show"]).out).toContain("#what");
   });
 
+  test("show prints each child's rollup on its line under links", () => {
+    project.run(["add", "kid", "--title", "Kid", "--parent", "what"]);
+    project.run(["accept", "kid", "--actor", "you"]);
+    const out = project.run(["show", "what"]).out;
+    expect(out).toMatch(/<- refines #kid\n( {6}why: .*\n)? {6}rollup: \d+ cards:/);
+  });
+
   test("show of an unknown node exits 1", () => {
     const r = project.run(["show", "nope"]);
     expect(r.code).toBe(1);
