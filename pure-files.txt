@@ -55,3 +55,10 @@ client/chat-thread.ts
 client/draft.ts
 server/view/header-index.ts
 client/header-index.ts
+server/view/text.ts
+server/view/look.ts
+server/view/counts.ts
+server/view/kill.ts
+server/view/tiles.ts
+server/view/hero.ts
+server/agent/reviewer-job.ts

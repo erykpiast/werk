@@ -10,20 +10,21 @@ describe("renderCard", () => {
     { type: "added", id: "g", kind: "card", title: "Ghost", why: "w", parent: "a" },
   ]);
 
-  test("a card page shows its title, why, body and the titles of its sub-cards", () => {
+  test("a card page opens with the hero, then the kill rows, then the sub-card tiles", () => {
     const html = renderCard(map, "a") as string;
-    expect(html).toContain("<h1>A</h1>");
-    expect(html).toContain('data-part="why">w<');
-    expect(html).toContain('<a href="/v/map/b">B &lt;b&gt;</a>');
-    expect(html).toContain("Sub-cards (1)");
-    expect(html).not.toContain("Ghost");
+    expect(html).toContain('<h1 data-depth="1">A</h1>');
+    expect(html).toContain('data-part="why"><p>w</p>');
+    expect(html).toContain('<a class="tile" href="/v/map/b"');
+    expect(html).toContain("B &lt;b&gt;");
+    expect(html).toContain("Sub-cards (2, 1 proposed)");
+    expect(html).toContain("Ghost");
     expect(html).not.toContain('data-part="body"');
   });
 
   test("a card page links its parent and escapes its body", () => {
     const html = renderCard(map, "b") as string;
     expect(html).toContain('Up: <a href="/v/map/a">A</a>');
-    expect(html).toContain('data-part="body">x &amp; y<');
+    expect(html).toContain('data-part="body"><p>x &amp; y</p>');
     expect(html).not.toContain("Sub-cards");
   });
 
@@ -65,5 +66,22 @@ describe("renderHome", () => {
   test("with no how card, the right column is empty", () => {
     const html = renderHome(buildMap());
     expect(html).toContain('data-root="how"><p data-part="empty">');
+  });
+});
+
+describe("the page order", () => {
+  test("hero, kill criteria, sub-cards, options, in that order", () => {
+    const map = buildMap([
+      ...openCard("a"),
+      ...openCard("b", "a"),
+      { type: "added", id: "a:opt0", kind: "option", title: "O", why: "w", whyNot: "n" },
+      { type: "accepted", id: "a:opt0" },
+      { type: "linked", from: "a:opt0", to: "a", link: "alternative_to", why: "" },
+    ]);
+    const html = renderCard(map, "a") as string;
+    const at = (part: string) => html.indexOf(`data-part="${part}"`);
+    expect(at("hero")).toBeLessThan(at("kill"));
+    expect(at("kill")).toBeLessThan(at("sub-cards"));
+    expect(at("sub-cards")).toBeLessThan(at("options"));
   });
 });

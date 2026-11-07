@@ -384,3 +384,17 @@ test("a click on a search row opens that node", async () => {
   await click(host.querySelector('[data-result="a"]') as Element);
   expect(window.location.pathname).toBe("/v/map/a");
 });
+
+test("a click on the id in the hero copies the id and moves nowhere", async () => {
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (text: string) => void copied.push(text) },
+  });
+  const app = await mount();
+  await app.answer(0, ok('<button type="button" data-copy="ui-card-hero">ui-card-hero</button>'));
+  const reads = app.pending.length;
+  await click(app.view().querySelector("button") as Element);
+  expect(copied).toEqual(["ui-card-hero"]);
+  expect(app.pending.length).toBe(reads);
+});
