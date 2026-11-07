@@ -142,10 +142,12 @@ describe("remove", () => {
   });
 
   test("a card with no parent and children cannot be reparented; what and how stay", () => {
-    const map = build([root, how, ...real("a")]);
+    const map = build([root, how, ...real("a"), ...real("h1", "how")]);
     expect(checkEvent(map, { type: "removed", id: "what", reparent: true })).toContain("top card");
     expect(checkEvent(map, { type: "removed", id: "what" })).toContain("cannot be removed");
-    expect(checkEvent(map, { type: "removed", id: "how" })).toContain("cannot be removed");
+    expect(checkEvent(map, { type: "removed", id: "how", reparent: true })).toContain(
+      "cannot be reparented",
+    );
   });
 
   test("a ghost, a source, an unknown node and a bad flag are refused", () => {

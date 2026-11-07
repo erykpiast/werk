@@ -80,9 +80,9 @@ export function checkRemoval(map: MapState, id: string, reparent: boolean): stri
     return `#${id} is ${node.kind === "source" ? "a source" : "an excerpt"}: it goes with the card that cites it`;
   }
   if (node.kind === "card" && node.parent === undefined) {
-    if (id === "what" || id === "how") return `#${id} is a top card and cannot be removed`;
+    if (id === "what") return `#${id} is the top card and cannot be removed`;
     if (reparent && children(map, id).length > 0) {
-      return `#${id} has children and no parent: they cannot be lifted, remove it without the reparent choice`;
+      return `#${id} has no parent, so a card with no parent cannot be reparented: remove it without the reparent choice`;
     }
   }
   return undefined;
