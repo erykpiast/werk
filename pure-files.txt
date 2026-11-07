@@ -1,1 +1,3 @@
 scripts/coverage-gate.ts
+client/reflink.ts
+client/markdown.ts
