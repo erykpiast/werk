@@ -408,6 +408,12 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
         data-part="chat-log"
         className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3"
       >
+        {thread.turns.length === 0 ? (
+          <p data-part="chat-empty" className="text-sm text-muted">
+            No messages yet. A message goes to the agent, which reads the map and can change it in
+            this conversation.
+          </p>
+        ) : null}
         {thread.turns.map((turn) => (
           <div key={turn.name} data-turn={turn.name} className="space-y-1">
             {turn.text === undefined ? null : (

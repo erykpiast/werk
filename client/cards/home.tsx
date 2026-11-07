@@ -44,7 +44,18 @@ export function HomeColumn({ root, card, tiles }: HomeColumnProps) {
           )}
         </Box>
       )}
-      {tiles.length === 0 ? null : <TileGrid tiles={tiles} />}
+      {tiles.length === 0 ? (
+        card === undefined ? null : (
+          <p
+            data-part="empty-children"
+            className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted"
+          >
+            Nothing is under this card yet. Ask the agent in the chat to add the first card here.
+          </p>
+        )
+      ) : (
+        <TileGrid tiles={tiles} />
+      )}
     </section>
   );
 }

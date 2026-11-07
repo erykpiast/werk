@@ -12,6 +12,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
+import { CardLoading } from "./cards/loading";
+import { Offline } from "./cards/offline";
 import { type ChatApi, httpChatApi, tokenOf } from "./chat-api";
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
@@ -50,6 +52,10 @@ const WIDE_PANE = 700;
 export function App(props: AppProps) {
   const [place, setPlace] = useState<Place>(props.initial.place);
   const [html, setHtml] = useState("");
+  // The path of the place whose HTML is drawn. A place that differs from it is still being read.
+  const [drawn, setDrawn] = useState<string | undefined>();
+  // True while the live channel is broken. See #how-ui-states.
+  const [offline, setOffline] = useState(false);
   const [index, setIndex] = useState<HeaderIndex>(EMPTY_INDEX);
   const [wide, setWide] = useState(false);
   const pane = useRef<HTMLElement>(null);
@@ -70,6 +76,8 @@ export function App(props: AppProps) {
   const restored = useRef(props.initial.restored);
   const bus = useRef<ChatBus>(undefined as never);
   bus.current ??= makeChatBus();
+  // Until the read of this place lands, the view is a placeholder, never a blank.
+  const loading = html === "" || drawn !== pathOf(place);
   const api = useMemo(() => props.chat ?? httpChatApi(tokenOf(document)), [props.chat]);
   const session = props.session ?? window.sessionStorage;
 
@@ -97,6 +105,7 @@ export function App(props: AppProps) {
             storage.setItem(key, landed.id);
           }
           setHtml(read.html);
+          setDrawn(pathOf(landed));
         },
       }),
     [],
@@ -129,7 +138,9 @@ export function App(props: AppProps) {
       readIndex();
     };
     return latest.current.connect({
+      onDisconnect: () => setOffline(true),
       onConnect: () => {
+        setOffline(false);
         again();
         bus.current.emit({ type: "connect" });
       },
@@ -148,7 +159,7 @@ export function App(props: AppProps) {
   useLayoutEffect(() => {
     const found = slot.current?.querySelectorAll<HTMLElement>('[data-island="card-actions"]');
     setHosts(found === undefined ? [] : [...found]);
-  }, [html]);
+  }, [html, loading]);
 
   /** After a write the server took, the page reads again; the live channel is a second trigger. */
   function written(done: Done) {
@@ -260,13 +271,20 @@ export function App(props: AppProps) {
             <Search index={index} onOpen={(id) => go({ kind: "card", id })} />
           </div>
         </header>
-        <main
-          ref={slot}
-          data-slot="view"
-          className="view p-4"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
+        {offline ? <Offline /> : null}
+        {loading ? (
+          <main ref={slot} data-slot="view" className="view p-4">
+            <CardLoading />
+          </main>
+        ) : (
+          <main
+            ref={slot}
+            data-slot="view"
+            className="view p-4"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        )}
         {hosts.map((host) =>
           createPortal(
             <CardActions info={readActions(host)} send={latest.current.send} onDone={written} />,

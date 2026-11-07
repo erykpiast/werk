@@ -74,3 +74,24 @@ test("a question and its closing reach the chat as events", () => {
     ["chat-ask-closed", { id: "q1" }],
   ]);
 });
+
+test("an error of the source reaches onDisconnect, and a source with no error hook still connects", () => {
+  const fake = fakeSource();
+  const seen: string[] = [];
+  connectLive(
+    {
+      onConnect: () => seen.push("connect"),
+      onDisconnect: () => seen.push("disconnect"),
+      onChange() {},
+      onReload() {},
+    },
+    () => fake.source,
+  );
+  (fake.source.onerror as () => void)();
+  (fake.source.onopen as () => void)();
+  expect(seen).toEqual(["disconnect", "connect"]);
+  expect(() =>
+    connectLive({ onConnect() {}, onChange() {}, onReload() {} }, () => fake.source),
+  ).not.toThrow();
+  (fake.source.onerror as () => void)();
+});

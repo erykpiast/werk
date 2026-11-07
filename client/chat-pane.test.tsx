@@ -167,6 +167,17 @@ test("the pane holds the log, then the header row with a border above it, then t
   expect(parts[1]?.className).toContain("border-t");
 });
 
+test("a conversation with no messages shows what a message does, and the first message takes it away", async () => {
+  const s = setup();
+  await mountPane(s);
+  expect(host.querySelector('[data-part="chat-empty"]')?.textContent).toContain(
+    "A message goes to the agent",
+  );
+  await act(async () => typeInto(box(), "hello"));
+  await enter();
+  expect(host.querySelector('[data-part="chat-empty"]')).toBeNull();
+});
+
 test("Enter sends the message with the open card and a new turn name, and the message draws at once", async () => {
   const s = setup({ card: "retry" });
   await mountPane(s);

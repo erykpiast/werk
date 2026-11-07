@@ -83,11 +83,37 @@ test("the layout is two panes: a header with two rows over the view slot, and th
   ).not.toBeNull();
 });
 
-test("the view shows what the read returns, and nothing before it lands", async () => {
+test("the view shows what the read returns, and a placeholder in the shape of the card page before it lands", async () => {
   const app = await mount();
-  expect(app.view().innerHTML).toBe("");
+  expect(app.view().querySelector('[data-view="loading"]')).not.toBeNull();
+  expect(app.view().querySelector('[data-part="skeleton-hero"]')).not.toBeNull();
   await app.answer(0, ok("<p>home</p>"));
   expect(app.view().innerHTML).toBe("<p>home</p>");
+});
+
+test("a move to another place draws the placeholder until its read lands, and a signal read keeps the view", async () => {
+  const app = await mount();
+  await app.answer(0, ok(link("a")));
+  await act(async () => app.handlers.current?.onChange());
+  expect(app.view().querySelector('[data-view="loading"]')).toBeNull();
+  await click(app.view().querySelector("a") as Element);
+  expect(app.view().querySelector('[data-view="loading"]')).not.toBeNull();
+  await app.answer(2, ok("<h1>A</h1>"));
+  expect(app.view().innerHTML).toBe("<h1>A</h1>");
+});
+
+test("the failed state shows while the live channel is broken, and goes at the next connect", async () => {
+  const app = await mount();
+  await app.answer(0, ok("<p>home</p>"));
+  expect(host.querySelector('[data-part="offline"]')).toBeNull();
+  await act(async () => app.handlers.current?.onDisconnect?.());
+  expect(host.querySelector('[data-part="offline"]')?.textContent).toContain(
+    "reconnects on its own",
+  );
+  expect(app.view().innerHTML).toBe("<p>home</p>");
+  await act(async () => app.handlers.current?.onConnect());
+  expect(host.querySelector('[data-part="offline"]')).toBeNull();
+  expect(app.pending.at(-1)?.place).toEqual(HOME);
 });
 
 test("a click on a card link changes the address with no page load and reads that card", async () => {
@@ -158,9 +184,12 @@ test("each connect of the live channel reads the open view again", async () => {
 test("a late read of an earlier card does not land", async () => {
   const app = await mount();
   await app.answer(0, ok(link("a") + link("b")));
-  const [a, b] = [...app.view().querySelectorAll("a")];
-  await click(a as Element);
-  await click(b as Element);
+  await click(app.view().querySelector("a") as Element);
+  // Back and Forward move to the second card while the read of the first still runs.
+  await act(async () => {
+    window.history.pushState(null, "", pathOf({ kind: "card", id: "b" }));
+    window.dispatchEvent(new window.PopStateEvent("popstate"));
+  });
   expect(app.pending.length).toBe(3);
   await app.answer(2, ok("<h1>B</h1>"));
   await app.answer(1, ok("<h1>A</h1>"));
