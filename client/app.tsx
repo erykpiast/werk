@@ -2,9 +2,10 @@
 // right pane is one full-height slot for the chat. See #ui-layout, #ui-routes, #ui-home and
 // #how-stack-in-page-nav.
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Counts, Crumbs, Search } from "./header";
+import type { HeaderIndex } from "./header-index";
 import type { LiveHandlers } from "./live";
 import { HOME, isPlainClick, type Place, pathOf, placeOf, storageKey } from "./place";
-import { Button } from "./ui/button";
 import { makeViewReader, type Read } from "./view-reader";
 
 export type AppProps = {
@@ -12,6 +13,8 @@ export type AppProps = {
   initial: { place: Place; restored: boolean };
   /** Reads the HTML of a place from the server. */
   load: (place: Place) => Promise<Read>;
+  /** Reads the header index from the server. */
+  loadIndex: () => Promise<HeaderIndex>;
   /** Opens the live channel and returns the function that closes it. */
   connect: (handlers: LiveHandlers) => () => void;
   /** The browser store of the last place. */
@@ -19,9 +22,20 @@ export type AppProps = {
   onReload: () => void;
 };
 
+const EMPTY_INDEX: HeaderIndex = { nodes: [], counts: {} };
+/** The left pane width from which the breadcrumbs show a third segment. */
+const WIDE_PANE = 700;
+
 export function App(props: AppProps) {
   const [place, setPlace] = useState<Place>(props.initial.place);
   const [html, setHtml] = useState("");
+  const [index, setIndex] = useState<HeaderIndex>(EMPTY_INDEX);
+  const [wide, setWide] = useState(false);
+  const pane = useRef<HTMLElement>(null);
+  const indexReads = useRef(0);
+  // A view with no card in its address keeps the last card named.
+  const lastCard = useRef<string | undefined>(undefined);
+  if (place.kind === "card") lastCard.current = place.id;
   const placeRef = useRef(place);
   placeRef.current = place;
   const latest = useRef(props);
@@ -43,6 +57,7 @@ export function App(props: AppProps) {
             }
             if (wasRestored) {
               // A removed card must not leave the person on a page that is not found.
+              lastCard.current = undefined;
               window.history.replaceState(null, "", pathOf(HOME));
               setPlace({ ...HOME });
               return;
@@ -56,18 +71,51 @@ export function App(props: AppProps) {
     [],
   );
 
-  useEffect(() => {
-    void reader.read(place);
-  }, [place, reader]);
+  /** Reads the header index; only the newest read lands. See #ui-header-index. */
+  const readIndex = useMemo(
+    () => () => {
+      const mine = ++indexReads.current;
+      latest.current.loadIndex().then(
+        (next) => {
+          if (mine === indexReads.current) setIndex(next);
+        },
+        () => {
+          // The server is away. The header stays as drawn, and the next connect reads again.
+        },
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
-    const again = () => void reader.read(placeRef.current);
+    void reader.read(place);
+    readIndex();
+  }, [place, reader, readIndex]);
+
+  useEffect(() => {
+    const again = () => {
+      void reader.read(placeRef.current);
+      readIndex();
+    };
     return latest.current.connect({
       onConnect: again,
       onChange: again,
       onReload: () => latest.current.onReload(),
     });
-  }, [reader]);
+  }, [reader, readIndex]);
+
+  useEffect(() => {
+    const el = pane.current;
+    if (!el) return;
+    setWide(el.clientWidth >= WIDE_PANE);
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      setWide(width >= WIDE_PANE);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
 
   useEffect(() => {
     const onPop = () => {
@@ -87,7 +135,11 @@ export function App(props: AppProps) {
     const next = placeOf(url.pathname);
     if (next === undefined || next === "bare") return;
     event.preventDefault();
-    if (url.pathname !== window.location.pathname) {
+    go(next);
+  }
+
+  function go(next: Place) {
+    if (pathOf(next) !== window.location.pathname) {
       window.history.pushState(null, "", pathOf(next));
     }
     setPlace(next);
@@ -98,19 +150,15 @@ export function App(props: AppProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: it hands link clicks to the in-page move
     // biome-ignore lint/a11y/useKeyWithClickEvents: a link already handles the keyboard
     <div className="flex h-screen bg-white text-neutral-900" onClick={onClick}>
-      <section data-pane="left" className="min-w-0 flex-1 overflow-y-auto">
+      <section ref={pane} data-pane="left" className="min-w-0 flex-1 overflow-y-auto">
         <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white">
-          <nav aria-label="Scope" data-row="scope" className="flex h-10 items-center gap-2 px-4">
-            <Button asChild variant="link" size="sm">
-              <a href={pathOf(HOME)}>Home</a>
-            </Button>
-            {place.kind === "card" ? (
-              <span data-part="scope-card" className="truncate text-sm text-neutral-600">
-                / {place.id}
-              </span>
-            ) : null}
-          </nav>
-          <div data-row="controls" className="flex h-10 items-center px-4" />
+          <div data-row="scope" className="flex items-center px-4">
+            <Crumbs index={index} card={lastCard.current} wide={wide} />
+          </div>
+          <div data-row="controls" className="flex h-10 items-center gap-4 px-4">
+            <Counts index={index} card={lastCard.current} />
+            <Search index={index} onOpen={(id) => go({ kind: "card", id })} />
+          </div>
         </header>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view */}
         <main data-slot="view" className="view p-4" dangerouslySetInnerHTML={{ __html: html }} />

@@ -1,6 +1,6 @@
 // Starts the browser test server: a real werk server on a copy of the fixture project, in dev mode.
 // It refuses when the fake agent is not first on PATH. See #how-test-browser.
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertFakeFirst } from "../test/clean-env";
@@ -15,7 +15,11 @@ try {
 }
 
 const port = process.argv[2] ?? "5199";
-const project = mkdtempSync(join(tmpdir(), "werk-e2e-project-"));
+// The folder is named by the port, so a browser test can append to the log as the command line does.
+export const projectDir = (port: string) => join(tmpdir(), `werk-e2e-project-${port}`);
+const project = projectDir(port);
+rmSync(project, { recursive: true, force: true });
+mkdirSync(project);
 mkdirSync(join(project, ".werk"));
 cpSync(join(root, "e2e", "fixture", "log.jsonl"), join(project, ".werk", "log.jsonl"));
 writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\n");

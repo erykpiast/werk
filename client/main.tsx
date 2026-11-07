@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
-import { bootPlace, loadPlace, projectName } from "./boot";
+import { bootPlace, loadIndex, loadPlace, projectName } from "./boot";
 import { connectLive } from "./live";
 import "./index.css";
 
@@ -17,6 +17,7 @@ createRoot(root).render(
       project={project}
       initial={initial}
       load={(place) => loadPlace(place)}
+      loadIndex={() => loadIndex()}
       connect={(handlers) => connectLive(handlers)}
       storage={window.localStorage}
       onReload={() => window.location.reload()}

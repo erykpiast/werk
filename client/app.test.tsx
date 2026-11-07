@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { App, type AppProps } from "./app";
+import type { HeaderIndex } from "./header-index";
 import type { LiveHandlers } from "./live";
 import { HOME, type Place, pathOf, storageKey } from "./place";
 import type { Read } from "./view-reader";
@@ -24,6 +25,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+const EMPTY: HeaderIndex = { nodes: [], counts: {} };
 const ok = (html: string): Read => ({ status: "ok", html });
 const link = (id: string, text = id) => `<a href="/v/map/${id}">${text}</a>`;
 
@@ -42,6 +44,7 @@ async function mount(initial: Place = HOME, restored = false, overrides: Partial
         closed++;
       };
     },
+    loadIndex: async () => EMPTY,
     storage: window.localStorage,
     onReload: () => {},
     ...overrides,
@@ -191,4 +194,168 @@ test("a reload signal reaches the page, and unmount closes the live channel", as
   act(() => root.unmount());
   expect(app.closed()).toBe(1);
   root = createRoot(host);
+});
+
+const idx = (parent?: string, id = "c"): HeaderIndex => ({
+  nodes: [
+    {
+      id: "what",
+      kind: "card",
+      title: "What",
+      why: "",
+      finding: "",
+      status: "decided",
+      stale: false,
+      postponed: false,
+    },
+    {
+      id: "a",
+      kind: "card",
+      title: "Alpha",
+      why: "",
+      finding: "",
+      status: "decided",
+      stale: false,
+      postponed: false,
+      parent: "what",
+    },
+    {
+      id: "b",
+      kind: "card",
+      title: "Beta",
+      why: "",
+      finding: "",
+      status: "open",
+      stale: false,
+      postponed: false,
+      parent: "a",
+    },
+    {
+      id,
+      kind: "card",
+      title: "Gamma",
+      why: "retry words",
+      finding: "",
+      status: "open",
+      stale: false,
+      postponed: false,
+      ...(parent ? { parent } : {}),
+    },
+  ],
+  counts: {
+    what: {
+      cards: 3,
+      open: 2,
+      proto: 0,
+      decided: 1,
+      unchallenged: 0,
+      stale: 0,
+      postponed: 0,
+      paused: 0,
+    },
+  },
+});
+
+test("the header shows the breadcrumbs and the counts, and reads the index with each view read", async () => {
+  let reads = 0;
+  const app = await mount({ kind: "card", id: "c" }, false, {
+    loadIndex: async () => {
+      reads++;
+      return idx("b");
+    },
+  });
+  await app.answer(0, ok("<p>c</p>"));
+  const crumbs = host.querySelector('[data-part="crumbs"]') as HTMLElement;
+  expect(crumbs.textContent).toContain("…");
+  expect(crumbs.querySelector('[data-part="scope-card"]')?.textContent).toBe("Gamma");
+  expect(crumbs.querySelectorAll('a[data-part="crumb"]').length).toBe(1);
+  expect(reads).toBe(1);
+  await act(async () => app.handlers.current?.onChange());
+  expect(reads).toBe(2);
+});
+
+test("hovering the line shows the full path in an overlay whose segment opens that card", async () => {
+  const app = await mount({ kind: "card", id: "c" }, false, { loadIndex: async () => idx("b") });
+  await app.answer(0, ok("<p>c</p>"));
+  expect(host.querySelector('[data-part="crumbs-overlay"]')).toBeNull();
+  await act(async () => {
+    (host.querySelector('[data-part="crumbs"]') as Element).dispatchEvent(
+      new window.MouseEvent("mouseover", { bubbles: true }),
+    );
+  });
+  const overlay = host.querySelector('[data-part="crumbs-overlay"]') as HTMLElement;
+  expect(overlay.textContent).toContain("Home");
+  expect(overlay.textContent).toContain("Alpha");
+  const alpha = [...overlay.querySelectorAll("a")].find(
+    (a) => a.textContent === "Alpha",
+  ) as Element;
+  await click(alpha);
+  expect(window.location.pathname).toBe("/v/map/a");
+});
+
+test("a path of two segments or fewer has no overlay", async () => {
+  const app = await mount({ kind: "card", id: "what" }, false, { loadIndex: async () => idx() });
+  await app.answer(0, ok("<p>what</p>"));
+  await act(async () => {
+    (host.querySelector('[data-part="crumbs"]') as Element).dispatchEvent(
+      new window.MouseEvent("mouseover", { bubbles: true }),
+    );
+  });
+  expect(host.querySelector('[data-part="crumbs-overlay"]')).toBeNull();
+});
+
+test("the counts strip shows the numbers of the open card's subtree", async () => {
+  const app = await mount({ kind: "card", id: "what" }, false, { loadIndex: async () => idx() });
+  await app.answer(0, ok("<p>what</p>"));
+  const counts = host.querySelector('[data-part="counts"]') as HTMLElement;
+  expect(counts.querySelector('[data-count="cards"]')?.textContent).toBe("3");
+  expect(counts.querySelector('[data-count="open"]')?.textContent).toBe("2");
+  expect(counts.querySelector('[data-count="stale"]')).toBeNull();
+});
+
+function type(input: HTMLInputElement, value: string) {
+  return act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+const press = (el: Element, key: string) =>
+  act(async () => {
+    el.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+
+test("the search lists results, the arrows move, Enter opens, and Escape clears", async () => {
+  const app = await mount(HOME, false, { loadIndex: async () => idx() });
+  await app.answer(0, ok("<p>home</p>"));
+  const input = host.querySelector('[data-part="search"] input') as HTMLInputElement;
+  await type(input, "retry");
+  expect(host.querySelectorAll("[data-result]").length).toBe(1);
+  await type(input, "a");
+  const rows = () =>
+    [...host.querySelectorAll("[data-result]")].map((r) => r.getAttribute("data-result"));
+  expect(rows().length).toBeGreaterThan(1);
+  await press(input, "ArrowDown");
+  expect(host.querySelector('[data-selected="true"]')?.getAttribute("data-result")).toBe(rows()[1]);
+  await press(input, "ArrowUp");
+  await press(input, "Escape");
+  expect(input.value).toBe("");
+  expect(rows()).toEqual([]);
+
+  await type(input, "#b");
+  expect(rows()[0]).toBe("b");
+  await press(input, "Enter");
+  expect(window.location.pathname).toBe("/v/map/b");
+  expect(input.value).toBe("");
+});
+
+test("a click on a search row opens that node", async () => {
+  const app = await mount(HOME, false, { loadIndex: async () => idx() });
+  await app.answer(0, ok("<p>home</p>"));
+  const input = host.querySelector('[data-part="search"] input') as HTMLInputElement;
+  await type(input, "#alpha");
+  expect(host.querySelectorAll("[data-result]").length).toBe(0);
+  await type(input, "#a");
+  await click(host.querySelector('[data-result="a"]') as Element);
+  expect(window.location.pathname).toBe("/v/map/a");
 });
