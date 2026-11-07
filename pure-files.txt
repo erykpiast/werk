@@ -59,3 +59,4 @@ server/view/counts.ts
 server/view/kill.ts
 server/view/tiles.ts
 server/view/hero.ts
+server/agent/reviewer-job.ts
