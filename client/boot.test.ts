@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { bootPlace, loadIndex, loadPlace, projectName } from "./boot";
+import { bootPlace, loadIndex, loadPlace, projectName, sendWrite, tokenOf } from "./boot";
 import { storageKey } from "./place";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -73,4 +73,37 @@ test("the index read asks the index address and returns its JSON, and a failure 
   expect(seen).toEqual(["/api/index"]);
   const bad = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
   await expect(loadIndex(bad)).rejects.toThrow();
+});
+
+test("the token is read from the meta tag, and a write carries it as a header", async () => {
+  const doc = {
+    querySelector: (selector: string) =>
+      selector === 'meta[name="werk-token"]' ? { getAttribute: () => "tok" } : null,
+  };
+  expect(tokenOf(doc as never)).toBe("tok");
+  expect(tokenOf({ querySelector: () => null })).toBe("");
+  const seen: { path: string; init: RequestInit }[] = [];
+  const post = (async (path: string, init: RequestInit) => {
+    seen.push({ path, init });
+    return new Response("{}");
+  }) as unknown as typeof fetch;
+  expect(await sendWrite("tok", "/api/remove/a", { reparent: true }, post)).toEqual({ ok: true });
+  expect(seen[0]?.init.method).toBe("POST");
+  expect((seen[0]?.init.headers as Record<string, string> | undefined)?.["x-werk-token"]).toBe(
+    "tok",
+  );
+  expect(seen[0]?.init.body).toBe('{"reparent":true}');
+});
+
+test("a refused write answers the server's reason, or the status when there is none", async () => {
+  const refuse = (body: string) =>
+    (async () => new Response(body, { status: 409 })) as unknown as typeof fetch;
+  expect(await sendWrite("t", "/p", undefined, refuse('{"error":"no"}'))).toEqual({
+    ok: false,
+    error: "no",
+  });
+  expect(await sendWrite("t", "/p", undefined, refuse("oops"))).toEqual({
+    ok: false,
+    error: "the write failed: 409",
+  });
 });

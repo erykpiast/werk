@@ -90,8 +90,54 @@
     transparent 6px 12px
   );
 }
+/* A new card is blue all over; an edit has a blue border only; a removal is red. See #align-diff-look. */
 .view [data-ghost] {
-  border-style: dashed;
+  --edge: rgb(37 99 235);
+  border-color: rgb(37 99 235);
+  background-color: rgb(239 246 255);
+}
+.view [data-pending="edit"] {
+  border-color: rgb(37 99 235);
+}
+.view [data-pending="removal"] {
+  --edge: rgb(220 38 38);
+  border-color: rgb(220 38 38);
+  background-color: rgb(254 242 242);
+}
+.view ins[data-change] {
+  background-color: rgb(191 219 254);
+  text-decoration: none;
+}
+.view del[data-change] {
+  color: rgb(185 28 28);
+  text-decoration: line-through;
+}
+.view [data-block="added"] ins[data-change] {
+  display: inline-block;
+}
+.view [data-tag="proposed"] {
+  border-color: rgb(37 99 235);
+  color: rgb(29 78 216);
+}
+.view [data-pending="removal"] [data-tag="proposed"] {
+  border-color: rgb(220 38 38);
+  background: rgb(254 226 226);
+  color: rgb(185 28 28);
+}
+.view [data-part="hero"] {
+  position: relative;
+}
+.view [data-island="card-actions"] {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+}
+.view [data-action="accept"] {
+  color: rgb(29 78 216);
+}
+.view [data-action="accept"][data-removal] {
+  color: rgb(185 28 28);
 }
 .view a.tile {
   color: inherit;

@@ -1,7 +1,9 @@
 // The page: two panes. The left pane has a sticky two-row header over the view slot, and the
 // right pane is one full-height slot for the chat. See #ui-layout, #ui-routes, #ui-home and
 // #how-stack-in-page-nav.
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { type ChatApi, httpChatApi, tokenOf } from "./chat-api";
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
@@ -24,6 +26,8 @@ export type AppProps = {
   /** The browser store of the last place. */
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   onReload: () => void;
+  /** Sends one of the page's two writes, the accept and the remove, with the server's token. */
+  send: Write;
   /** The chat requests. Without it the page talks to its own server. */
   chat?: ChatApi;
   /** The tab's session storage, where the composer draft waits for a reload. */
@@ -40,6 +44,9 @@ export function App(props: AppProps) {
   const [index, setIndex] = useState<HeaderIndex>(EMPTY_INDEX);
   const [wide, setWide] = useState(false);
   const pane = useRef<HTMLElement>(null);
+  const slot = useRef<HTMLElement>(null);
+  // The hosts of the card actions island in the HTML that the server rendered.
+  const [hosts, setHosts] = useState<HTMLElement[]>([]);
   const indexReads = useRef(0);
   // A view with no card in its address keeps the last card named.
   const lastCard = useRef<string | undefined>(undefined);
@@ -125,6 +132,23 @@ export function App(props: AppProps) {
     });
   }, [reader, readIndex]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the hosts follow each new HTML
+  useLayoutEffect(() => {
+    const found = slot.current?.querySelectorAll<HTMLElement>('[data-island="card-actions"]');
+    setHosts(found === undefined ? [] : [...found]);
+  }, [html]);
+
+  /** After a write the server took, the page reads again; the live channel is a second trigger. */
+  function written(done: Done) {
+    if (done.removed && placeRef.current.kind === "card") {
+      // A removed open card leaves its page for its parent, or for the home.
+      go(done.parent === undefined ? { ...HOME } : { kind: "card", id: done.parent });
+      return;
+    }
+    void reader.read(placeRef.current);
+    readIndex();
+  }
+
   useEffect(() => {
     const el = pane.current;
     if (!el) return;
@@ -187,8 +211,20 @@ export function App(props: AppProps) {
             <Search index={index} onOpen={(id) => go({ kind: "card", id })} />
           </div>
         </header>
-        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view */}
-        <main data-slot="view" className="view p-4" dangerouslySetInnerHTML={{ __html: html }} />
+        <main
+          ref={slot}
+          data-slot="view"
+          className="view p-4"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: the server renders and escapes this view
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        {hosts.map((host) =>
+          createPortal(
+            <CardActions info={readActions(host)} send={latest.current.send} onDone={written} />,
+            host,
+            host.getAttribute("data-card") ?? "",
+          ),
+        )}
       </section>
       <aside data-pane="right" data-slot="chat" className="w-96 border-l border-neutral-200">
         <ChatPane

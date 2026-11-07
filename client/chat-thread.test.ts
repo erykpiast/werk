@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   type Action,
   EMPTY,
@@ -8,6 +8,7 @@ import {
   type Part,
   reduce,
   secondsNow,
+  splitImages,
   stateLabel,
   type Thread,
   type Turn,
@@ -185,4 +186,32 @@ test("an exit end keeps its line, and its error stays out of the end line", () =
   ]);
   expect(t.turns[0]?.end?.exit).toBe("gone");
   expect(endLine(t.turns[0]?.end as NonNullable<Turn["end"]>)).toBe("0s · $0.00");
+});
+
+describe("splitImages", () => {
+  const open = "Open each image file above with your read tool before you answer.";
+  test("takes the mapping lines and the request off the words, and names the files", () => {
+    const text = `see both\n\n[Image #1] is the file /p/.werk/attachments/a.png\n[Image #3] is the file /p/.werk/attachments/b.jpg\n${open}`;
+    expect(splitImages(text)).toEqual({
+      text: "see both",
+      images: [
+        { n: 1, name: "a.png" },
+        { n: 3, name: "b.jpg" },
+      ],
+    });
+  });
+  test("leaves a message without the request as it is", () => {
+    expect(splitImages("plain\n[Image #1] is the file /x/a.png")).toEqual({
+      text: "plain\n[Image #1] is the file /x/a.png",
+      images: [],
+    });
+  });
+  test("leaves a request with no mapping line as it is", () => {
+    expect(splitImages(`words\n${open}`).images).toEqual([]);
+  });
+  test("a stored log turn carries its images", () => {
+    const text = `x\n\n[Image #1] is the file /p/a.png\n${open}`;
+    const turns = turnsOfLog([{ n: 0, speaker: "person", kind: "spoken", text }]);
+    expect(turns[0]).toMatchObject({ text: "x", images: [{ n: 1, name: "a.png" }] });
+  });
 });

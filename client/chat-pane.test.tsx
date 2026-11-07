@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { ChatApi, SendResult } from "./chat-api";
+import type { ChatApi, SendResult, UploadResult } from "./chat-api";
 import { type ChatBus, makeChatBus } from "./chat-bus";
 import { ChatPane } from "./chat-pane";
 import { draftKey } from "./draft";
@@ -21,10 +21,23 @@ afterEach(() => {
   host.remove();
 });
 
-type Sent = { text: string; card?: string; turn: string };
+type Sent = {
+  text: string;
+  card?: string;
+  turn: string;
+  images?: { n: number; name: string }[];
+};
 
-function setup(overrides: { card?: string; result?: SendResult; open?: string[] } = {}) {
+function setup(
+  overrides: {
+    card?: string;
+    result?: SendResult;
+    open?: string[];
+    upload?: (file: Blob) => Promise<UploadResult>;
+  } = {},
+) {
   const sent: Sent[] = [];
+  const uploaded: Blob[] = [];
   const state = { interrupts: 0, reads: 0 };
   const api: ChatApi = {
     read: async () => {
@@ -35,13 +48,19 @@ function setup(overrides: { card?: string; result?: SendResult; open?: string[] 
       sent.push(input);
       return overrides.result ?? { ok: true };
     },
+    upload: async (file) => {
+      uploaded.push(file);
+      return overrides.upload
+        ? overrides.upload(file)
+        : { ok: true, name: `s${uploaded.length}.png` };
+    },
     interrupt: async () => {
       state.interrupts++;
     },
   };
   const bus = makeChatBus();
   current = bus;
-  return { api, bus, sent, state, card: overrides.card };
+  return { api, bus, sent, uploaded, state, card: overrides.card };
 }
 
 async function mountPane(s: ReturnType<typeof setup>) {
@@ -277,4 +296,103 @@ test("a short one-line error shows without a fold", async () => {
   const pane = host.querySelector('[data-part="dead-error"]') as Element;
   expect(pane.querySelector("details")).toBeNull();
   expect(pane.querySelector("pre")?.textContent).toBe("boom");
+});
+
+describe("pasted images", () => {
+  const paste = (...files: File[]) =>
+    act(async () => {
+      const data = { files };
+      const evt = new window.Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(evt, "clipboardData", { value: data });
+      box().dispatchEvent(evt);
+    });
+  const png = (name = "shot.png") =>
+    new File([new Uint8Array([0x89, 0x50])], name, { type: "image/png" });
+  const chipsOf = () => [...host.querySelectorAll('[data-part="chip"]')];
+
+  test("a paste puts a token at the caret and a chip, and uploads at once", async () => {
+    const s = setup();
+    await mountPane(s);
+    await act(async () => typeInto(box(), "see "));
+    await paste(png());
+    expect(box().value).toBe("see [Image #1]");
+    expect(chipsOf()).toHaveLength(1);
+    expect(chipsOf()[0]?.getAttribute("data-status")).toBe("done");
+    expect(s.uploaded).toHaveLength(1);
+  });
+
+  test("the chip shows a spinner while the upload runs, and the send waits for it", async () => {
+    let finish: (r: UploadResult) => void = () => {};
+    const s = setup({ upload: () => new Promise((resolve) => (finish = resolve)) });
+    await mountPane(s);
+    await paste(png());
+    expect(host.querySelector('[data-part="spinner"]')).not.toBeNull();
+    await act(async () => typeInto(box(), `${box().value} look`));
+    await enter();
+    expect(s.sent).toHaveLength(0);
+    await act(async () => finish({ ok: true, name: "late.png" }));
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]?.images).toEqual([{ n: 1, name: "late.png" }]);
+    expect(host.querySelector('[data-part="chip"]')).toBeNull();
+    expect(host.querySelector('[data-part="message-image"]')?.textContent).toContain("Image #1");
+  });
+
+  test("a refused upload shows its reason on the chip, and the send leaves it out", async () => {
+    const s = setup({ upload: async () => ({ ok: false, error: "the file is not a PNG" }) });
+    await mountPane(s);
+    await paste(png("notes.png"));
+    expect(host.querySelector('[data-part="chip-reason"]')?.textContent).toBe(
+      "the file is not a PNG",
+    );
+    await enter();
+    await act(async () => typeInto(box(), "words"));
+    await enter();
+    expect(s.sent[0]?.images).toBeUndefined();
+  });
+
+  test("an image over 20 MB is refused on its chip before any upload", async () => {
+    const s = setup();
+    await mountPane(s);
+    const big = png();
+    Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 });
+    await paste(big);
+    expect(host.querySelector('[data-part="chip-reason"]')?.textContent).toContain("20 MB");
+    expect(s.uploaded).toHaveLength(0);
+  });
+
+  test("removing chip 1 of two removes its token and renumbers the second to Image #1", async () => {
+    const s = setup();
+    await mountPane(s);
+    await paste(png("a.png"));
+    await paste(png("b.png"));
+    expect(box().value).toBe("[Image #1][Image #2]");
+    await act(async () =>
+      (host.querySelector('[aria-label="Remove Image #1"]') as HTMLElement).click(),
+    );
+    expect(box().value).toBe("[Image #1]");
+    expect(chipsOf()).toHaveLength(1);
+    await enter();
+    expect(s.sent[0]?.images).toEqual([{ n: 1, name: "s2.png" }]);
+  });
+
+  test("a non-image paste is left to the textarea", async () => {
+    const s = setup();
+    await mountPane(s);
+    await paste(new File(["x"], "a.txt", { type: "text/plain" }));
+    expect(chipsOf()).toHaveLength(0);
+    expect(s.uploaded).toHaveLength(0);
+  });
+
+  test("a drop on the pane takes the images", async () => {
+    const s = setup();
+    await mountPane(s);
+    await act(async () => {
+      const data = { files: [png()], types: ["Files"] };
+      const evt = new window.Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(evt, "dataTransfer", { value: data });
+      host.querySelector('[data-island="chat"]')?.dispatchEvent(evt);
+    });
+    expect(box().value).toBe("[Image #1]");
+    expect(chipsOf()).toHaveLength(1);
+  });
 });

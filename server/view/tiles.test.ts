@@ -73,3 +73,11 @@ test("options use the same tile under their own heading, and a card without any 
   expect(renderOptions(map, "what")).toBe("");
   expect(renderSubCards(map, "a:opt0")).toBe("");
 });
+
+test("the tile of a card with a pending change carries the proposed badge", () => {
+  const map = buildMap([...openCard("a"), ...openCard("b", "a")]);
+  (map.nodes.get("b") as { pending?: unknown }).pending = { title: "x" };
+  const html = renderSubCards(map, "a");
+  expect(html).toContain('data-pending="edit"');
+  expect(html).toContain('data-part="mark">proposed');
+});

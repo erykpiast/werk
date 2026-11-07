@@ -6,11 +6,19 @@ import { marksOf } from "../map/marks";
 import { pausedOf } from "../map/pause";
 import { traceLines } from "../map/trace";
 import { viewPath } from "./address";
+import { markedReason } from "./diff";
 import { escapeHtml } from "./html";
 import { lookOf } from "./look";
 import { renderLine } from "./text";
 
-type Row = { other: string; reason: string; held: boolean; text?: string };
+type Row = {
+  other: string;
+  reason: string;
+  held: boolean;
+  text?: string;
+  /** A new reason that waits for the person's accept: the old one shows struck. */
+  next?: string;
+};
 
 function link(id: string, text: string): string {
   return `<a href="${escapeHtml(viewPath(id))}">${text}</a>`;
@@ -29,9 +37,11 @@ function row(map: MapState, r: Row): string {
   const detail =
     r.text !== undefined
       ? `<span data-part="evidence-text">${escapeHtml(r.text)}</span>`
-      : r.reason === ""
-        ? ""
-        : `<span data-part="reason">${renderLine(r.reason)}</span>`;
+      : r.next !== undefined && r.next !== r.reason
+        ? `<span data-part="reason" data-pending-reason>${markedReason(r.reason, r.next)}</span>`
+        : r.reason === ""
+          ? ""
+          : `<span data-part="reason">${renderLine(r.reason)}</span>`;
   return (
     `<li data-part="link-row"${r.held ? " data-held" : ""}>` +
     `<span data-part="link-title">${link(r.other, `<span data-part="id">#${escapeHtml(r.other)}</span>`)} ` +
@@ -58,9 +68,11 @@ const toLinks = (map: MapState, id: string, type: Link["type"]): Link[] =>
 
 const out = (map: MapState, l: Link, text?: (n: Node) => string): Row => {
   const node = map.nodes.get(l.to);
+  const next = l.type === "depends_on" ? map.nodes.get(l.from)?.pending?.links?.[l.to] : undefined;
   return {
     other: l.to,
     reason: l.why,
+    ...(next === undefined ? {} : { next }),
     held: isHeld(map, l.from, l.to),
     ...(text && node ? { text: text(node) } : {}),
   };

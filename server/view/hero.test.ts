@@ -91,3 +91,37 @@ test("the counts sit under the body", () => {
   expect(hero(map, "a")).toContain("this card and everything below it");
   expect(hero(map, "b")).not.toContain('data-part="counts"');
 });
+
+test("a card with a pending change draws it in place: new words marked, removed words struck", () => {
+  const map = buildMap(decidedCard("a"));
+  const node = map.nodes.get("a") as { pending?: unknown };
+  node.pending = {
+    title: "A changed",
+    why: "w2",
+    ops: [{ tag: "elaborated", old: "one two", new: "one three" }],
+  };
+  const html = hero(map, "a");
+  expect(html).toContain('data-pending="edit"');
+  expect(html).toContain('data-tag="proposed"');
+  expect(html).toContain('<ins data-change="added"> changed</ins>');
+  expect(html).toContain('<del data-change="removed">two</del>');
+  expect(html).toContain('<del data-change="removed">w</del><ins data-change="added">w2</ins>');
+});
+
+test("a pending removal draws red and the hero holds the card actions host", () => {
+  const map = buildMap(decidedCard("a"));
+  (map.nodes.get("a") as { pending?: unknown }).pending = { removal: { reparent: false } };
+  const html = hero(map, "a");
+  expect(html).toContain('data-pending="removal"');
+  expect(html).toContain('data-accept="removal"');
+});
+
+test("a ghost draws as a new card with the proposed tag", () => {
+  const map = buildMap([
+    { type: "added", id: "g", kind: "card", title: "G", why: "w", parent: "what" },
+  ]);
+  const html = hero(map, "g");
+  expect(html).toContain("data-ghost");
+  expect(html).toContain('data-tag="proposed"');
+  expect(html).toContain('data-accept="ghost"');
+});
