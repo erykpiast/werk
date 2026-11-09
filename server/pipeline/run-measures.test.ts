@@ -122,10 +122,8 @@ test("a base of zero passes flags nothing and prints no percent", () => {
 });
 
 test("the measures fold the board and the pipeline logs, scoped to the builds of a run", () => {
-  const ticket = (id: string, column: string, overBudget?: { build: string }) => [
-    id,
-    { id, column, archived: false, ...(overBudget ? { overBudget } : {}) },
-  ];
+  const ticket = (id: string, column: string, overBudget?: { build: string }) =>
+    [id, { id, column, archived: false, ...(overBudget ? { overBudget } : {}) }] as const;
   const board = {
     tickets: new Map([
       ticket("app/1", "done", { build: "b1" }),

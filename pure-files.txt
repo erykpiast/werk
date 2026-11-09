@@ -140,3 +140,6 @@ server/board/log-line.ts
 server/board/ticket-detail.ts
 server/pipeline/small-gap.ts
 server/ticket/follow-up-text.ts
+server/board/events/gate-opened.ts
+server/pipeline/run-measures.ts
+server/pipeline/run-digest.ts

@@ -170,11 +170,10 @@ describe("run", () => {
     const gates = events().filter((e) => e.type === "gate_opened");
     expect(gates).toHaveLength(1);
     expect(gates[0]).toMatchObject({ gate: "G2", subtree: "app" });
-    const sections = (gates[0]?.sections as { title: string; lines: string[] }[]).map(
-      (x) => x.title,
-    );
+    const digest = (gates[0]?.sections ?? []) as { title: string; lines: string[] }[];
+    const sections = digest.map((x) => x.title);
     expect(sections).toEqual([...DIGEST_TITLES]);
-    const text = (gates[0]?.sections as { lines: string[] }[]).flatMap((x) => x.lines);
+    const text = digest.flatMap((x) => x.lines);
     expect(text).toContain("arbiter: 0 starts (gap 0, dispute 0)");
     expect(text.some((line) => line.startsWith("app/1: 1 pass, $"))).toBe(true);
     expect(run.out).toContain("main line red: 0 of 0 checks (base 0 of 0, held-out 0 of 0)");
