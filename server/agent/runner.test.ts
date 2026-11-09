@@ -293,7 +293,15 @@ describe("the overseer in the runner", () => {
       },
     };
     write({ grader: { replies: [[use, { sleep: 700 }, done, { event: result }]] } });
-    const run = await start("grader", { baseEnv: { ...base(), WERK_SILENCE_MS: "300" } });
+    // The call's process keeps using CPU, so the in-flight check finds it working.
+    let cpu = 0;
+    const run = await start("grader", {
+      baseEnv: { ...base(), WERK_SILENCE_MS: "300" },
+      probe: async () => {
+        cpu += 10;
+        return { ok: true, procs: [{ pid: 1, ppid: 0, cpuMs: cpu }] };
+      },
+    });
     expect(run.cancelled).toBeUndefined();
   });
 
@@ -304,5 +312,166 @@ describe("the overseer in the runner", () => {
     const env = { ...base(), WERK_SILENCE_MS: "300", WERK_SILENCE_BINDER_MS: "5000" };
     const run = await start("binder", { baseEnv: env });
     expect(run.cancelled).toBeUndefined();
+  });
+});
+
+describe("the overseer in-flight, loop and cap checks", () => {
+  const call = (id: string) => ({
+    event: {
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: "x" } }] },
+    },
+  });
+  const done = (id: string) => ({
+    event: {
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] },
+    },
+  });
+  const write = (roles: object) => writeFileSync(script, JSON.stringify({ roles }));
+  const records = () =>
+    existsSync(`${script}.launches.jsonl`)
+      ? readFileSync(`${script}.launches.jsonl`, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : [];
+  const acts = (path: string) =>
+    readFileSync(path, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(JSON.parse(l).line))
+      .filter((e) => e.type === "werk_overseer");
+  const env = (extra: Record<string, string>) => ({ ...base(), WERK_SILENCE_MS: "300", ...extra });
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const hung = { grader: { replies: [[call("t1")]], hang: true } };
+
+  /** Runs a hung session; `watch` sees the live agent and ends it when it has seen enough. */
+  const hungRun = (
+    extra: Record<string, unknown>,
+    watch: (stop: () => void) => Promise<void>,
+    role: "grader" | "builder" = "grader",
+  ) => {
+    let agent: { stop: () => void } | undefined;
+    const run = start(role, { onStart: (a: { stop: () => void }) => (agent = a), ...extra });
+    void watch(() => agent?.stop());
+    return run;
+  };
+
+  test("a call whose process uses no CPU and prints nothing for the silence limit is cancelled, and the agent gets the evidence", async () => {
+    write(hung);
+    const killed: number[] = [];
+    const run = await hungRun(
+      {
+        baseEnv: env({}),
+        probe: async () => ({ ok: true, procs: [{ pid: 4242, ppid: 1, cpuMs: 100 }] }),
+        kill: (pid: number) => killed.push(pid),
+      },
+      async (stop) => {
+        for (let i = 0; i < 100 && !records().some((r) => r.text?.includes("cancelled")); i++) {
+          await sleep(50);
+        }
+        stop();
+      },
+    );
+    expect(killed[0]).toBe(4242);
+    expect(run.cancelled).toBeUndefined();
+    expect(acts(run.logPath).map((a) => a.act)).toContain("cancel_call");
+    const message = records().find((r) => r.type === "message" && r.text.includes("cancelled"));
+    expect(message.text).toContain("4242");
+  });
+
+  test("a call whose process keeps using CPU is not cancelled", async () => {
+    write(hung);
+    let cpu = 0;
+    const killed: number[] = [];
+    const run = await hungRun(
+      {
+        baseEnv: env({}),
+        probe: async () => {
+          cpu += 50;
+          return { ok: true, procs: [{ pid: 4242, ppid: 1, cpuMs: cpu }] };
+        },
+        kill: (pid: number) => killed.push(pid),
+      },
+      async (stop) => {
+        await sleep(1000);
+        stop();
+      },
+    );
+    expect(killed).toEqual([]);
+    expect(acts(run.logPath).map((a) => a.act)).not.toContain("cancel_call");
+  });
+
+  test("a failed probe cancels nothing and is counted", async () => {
+    write(hung);
+    const killed: number[] = [];
+    const run = await hungRun(
+      { baseEnv: env({}), probe: async () => ({ ok: false }), kill: (p: number) => killed.push(p) },
+      async (stop) => {
+        await sleep(1000);
+        stop();
+      },
+    );
+    expect(killed).toEqual([]);
+    expect(run.cancelled).toBeUndefined();
+    const all = acts(run.logPath);
+    expect(all.filter((a) => a.act === "probe_failed").length).toBeGreaterThan(0);
+    const counted = all.find((a) => a.act === "samples");
+    expect(counted.failed).toBe(counted.samples);
+  });
+
+  test("a frozen call with no process of its own cancels the session", async () => {
+    write(hung);
+    const run = await hungRun(
+      { baseEnv: env({}), probe: async () => ({ ok: true, procs: [] }) },
+      async () => {},
+    );
+    expect(run.cancelled).toBe("frozen");
+  });
+
+  const loopVerdict = (v: unknown) => ({ event: { type: "result", result: JSON.stringify(v) } });
+  const sessionScript = (verdict: object[]) => ({
+    builder: { replies: [[call("t1"), done("t1")]], hang: true },
+    classifier: { replies: [verdict] },
+  });
+  const loopEnv = (extra: Record<string, string>) =>
+    env({ WERK_SILENCE_MS: "60000", WERK_LOOP_MS: "100", ...extra });
+
+  test("a session the classifier calls looping is cancelled with the reason", async () => {
+    write(sessionScript([loopVerdict({ verdict: "looping", reason: "same edit again" })]));
+    const run = await hungRun({ baseEnv: loopEnv({}) }, async () => {}, "builder");
+    expect(run.cancelled).toBe("loop");
+    expect(run.loopReason).toBe("same edit again");
+    const prompt = records().find((r) => r.type === "message" && r.role === "classifier");
+    expect(prompt.text).toContain("Bash");
+  });
+
+  test("a session judged not looping runs past its cap and ends at four times the cap", async () => {
+    write(sessionScript([loopVerdict({ verdict: "not_looping", reason: "moves" })]));
+    const began = Date.now();
+    const run = await hungRun(
+      { baseEnv: loopEnv({ WERK_CAP_MS: "500" }) },
+      async () => {},
+      "builder",
+    );
+    const elapsed = Date.now() - began;
+    expect(run.cancelled).toBe("cap");
+    expect(acts(run.logPath).filter((a) => a.act === "extend")).toHaveLength(3);
+    expect(elapsed).toBeGreaterThanOrEqual(2000);
+    expect(elapsed).toBeLessThan(3500);
+  });
+
+  test("a session with no verdict ends at the cap", async () => {
+    write(sessionScript([{ event: { type: "assistant" } }]));
+    const began = Date.now();
+    const run = await hungRun(
+      { baseEnv: loopEnv({ WERK_CAP_MS: "500" }) },
+      async () => {},
+      "builder",
+    );
+    expect(run.cancelled).toBe("cap");
+    expect(acts(run.logPath).filter((a) => a.act === "extend")).toEqual([]);
+    expect(Date.now() - began).toBeLessThan(1500);
   });
 });
