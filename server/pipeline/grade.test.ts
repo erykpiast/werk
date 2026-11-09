@@ -273,3 +273,17 @@ test("a later grade's prompt lists the failed and passed lines, and a long diff 
   expect(prompt).toContain("the diff is cut here");
   expect(prompt).not.toContain("Name each choice");
 });
+
+test("a waive ruling passes a failed line unless the grader marks a regression", async () => {
+  const { applyRulings } = await import("./grade");
+  const line = { id: "c1", label: "l", score: 2, gap: "g", pass: false };
+  const ruling = { ticket: "t", build: "b", line: "c1", ruling: "waive" as const, reason: "ok" };
+  const grade = { lines: [line], missing: [], advice: [] };
+  expect(applyRulings(grade, [ruling], "t").lines[0]).toMatchObject({ pass: true });
+  expect(applyRulings(grade, [ruling], "other").lines[0]).toMatchObject({ pass: false });
+  const regression = { ...grade, lines: [{ ...line, regression: true }] };
+  expect(applyRulings(regression, [ruling], "t").lines[0]).toMatchObject({ pass: false });
+  expect(applyRulings(grade, [{ ...ruling, ruling: "uphold" }], "t").lines[0]).toMatchObject({
+    pass: false,
+  });
+});

@@ -25,8 +25,8 @@ const PROJECT_ROLES: Role[] = ["builder", "run-review"];
 /** The roles that write to the map, so they get the agent instructions. */
 const WRITER_ROLES: Role[] = ["builder", "run-review"];
 
-/** A judge reads a diff and the code, and changes nothing. */
-const JUDGE_ROLES: Role[] = ["grader", "reviewer"];
+/** A judge reads a diff and the code, and changes nothing. The arbiter reads like a judge. */
+const JUDGE_ROLES: Role[] = ["grader", "reviewer", "arbiter"];
 
 /** The calls a judge may make. Every other call is refused by the agent runtime. */
 export const JUDGE_TOOLS = [

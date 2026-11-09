@@ -2,7 +2,14 @@
 // turns a verdict into a pass or a fail. See #pipe-grader, #pipe-grader-converge, #build-judge-reask,
 // #build-judge-scope-text and #build-findings-ledger.
 // Pure: it builds the prompt text and reads the reply text. The grader session is in grader.ts.
-import type { BoardDecision, BoardGrade, BoardGradeLine, BoardState } from "../board/fold";
+import type {
+  BoardDecision,
+  BoardGrade,
+  BoardGradeLine,
+  BoardRuling,
+  BoardState,
+  GapDecision,
+} from "../board/fold";
 import type { MapState, Obligation } from "../map/fold";
 import { parseTicket } from "../ticket/parse";
 import { type BriefCard, failureText } from "./brief";
@@ -16,7 +23,32 @@ export type LineKind = "delivery" | "contradiction" | "scope";
 export type GradeLine = { id: string; kind: LineKind; label: string };
 
 /** A line as the grader's reply gives it. */
-export type Verdict = { id: string; score: number; gap: string; regression: boolean };
+export type Verdict = {
+  id: string;
+  score: number;
+  gap: string;
+  regression: boolean;
+  decision?: GapDecision;
+};
+
+/** The gap's question and options, read from a verdict's `decision`; undefined when it holds none. */
+export function readGapDecision(value: unknown): GapDecision | undefined {
+  const { question, options } = (value ?? {}) as { question?: unknown; options?: unknown };
+  if (typeof question !== "string" || question.trim() === "" || !Array.isArray(options)) {
+    return undefined;
+  }
+  const read: GapDecision["options"] = [];
+  for (const item of options) {
+    const { label, why, recommended } = (item ?? {}) as Record<string, unknown>;
+    if (typeof label !== "string" || label.trim() === "") continue;
+    read.push({
+      label: label.trim(),
+      ...(typeof why === "string" && why.trim() !== "" ? { why: why.trim() } : {}),
+      ...(recommended === true ? { recommended: true } : {}),
+    });
+  }
+  return read.length === 0 ? undefined : { question: question.trim(), options: read };
+}
 
 /** A score of this or more passes. */
 export const PASS_SCORE = 3;
@@ -117,15 +149,17 @@ export function parseReply(reply: string | undefined, wanted: string[]): ParsedR
   if (!Array.isArray(raw)) return undefined;
   const verdicts: Verdict[] = [];
   for (const item of raw) {
-    const { line, score, gap, regression } = (item ?? {}) as Record<string, unknown>;
+    const { line, score, gap, regression, decision } = (item ?? {}) as Record<string, unknown>;
     if (typeof line !== "string" || !wanted.includes(line)) continue;
     if (verdicts.some((v) => v.id === line)) continue;
     if (!Number.isInteger(score) || (score as number) < 1 || (score as number) > 5) continue;
+    const needed = readGapDecision(decision);
     verdicts.push({
       id: line,
       score: score as number,
       gap: typeof gap === "string" ? gap.trim() : "",
       regression: regression === true,
+      ...(needed ? { decision: needed } : {}),
     });
   }
   const adviceRaw = (data as { advice?: unknown }).advice;
@@ -163,6 +197,7 @@ export function settle(
       gap: verdict.gap === "" && !pass ? "the grader named no gap" : verdict.gap,
       pass,
       ...(verdict.regression ? { regression: true } : {}),
+      ...(verdict.decision && !pass ? { decision: verdict.decision } : {}),
     });
   }
   return settled;
@@ -183,12 +218,38 @@ export function lastGradeOf(board: BoardState, ticketId: string): GradedLine[] {
   return [];
 }
 
-/** The text of a failed grade for the next brief: each failed line with its gap. */
-export function gradeFailureText(grade: Grade): string {
-  const lines = failedLines(grade).map(
-    (l) =>
-      `- ${l.id} "${l.label}" scored ${l.score}${l.regression ? " (regression)" : ""}: ${l.gap}`,
-  );
+/** The latest ruling on a line of a ticket, or undefined when the arbiter judged none. */
+export function rulingOf(
+  rulings: BoardRuling[],
+  ticket: string,
+  line: string,
+): BoardRuling | undefined {
+  return rulings.filter((r) => r.ticket === ticket && r.line === line).at(-1);
+}
+
+/**
+ * Lays the arbiter's waivers over a grade: a failed line with a waive ruling passes, unless the grader
+ * marks it a regression. The ruling binds this build and every later one. See #build-dispute.
+ */
+export function applyRulings(grade: Grade, rulings: BoardRuling[], ticket: string): Grade {
+  return {
+    ...grade,
+    lines: grade.lines.map((line) => {
+      if (line.pass || line.regression) return line;
+      const ruling = rulingOf(rulings, ticket, line.id);
+      if (ruling?.ruling !== "waive") return line;
+      return { ...line, pass: true, gap: `waived by the arbiter: ${ruling.reason}` };
+    }),
+  };
+}
+
+/** The text of a failed grade for the next brief: each failed line with its gap and any upheld ruling. */
+export function gradeFailureText(grade: Grade, upheld: BoardRuling[] = []): string {
+  const lines = failedLines(grade).map((l) => {
+    const ruling = upheld.filter((r) => r.line === l.id && r.ruling === "uphold").at(-1);
+    const note = ruling ? ` The arbiter upheld this finding: ${ruling.reason}. Fix it.` : "";
+    return `- ${l.id} "${l.label}" scored ${l.score}${l.regression ? " (regression)" : ""}: ${l.gap}${note}`;
+  });
   return failureText("the grader failed these lines; fix each gap", lines.join("\n"));
 }
 
@@ -218,6 +279,8 @@ export type PromptInput = {
   wantsAdvice: boolean;
   /** The lines that this answer must cover. */
   lines: GradeLine[];
+  /** The arbiter's rulings on this ticket's lines; a waived line must not be failed again. */
+  rulings?: BoardRuling[];
   /** The grade before this one, as each line stood. Empty at the first grade of a ticket. */
   earlier: GradedLine[];
 };
@@ -250,6 +313,13 @@ function earlierText(earlier: GradedLine[]): string {
   ].join("\n");
 }
 
+function rulingsText(rulings: BoardRuling[]): string {
+  return [
+    "The arbiter ruled on these lines. A waived line passes unless you mark it a regression. An upheld finding stays open.",
+    ...rulings.map((r) => `- ${r.line} ${r.ruling === "waive" ? "waived" : "upheld"}: ${r.reason}`),
+  ].join("\n");
+}
+
 /** The prompt of one grader session. */
 export function gradePrompt(input: PromptInput): string {
   const diff =
@@ -274,8 +344,11 @@ export function gradePrompt(input: PromptInput): string {
     `## Decisions made during this run\n\nHold to each as if it were a decided card.\n\n${input.decisions.length > 0 ? input.decisions.map((d) => `- ${d.id}: ${d.rule} ${d.why}`).join("\n") : "None."}`,
     `## Obligation record\n\n${input.obligation}${input.wantsAdvice ? "\n\nThe record says no new decision. Name each choice in the diff that no named card gives, in the advice list. Advice fails nothing." : ""}`,
     `## Earlier grade\n\n${earlierText(input.earlier)}`,
+    ...(input.rulings && input.rulings.length > 0
+      ? [`## Rulings of the arbiter\n\n${rulingsText(input.rulings)}`]
+      : []),
     `## Lines\n\n${lines.join("\n")}`,
-    `## Reply\n\nReply with one JSON object and nothing else:\n\n{"verdicts":[{"line":"<line id>","score":<1 to 5>,"gap":"<the gap, empty when the line passes>","regression":<true or false>}],"advice":["<an unrecorded choice>"]}\n\nGive one verdict for every line under Lines.`,
+    `## Reply\n\nReply with one JSON object and nothing else:\n\n{"verdicts":[{"line":"<line id>","score":<1 to 5>,"gap":"<the gap, empty when the line passes>","regression":<true or false>,"decision":<optional>}],"advice":["<an unrecorded choice>"]}\n\nGive one verdict for every line under Lines.\n\nWhen a gap exists because no card, no decision and no criterion says what the product should do, and the builder cannot settle it from the code, add "decision":{"question":"<the question>","options":[{"label":"<answer>","why":"<what it gives>","recommended":<true on the answer you recommend>}]} to that verdict. List at least two answers. Add it for no other gap.`,
   ];
   return `${parts.join("\n\n")}\n`;
 }

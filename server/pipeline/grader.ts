@@ -1,7 +1,7 @@
 // Runs the grader of a green pass: one read-only session over the diff, and one more for the lines it
 // left out. See #pipe-grader, #build-judge-reask and #pipe-judge-read-only.
 import { type RunRequest, replyText, runAgent } from "../agent/runner";
-import type { BoardDecision } from "../board/fold";
+import type { BoardDecision, BoardRuling } from "../board/fold";
 import type { BriefCard } from "./brief";
 import { readMainLine, runGit } from "./git";
 import {
@@ -30,6 +30,8 @@ export type GradeRequest = {
   obligation: string;
   wantsAdvice: boolean;
   lines: GradeLine[];
+  /** The arbiter's rulings on this ticket's lines. */
+  rulings?: BoardRuling[];
   /** The grade before this one, as each line stands. */
   earlier: GradedLine[];
   baseEnv?: RunRequest["baseEnv"];

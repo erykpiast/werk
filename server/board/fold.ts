@@ -36,6 +36,12 @@ export type BoardState = {
   passLog?: BoardPass[];
   /** Every builder decision of the run, in the order recorded. See #build-agent-decisions. */
   decisions?: BoardDecision[];
+  /** Every cause a builder named for the last failure of a build. See #build-dispute. */
+  causes?: BoardCause[];
+  /** Every ruling of the arbiter on a disputed finding. See #build-dispute. */
+  rulings?: BoardRuling[];
+  /** Every question the arbiter could not rank, kept for the digest. See #build-arbiter. */
+  questions?: BoardQuestion[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
 };
@@ -54,6 +60,34 @@ export type BoardPass = {
   /** The cause the builder named; kept, never read. */
   hint?: string;
   at?: string;
+};
+
+/** The cause a builder named for the last failure: a false finding or a gap in the spec. */
+export type BoardCause = {
+  ticket: string;
+  build: string;
+  cause: string;
+  reason: string;
+  /** The grade lines the cause is about; empty means every line that failed. */
+  lines: string[];
+};
+
+/** The arbiter's ruling on one grade line the builder disputed. */
+export type BoardRuling = {
+  ticket: string;
+  build: string;
+  line: string;
+  ruling: "waive" | "uphold";
+  reason: string;
+};
+
+/** A question that no option could answer; the build ended on it. */
+export type BoardQuestion = {
+  ticket: string;
+  build: string;
+  question: string;
+  options: { label: string; why?: string }[];
+  reason: string;
 };
 
 /** One decision a builder recorded: its id is the ticket and a number, such as `app/1 d2`. */
@@ -96,6 +130,14 @@ export type BoardGradeLine = {
   pass: boolean;
   /** Set when the grader flagged the line as a regression. */
   regression?: boolean;
+  /** Set when the gap needs a decision: the question and the answers the grader sees. */
+  decision?: GapDecision;
+};
+
+/** A gap that needs a decision: the question and the options, one of them perhaps recommended. */
+export type GapDecision = {
+  question: string;
+  options: { label: string; why?: string; recommended?: boolean }[];
 };
 
 /** The grade of one pass: the lines that got a verdict, and the ids that got none. */

@@ -79,7 +79,12 @@ const review = (...findings: object[]) => [
 ];
 const clean = Array.from({ length: 8 }, () => review());
 
-function builder(replies: object[][], grader: object[][] = passing, reviewer: object[][] = clean) {
+function builder(
+  replies: object[][],
+  grader: object[][] = passing,
+  reviewer: object[][] = clean,
+  arbiter: object[][] = [],
+) {
   writeFileSync(
     script,
     JSON.stringify({
@@ -87,6 +92,7 @@ function builder(replies: object[][], grader: object[][] = passing, reviewer: ob
         builder: { replies },
         grader: { replies: grader },
         reviewer: { replies: reviewer },
+        arbiter: { replies: arbiter },
       },
     }),
   );
@@ -725,5 +731,159 @@ describe("the failure class and the cap", () => {
     expect(run.code).toBe(1);
     expect(run.out).toContain("after 1 pass(es)");
     expect(run.out).toContain("retry cap (3)");
+  });
+});
+
+const answer = (data: object) => [{ event: { ...result, result: JSON.stringify(data) } }];
+const SORT = {
+  question: "How is the list sorted?",
+  options: [
+    { label: "by date", why: "newest first" },
+    { label: "by name", why: "stable", recommended: true },
+  ],
+};
+const needsDecision = grade(
+  { ...verdict("c1", 2, "no card says the sort order"), decision: SORT },
+  verdict("scope", 5),
+);
+const decidedByName = answer({
+  verdict: "decided",
+  chosen: "by name",
+  rule: "Sort the list by name.",
+  why: "the recommended option",
+  review: "a person wants dates",
+  refines: "a",
+});
+const arbiterSteps = () =>
+  boardText()
+    .split("\n")
+    .concat(readFileSync(join(project.dir, ".werk", "pipeline.jsonl"), "utf8").split("\n"))
+    .filter((l) => l.includes('"step":"arbiter"') && l.includes("step_started"))
+    .map((l) => JSON.parse(l));
+const boardEvents = (type: string) =>
+  boardText()
+    .split("\n")
+    .filter((l) => l.includes(`"type":"${type}"`))
+    .map((l) => JSON.parse(l));
+const arbiterLaunches = () => launches().filter((l) => l.type === "launch" && l.role === "arbiter");
+const causeCommand = (cause: string, line = "c1") =>
+  `werk cause app/1 --cause "${cause}" --line ${line} --reason "the card allows it"`;
+
+describe("the arbiter", () => {
+  test("a gap that needs a decision starts the arbiter, the next brief holds its decision, and no cap is spent", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n")), reply()], [needsDecision, PASS], clean, [
+      decidedByName,
+    ]);
+    const run = project.run(["build", "app/1", "--cap", "1"]);
+    expect(run.code).toBe(0);
+    expect(builderMessages()[1]?.text).toContain("app/1 d1: Sort the list by name.");
+    expect(builderMessages()[1]?.text).toContain("The arbiter answered");
+    const [first] = passRecords();
+    expect(first).toMatchObject({ result: "red", class: "person-gap" });
+    expect(arbiterSteps().map((s) => s.cause)).toEqual(["gap"]);
+    expect(boardEvents("decision_recorded")[0]).toMatchObject({ chosen: 1, actor: "arbiter" });
+  });
+
+  test("an arbiter that finds no option to rank ends the build and keeps the question on the board", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))], [needsDecision], clean, [
+      answer({ verdict: "blocked", reason: "the choice needs an account that does not exist" }),
+    ]);
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("no option can be ranked");
+    expect(builderMessages()).toHaveLength(1);
+    expect(await column()).toBe("ready");
+    expect(boardEvents("question_kept")[0]).toMatchObject({
+      question: SORT.question,
+      reason: "the choice needs an account that does not exist",
+    });
+    expect(boardEvents("build_ended")[0]).toMatchObject({ result: "question" });
+  });
+
+  test("an arbiter that cannot answer twice leaves the first named option standing", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n")), reply()], [needsDecision, PASS], clean, [
+      answer({ verdict: "decided", chosen: "by size" }),
+      answer({ nonsense: true }),
+    ]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(arbiterLaunches()).toHaveLength(2);
+    expect(boardEvents("decision_recorded")[0]).toMatchObject({ chosen: 0 });
+  });
+
+  test("a finding disputed twice and waived does not fail the next pass", async () => {
+    await setUp();
+    const stillFails = grade(verdict("c1", 2, "no newline test"), verdict("scope", 5));
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply({ run: { command: causeCommand("false finding") } })],
+      [stillFails, stillFails],
+      clean,
+      [answer({ ruling: "waive", reason: "the criterion asks for no such test" })],
+    );
+    const run = project.run(["build", "app/1", "--cap", "2"]);
+    expect(run.code).toBe(0);
+    expect(arbiterSteps().map((s) => s.cause)).toEqual(["dispute"]);
+    expect(boardEvents("ruling_recorded")[0]).toMatchObject({ line: "c1", ruling: "waive" });
+    const [, second] = passRecords();
+    expect(second.result).toBe("green");
+    expect(second.grade.lines.find((l: { id: string }) => l.id === "c1")).toMatchObject({
+      pass: true,
+    });
+  });
+
+  test("an upheld finding stays, and the next pass is told so", async () => {
+    await setUp();
+    const stillFails = grade(verdict("c1", 2, "no newline test"), verdict("scope", 5));
+    builder(
+      [
+        reply(edit("ok.txt", "yes\n")),
+        reply({ run: { command: causeCommand("false finding") } }),
+        reply(),
+      ],
+      [stillFails, stillFails, PASS],
+      clean,
+      [answer({ ruling: "uphold", reason: "the grader reads the criterion right" })],
+    );
+    expect(project.run(["build", "app/1", "--cap", "3"]).code).toBe(0);
+    expect(builderMessages()[2]?.text).toContain("The arbiter upheld this finding");
+    expect(arbiterLaunches()).toHaveLength(1);
+  });
+
+  test("a finding the grader fails once after the dispute, with no earlier failure, goes to no arbiter", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply({ run: { command: causeCommand("false finding") } })],
+      [PASS, PASS],
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(arbiterLaunches()).toHaveLength(0);
+  });
+
+  test("findings in one area on two passes in a row make the next pass a decision pass", async () => {
+    await setUp();
+    const fails = grade(verdict("c1", 2, "still wrong"), verdict("scope", 5));
+    builder(
+      [reply(edit("ok.txt", "1\n")), reply(edit("a.txt", "2\n")), reply(edit("a.txt", "3\n"))],
+      [fails, fails, PASS],
+    );
+    expect(project.run(["build", "app/1", "--cap", "4"]).code).toBe(0);
+    const [first, second, third] = builderMessages();
+    expect(first?.text).not.toContain("decision pass");
+    expect(second?.text).not.toContain("This is a decision pass");
+    expect(third?.text).toContain("This is a decision pass");
+  });
+
+  test("a pass whose last failure was named a spec gap is followed by a decision pass", async () => {
+    await setUp();
+    builder([
+      reply(),
+      reply({ run: { command: causeCommand("spec gap") } }),
+      reply(edit("ok.txt", "y\n")),
+    ]);
+    expect(project.run(["build", "app/1", "--cap", "4"]).code).toBe(0);
+    expect(builderMessages()[2]?.text).toContain("This is a decision pass");
+    expect(builderMessages()[1]?.text).not.toContain("This is a decision pass");
   });
 });

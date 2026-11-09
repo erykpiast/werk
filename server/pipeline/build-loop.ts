@@ -3,11 +3,14 @@
 // #build-implement and #build-column-live.
 import { join } from "node:path";
 import { runAgent } from "../agent/runner";
+import type { BoardCause, GapDecision } from "../board/fold";
 import { openBoard } from "../board/store";
 import type { MapState } from "../map/fold";
 import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
+import { disputedLines, disputePrompt, gapPrompt, sameAreaTwice } from "./arbiter";
+import { answerGap, ruleDispute } from "./arbiter-run";
 import { baseResult } from "./baseline";
 import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
@@ -17,6 +20,7 @@ import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
 import {
+  applyRulings,
   carry,
   closureCards,
   criteriaOf,
@@ -26,7 +30,7 @@ import {
   lastGradeOf,
   obligationRecord,
 } from "./grade";
-import { gradeCandidate } from "./grader";
+import { diffOf, gradeCandidate } from "./grader";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { blockingFindings, type Finding, REVIEW_LIMIT, reviewFailureText } from "./review";
@@ -47,7 +51,7 @@ export type BuildRequest = {
 };
 
 export type BuildOutcome = {
-  result: "green" | "capped" | "broken" | "archived";
+  result: "green" | "capped" | "broken" | "archived" | "question";
   reason: string;
   branch?: string;
   passes: number;
@@ -149,6 +153,10 @@ async function runBuilderLoop(
   // True when the last counted failure repeated an earlier one; the next brief says so.
   let repeats = false;
   let agentFactsOfPass: { silent?: boolean; looping?: boolean } = {};
+  // The causes the builder named in the pass that just ended. See #build-dispute.
+  let named: BoardCause[] = [];
+  // True when the last pass named a spec gap: the next pass is a decision pass.
+  let specGapNamed = false;
   const ticketPassLog = () => {
     const folded = board.read().board;
     return ticketPasses(folded.passLog ?? [], ticketId, folded.tickets.get(ticketId)?.capResetAt);
@@ -219,6 +227,7 @@ async function runBuilderLoop(
       { ticket: ticketId, red: facts.red, now: at },
     );
     const { class: failureClass } = classify({ ...facts, elsewhere, ...agentFactsOfPass });
+    const hint = named.map((c) => c.cause).join(", ");
     board.write([
       {
         type: "pass_recorded",
@@ -226,6 +235,7 @@ async function runBuilderLoop(
         pass: passes,
         result: "red",
         ...extra,
+        ...(hint === "" ? {} : { hint }),
         class: failureClass,
         fingerprint: { tree: (await treeOf(worktree)) ?? commit, red: facts.red },
         commit,
@@ -243,11 +253,34 @@ async function runBuilderLoop(
       passes,
     };
   };
+  /** Keeps a question no option could answer on the board and ends the build on it. See #build-arbiter. */
+  const keepQuestion = (gap: GapDecision, why: string): BuildOutcome => {
+    board.write([
+      {
+        type: "question_kept",
+        id: ticketId,
+        build: buildId,
+        question: gap.question,
+        options: gap.options.map(({ label, why: reason }) => ({
+          label,
+          ...(reason ? { why: reason } : {}),
+        })),
+        reason: why,
+      },
+    ]);
+    return {
+      result: "question",
+      reason: `no option can be ranked: ${gap.question} (${why})`,
+      branch: worktree.branch,
+      passes,
+    };
+  };
   try {
     for (;;) {
       passes += 1;
       if (archived || isArchived()) return stopped();
       const folded = map.read().map;
+      const ofBuild = ticketPassLog().records.filter((r) => r.build === buildId);
       const prompt = buildBrief({
         ticketText: request.ticketText,
         storyLines: stories,
@@ -260,7 +293,11 @@ async function runBuilderLoop(
         ports,
         failure,
         repeats,
+        decisionPass:
+          specGapNamed ||
+          sameAreaTwice(ofBuild.map((r) => ({ result: r.result, red: r.fingerprint?.red }))),
       });
+      const causesBefore = board.read().board.causes?.length ?? 0;
       const session = await runAgent({
         role: "builder",
         cwd: worktree.path,
@@ -281,6 +318,10 @@ async function runBuilderLoop(
       });
 
       live = undefined;
+      named = (board.read().board.causes ?? [])
+        .slice(causesBefore)
+        .filter((c) => c.ticket === ticketId && c.build === buildId);
+      specGapNamed = named.some((c) => c.cause === "spec gap");
       agentFactsOfPass = {
         silent: session.cancelled === "silence" || session.cancelled === "frozen",
         looping: session.cancelled === "loop",
@@ -369,6 +410,8 @@ async function runBuilderLoop(
         // The checks are green, so a read-only grader scores the diff. See #pipe-grader.
         const folded = map.read().map;
         const closure = closureCards(folded, cited);
+        const rulingsOfTicket = () =>
+          (board.read().board.rulings ?? []).filter((r) => r.ticket === ticketId);
         const graded = await gradeCandidate({
           worktree,
           mapDir: map.dir,
@@ -385,6 +428,7 @@ async function runBuilderLoop(
           ),
           wantsAdvice: folded.obligations?.[obligation]?.closed?.how === "followed",
           lines: gradeLines(criteria, closure),
+          rulings: rulingsOfTicket(),
           earlier,
           baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
           onStart(agent) {
@@ -405,7 +449,55 @@ async function runBuilderLoop(
           if (ended) return ended;
           continue;
         }
-        const failed = graded.grade.lines.filter((line) => !line.pass);
+        // A waived line fails no more; a line the builder disputed and the grader holds again goes to the arbiter.
+        let grade = applyRulings(graded.grade, rulingsOfTicket(), ticketId);
+        const arbiterAsk = {
+          worktree,
+          mapDir: map.dir,
+          run: buildId,
+          baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
+          onStart(agent: { stop: () => void }) {
+            live = agent;
+            if (archived) agent.stop();
+          },
+        };
+        const decisionsNow = () => board.read().board.decisions ?? [];
+        const disputes = disputedLines({
+          named,
+          failedNow: grade.lines.filter((l) => !l.pass),
+          failedBefore: earlier.filter((l) => !l.pass).map((l) => l.id),
+          ruled: rulingsOfTicket().map((r) => r.line),
+        });
+        for (const { line, cause } of disputes) {
+          const answer = await ruleDispute(
+            arbiterAsk,
+            disputePrompt({
+              ticketText: request.ticketText,
+              closure,
+              decisions: decisionsNow(),
+              line,
+              cause,
+              diff: (await diffOf(worktree)) ?? "",
+            }),
+          );
+          live = undefined;
+          if (archived || isArchived()) return stopped(commit.commit);
+          board.write([
+            {
+              type: "ruling_recorded",
+              id: ticketId,
+              build: buildId,
+              line: line.id,
+              ruling: answer?.ruling ?? "uphold",
+              reason: answer?.reason ?? "the arbiter gave no ruling, so the finding stays",
+            },
+          ]);
+        }
+        if (disputes.length > 0) grade = applyRulings(grade, rulingsOfTicket(), ticketId);
+        const failed = grade.lines.filter((line) => !line.pass);
+        const gaps = failed.flatMap((line) =>
+          line.decision ? [{ line, gap: line.decision }] : [],
+        );
         // One reviewer reads a candidate whose checks and grade are green, at most twice per build.
         let review: Finding[] | undefined;
         if (failed.length === 0 && reviews < REVIEW_LIMIT) {
@@ -432,10 +524,10 @@ async function runBuilderLoop(
             : blocking.length > 0
               ? { cause: "review" }
               : {}),
-          grade: graded.grade,
+          grade,
           ...(review ? { review: { findings: review } } : {}),
         };
-        earlier = carry(earlier, graded.grade);
+        earlier = carry(earlier, grade);
         if (failed.length === 0 && blocking.length === 0) {
           board.write([
             {
@@ -456,11 +548,14 @@ async function runBuilderLoop(
           };
         }
         failure =
-          blocking.length > 0 ? reviewFailureText(review ?? []) : gradeFailureText(graded.grade);
+          blocking.length > 0
+            ? reviewFailureText(review ?? [])
+            : gradeFailureText(grade, rulingsOfTicket());
         const ended = await redPass(
           commit.commit,
           {
             judge: true,
+            personGap: gaps.length > 0,
             masked: masked.length > 0,
             red: redIds({
               gradeLines: failed.map((l) => l.id),
@@ -470,6 +565,46 @@ async function runBuilderLoop(
           record,
         );
         if (ended) return ended;
+        // An arbiter answers each gap before the next pass; its pass costs the ticket nothing.
+        const answered: string[] = [];
+        const cards = [...new Set([...cited, ...closure.map((c) => c.id)])];
+        for (const { line, gap } of gaps) {
+          const answer = await answerGap(
+            arbiterAsk,
+            gapPrompt({
+              ticketText: request.ticketText,
+              closure,
+              decisions: decisionsNow(),
+              gap,
+              line,
+            }),
+            gap,
+            cards,
+          );
+          live = undefined;
+          if (archived || isArchived()) return stopped(commit.commit);
+          if (answer.kind === "blocked") return keepQuestion(gap, answer.reason);
+          board.write([
+            {
+              type: "decision_recorded",
+              id: ticketId,
+              build: buildId,
+              question: gap.question,
+              options: gap.options.map(({ label, why }) => ({ label, ...(why ? { why } : {}) })),
+              chosen: answer.chosen,
+              rule: answer.rule,
+              why: answer.why,
+              review: answer.review,
+              refines: answer.refines || "build-arbiter",
+              basis: answer.basis,
+              actor: "arbiter",
+            },
+          ]);
+          answered.push(`- ${decisionsNow().at(-1)?.id}: ${answer.rule} (line ${line.id})`);
+        }
+        if (answered.length > 0) {
+          failure = `${failure}\n\nThe arbiter answered each question that needs a decision. Build on these decisions:\n${answered.join("\n")}`;
+        }
       }
     }
   } finally {
