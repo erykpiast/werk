@@ -169,3 +169,140 @@ describe("runAgent", () => {
     expect(steps[0]?.result).toBe("ok");
   });
 });
+
+describe("the overseer in the runner", () => {
+  const ask = (id: string, tool = "Bash") => ({ ask: { id, tool, input: { command: "curl x" } } });
+  const verdict = (v: unknown) => ({ event: { type: "result", result: JSON.stringify(v) } });
+  const sessionLines = (path: string) =>
+    readFileSync(path, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).line as string);
+  const acts = (path: string) =>
+    sessionLines(path)
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.type === "werk_overseer");
+  const write = (roles: object) => writeFileSync(script, JSON.stringify({ roles }));
+  const answers = () =>
+    readFileSync(`${script}.launches.jsonl`, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((r) => r.type === "answer");
+
+  test("a builder ask that the classifier allows runs, and the log holds the ask and the allow", async () => {
+    write({
+      builder: { replies: [[ask("a1")]] },
+      classifier: { replies: [[verdict({ verdict: "allow", comment: "fits the ticket" })]] },
+    });
+    const { logPath } = await start("builder", { ticket: "fetch x" });
+    expect(answers().map((a) => a.behavior)).toEqual(["allow"]);
+    expect(acts(logPath).map((a) => a.act)).toEqual(["ask", "allow"]);
+    expect(acts(logPath)[1].comment).toBe("fits the ticket");
+    const prompt = readFileSync(`${script}.launches.jsonl`, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .find((r) => r.type === "message" && r.role === "classifier");
+    expect(prompt.text).toContain("curl x");
+    expect(prompt.text).toContain("fetch x");
+  });
+
+  test("a deny answers the agent with the classifier's comment", async () => {
+    write({
+      builder: { replies: [[ask("a1")]] },
+      classifier: { replies: [[verdict({ verdict: "deny", comment: "not in scope" })]] },
+    });
+    const { logPath } = await start("builder");
+    expect(answers()[0]).toMatchObject({ behavior: "deny", message: "not in scope" });
+    expect(acts(logPath).map((a) => a.act)).toEqual(["ask", "deny"]);
+  });
+
+  test("a classifier that gives no verdict, or an unreadable one, means deny", async () => {
+    write({
+      builder: { replies: [[ask("a1")], [ask("a2")]] },
+      classifier: {
+        replies: [
+          [{ event: { type: "assistant" } }],
+          [{ event: { type: "result", result: "sure, go ahead" } }],
+        ],
+      },
+    });
+    const first = await start("builder");
+    expect(answers()[0].behavior).toBe("deny");
+    expect(acts(first.logPath)[1]).toMatchObject({ act: "deny" });
+    await start("builder");
+    expect(answers().at(-1)).toMatchObject({ id: "a2", behavior: "deny" });
+  });
+
+  test("a classifier that does not answer in time means deny", async () => {
+    write({
+      builder: { replies: [[ask("a1")]] },
+      classifier: { replies: [[{ event: { type: "assistant" } }]], hang: true },
+    });
+    const { logPath } = await start("builder", {
+      baseEnv: { ...base(), WERK_ASK_TIMEOUT_MS: "300" },
+    });
+    expect(answers()[0].behavior).toBe("deny");
+    expect(acts(logPath)[1]).toMatchObject({ act: "deny", timedOut: true });
+  });
+
+  test("a session that writes no event for longer than the silence limit is cancelled", async () => {
+    write({ grader: { replies: [[{ event: { type: "assistant" } }]], hang: true } });
+    const run = await start("grader", { baseEnv: { ...base(), WERK_SILENCE_MS: "300" } });
+    expect(run.cancelled).toBe("silence");
+    expect(acts(run.logPath)[0]).toMatchObject({ act: "cancel", reason: "silence" });
+    const steps = foldPipeline(readFileSync(join(dir, "map", "pipeline.jsonl"), "utf8")).steps;
+    expect(steps.find((s) => s.stepId === run.session)?.result).toBe("failed");
+  });
+
+  test("streamed text keeps the clock armed and is not in the session log", async () => {
+    const token = { event: { type: "stream_event", event: { type: "content_block_delta" } } };
+    write({
+      builder: {
+        replies: [
+          [
+            token,
+            { sleep: 150 },
+            token,
+            { sleep: 150 },
+            token,
+            { sleep: 150 },
+            token,
+            { event: result },
+          ],
+        ],
+      },
+    });
+    const run = await start("builder", { baseEnv: { ...base(), WERK_SILENCE_MS: "300" } });
+    expect(run.cancelled).toBeUndefined();
+    expect(sessionLines(run.logPath).filter((l) => l.includes("stream_event"))).toEqual([]);
+  });
+
+  test("a running tool call is not silence", async () => {
+    const use = {
+      event: {
+        type: "assistant",
+        message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: {} }] },
+      },
+    };
+    const done = {
+      event: {
+        type: "user",
+        message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] },
+      },
+    };
+    write({ grader: { replies: [[use, { sleep: 700 }, done, { event: result }]] } });
+    const run = await start("grader", { baseEnv: { ...base(), WERK_SILENCE_MS: "300" } });
+    expect(run.cancelled).toBeUndefined();
+  });
+
+  test("a binder gets the longer silence limit", async () => {
+    write({
+      binder: { replies: [[{ event: { type: "assistant" } }, { sleep: 700 }, { event: result }]] },
+    });
+    const env = { ...base(), WERK_SILENCE_MS: "300", WERK_SILENCE_BINDER_MS: "5000" };
+    const run = await start("binder", { baseEnv: env });
+    expect(run.cancelled).toBeUndefined();
+  });
+});

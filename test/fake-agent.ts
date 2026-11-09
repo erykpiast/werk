@@ -4,7 +4,7 @@
 // { ask: { id, tool, input, reason, suggestions } } (a permission question: the answer goes to the
 // launch record and the call's result is printed when it arrives),
 // { run: { command } } (a shell command run as the agent, whose result goes to the launch record)
-// { stderr: "text" } (text on the agent's error output) or { crash: true }.
+// { stderr: "text" } (text on the agent's error output), { sleep: ms } (a pause between two steps) or { crash: true }.
 // A role with "hang": true never exits by itself, not even when its input closes; only a kill ends it.
 // Every launch and every message is appended to a launch record beside the script.
 import {
@@ -32,6 +32,7 @@ type Step =
     }
   | { run: { command: string } }
   | { stderr: string }
+  | { sleep: number }
   | { crash: true };
 
 type RoleScript = { replies: Step[][]; exit?: number; hang?: boolean };
@@ -197,6 +198,8 @@ export async function runFakeAgent(): Promise<void> {
             err: ran.stderr.toString(),
           })}\n`,
         );
+      } else if ("sleep" in step) {
+        Bun.sleepSync(step.sleep);
       } else if ("stderr" in step) {
         process.stderr.write(step.stderr);
       } else if ("crash" in step) {

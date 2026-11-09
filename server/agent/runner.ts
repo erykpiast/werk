@@ -11,6 +11,8 @@ import { LOG_FILE, MAP_FOLDER } from "../map/store";
 import { openPipelineLog } from "../pipeline/log";
 import type { FoldedMap } from "./build-rule-titles";
 import { buildLaunchConfig } from "./launch-config";
+import { type Cancelled, type Classify, startOverseer } from "./overseer";
+import { askTimeoutMs, lineFacts, silenceLimitMs } from "./overseer-policy";
 import { agentArgs, agentEnv, type Env, getsInstructions, type Role } from "./run-policy";
 import { costOfLine, NO_COST } from "./session-cost";
 
@@ -35,10 +37,60 @@ export type RunRequest = {
   onLine?: (line: string) => void;
   /** Gets the live agent right after it starts, for an overseer that must stop it. */
   onStart?: (agent: Agent, session: string) => void;
+  /** The ticket text that the classification call judges a builder's ask against. Default: the prompt. */
+  ticket?: string;
+  /** The classification call for an ask. Default: a session of the role classifier. */
+  classify?: Classify;
   now?: () => Date;
 };
 
-export type RunResult = { session: string; exit: Exit; logPath: string };
+export type RunResult = {
+  session: string;
+  exit: Exit;
+  logPath: string;
+  /** Why the overseer cancelled the session, or undefined when it did not. */
+  cancelled?: Cancelled;
+};
+
+/** The reply text of a finished classifier session. */
+function replyText(line: string): string | undefined {
+  try {
+    const event = JSON.parse(line) as { type?: string; result?: unknown };
+    return event.type === "result" && typeof event.result === "string" ? event.result : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function classifierRunner(request: RunRequest): Classify {
+  return async (prompt, signal) => {
+    let reply: string | undefined;
+    let live: Agent | undefined;
+    const stop = () => live?.stop();
+    signal.addEventListener("abort", stop);
+    try {
+      await runAgent({
+        role: "classifier",
+        cwd: request.cwd,
+        prompt,
+        run: request.run,
+        mapDir: request.mapDir,
+        baseEnv: request.baseEnv,
+        now: request.now,
+        onStart(agent) {
+          live = agent;
+          if (signal.aborted) agent.stop();
+        },
+        onLine(line) {
+          reply = replyText(line) ?? reply;
+        },
+      });
+    } finally {
+      signal.removeEventListener("abort", stop);
+    }
+    return reply;
+  };
+}
 
 function newSession(role: Role, now: Date): string {
   const random = Math.random().toString(36).slice(2, 8);
@@ -90,13 +142,16 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
   let cost = NO_COST;
   let started = false;
   let stoppedAfterResult = false;
+  let overseer: ReturnType<typeof startOverseer> | undefined;
   try {
     const agent: Agent = startAgent({
       args: agentArgs(role, config.args, request.model),
       env: config.env,
       cwd: request.cwd,
       onLine(line) {
-        record(line);
+        // A piece of model text only keeps the silence clock armed; it is not a log line.
+        if (!lineFacts(line).partial) record(line);
+        overseer?.onLine(line);
         request.onLine?.(line);
         const spent = costOfLine(line);
         if (spent) cost = spent;
@@ -116,6 +171,19 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
       ]);
       started = true;
     }
+    // The classifier is a short call with its own timeout, and nothing watches it.
+    if (role !== "classifier") {
+      const env = request.baseEnv ?? process.env;
+      overseer = startOverseer({
+        agent,
+        record,
+        answersAsks: role === "builder",
+        classify: request.classify ?? classifierRunner(request),
+        ticket: request.ticket ?? request.prompt,
+        silenceMs: silenceLimitMs(role, env),
+        askTimeoutMs: askTimeoutMs(env),
+      });
+    }
     request.onStart?.(agent, session);
     agent.write({ type: "user", message: { role: "user", content: request.prompt } });
     const exit = await agent.exited;
@@ -133,8 +201,9 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         cost,
       },
     ]);
-    return { session, exit, logPath };
+    return { session, exit, logPath, ...(overseer?.cancelled() ? { cancelled: "silence" } : {}) };
   } finally {
+    overseer?.stop();
     if (board && started) board.write([{ type: "session_ended", session, at: stamp() }]);
     if (scratch) rmSync(scratch.root, { recursive: true, force: true });
   }

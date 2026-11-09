@@ -110,6 +110,7 @@ export function agentArgs(role: Role, extra: string[] = [], model?: string): str
     "--output-format",
     "stream-json",
     "--verbose",
+    "--include-partial-messages",
     ...permissionArgs(role),
     ...(model === undefined ? [] : ["--model", model]),
     ...extra,
