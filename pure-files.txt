@@ -109,3 +109,5 @@ server/map/session-tag.ts
 server/board/running.ts
 server/board/events/session-started.ts
 server/board/events/session-ended.ts
+server/pipeline/ports.ts
+server/pipeline/check-verdict.ts
