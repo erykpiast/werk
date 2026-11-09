@@ -184,6 +184,31 @@ test("a building ticket's drawer reads again on its own and shows the new log li
   expect(host.querySelectorAll('[data-part="log-line"]')).toHaveLength(2);
 });
 
+test("a full window of log lines that slides still follows its end", async () => {
+  const window = (from: number) =>
+    Array.from({ length: 200 }, (_, n) => ({
+      at: `2026-11-09T10:00:${String(from + n).padStart(3, "0")}.000Z`,
+      text: `line ${from + n}`,
+      overseer: false,
+    }));
+  let lines = window(0);
+  await draw({
+    tickets: [ticket("t/1", "building", { running: true })],
+    loadTicket: async (id) => detail(id, { column: "building", log: lines }),
+    pollMs: 10,
+  });
+  await open("t/1");
+  const list = host.querySelector('[data-part="drawer-log"] ol') as HTMLElement;
+  Object.defineProperty(list, "scrollHeight", { configurable: true, value: 900 });
+  list.scrollTop = 0;
+  lines = window(1);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+  expect(host.querySelectorAll('[data-part="log-line"]')).toHaveLength(200);
+  expect(list.scrollTop).toBe(900);
+});
+
 test("an empty log says that no session line exists yet", async () => {
   await draw({
     tickets: [ticket("t/1", "building")],

@@ -319,7 +319,7 @@ function Log({
   useLayoutEffect(() => {
     const el = list.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [lines.length]);
+  }, [lines.length, lines.at(-1)?.at, lines.at(-1)?.text]);
   return (
     <section data-part="drawer-log" aria-label="Session log" className="grid min-w-0 gap-1">
       <div className="flex items-center gap-2">
