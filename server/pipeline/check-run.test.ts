@@ -109,3 +109,17 @@ test("a red step is logged with its gate and a cause", async () => {
   recordCheck(log, { run: "r", stepId: "s" }, out);
   expect(log.read().steps[0]).toMatchObject({ result: "red", gate: "t", exitCode: 2 });
 });
+
+test("extra make arguments and extra settings reach the recipe, after the project settings are cleaned", async () => {
+  const dir = tree(
+    't:\n\t@test "$(WHICH)" = one && test "$$WERK_EXTRA" = path && test -z "$$WERK_LOG"\n',
+  );
+  const out = await runCheck({
+    target: "t",
+    tree: dir,
+    env: { WERK_LOG: "real" },
+    args: ["WHICH=one"],
+    extraEnv: { WERK_EXTRA: "path" },
+  });
+  expect(out).toMatchObject({ result: "green", attempts: 1 });
+});

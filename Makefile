@@ -38,7 +38,7 @@ test-coverage: bun-version node_modules/.installed ## Run the per-file coverage 
 	@bun run test:coverage
 
 e2e: bun-version node_modules/.installed ## Run the browser tests
-	@bun run e2e
+	@bun run e2e $(E2E_ARGS)
 
 all: bun-version node_modules/.installed ## Run every check in a fixed order
 	@$(MAKE) --no-print-directory lint && $(MAKE) --no-print-directory typecheck && $(MAKE) --no-print-directory test && $(MAKE) --no-print-directory test-coverage && $(MAKE) --no-print-directory e2e

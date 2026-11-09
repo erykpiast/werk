@@ -6,6 +6,8 @@ const port = mainPort();
 const emptyPort = pickEmpty();
 
 export default defineConfig({
+  // The root holds the product's e2e folder and the binder's held-out folder, so one run finds both.
+  // See #how-test-heldout-folder.
   testDir: ".",
   reporter: "list",
   testMatch: /.*\.e2e\.ts$/,

@@ -50,6 +50,22 @@ export async function openWorktree(target: string, ticketId: string): Promise<Wo
   return { ok: true, worktree: { path, branch, target } };
 }
 
+/** Makes a detached worktree at a commit, with no branch, so it moves no branch of the target. */
+export async function openDetachedWorktree(
+  target: string,
+  commit: string,
+): Promise<WorktreeOutcome> {
+  const path = mkdtempSync(join(tmpdir(), "werk-heldout-"));
+  const added = await runWorktreeChange(["worktree", "add", "--quiet", "--detach", path, commit], {
+    cwd: target,
+  });
+  if (!added.ok) {
+    rmSync(path, { recursive: true, force: true });
+    return { ok: false, reason: failed("git could not make the worktree", added) };
+  }
+  return { ok: true, worktree: { path, branch: "", target } };
+}
+
 const IDENTITY = [
   "-c",
   "user.name=werk",

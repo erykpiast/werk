@@ -29,6 +29,10 @@ export type CheckOptions = {
   /** The environment to clean; the process environment when absent. */
   env?: Env;
   timeoutMs?: number;
+  /** Extra make arguments, such as a variable that names the one test to run. */
+  args?: string[];
+  /** Settings added after the environment is cleaned, for a check that needs a path from its caller. */
+  extraEnv?: Record<string, string>;
 };
 
 export type CheckOutcome = Verdict & {
@@ -58,9 +62,9 @@ async function attemptOnce(options: CheckOptions): Promise<Attempt> {
   let pid: number | undefined;
   let timedOut = false;
   try {
-    const proc = Bun.spawn(["make", options.target], {
+    const proc = Bun.spawn(["make", options.target, ...(options.args ?? [])], {
       cwd: options.tree,
-      env: checkEnv(options.env ?? process.env, options.ports),
+      env: { ...checkEnv(options.env ?? process.env, options.ports), ...options.extraEnv },
       stdin: "ignore",
       stdout: fd,
       stderr: fd,

@@ -46,3 +46,14 @@ test("assertFakeFirst throws a clear error when the fake is not first", () => {
   );
   expect(() => assertFakeFirst(`${fake}:/bin`, fake)).not.toThrow();
 });
+
+test("keeps the base folder settings of a held-out run", () => {
+  const env = cleanEnv(
+    { WERK_HELDOUT_BASE: "/b", WERK_HELDOUT_TREE: "/t", WERK_LOG: "x" },
+    "/h",
+    fake,
+  );
+  expect(env.WERK_HELDOUT_BASE).toBe("/b");
+  expect(env.WERK_HELDOUT_TREE).toBe("/t");
+  expect(env.WERK_LOG).toBeUndefined();
+});

@@ -10,11 +10,15 @@ export const AGENT_PROGRAM = "claude";
 
 export type Env = Record<string, string | undefined>;
 
+/** Settings that a held-out run hands to a bound test: the base folder it copies, which is no real data. */
+const KEPT = ["WERK_HELDOUT_BASE", "WERK_HELDOUT_TREE"];
+
 export function cleanEnv(env: Env, home: string, fakeDir: string): Record<string, string> {
   const clean: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) continue;
-    if (REMOVED_PREFIXES.some((prefix) => name.startsWith(prefix))) continue;
+    if (!KEPT.includes(name) && REMOVED_PREFIXES.some((prefix) => name.startsWith(prefix)))
+      continue;
     clean[name] = value;
   }
   clean.HOME = home;
