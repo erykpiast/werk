@@ -30,7 +30,7 @@ export type ArgSpec = {
   flagPrefix?: string;
 };
 
-export type Actor = "agent" | "you";
+export type Actor = "agent" | "you" | `agent-${string}`;
 
 export type Call = {
   subverb?: string;
@@ -47,6 +47,8 @@ export type Parsed = { ok: true; call: Call } | { ok: false; error: string };
 export const ACTOR_FLAG = "actor";
 export const PERSON_ACTOR: Actor = "you";
 export const DEFAULT_ACTOR: Actor = "agent";
+/** A named agent, such as agent-1, is an agent; only "you" is the person. */
+const NAMED_AGENT = /^agent-[A-Za-z0-9_.-]+$/;
 
 /** The command line's printed name. Every printed command starts with it. */
 export const PROGRAM = "werk";
@@ -116,10 +118,10 @@ export function parseArgs(spec: ArgSpec, argv: string[]): Parsed {
       value = argv[i] as string;
     }
     if (isActor) {
-      if (value !== PERSON_ACTOR && value !== DEFAULT_ACTOR) {
+      if (value !== PERSON_ACTOR && value !== DEFAULT_ACTOR && !NAMED_AGENT.test(value)) {
         return { ok: false, error: `unknown actor ${value}` };
       }
-      actor = value;
+      actor = value as Actor;
       continue;
     }
     const kept = kind === "id" ? normalizeId(value) : value;
