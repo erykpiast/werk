@@ -8,6 +8,8 @@ import type { MapState } from "../map/fold";
 import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
+import { baseResult } from "./baseline";
+import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
@@ -307,13 +309,33 @@ async function runBuilderLoop(
       }
 
       // The loop's own run of the checks is the verdict, whatever the agent claims.
-      let red: { target: string; output: string; infra: boolean } | undefined;
+      let red: { target: string; output: string; infra: boolean; baseRed?: string[] } | undefined;
+      const masked: string[] = [];
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
         recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
         if (archived || isArchived()) return stopped(commit.commit);
         if (outcome.result === "red") {
-          red = { target, output: outcome.output, infra: outcome.cause === CAUSE_INFRA };
+          const infra = outcome.cause === CAUSE_INFRA;
+          // A red that stays red is read against the same check on the base commit.
+          if (!infra && notComparable(outcome.output) === undefined) {
+            const base = await baseResult({
+              target: request.target,
+              check: target,
+              log: pipeline,
+            }).catch(() => undefined);
+            if (archived || isArchived()) return stopped(commit.commit);
+            if (base) {
+              const compared = compareToBase(outcome.output, base);
+              if (compared.kind === "masked") {
+                masked.push(...compared.tests);
+                continue;
+              }
+              red = { target, output: outcome.output, infra, baseRed: compared.baseRed };
+              break;
+            }
+          }
+          red = { target, output: outcome.output, infra };
           break;
         }
       }
@@ -326,8 +348,10 @@ async function runBuilderLoop(
             infra: red.infra,
             output: red.output,
             red: redIds({ checks: [red.target], tests: redTestsOf(red.output) }),
+            ...(red.baseRed ? { baseRed: redIds({ tests: red.baseRed }) } : {}),
+            masked: masked.length > 0,
           },
-          {},
+          masked.length > 0 ? { masked } : {},
         );
         if (ended) return ended;
       } else {
@@ -391,6 +415,7 @@ async function runBuilderLoop(
         }
         const blocking = review ? blockingFindings(review) : [];
         const record = {
+          ...(masked.length > 0 ? { masked } : {}),
           ...(failed.length > 0
             ? { cause: "judge" }
             : blocking.length > 0
@@ -425,6 +450,7 @@ async function runBuilderLoop(
           commit.commit,
           {
             judge: true,
+            masked: masked.length > 0,
             red: redIds({
               gradeLines: failed.map((l) => l.id),
               findings: blocking.map((f) => `${f.area}:${f.file}`),

@@ -79,3 +79,8 @@ describe("redElsewhere", () => {
       }),
     ).toBe(true));
 });
+
+test("a pass that fails later with a masked red is inherited", () => {
+  expect(classify({ red: ["grade:c1"], masked: true, judge: true }).class).toBe("inherited");
+  expect(classify({ red: ["grade:c1"], judge: true }).class).toBe("judge");
+});

@@ -114,3 +114,10 @@ test("a class must be known, a fingerprint must hold a tree, and only a red pass
   ];
   expect(fold(planned, started, ...bad).setAside).toHaveLength(3);
 });
+
+test("a pass keeps the tests that the base commit masked, and refuses a masked list that is not text", () => {
+  const folded = fold(planned, started, { ...pass(1, "green"), masked: ["slow one"] });
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.passLog?.[0]?.masked).toEqual(["slow one"]);
+  expect(fold(planned, started, { ...pass(1), masked: [3] }).setAside).toHaveLength(1);
+});

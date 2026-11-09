@@ -49,6 +49,8 @@ export type BoardPass = {
   /** The failure class of a red pass. */
   class?: string;
   fingerprint?: { tree: string; red: string[] };
+  /** The red tests of a check that were red on the base commit too, so the check counted green. */
+  masked?: string[];
   /** The cause the builder named; kept, never read. */
   hint?: string;
   at?: string;

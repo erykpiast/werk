@@ -94,6 +94,12 @@ export const passRecorded: BoardEventType = {
     if (event.fingerprint !== undefined && !isFingerprint(event.fingerprint)) {
       return "a fingerprint holds a tree and the ids of what was red";
     }
+    if (
+      event.masked !== undefined &&
+      !(Array.isArray(event.masked) && event.masked.every((t) => typeof t === "string"))
+    ) {
+      return "masked tests are a list of test names";
+    }
     if (event.hint !== undefined && typeof event.hint !== "string") return "a hint is text";
     if (event.grade !== undefined && !isGrade(event.grade)) {
       return "a grade holds its lines, its missing ids and its advice";
@@ -116,6 +122,9 @@ export const passRecorded: BoardEventType = {
       result: event.result as string,
       ...(typeof event.class === "string" ? { class: event.class } : {}),
       ...(event.fingerprint ? { fingerprint: event.fingerprint as BoardPass["fingerprint"] } : {}),
+      ...(Array.isArray(event.masked) && event.masked.length > 0
+        ? { masked: event.masked as string[] }
+        : {}),
       ...(typeof event.hint === "string" ? { hint: event.hint } : {}),
       ...(typeof event.at === "string" ? { at: event.at } : {}),
     });

@@ -59,6 +59,8 @@ export type FailureFacts = {
   red: string[];
   /** The ids that are red on the base commit too. */
   baseRed?: string[];
+  /** A red check was masked by the base commit: a later failure of the pass is inherited. */
+  masked?: boolean;
   /** The same red ids were red in another ticket's build within the hour. */
   elsewhere?: boolean;
   conflict?: boolean;
@@ -80,7 +82,7 @@ export function classify(facts: FailureFacts): FailureClassification {
   const fits = (): FailureClass => {
     if (facts.infra) return "infra";
     if (namesResourceError(facts.output ?? "")) return "env";
-    if (inherited) return "inherited";
+    if (inherited || facts.masked) return "inherited";
     if (facts.elsewhere) return "env";
     if (facts.dead) return "dead";
     if (facts.silent) return "silent";
