@@ -73,3 +73,53 @@ test("a ticket outside the building column does not run", () => {
   const lines = [planned(1), started("s1", "t/1")];
   expect(view(lines).tickets[0]?.running).toBe(false);
 });
+
+const toDone = (n: number) => [
+  toBuilding(n),
+  line({ type: "ticket_moved", id: `t/${n}`, to: "merging" }),
+  line({ type: "ticket_moved", id: `t/${n}`, to: "done" }),
+];
+const build = (n: number) =>
+  line({
+    type: "build_started",
+    build: `b${n}`,
+    id: `t/${n}`,
+    pid: 1,
+    cap: 3,
+    stamp: { commit: "a" },
+  });
+const heldOut = (n: number, ...results: string[]) =>
+  line({
+    type: "held_out_result",
+    id: `t/${n}`,
+    build: `b${n}`,
+    pass: 1,
+    steps: results.map((result, i) => ({ step: `s${i}`, result })),
+  });
+
+test("a done ticket with red held-out steps carries the red count and its follow-up", () => {
+  const lines = [
+    planned(1),
+    planned(2),
+    line({ type: "ticket_planned", id: "t/3", title: "Fix", source: "t/1" }),
+    build(1),
+    ...toDone(1),
+    heldOut(1, "green", "red", "red", "not-run"),
+  ];
+  expect(view(lines).tickets[0]?.heldOut).toEqual({ red: 2, notRun: 1, followUp: "t/3" });
+});
+
+test("only the latest held-out result counts", () => {
+  const lines = [planned(1), build(1), ...toDone(1), heldOut(1, "red"), heldOut(1, "green")];
+  expect(view(lines).tickets[0]?.heldOut).toBeUndefined();
+});
+
+test("a done ticket whose steps were not run has no red count", () => {
+  const lines = [planned(1), build(1), ...toDone(1), heldOut(1, "not-run")];
+  expect(view(lines).tickets[0]?.heldOut).toEqual({ red: 0, notRun: 1 });
+});
+
+test("a ticket that is not done shows no held-out badge", () => {
+  const lines = [planned(1), build(1), heldOut(1, "red")];
+  expect(view(lines).tickets[0]?.heldOut).toBeUndefined();
+});
