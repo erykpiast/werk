@@ -67,8 +67,25 @@ function same(a: Snapshot | typeof OUT | undefined, b: Snapshot | typeof OUT | u
  * changed in a way that counts, is absent: its version is 0. The event types must be loaded.
  */
 export function cardVersions(logText: string): Map<string, number> {
+  return scanLog(logText).versions;
+}
+
+export type LogScan = {
+  versions: Map<string, number>;
+  /** What the latest counted change of each card was: the event type, or the kind of side effect. */
+  kinds: Map<string, string>;
+  /** The number of events in the log. */
+  events: number;
+  /** The number of cards in the fold of the log. */
+  cards: number;
+};
+
+/** One pass over the log: the card versions, the kind of each card's latest change, and the log's size. */
+export function scanLog(logText: string): LogScan {
   const map = emptyMap();
   const versions = new Map<string, number>();
+  const kinds = new Map<string, string>();
+  let events = 0;
   let marks = new Map<string, string>();
   let clock = map.clock;
   let before = snapshots(map, marks);
@@ -76,6 +93,7 @@ export function cardVersions(logText: string): Map<string, number> {
     if (raw.trim() === "") continue;
     const event = parseLine(raw);
     if (typeof event === "string") continue;
+    events++;
     if (applyEvent(map, event, index + 1) !== undefined) continue;
     if (event.type === "noted") continue;
     if (map.clock !== clock || event.type === "removed" || event.type === "restored") {
@@ -84,11 +102,20 @@ export function cardVersions(logText: string): Map<string, number> {
     }
     const after = snapshots(map, marks);
     for (const [id, snapshot] of after) {
-      if (!same(before.get(id), snapshot)) versions.set(id, index + 1);
+      const was = before.get(id);
+      if (same(was, snapshot)) continue;
+      versions.set(id, index + 1);
+      kinds.set(id, event.id === id ? event.type : changeKind(was, snapshot));
     }
     before = after;
   }
-  return versions;
+  return { versions, kinds, events, cards: map.nodes.size };
+}
+
+/** The kind of a change that no event names the card in: a stale mark, or a depends_on edge. */
+function changeKind(was: Snapshot | typeof OUT | undefined, now: Snapshot | typeof OUT): string {
+  if (was === undefined || was === OUT || now === OUT) return "change";
+  return was.marks !== now.marks ? "stale mark" : "depends_on change";
 }
 
 /** The version of one card, or 0 when the log holds no change of it that counts. */

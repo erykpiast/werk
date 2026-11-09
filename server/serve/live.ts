@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { type Chat, type ChatOptions, makeChat } from "../chat/chat";
 import { LOG_FILE } from "../map/store";
+import { runTicketWatch } from "../ticket/watch";
 import { type Channel, makeChannel } from "./channel";
 import { builtClient, type Client } from "./client";
 import { watchLog } from "./log-watcher";
@@ -29,7 +30,12 @@ export function startLive(
   makeClient: (channel: Channel) => Client = () => builtClient(),
 ): Live {
   const channel = makeChannel();
-  const watcher = watchLog(join(mapDir, LOG_FILE), () => channel.send(MAP_CHANGED));
+  // The watch runs at once and on each growth, one run at a time, so it sees every writer of the log.
+  let watching = runTicketWatch(mapDir);
+  const watcher = watchLog(join(mapDir, LOG_FILE), () => {
+    watching = watching.then(() => runTicketWatch(mapDir));
+    channel.send(MAP_CHANGED);
+  });
   const client = makeClient(channel);
   const chat = makeChat({ mapDir, send: channel.send, ...flags });
   return {

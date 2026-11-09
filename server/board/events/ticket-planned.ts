@@ -46,6 +46,7 @@ export const ticketPlanned: BoardEventType = {
       ticket.title = title;
       ticket.blockedBy = blockedBy;
       ticket.cards = cards;
+      delete ticket.marked;
       return;
     }
     board.tickets.set(id, {
