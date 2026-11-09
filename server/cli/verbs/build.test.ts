@@ -19,6 +19,7 @@ import { openBoard } from "../../board/store";
 import { foldLog } from "../../map/fold";
 import { loadEventTypes } from "../../map/load-events";
 import { recoverDeadBuilds } from "../../pipeline/dead-builds";
+import { closureCards } from "../../pipeline/grade";
 import { freshenSteps } from "../../pipeline/step-author";
 
 const project = freshProject();
@@ -813,6 +814,18 @@ const needsDecision = grade(
   { ...verdict("c1", 2, "no card says the sort order"), decision: SORT },
   verdict("scope", 5),
 );
+// Once card a exists, the grader has a line for it and for every decided parent above it.
+const cardVerdicts = () =>
+  closureCards(foldLog(readFileSync(project.logPath, "utf8")).map, ["a"]).map((card) =>
+    verdict(`card:${card.id}`, 5),
+  );
+const needsDecisionWithCards = () =>
+  grade(
+    { ...verdict("c1", 2, "no card says the sort order"), decision: SORT },
+    ...cardVerdicts(),
+    verdict("scope", 5),
+  );
+const passWithCards = () => grade(verdict("c1", 4), ...cardVerdicts(), verdict("scope", 5));
 const decidedByName = answer({
   verdict: "decided",
   chosen: "by name",
@@ -821,6 +834,18 @@ const decidedByName = answer({
   review: "a person wants dates",
   refines: "a",
 });
+// The ticket cites card a, so the grader has a line for it once the card exists.
+const addCardA = () => {
+  for (const step of [
+    ["add", "a", "--title", "Card A"],
+    ["who", "a", "me"],
+    ["kill", "a", "--form", "revisit"],
+    ["status", "a", "decided"],
+    ["accept", "a", "--actor", "you"],
+  ]) {
+    expect(project.run(step).code).toBe(0);
+  }
+};
 const arbiterSteps = () =>
   boardText()
     .split("\n")
@@ -839,9 +864,13 @@ const causeCommand = (cause: string, line = "c1") =>
 describe("the arbiter", () => {
   test("a gap that needs a decision starts the arbiter, the next brief holds its decision, and no cap is spent", async () => {
     await setUp();
-    builder([reply(edit("ok.txt", "yes\n")), reply()], [needsDecision, PASS], clean, [
-      decidedByName,
-    ]);
+    addCardA();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply()],
+      [needsDecisionWithCards(), passWithCards()],
+      clean,
+      [decidedByName],
+    );
     const run = project.run(["build", "app/1", "--cap", "1"]);
     expect(run.code).toBe(0);
     expect(builderMessages()[1]?.text).toContain("app/1 d1: Sort the list by name.");
@@ -871,10 +900,13 @@ describe("the arbiter", () => {
 
   test("an arbiter that cannot answer twice leaves the first named option standing", async () => {
     await setUp();
-    builder([reply(edit("ok.txt", "yes\n")), reply()], [needsDecision, PASS], clean, [
-      answer({ verdict: "decided", chosen: "by size" }),
-      answer({ nonsense: true }),
-    ]);
+    addCardA();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply()],
+      [needsDecisionWithCards(), passWithCards()],
+      clean,
+      [answer({ verdict: "decided", chosen: "by size" }), answer({ nonsense: true })],
+    );
     expect(project.run(["build", "app/1"]).code).toBe(0);
     expect(arbiterLaunches()).toHaveLength(2);
     expect(boardEvents("decision_recorded")[0]).toMatchObject({ chosen: 0 });
