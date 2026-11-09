@@ -37,6 +37,8 @@ export type RunRequest = {
   onLine?: (line: string) => void;
   /** Gets the live agent right after it starts, for an overseer that must stop it. */
   onStart?: (agent: Agent, session: string) => void;
+  /** Why a step started, for a role that has more than one cause: the arbiter's gap or dispute. */
+  cause?: string;
   /** The ticket text that the classification call judges a builder's ask against. Default: the prompt. */
   ticket?: string;
   /** The classification call for an ask. Default: a session of the role classifier. */
@@ -142,7 +144,14 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
   const board = role === "builder" ? await openBoard(request.mapDir) : undefined;
   const startedAt = now().getTime();
   pipeline.write([
-    { type: "step_started", run: request.run, stepId: session, step: role, at: stamp() },
+    {
+      type: "step_started",
+      run: request.run,
+      stepId: session,
+      step: role,
+      ...(request.cause === undefined ? {} : { cause: request.cause }),
+      at: stamp(),
+    },
   ]);
 
   let cost = NO_COST;

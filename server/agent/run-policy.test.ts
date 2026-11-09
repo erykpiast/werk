@@ -47,8 +47,8 @@ describe("roles", () => {
     expect(ROLES.filter(getsInstructions)).toEqual(["builder", "run-review"]);
   });
 
-  test("the grader and the reviewer are the judges", () => {
-    expect(ROLES.filter(isJudge)).toEqual(["grader", "reviewer"]);
+  test("the grader, the reviewer and the arbiter read only, like judges", () => {
+    expect(ROLES.filter(isJudge)).toEqual(["grader", "reviewer", "arbiter"]);
   });
 });
 

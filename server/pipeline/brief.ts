@@ -3,6 +3,7 @@
 // the last failure into one text, and cuts a failure to its end.
 import type { BoardDecision } from "../board/fold";
 import { parseTicket } from "../ticket/parse";
+import { DECISION_PASS } from "./arbiter";
 import { REPEAT_WARNING } from "./cap-counter";
 import type { PortRange } from "./ports";
 
@@ -40,6 +41,8 @@ export type BriefInput = {
   failure?: string;
   /** True when the last counted failure repeated an earlier one. See #build-no-progress. */
   repeats?: boolean;
+  /** True when the pass is a decision pass: the last failure is a spec gap, or findings repeat in one area. */
+  decisionPass?: boolean;
 };
 
 /** The make targets in a ticket's Checks section. */
@@ -88,6 +91,11 @@ const RULES = [
   "Record a decision for each choice that no card gives, at the moment you make it.",
 ];
 
+/** How a builder names the cause of the last failure. See #build-dispute and #build-missing-decision. */
+function causeSection(ticketId: string): string {
+  return `## Name the cause\n\nWhen you hold a finding of the grader to be false, say so before you finish: \`werk cause ${ticketId} --cause "false finding" --line <line id> --reason "<why the finding is false>"\`. If the grader fails the same line again, an arbiter reads your reason and rules; a waived line fails the ticket no more, and an upheld finding stays. When the last failure comes from a question that no card answers, name \`--cause "spec gap"\` and record a decision.`;
+}
+
 /** The brief: it starts with the implement skill and holds everything a fresh pass needs. */
 export function buildBrief(input: BriefInput): string {
   const parts = [
@@ -102,6 +110,8 @@ export function buildBrief(input: BriefInput): string {
     `## Rules\n\n${RULES.map((rule) => `- ${rule}`).join("\n")}`,
     `## Last failure\n\n${input.failure === undefined ? "Nothing is done yet. This is the first pass." : input.failure}`,
     ...(input.repeats ? [`## Repeat\n\n${REPEAT_WARNING}`] : []),
+    ...(input.decisionPass ? [`## Decision pass\n\n${DECISION_PASS}`] : []),
+    ...(input.failure === undefined ? [] : [causeSection(input.ticketId)]),
   ];
   return `${parts.join("\n\n")}\n`;
 }
