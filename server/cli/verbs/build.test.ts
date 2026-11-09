@@ -986,3 +986,83 @@ describe("the arbiter", () => {
     expect(builderMessages()[1]?.text).not.toContain("This is a decision pass");
   });
 });
+
+describe("small grader gaps on the last counted pass", () => {
+  const decideCardA = () => {
+    for (const step of [
+      ["add", "a", "--title", "Card A"],
+      ["who", "a", "me"],
+      ["kill", "a", "--form", "revisit"],
+      ["status", "a", "decided"],
+      ["accept", "a", "--actor", "you"],
+    ]) {
+      expect(project.run(step).code).toBe(0);
+    }
+  };
+  const small = grade(
+    verdict("c1", 4),
+    verdict("card:a", 2, "server/pipeline/grade.ts line 3 does it differently"),
+    verdict("card:what", 4),
+    verdict("scope", 5),
+  );
+  const thin = grade(
+    verdict("c1", 2, "ok.txt is thin"),
+    verdict("card:a", 4),
+    verdict("card:what", 4),
+    verdict("scope", 5),
+  );
+  const bothFail = grade(
+    verdict("c1", 2, "ok.txt is thin"),
+    verdict("card:a", 2, "the card is bent"),
+    verdict("card:what", 4),
+    verdict("scope", 5),
+  );
+  const allPass = grade(
+    verdict("c1", 4),
+    verdict("card:a", 4),
+    verdict("card:what", 4),
+    verdict("scope", 5),
+  );
+  const edits = [reply(edit("ok.txt", "yes\n")), reply(edit("ok.txt", "yes\n"))];
+  const boardNow = async () => (await openBoard(join(project.dir, ".werk"))).read().board;
+
+  test("with a cap of 2, a second pass that fails only a small gap merges and files a follow-up", async () => {
+    await setUp();
+    decideCardA();
+    builder(edits, [bothFail, small]);
+    const run = project.run(["build", "app/1", "--cap", "2"]);
+    expect(run.out + run.err).toContain("green");
+    expect(run.code).toBe(0);
+    expect(await column()).toBe("merging");
+    const board = await boardNow();
+    const filed = board.tickets.get("app/2");
+    expect(filed).toMatchObject({ column: "blocked", blockedBy: ["app/1"], source: "app/1" });
+    const text = readFileSync(
+      join(project.dir, ".werk", "plans", "app", "tickets", "02-follow-up-of-1.md"),
+      "utf8",
+    );
+    expect(text).toContain("cites: a\n");
+    expect(text).toContain("blocked_by: 1\n");
+    expect(text).toContain("does it differently");
+    expect(text).toContain("**grade.ts**");
+    expect(text).not.toContain("server/pipeline");
+  });
+
+  test("a small gap before the last counted pass fails the pass", async () => {
+    await setUp();
+    decideCardA();
+    builder(edits, [small, allPass]);
+    expect(project.run(["build", "app/1", "--cap", "3"]).code).toBe(0);
+    expect(passRecords()[0]).toMatchObject({ result: "red", cause: "judge" });
+    expect((await boardNow()).tickets.has("app/2")).toBe(false);
+  });
+
+  test("a last pass that fails an acceptance criterion stays red", async () => {
+    await setUp();
+    decideCardA();
+    builder(edits, [thin, thin]);
+    expect(project.run(["build", "app/1", "--cap", "2"]).code).toBe(1);
+    expect(await column()).toBe("ready");
+    expect((await boardNow()).tickets.has("app/2")).toBe(false);
+  });
+});

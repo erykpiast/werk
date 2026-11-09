@@ -20,6 +20,7 @@ import { recordCheck, runCheck } from "./check-run";
 import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
+import { fileFollowUp } from "./follow-up";
 import {
   applyRulings,
   carry,
@@ -36,6 +37,7 @@ import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { blockingFindings, type Finding, REVIEW_LIMIT, reviewFailureText } from "./review";
 import { reviewCandidate } from "./reviewer";
+import { cardOfLine, failsOnlySmall, usesUpCap } from "./small-gap";
 import { takeStamp } from "./stamp";
 import { authorSteps } from "./step-author";
 import { mergeTip } from "./tip-in";
@@ -552,9 +554,15 @@ async function runBuilderLoop(
         const gaps = failed.flatMap((line) =>
           line.decision ? [{ line, gap: line.decision }] : [],
         );
+        // The pass that would use up the cap counts as green when it fails only on small gaps.
+        // See #build-grade-defer.
+        const deferred =
+          failsOnlySmall(grade.lines) &&
+          usesUpCap(ticketPassLog().records, ticketPassLog().resetAfter, request.cap);
+        const standingFailed = deferred ? [] : failed;
         // One reviewer reads a candidate whose checks and grade are green, at most twice per build.
         let review: Finding[] | undefined;
-        if (failed.length === 0 && reviews < REVIEW_LIMIT) {
+        if (standingFailed.length === 0 && reviews < REVIEW_LIMIT) {
           reviews += 1;
           review = await reviewCandidate({
             worktree,
@@ -573,7 +581,7 @@ async function runBuilderLoop(
         const blocking = review ? blockingFindings(review) : [];
         const record = {
           ...(masked.length > 0 ? { masked } : {}),
-          ...(failed.length > 0
+          ...(standingFailed.length > 0
             ? { cause: "judge" }
             : blocking.length > 0
               ? { cause: "review" }
@@ -582,7 +590,7 @@ async function runBuilderLoop(
           ...(review ? { review: { findings: review } } : {}),
         };
         earlier = carry(earlier, grade);
-        if (failed.length === 0 && blocking.length === 0) {
+        if (standingFailed.length === 0 && blocking.length === 0) {
           // A green pass is not stopped for its cost, but a crossing of the flag line is still recorded.
           money();
           board.write([
@@ -596,6 +604,14 @@ async function runBuilderLoop(
               at,
             },
           ]);
+          if (deferred) {
+            const filed = await fileFollowUp({
+              mapDir: map.dir,
+              source: ticketId,
+              gaps: failed.map((l) => ({ card: cardOfLine(l), score: l.score, gap: l.gap })),
+            });
+            if (!filed.filed) console.error(`no follow-up for ${ticketId}: ${filed.reason}`);
+          }
           return {
             result: "green",
             reason: "the checks and the grader are green",

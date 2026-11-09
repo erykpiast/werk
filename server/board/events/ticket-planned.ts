@@ -29,6 +29,9 @@ export const ticketPlanned: BoardEventType = {
     const blockers = blockersOf(event);
     if (blockers === undefined) return "blocked_by lists ticket ids";
     if (blockers.includes(event.id)) return "a ticket cannot block itself";
+    if (event.source !== undefined && !isTicketId(event.source)) {
+      return "source is the id of the ticket that the follow-up comes from";
+    }
     if (cardsOf(event) === undefined) return "cards maps each cited card id to its version";
     const ticket = board.tickets.get(event.id);
     if (ticket && !["blocked", "ready"].includes(ticket.column)) {
@@ -54,6 +57,7 @@ export const ticketPlanned: BoardEventType = {
       title,
       blockedBy,
       cards,
+      ...(typeof event.source === "string" ? { source: event.source } : {}),
       column: "ready",
       reason: "",
       archived: false,

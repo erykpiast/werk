@@ -138,3 +138,5 @@ server/pipeline/budget-line.ts
 server/board/events/ticket-over-budget.ts
 server/board/log-line.ts
 server/board/ticket-detail.ts
+server/pipeline/small-gap.ts
+server/ticket/follow-up-text.ts
