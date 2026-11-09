@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BoardState } from "../board/fold";
+import { processAlive } from "../board/running";
 import { BOARD_FILE, openBoard } from "../board/store";
 import { loadEventTypes } from "../map/load-events";
 import { LOG_FILE, MAP_FOLDER } from "../map/store";
@@ -11,11 +12,32 @@ import { type LogScan, scanLog } from "./card-version";
 /** The change that blocks one ticket: each changed cited card with its kind of change. */
 export type TicketMark = { id: string; changed: { card: string; kind: string }[]; reason: string };
 
-/** The tickets to block: open, not archived, and with a cited card changed after its recorded version. */
-export function marksFor(board: BoardState, scan: LogScan): TicketMark[] {
+/**
+ * The subtrees with a run in progress: a run start with no end, whose process is alive. A run whose
+ * process is gone never writes an end, so it must not hold its tickets unmarked forever.
+ */
+function subtreesInRun(board: BoardState, alive: (pid: number) => boolean): Set<string> {
+  const held = new Set<string>();
+  for (const run of Object.values(board.runs ?? {})) {
+    if (run.ended === undefined && alive(run.pid)) held.add(run.subtree);
+  }
+  return held;
+}
+
+/**
+ * The tickets to block: open, not archived, outside a run in progress, and with a cited card changed
+ * after its recorded version. A run builds against the map as it was at its start.
+ */
+export function marksFor(
+  board: BoardState,
+  scan: LogScan,
+  alive: (pid: number) => boolean = processAlive,
+): TicketMark[] {
   const marks: TicketMark[] = [];
+  const inRun = subtreesInRun(board, alive);
   for (const ticket of board.tickets.values()) {
     if (ticket.archived || !["ready", "blocked"].includes(ticket.column)) continue;
+    if (inRun.has(ticket.id.slice(0, ticket.id.lastIndexOf("/")))) continue;
     const changed = Object.entries(ticket.cards ?? {})
       .filter(([card, version]) => (scan.versions.get(card) ?? 0) > version)
       .map(([card]) => ({ card, kind: scan.kinds.get(card) ?? "change" }));
