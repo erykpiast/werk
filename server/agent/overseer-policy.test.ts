@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import {
+  agentsAtOnce,
   askTimeoutMs,
+  capMs,
   classifierPrompt,
   DEFAULT_ASK_TIMEOUT_MS,
   DEFAULT_BINDER_SILENCE_MS,
   DEFAULT_SILENCE_MS,
+  descendants,
   lineFacts,
+  loopIntervalMs,
+  loopPrompt,
+  MAX_CAP_MS,
+  parseLoopVerdict,
+  parseProcessTable,
   parseVerdict,
   silenceLimitMs,
 } from "./overseer-policy";
@@ -41,7 +49,12 @@ describe("lineFacts", () => {
     expect(lineFacts(done).closed).toEqual(["t1"]);
   });
   test("a line that is not JSON has no facts", () => {
-    expect(lineFacts("nope")).toEqual({ partial: false, opened: [], closed: [] });
+    expect(lineFacts("nope")).toEqual({
+      partial: false,
+      opened: [],
+      closed: [],
+      calls: [],
+    });
   });
 });
 
@@ -66,4 +79,59 @@ test("classifierPrompt holds the tool, the input and the ticket", () => {
   expect(prompt).toContain("Tool: Bash");
   expect(prompt).toContain('"command":"ls"');
   expect(prompt).toContain("build x");
+});
+
+describe("the loop and cap settings", () => {
+  test("the loop interval is 5 minutes, and a setting changes it", () => {
+    expect(loopIntervalMs({})).toBe(300_000);
+    expect(loopIntervalMs({ WERK_LOOP_MS: "40" })).toBe(40);
+  });
+  test("a cap is clamped to at most 900 seconds, and at most 5 agents run at once", () => {
+    expect(capMs({})).toBe(MAX_CAP_MS);
+    expect(capMs({ WERK_CAP_MS: "5000000" })).toBe(900_000);
+    expect(capMs({ WERK_CAP_MS: "600000" })).toBe(600_000);
+    expect(agentsAtOnce({})).toBe(5);
+    expect(agentsAtOnce({ WERK_AGENTS: "50" })).toBe(5);
+    expect(agentsAtOnce({ WERK_AGENTS: "2" })).toBe(2);
+    expect(agentsAtOnce({ WERK_AGENTS: "0" })).toBe(5);
+  });
+});
+
+describe("parseLoopVerdict", () => {
+  test("reads looping and not looping with the reason", () => {
+    expect(parseLoopVerdict('{"verdict":"looping","reason":"same edit"}')).toEqual({
+      looping: true,
+      reason: "same edit",
+    });
+    expect(parseLoopVerdict('ok {"verdict":"not_looping","reason":"moves"}')?.looping).toBe(false);
+  });
+  test("no answer, an unreadable one or an unknown verdict is no verdict", () => {
+    expect(parseLoopVerdict(undefined)).toBeUndefined();
+    expect(parseLoopVerdict("looping")).toBeUndefined();
+    expect(parseLoopVerdict("{bad}")).toBeUndefined();
+    expect(parseLoopVerdict('{"verdict":"maybe"}')).toBeUndefined();
+  });
+  test("the prompt holds the brief and the calls", () => {
+    const prompt = loopPrompt([{ name: "Bash", input: { command: "ls" } }], "build x");
+    expect(prompt).toContain("build x");
+    expect(prompt).toContain('1. Bash {"command":"ls"}');
+  });
+});
+
+describe("the process table", () => {
+  const table = parseProcessTable(
+    [
+      "  10     1   0:01.50",
+      "  11    10  1-02:03:04",
+      "  12    11     00:10",
+      " 99 1 nonsense",
+    ].join("\n"),
+  );
+  test("reads the CPU time in every format and skips a row it cannot read", () => {
+    expect(table.map((p) => p.cpuMs)).toEqual([1500, 93_784_000, 10_000]);
+  });
+  test("lists every process below a root at any depth", () => {
+    expect(descendants(table, 10).map((p) => p.pid)).toEqual([11, 12]);
+    expect(descendants(table, 12)).toEqual([]);
+  });
 });

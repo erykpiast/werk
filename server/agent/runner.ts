@@ -11,8 +11,8 @@ import { LOG_FILE, MAP_FOLDER } from "../map/store";
 import { openPipelineLog } from "../pipeline/log";
 import type { FoldedMap } from "./build-rule-titles";
 import { buildLaunchConfig } from "./launch-config";
-import { type Cancelled, type Classify, startOverseer } from "./overseer";
-import { askTimeoutMs, lineFacts, silenceLimitMs } from "./overseer-policy";
+import { type Cancelled, type Classify, type ProbeFn, psProbe, startOverseer } from "./overseer";
+import { askTimeoutMs, capMs, lineFacts, loopIntervalMs, silenceLimitMs } from "./overseer-policy";
 import { agentArgs, agentEnv, type Env, getsInstructions, type Role } from "./run-policy";
 import { costOfLine, NO_COST } from "./session-cost";
 
@@ -41,6 +41,10 @@ export type RunRequest = {
   ticket?: string;
   /** The classification call for an ask. Default: a session of the role classifier. */
   classify?: Classify;
+  /** Reads the process table for the in-flight check. Default: `ps`. */
+  probe?: ProbeFn;
+  /** Kills one process of a frozen tool call. Default: SIGKILL. */
+  kill?: (pid: number) => void;
   now?: () => Date;
 };
 
@@ -50,6 +54,8 @@ export type RunResult = {
   logPath: string;
   /** Why the overseer cancelled the session, or undefined when it did not. */
   cancelled?: Cancelled;
+  /** The classifier's reason when it judged the session looping. */
+  loopReason?: string;
 };
 
 /** The reply text of a finished classifier session. */
@@ -182,6 +188,16 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         ticket: request.ticket ?? request.prompt,
         silenceMs: silenceLimitMs(role, env),
         askTimeoutMs: askTimeoutMs(env),
+        loopMs: loopIntervalMs(env),
+        capMs: capMs(env),
+        probe: request.probe ?? psProbe,
+        kill:
+          request.kill ??
+          ((pid) => {
+            try {
+              process.kill(pid, "SIGKILL");
+            } catch {}
+          }),
       });
     }
     request.onStart?.(agent, session);
@@ -201,7 +217,15 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         cost,
       },
     ]);
-    return { session, exit, logPath, ...(overseer?.cancelled() ? { cancelled: "silence" } : {}) };
+    const cancelled = overseer?.cancelled();
+    const loopReason = overseer?.loopReason();
+    return {
+      session,
+      exit,
+      logPath,
+      ...(cancelled ? { cancelled } : {}),
+      ...(loopReason ? { loopReason } : {}),
+    };
   } finally {
     overseer?.stop();
     if (board && started) board.write([{ type: "session_ended", session, at: stamp() }]);
