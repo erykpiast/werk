@@ -95,4 +95,9 @@ client/cards/home.tsx
 client/cards/not-found.tsx
 client/cards/page.tsx
 server/pipeline/fold.ts
+server/ticket/parse.ts
+server/ticket/spec.ts
+server/ticket/own-checks.ts
+server/ticket/set-checks.ts
+server/ticket/failure.ts
 server/pipeline/git-failure.ts
