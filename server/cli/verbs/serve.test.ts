@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -156,6 +157,11 @@ describe("serve", () => {
       recursive: true,
       filter: (src) => !src.endsWith(".test.ts") && !src.endsWith(".test.tsx"),
     });
+    // The copy sits outside the checkout, so it reads the checkout's packages instead of installing them.
+    symlinkSync(
+      join(import.meta.dirname, "..", "..", "..", "node_modules"),
+      join(copy, "node_modules"),
+    );
     const first = await serve(project.dir, join(copy, "server", "cli", "main.ts"));
     const url = `http://127.0.0.1:${first.port}/api/status`;
     const answer = async () => (await (await fetch(url)).json()) as { status: string; pid: number };
