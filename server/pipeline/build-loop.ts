@@ -10,7 +10,6 @@ import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
 import { type BriefCard, buildBrief, failureText, ticketChecks } from "./brief";
 import { recordCheck, runCheck } from "./check-run";
-import { CAUSE_INFRA } from "./check-verdict";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { takeStamp } from "./stamp";
@@ -32,9 +31,6 @@ export type BuildOutcome = {
   branch?: string;
   passes: number;
 };
-
-/** A red pass whose check could not judge the code costs the ticket nothing, up to this many. */
-export const FREE_PASSES = 6;
 
 function citedCards(map: MapState, ticketText: string): BriefCard[] {
   const ids = (parseTicket("ticket", ticketText).header.cites ?? "")
@@ -88,8 +84,6 @@ async function runBuilderLoop(
   };
   let failure: string | undefined;
   let passes = 0;
-  let spent = 0;
-  let free = 0;
   try {
     for (;;) {
       passes += 1;
@@ -123,12 +117,12 @@ async function runBuilderLoop(
         return { result: "broken", reason: commit.reason, branch: worktree.branch, passes };
 
       // The loop's own run of the checks is the verdict, whatever the agent claims.
-      let red: { target: string; infra: boolean; output: string } | undefined;
+      let red: { target: string; output: string } | undefined;
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
         recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
         if (outcome.result === "red") {
-          red = { target, infra: outcome.cause === CAUSE_INFRA, output: outcome.output };
+          red = { target, output: outcome.output };
           break;
         }
       }
@@ -145,21 +139,11 @@ async function runBuilderLoop(
       if (!red) {
         return { result: "green", reason: "the checks are green", branch: worktree.branch, passes };
       }
-      if (red.infra) free += 1;
-      else spent += 1;
       failure = failureText(`make ${red.target} failed`, red.output);
-      if (spent >= request.cap) {
+      if (passes >= request.cap) {
         return {
           result: "capped",
-          reason: `the checks are still red after ${spent} red passes, the retry cap (${request.cap}); last failure: make ${red.target}`,
-          branch: worktree.branch,
-          passes,
-        };
-      }
-      if (free >= FREE_PASSES) {
-        return {
-          result: "broken",
-          reason: `${free} passes failed because a check could not run: make ${red.target}`,
+          reason: `the checks are still red after ${passes} red passes, the retry cap (${request.cap}); last failure: make ${red.target}`,
           branch: worktree.branch,
           passes,
         };
@@ -170,8 +154,6 @@ async function runBuilderLoop(
     await removeWorktree(worktree);
   }
 }
-
-const NO_COST = { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 
 /**
  * Builds one ticket. The start, the move to building and the obligation are written before the first
@@ -184,7 +166,6 @@ export async function runBuild(
 ): Promise<BuildOutcome & { build: string }> {
   const { ticketId, map } = request;
   const board = await openBoard(map.dir);
-  const pipeline = openPipelineLog(map.dir);
   const build = newBuildId(ticketId, now());
   const obligation = `build-${build}`;
   const at = () => now().toISOString();
@@ -201,10 +182,6 @@ export async function runBuild(
       at: at(),
     },
     { type: "ticket_moved", id: ticketId, to: "building", reason: `build ${build}` },
-  ]);
-  const started = now().getTime();
-  pipeline.write([
-    { type: "step_started", run: build, stepId: build, step: "build", at: at(), stamp },
   ]);
 
   let outcome: BuildOutcome;
@@ -240,19 +217,6 @@ export async function runBuild(
           reason: `green on branch ${outcome.branch}`,
         }
       : { type: "ticket_moved", id: ticketId, to: "ready", reason: outcome.reason },
-  ]);
-  pipeline.write([
-    {
-      type: "step_ended",
-      run: build,
-      stepId: build,
-      at: at(),
-      wallMs: now().getTime() - started,
-      cost: NO_COST,
-      ...(outcome.result === "green"
-        ? { result: "green" }
-        : { result: "red", gate: "build", cause: outcome.result }),
-    },
   ]);
   return { ...outcome, build };
 }

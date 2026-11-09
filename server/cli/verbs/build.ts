@@ -1,7 +1,7 @@
 // Builds one ticket of the board in the project's target repository. See #agents-cli-build,
 // #build-ticket and #build-target.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { openBoard } from "../../board/store";
 import { runBuild } from "../../pipeline/build-loop";
 import { ticketNumber } from "../../ticket/parse";
@@ -22,11 +22,7 @@ register({
   verb: "build",
   summary: "Build one ticket in its own worktree of the target repository, with a retry cap",
   positionals: [{ name: "ticket", kind: "id" }],
-  flags: [
-    { name: "cap", kind: "text" },
-    { name: "tickets", kind: "text" },
-    { name: "spec", kind: "text" },
-  ],
+  flags: [{ name: "cap", kind: "text" }],
   async run(call, io, ctx) {
     const id = call.positionals.ticket as string;
     const board = await openBoard(ctx.map.dir);
@@ -44,8 +40,8 @@ register({
 
     const [subtree, number] = id.split("/") as [string, string];
     const plan = join(ctx.map.dir, "plans", subtree);
-    const folder = resolve(call.flags.tickets ?? join(plan, "tickets"));
-    const specPath = resolve(call.flags.spec ?? join(plan, "spec.md"));
+    const folder = join(plan, "tickets");
+    const specPath = join(plan, "spec.md");
     const file = findTicketFile(folder, Number(number));
     if (file === undefined) throw new Refused(`build: no ticket file for ${id} in ${folder}`);
 

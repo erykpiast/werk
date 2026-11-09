@@ -197,7 +197,8 @@ describe("build", () => {
 
   test("a ticket with no file in the plan folder is refused", async () => {
     await setUp();
-    const run = project.run(["build", "app/1", "--tickets", join(work, "none")]);
+    rmSync(join(project.dir, ".werk", "plans", "app", "tickets"), { recursive: true, force: true });
+    const run = project.run(["build", "app/1"]);
     expect(run.code).toBe(1);
     expect(run.err).toContain("no ticket file");
   });
