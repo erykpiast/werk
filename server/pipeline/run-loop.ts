@@ -12,7 +12,13 @@ import { findTicketFile } from "../ticket/files";
 import { parseTicket } from "../ticket/parse";
 import { ticketChecks } from "./brief";
 import { proposeDecisions } from "./decision-cards";
+import { readMainLine } from "./git";
+import { openPipelineLog } from "./log";
+import { readMachineFacts } from "./machine-facts";
+import { HEALTH_POLL_MS, isHealthy, type MachineFacts } from "./machine-health";
 import { mergeTicket } from "./merge-queue";
+import { endedOutsideCode, OUTSIDE_LIMIT } from "./outside-code";
+import { budgetReason, budgetSpent, spentOnFinished } from "./run-budget";
 import { type SchedTicket, schedule } from "./scheduler";
 import { takeStamp } from "./stamp";
 import { branchOf, releaseTicketWorktrees } from "./worktree";
@@ -38,6 +44,12 @@ export type RunRequest = {
   /** The most tickets that build at once. */
   parallel: number;
   map: MapStore;
+  /** The run's budget in dollars; absent for a run with no budget. See #build-run-budget. */
+  budget?: number;
+  /** Reads the facts of the machine; the default reads the real one. */
+  machine?: () => Promise<MachineFacts>;
+  /** How long to wait between health checks, in milliseconds. */
+  healthPollMs?: number;
 };
 
 export type RunResult = {
@@ -100,7 +112,9 @@ async function runLoop(
   stopReason: () => string | undefined,
   stopped: Promise<void>,
 ): Promise<RunResult> {
-  const { subtree, map, target, cap, parallel } = request;
+  const { subtree, map, target, cap, parallel, budget } = request;
+  const readMachine = request.machine ?? readMachineFacts;
+  const healthPollMs = request.healthPollMs ?? HEALTH_POLL_MS;
   const board = await openBoard(map.dir);
   const run = `run-${subtree.replace(/[^A-Za-z0-9]+/g, "-")}-${now().getTime().toString(36)}`;
   const logs = join(map.dir, "runs", run);
@@ -114,6 +128,12 @@ async function runLoop(
   const conflicts = new Map<string, number>();
   const conflicted = new Set<string>();
   const merged: string[] = [];
+  /** How often each ticket's builds ended outside its code in this run. See #build-watchdog. */
+  const outside = new Map<string, number>();
+  /** Tickets whose next build waits for a healthy machine. */
+  const awaitHealth = new Set<string>();
+  const pipeline = openPipelineLog(map.dir);
+  const knownBuilds = new Set(Object.keys(board.read().board.builds ?? {}));
   const files = new Map<string, { touches: string[]; checks: string[] }>();
 
   /** The touches and the checks of a ticket, read from its file once. */
@@ -194,7 +214,27 @@ async function runLoop(
       last?.ended === undefined
         ? "the build process ended with no end of its own"
         : (last.reason ?? `the build ${last.ended}`);
+    if (endedOutsideCode(last?.ended, last?.reason)) {
+      const count = (outside.get(id) ?? 0) + 1;
+      outside.set(id, count);
+      if (count >= OUTSIDE_LIMIT) {
+        park(id, `${count} builds ended outside the code; the last: ${why}`);
+      } else {
+        awaitHealth.add(id);
+      }
+      return;
+    }
     park(id, why);
+  };
+
+  /** What the builds of this run that have ended cost. */
+  const spentSoFar = (): number => {
+    const finished = new Set(
+      Object.entries(board.read().board.builds ?? {})
+        .filter(([build, b]) => !knownBuilds.has(build) && b.ended !== undefined)
+        .map(([build]) => build),
+    );
+    return spentOnFinished(pipeline.read().steps, finished);
   };
 
   const mergeOne = async (id: string): Promise<string | undefined> => {
@@ -236,7 +276,10 @@ async function runLoop(
       case "blocked":
         return outcome.reason;
       case "broken":
-        return `the merge of ${id} broke: ${outcome.reason}`;
+        // Only a missing main line stops the run; any other break parks the ticket. See #build-watchdog.
+        if (outcome.missing) return `the merge of ${id} broke: ${outcome.reason}`;
+        park(id, `the merge broke: ${outcome.reason}`);
+        return undefined;
     }
   };
 
@@ -283,14 +326,31 @@ async function runLoop(
     return { parked, waiting };
   };
 
+  /** A pause that a stop or an exit cuts short. */
+  const pause = (ms: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = new Promise<"tick">((resolve) => {
+      timer = setTimeout(() => resolve("tick"), ms);
+    });
+    return { done, cancel: () => clearTimeout(timer) };
+  };
+
   let how: RunResult["how"] = "finished";
   let reason = "every ticket is merged, parked or waits on a parked ticket";
+  let overBudget = false;
+  let budgetWhy = "";
   try {
     for (;;) {
       const asked = stopReason();
       if (asked !== undefined) {
         how = "stopped";
         reason = asked;
+        break;
+      }
+      const main = await readMainLine({ cwd: target });
+      if (main.kind === "missing-branch") {
+        how = "failed";
+        reason = `the target ${target} has no main line`;
         break;
       }
       const state = board.read().board;
@@ -314,16 +374,42 @@ async function runLoop(
         }
         continue;
       }
-      for (const id of next.start) children.set(id, spawn(id));
+      let starts = next.start;
+      // Past the budget no new build starts; the builds in flight finish and merge. See #build-run-budget.
+      if (starts.length > 0 && budget !== undefined && !overBudget) {
+        const spent = spentSoFar();
+        if (budgetSpent(spent, budget)) {
+          overBudget = true;
+          budgetWhy = budgetReason(spent, budget);
+        }
+      }
+      if (overBudget) starts = [];
+      // A ticket whose build ended outside its code waits for a healthy machine. See #build-watchdog.
+      let waitingForHealth = false;
+      const held = starts.filter((id) => awaitHealth.has(id));
+      if (held.length > 0 && !isHealthy(await readMachine())) {
+        waitingForHealth = true;
+        starts = starts.filter((id) => !awaitHealth.has(id));
+      }
+      for (const id of starts) {
+        awaitHealth.delete(id);
+        children.set(id, spawn(id));
+      }
       if (next.finished) break;
-      if (children.size === 0) {
-        reason = "nothing can start";
+      if (children.size === 0 && !waitingForHealth) {
+        reason = overBudget ? budgetWhy : "nothing can start";
         break;
       }
       const exit = Promise.race(
         [...children.values()].map((c) => c.exited.then((code) => ({ id: c.id, code }))),
       );
-      const event = await Promise.race([exit, stopped.then(() => undefined)]);
+      const tick = waitingForHealth ? pause(healthPollMs) : undefined;
+      const event = await Promise.race([
+        exit,
+        stopped.then(() => undefined),
+        ...(tick ? [tick.done.then(() => undefined)] : []),
+      ]);
+      tick?.cancel();
       if (event !== undefined) {
         children.delete(event.id);
         settle(event.id, event.code);

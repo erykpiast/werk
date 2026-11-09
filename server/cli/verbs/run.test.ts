@@ -9,6 +9,8 @@ import { type BoardState, foldBoard } from "../../board/fold";
 import { loadBoardEventTypes } from "../../board/load-events";
 import { openBoard } from "../../board/store";
 import { loadEventTypes } from "../../map/load-events";
+import { openStore } from "../../map/store";
+import { startRun } from "../../pipeline/run-loop";
 
 const project = freshProject();
 const mainFile = join(import.meta.dirname, "..", "main.ts");
@@ -281,5 +283,80 @@ describe("run", () => {
     expect(starts[1]?.id).toBe("app/1");
     expect(await column("app/1")).toBe("done");
     expect(await column("app/2")).toBe("done");
+  });
+});
+
+describe("the budget, the watchdog and the main line", () => {
+  test("a run with a budget below its first build's cost starts no second build, and the build in flight merges", async () => {
+    process.env.WERK_BUILD_PARALLEL = "1";
+    await setUp([
+      { n: 1, text: ticketText({ touches: "one" }) },
+      { n: 2, text: ticketText({ touches: "two" }) },
+    ]);
+    agents(makesFile);
+    const run = project.run(["run", "app", "--budget", "0.01"]);
+    expect(run.err).toBe("");
+    expect(run.out).toContain("finished: budget:");
+    expect(await column("app/1")).toBe("done");
+    expect(await column("app/2")).toBe("ready");
+    expect(events().filter((e) => e.type === "build_started")).toHaveLength(1);
+    const ended = events().find((e) => e.type === "run_ended") as Record<string, unknown>;
+    expect(String(ended.reason)).toStartWith("budget:");
+  });
+
+  test("a budget that is not a number is refused", async () => {
+    await setUp([{ n: 1, text: ticketText() }]);
+    expect(project.run(["run", "app", "--budget", "lots"]).err).toContain("--budget");
+  });
+
+  test("a target whose main line was deleted stops the run", async () => {
+    await setUp([{ n: 1, text: ticketText() }]);
+    agents(makesFile);
+    git(target, "branch", "-m", "main", "elsewhere");
+    const run = project.run(["run", "app"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("failed: the target");
+    expect(run.out).toContain("no main line");
+    expect(events().filter((e) => e.type === "build_started")).toHaveLength(0);
+  });
+
+  test("builds that end at the free-pass ceiling wait for a healthy machine, and the third parks the ticket", async () => {
+    writeFileSync(
+      join(target, "Makefile"),
+      'test:\n\t@echo "fork: Resource temporarily unavailable"; exit 1\n',
+    );
+    git(target, "commit", "--quiet", "-am", "resource failure");
+    await setUp([{ n: 1, text: ticketText() }]);
+    writeFileSync(
+      script,
+      JSON.stringify({
+        roles: { builder: { replies: Array.from({ length: 40 }, () => reply()) } },
+      }),
+    );
+    let reads = 0;
+    const machine = async () => {
+      reads += 1;
+      const busy = reads <= 2;
+      return { load1: busy ? 99 : 0, cpus: 4, processes: 10 };
+    };
+    const dir = join(project.dir, ".werk");
+    const handle = startRun({
+      subtree: "app",
+      target,
+      cap: 5,
+      parallel: 1,
+      map: await openStore(dir),
+      machine,
+      healthPollMs: 5,
+    });
+    const result = await handle.done;
+    expect(reads).toBeGreaterThanOrEqual(3);
+    const builds = events().filter((e) => e.type === "build_ended");
+    expect(builds).toHaveLength(3);
+    expect(builds.every((e) => e.result === "capped")).toBe(true);
+    const board = await folded();
+    expect(board.tickets.get("app/1")?.column).toBe("blocked");
+    expect(board.tickets.get("app/1")?.reason).toStartWith("stuck:");
+    expect(result.parked.map((p) => p.id)).toEqual(["app/1"]);
   });
 });

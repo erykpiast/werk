@@ -14,7 +14,8 @@ export type MergeOutcome =
   | { kind: "moved"; base: string }
   /** The checkout of the main line has local changes that block the fast-forward. Nothing moved. */
   | { kind: "blocked"; reason: string }
-  | { kind: "broken"; reason: string };
+  /** `missing`: the target has no main line, so nothing can build or merge. */
+  | { kind: "broken"; reason: string; missing?: true };
 
 export type MergeRequest = {
   target: string;
@@ -37,6 +38,7 @@ export async function mergeTicket(request: MergeRequest): Promise<MergeOutcome> 
         main.kind === "git-failure"
           ? `git failed on the target: ${main.stderr.trim()}`
           : `the target ${target} has no main line`,
+      ...(main.kind === "missing-branch" ? { missing: true as const } : {}),
     };
   }
   const base = main.sha;

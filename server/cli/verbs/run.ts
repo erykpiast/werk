@@ -1,6 +1,7 @@
 // Runs the merge loop over a planned subtree; running it again resumes. See #agents-cli-run,
 // #build-merge and #build-parallel.
 import { openBoard } from "../../board/store";
+import { parseBudget } from "../../pipeline/run-budget";
 import { driveRun } from "../../pipeline/run-drive";
 import { runGuard } from "../../pipeline/run-guard";
 import { parallelSetting, startRun } from "../../pipeline/run-loop";
@@ -13,7 +14,10 @@ register({
   summary:
     "Build the tickets of a planned subtree and merge each green one onto the main line; run again to resume",
   positionals: [{ name: "subtree", kind: "id" }],
-  flags: [{ name: "cap", kind: "text" }],
+  flags: [
+    { name: "cap", kind: "text" },
+    { name: "budget", kind: "text" },
+  ],
   async run(call, io, ctx) {
     const subtree = call.positionals.subtree as string;
     const board = await openBoard(ctx.map.dir);
@@ -35,12 +39,19 @@ register({
       throw new Refused("run: --cap is a whole number of 1 or more");
     }
 
+    const budgetText = call.flags.budget;
+    const budget = budgetText === undefined ? undefined : parseBudget(budgetText);
+    if (budgetText !== undefined && budget === undefined) {
+      throw new Refused("run: --budget is a number of dollars, 0 or more");
+    }
+
     const handle = startRun({
       subtree,
       target: folded.target,
       cap,
       parallel: parallelSetting(),
       map: ctx.map,
+      ...(budget === undefined ? {} : { budget }),
     });
     return driveRun(handle, io);
   },
