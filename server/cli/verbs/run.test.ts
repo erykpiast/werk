@@ -302,6 +302,8 @@ describe("the budget, the watchdog and the main line", () => {
     expect(events().filter((e) => e.type === "build_started")).toHaveLength(1);
     const ended = events().find((e) => e.type === "run_ended") as Record<string, unknown>;
     expect(String(ended.reason)).toStartWith("budget:");
+    expect(ended.unbuilt).toEqual(["app/2"]);
+    expect(run.out).toContain("not built: app/2");
   });
 
   test("a budget that is not a number is refused", async () => {

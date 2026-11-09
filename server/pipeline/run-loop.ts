@@ -61,6 +61,8 @@ export type RunResult = {
   parked: { id: string; reason: string }[];
   /** Each ticket that waits on a parked one. */
   waiting: string[];
+  /** Each ticket that was never built: not done, not parked and not waiting on a parked one. */
+  unbuilt: string[];
   /** Why the run's decisions did not all become proposed cards, when a decision was refused. */
   proposalError?: string;
 };
@@ -335,7 +337,10 @@ async function runLoop(
     }
     const stuck = new Set(parked.map((p) => p.id));
     const waiting = mine.filter((t) => holdsUp.has(t.id) && !stuck.has(t.id)).map((t) => t.id);
-    return { parked, waiting };
+    const unbuilt = mine
+      .filter((t) => !t.archived && t.column !== "done" && !holdsUp.has(t.id))
+      .map((t) => t.id);
+    return { parked, waiting, unbuilt };
   };
 
   /** A pause that a stop or an exit cuts short. */
@@ -442,8 +447,8 @@ async function runLoop(
         // A refused move leaves the ticket where it is; the next run reads it as left over.
       }
     }
-    const { parked, waiting } = digest();
-    board.write([{ type: "run_ended", run, how, reason, parked, waiting }]);
+    const { parked, waiting, unbuilt } = digest();
+    board.write([{ type: "run_ended", run, how, reason, parked, waiting, unbuilt }]);
   }
 
   // Each decision of the run becomes a proposed card now that the run has ended. See #build-decision-card.
@@ -453,6 +458,15 @@ async function runLoop(
   } catch (error) {
     proposalError = (error as Error).message;
   }
-  const { parked, waiting } = digest();
-  return { how, reason, run, merged, parked, waiting, ...(proposalError ? { proposalError } : {}) };
+  const { parked, waiting, unbuilt } = digest();
+  return {
+    how,
+    reason,
+    run,
+    merged,
+    parked,
+    waiting,
+    unbuilt,
+    ...(proposalError ? { proposalError } : {}),
+  };
 }
