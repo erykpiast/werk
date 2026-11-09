@@ -103,3 +103,9 @@ server/ticket/failure.ts
 server/pipeline/git-failure.ts
 server/board/fold.ts
 server/board/events/target-set.ts
+server/agent/run-policy.ts
+server/agent/session-cost.ts
+server/map/session-tag.ts
+server/board/running.ts
+server/board/events/session-started.ts
+server/board/events/session-ended.ts

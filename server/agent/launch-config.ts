@@ -24,6 +24,8 @@ export type LaunchOptions = {
   projectDir?: string;
   /** The folded map, for the build-rule titles. */
   map?: FoldedMap;
+  /** Whether the agent gets the agent instructions, their subagents and the build-rule titles. Default: yes. */
+  instructions?: boolean;
   /** The environment the agent starts from. */
   baseEnv?: Record<string, string | undefined>;
   sourceDir?: string;
@@ -61,12 +63,13 @@ export function buildLaunchConfig(options: LaunchOptions): LaunchConfig {
     options.projectDir !== undefined &&
     same(join(sourceDir, relative), join(options.projectDir, relative));
 
+  const given = options.instructions !== false;
   const imported = held(INSTRUCTIONS_PATH);
   const parts: string[] = [];
-  if (!imported) {
+  if (given && !imported) {
     parts.push(readFileSync(join(sourceDir, INSTRUCTIONS_PATH), "utf8").trim());
   }
-  if (options.map) {
+  if (given && options.map) {
     const titles = formatBuildRuleTitles(buildRuleTitles(options.map));
     if (titles !== "") parts.push(titles);
   }
@@ -75,7 +78,7 @@ export function buildLaunchConfig(options: LaunchOptions): LaunchConfig {
   if (parts.length > 0) args.push("--append-system-prompt", parts.join("\n\n"));
 
   const agents: Record<string, AgentDefinition> = {};
-  for (const relative of imported ? [] : Object.values(SUBAGENT_PATHS)) {
+  for (const relative of imported || !given ? [] : Object.values(SUBAGENT_PATHS)) {
     const projectCopy = options.projectDir && join(options.projectDir, ".claude", "agents");
     const file = join(sourceDir, relative);
     const { name, definition } = parseSubagent(readFileSync(file, "utf8"));

@@ -5,6 +5,8 @@ import { delimiter } from "node:path";
 export type Exit = { code: number | null; stderr: string };
 
 export type Agent = {
+  /** The process id of the agent, or undefined when the program was not found. */
+  pid: number | undefined;
   /** Writes one JSON line to the agent's input. */
   write: (message: unknown) => void;
   /** Stops the agent on purpose. */
@@ -25,6 +27,7 @@ export function startAgent(options: {
     const searched = (options.env.PATH ?? "").split(delimiter).length;
     const stderr = `werk: the program claude is not on the program search list (${searched} folders). Install Claude Code and sign in.`;
     return {
+      pid: undefined,
       write() {},
       stop() {},
       exited: Promise.resolve({ code: 127, stderr }),
@@ -58,6 +61,7 @@ export function startAgent(options: {
     ([, stderr, code]) => ({ code, stderr }),
   );
   return {
+    pid: proc.pid,
     write(message) {
       try {
         proc.stdin.write(`${JSON.stringify(message)}\n`);
