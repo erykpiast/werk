@@ -1,0 +1,224 @@
+// The named behaviours of the build verb, at the command line with the scripted fake agent.
+// See #how-pipeline-seam and #build-ticket.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { freshProject } from "../../../test/project";
+import { foldBoard } from "../../board/fold";
+import { loadBoardEventTypes } from "../../board/load-events";
+import { openBoard } from "../../board/store";
+import { foldLog } from "../../map/fold";
+import { loadEventTypes } from "../../map/load-events";
+
+const project = freshProject();
+let target: string;
+let script: string;
+let work: string;
+
+const TICKET = `title: Show the thing
+cites: a
+blocked_by:
+stories: 1
+touches: thing
+
+## What to build
+
+Make ok.txt exist.
+
+## Acceptance criteria
+
+- [ ] ok.txt exists.
+
+## Checks
+
+- \`make test\`
+`;
+
+const git = (cwd: string, ...args: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString();
+};
+
+const result = {
+  type: "result",
+  total_cost_usd: 0.1,
+  usage: { input_tokens: 1, output_tokens: 1 },
+};
+const reply = (...steps: object[]) => [...steps, { event: result }];
+const edit = (path: string, content: string) => ({ edit: { path, content } });
+
+function builder(replies: object[][]) {
+  writeFileSync(script, JSON.stringify({ roles: { builder: { replies } } }));
+}
+
+const launches = () =>
+  readFileSync(`${script}.launches.jsonl`, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+
+beforeEach(async () => {
+  await loadBoardEventTypes();
+  await loadEventTypes();
+  work = realpathSync(mkdtempSync(join(tmpdir(), "werk-build-test-")));
+  target = join(work, "target");
+  mkdirSync(target);
+  script = join(work, "script.json");
+  git(target, "init", "--quiet", "-b", "main");
+  writeFileSync(
+    join(target, "Makefile"),
+    "test:\n\t@test -f ok.txt || (echo NOT_OK_YET; exit 1)\n",
+  );
+  git(target, "add", "-A");
+  git(target, "commit", "--quiet", "-m", "base");
+  process.env.WERK_AGENT_SCRIPT = script;
+  process.env.WERK_GIT_PAUSE_MS = "1";
+});
+afterEach(() => {
+  delete process.env.WERK_AGENT_SCRIPT;
+  delete process.env.WERK_GIT_PAUSE_MS;
+  rmSync(work, { recursive: true, force: true });
+});
+
+async function setUp(withTarget = true) {
+  const dir = join(project.dir, ".werk");
+  const board = await openBoard(dir);
+  if (withTarget) board.write([{ type: "target_set", path: target }]);
+  board.write([{ type: "ticket_planned", id: "app/1", title: "Show the thing" }]);
+  const tickets = join(dir, "plans", "app", "tickets");
+  mkdirSync(tickets, { recursive: true });
+  writeFileSync(join(tickets, "01-thing.md"), TICKET);
+  writeFileSync(
+    join(dir, "plans", "app", "spec.md"),
+    "## User stories\n\n1. As a person, I want the thing\n",
+  );
+  return board;
+}
+
+const column = async () =>
+  (await openBoard(join(project.dir, ".werk"))).read().board.tickets.get("app/1")?.column;
+const branches = () => git(target, "branch", "--list", "werk-ticket/*").trim();
+const worktrees = () => git(target, "worktree", "list").trim().split("\n");
+
+describe("build", () => {
+  test("a project with no target refuses to build and writes no build", async () => {
+    const board = await setUp(false);
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("no target");
+    expect(readFileSync(board.path, "utf8")).not.toContain("build_started");
+  });
+
+  test("a ticket with no make check ends broken, back in ready, and launches no builder", async () => {
+    await setUp();
+    const dir = join(project.dir, ".werk");
+    writeFileSync(
+      join(dir, "plans", "app", "tickets", "01-thing.md"),
+      TICKET.replace("- `make test`\n", "- `bun test`\n"),
+    );
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("the ticket names no make check");
+    expect(await column()).toBe("ready");
+    expect(branches()).toBe("");
+  });
+
+  test("a green build moves the ticket to merging, commits pass 1 and removes the worktree", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    const run = project.run(["build", "app/1"]);
+    expect(run.err).toBe("");
+    expect(run.code).toBe(0);
+    expect(await column()).toBe("merging");
+    expect(branches()).toContain("werk-ticket/app/1");
+    expect(git(target, "log", "--format=%s", "werk-ticket/app/1")).toContain(
+      "werk build app/1: pass 1",
+    );
+    expect(git(target, "show", "werk-ticket/app/1:ok.txt")).toBe("yes\n");
+    expect(worktrees()).toHaveLength(1);
+    const board = foldBoard(readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8"));
+    expect(board.setAside).toEqual([]);
+    const [build] = Object.values(board.board.builds ?? {});
+    expect(build).toMatchObject({ ticket: "app/1", cap: 5, passes: 1, ended: "green" });
+    expect(board.board.tickets.get("app/1")?.reason).toContain("werk-ticket/app/1");
+  });
+
+  test("a file the agent left uncommitted is in the pass commit", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"), edit("notes/extra.txt", "left\n"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(git(target, "show", "werk-ticket/app/1:notes/extra.txt")).toBe("left\n");
+  });
+
+  test("pass 2 gets the end of pass 1's failing check output in its brief", async () => {
+    await setUp();
+    builder([reply(), reply(edit("ok.txt", "yes\n"))]);
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(0);
+    const messages = launches().filter((l) => l.type === "message");
+    expect(messages).toHaveLength(2);
+    expect(messages[0].text).toContain("Nothing is done yet");
+    expect(messages[0].text.startsWith("/implement")).toBe(true);
+    expect(messages[1].text).not.toContain("Nothing is done yet");
+    expect(messages[1].text).toContain("NOT_OK_YET");
+    expect(git(target, "log", "--format=%s", "werk-ticket/app/1")).toContain("pass 2");
+    expect(await column()).toBe("merging");
+  });
+
+  test("a builder that never passes the check ends at the cap, with the ticket in ready and the reason", async () => {
+    await setUp();
+    builder([reply(), reply(), reply()]);
+    const run = project.run(["build", "app/1", "--cap", "2"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("retry cap (2)");
+    expect(launches().filter((l) => l.type === "launch")).toHaveLength(2);
+    expect(await column()).toBe("ready");
+    const board = foldBoard(readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")).board;
+    expect(board.tickets.get("app/1")?.reason).toContain("retry cap (2)");
+    expect(Object.values(board.builds ?? {})[0]).toMatchObject({ passes: 2, ended: "capped" });
+    expect(branches()).toContain("werk-ticket/app/1");
+    expect(worktrees()).toHaveLength(1);
+  });
+
+  test("the decision log holds the obligation before the builder launches, and the map shows no new card", async () => {
+    await setUp();
+    const before = foldLog(readFileSync(project.logPath, "utf8")).map.nodes.size;
+    builder([
+      reply({ run: { command: 'grep -c obligation_opened "$WERK_LOG"' } }, edit("ok.txt", "y")),
+    ]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const ran = launches().find((l) => l.type === "run");
+    expect(ran.out.trim()).toBe("1");
+    const folded = foldLog(readFileSync(project.logPath, "utf8"));
+    expect(folded.setAside).toEqual([]);
+    expect(folded.map.nodes.size).toBe(before);
+    const [id, obligation] = Object.entries(folded.map.obligations ?? {})[0] ?? [];
+    expect(id).toStartWith("build-");
+    expect(obligation).toMatchObject({ ticket: "app/1", cards: ["a"] });
+    expect(messageOf(launches())).toContain(id as string);
+  });
+
+  test("a target with no main line breaks the build and moves the ticket back to ready", async () => {
+    await setUp();
+    git(target, "branch", "-m", "trunk");
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(await column()).toBe("ready");
+    expect(run.err + run.out).toContain("no main line");
+  });
+
+  test("a ticket with no file in the plan folder is refused", async () => {
+    await setUp();
+    rmSync(join(project.dir, ".werk", "plans", "app", "tickets"), { recursive: true, force: true });
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("no ticket file");
+  });
+});
+
+function messageOf(records: { type: string; text?: string }[]): string {
+  return records.find((r) => r.type === "message")?.text ?? "";
+}

@@ -28,8 +28,21 @@ export type BoardState = {
   target?: string;
   /** Every builder session that started, by id. See #pipe-builder-running. */
   sessions?: Record<string, { pid: number; log: string; ended: boolean; ticket?: string }>;
+  /** Every build by id, with its ticket, retry cap, passes and end. See #build-ticket. */
+  builds?: Record<string, BoardBuild>;
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
+};
+
+/** One build of one ticket as the board log folds it. */
+export type BoardBuild = {
+  ticket: string;
+  pid: number;
+  cap: number;
+  /** The number of passes recorded so far. */
+  passes: number;
+  /** How the build ended: green, capped or broken. Absent while it runs. */
+  ended?: string;
 };
 
 export type BoardEventType = {

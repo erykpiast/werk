@@ -121,3 +121,8 @@ server/pipeline/check-verdict.ts
 server/ticket/card-version.ts
 server/ticket/place-plan.ts
 server/board/view.ts
+server/pipeline/brief.ts
+server/board/events/build-started.ts
+server/board/events/pass-recorded.ts
+server/board/events/build-ended.ts
+server/map/events/obligation-opened.ts
