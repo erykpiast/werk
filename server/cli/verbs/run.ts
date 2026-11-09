@@ -51,6 +51,7 @@ register({
     for (const parked of result.parked) io.out(`parked: ${parked.id}: ${parked.reason}`);
     if (result.waiting.length > 0)
       io.out(`waiting on a parked ticket: ${result.waiting.join(", ")}`);
-    return result.how === "finished" && result.parked.length === 0 ? 0 : 1;
+    if (result.proposalError !== undefined) io.err(`decisions: ${result.proposalError}`);
+    return result.how === "finished" && result.parked.length === 0 && !result.proposalError ? 0 : 1;
   },
 });

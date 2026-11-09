@@ -11,6 +11,7 @@ import type { MapStore } from "../map/store";
 import { findTicketFile } from "../ticket/files";
 import { parseTicket } from "../ticket/parse";
 import { ticketChecks } from "./brief";
+import { proposeDecisions } from "./decision-cards";
 import { mergeTicket } from "./merge-queue";
 import { type SchedTicket, schedule } from "./scheduler";
 import { takeStamp } from "./stamp";
@@ -48,6 +49,8 @@ export type RunResult = {
   parked: { id: string; reason: string }[];
   /** Each ticket that waits on a parked one. */
   waiting: string[];
+  /** Why the run's decisions did not all become proposed cards, when a decision was refused. */
+  proposalError?: string;
 };
 
 export type RunHandle = {
@@ -168,7 +171,7 @@ async function runLoop(
     try {
       const proc = Bun.spawn([process.execPath, MAIN_FILE, "build", id, "--cap", String(cap)], {
         cwd: dirname(map.dir),
-        env: process.env,
+        env: { ...process.env, WERK_RUN: run },
         stdin: "ignore",
         stdout: fd,
         stderr: fd,
@@ -345,6 +348,13 @@ async function runLoop(
     board.write([{ type: "run_ended", run, how, reason, parked, waiting }]);
   }
 
+  // Each decision of the run becomes a proposed card now that the run has ended. See #build-decision-card.
+  let proposalError: string | undefined;
+  try {
+    await proposeDecisions(map, (ticket) => ticket.startsWith(prefix));
+  } catch (error) {
+    proposalError = (error as Error).message;
+  }
   const { parked, waiting } = digest();
-  return { how, reason, run, merged, parked, waiting };
+  return { how, reason, run, merged, parked, waiting, ...(proposalError ? { proposalError } : {}) };
 }

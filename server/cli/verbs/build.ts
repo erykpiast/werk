@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openBoard } from "../../board/store";
 import { runBuild } from "../../pipeline/build-loop";
+import { proposeDecisions } from "../../pipeline/decision-cards";
 import { findTicketFile } from "../../ticket/files";
 import { Refused, register } from "../registry";
 
@@ -53,6 +54,16 @@ register({
       `build ${result.build}: ${result.result} after ${result.passes} pass(es): ${result.reason}`,
     );
     if (result.branch !== undefined) io.out(`branch: ${result.branch}`);
+    // A build inside a run leaves its decisions to the run's end. See #build-agent-decisions.
+    if (process.env.WERK_RUN === undefined || process.env.WERK_RUN === "") {
+      try {
+        const cards = await proposeDecisions(ctx.map, (ticket) => ticket === id);
+        if (cards.length > 0) io.out(`proposed: ${cards.map((c) => `#${c}`).join(", ")}`);
+      } catch (error) {
+        io.err(`decisions: ${(error as Error).message}`);
+        return 1;
+      }
+    }
     return result.result === "green" ? 0 : 1;
   },
 });

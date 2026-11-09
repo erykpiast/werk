@@ -265,6 +265,28 @@ describe("build", () => {
     expect(obligation?.closed?.how).toBe("decided");
   });
 
+  test("a single build with one decision proposes its card when the build ends", async () => {
+    await setUp();
+    for (const step of [
+      ["add", "a", "--title", "Card A"],
+      ["who", "a", "me"],
+      ["kill", "a", "--form", "revisit"],
+      ["status", "a", "decided"],
+      ["accept", "a", "--actor", "you"],
+    ]) {
+      expect(project.run(step).code).toBe(0);
+    }
+    const decide =
+      'werk decide app/1 --question Q --option "X — fine" --option "Y — worse" --chosen X --rule "Use X." --why safe --review "X hurts" --card a';
+    builder([reply({ run: { command: decide } }, edit("ok.txt", "y"))]);
+    const built = project.run(["build", "app/1"]);
+    expect(built.code).toBe(0);
+    expect(built.out).toContain("proposed: #app-1-d1");
+    const { nodes } = foldLog(readFileSync(project.logPath, "utf8")).map;
+    expect(nodes.get("app-1-d1")).toMatchObject({ ghost: true, status: "decided", parent: "a" });
+    expect(nodes.get("app-1-d1:opt0")?.title).toBe("Y");
+  });
+
   test("a target with no main line breaks the build and moves the ticket back to ready", async () => {
     await setUp();
     git(target, "branch", "-m", "trunk");

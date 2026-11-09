@@ -81,6 +81,8 @@ export type BoardDecision = {
   refines: string;
   /** The other cards it rests on, each with what the choice takes from it. */
   basis: { card: string; why: string }[];
+  /** The card it became when its run ended. Absent until then. */
+  card?: string;
 };
 
 /** One build of one ticket as the board log folds it. */
