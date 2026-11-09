@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { cutPaths, followUpText } from "./follow-up-text";
-import { findPath } from "./own-checks";
+import { cutPaths, followUpText, redFollowUpText } from "./follow-up-text";
+import { findPath, ownChecks } from "./own-checks";
+import { parseTicket } from "./parse";
 
 const SOURCE = `title: Source
 cites: a
@@ -52,4 +53,25 @@ test("the follow-up cites the cards, quotes the gaps and waits on the source", (
   expect(text).not.toContain("server/a");
   expect(text).toContain("- `make test`\n- `make lint`");
   expect(text.match(/- \[ \]/g)?.length).toBe(2);
+});
+
+test("the red-check follow-up names each check with its tail, cites the source's cards and waits on nothing", () => {
+  const text = redFollowUpText({
+    sourceTitle: "Source",
+    cites: ["a", "b"],
+    touches: "grader, board",
+    reds: [
+      { check: "test", output: `${"noise\n".repeat(500)}## fail in server/x/y.ts\nlast line` },
+      { check: "lint", output: "bad" },
+    ],
+  });
+  expect(text).toContain("cites: a, b\n");
+  expect(text).toContain("blocked_by:\n");
+  expect(text).toContain("- `make test`\n- `make lint`");
+  expect(text).toContain("    last line");
+  expect(text).not.toContain("server/x");
+  expect(text.length).toBeLessThan(4000);
+  const parsed = parseTicket("t", text);
+  expect(ownChecks(parsed)).toEqual([]);
+  expect(parsed.sections.Checks?.filter((l) => l.trim() !== "")).toHaveLength(2);
 });

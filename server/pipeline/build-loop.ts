@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { runAgent } from "../agent/runner";
 import type { BoardCause, GapDecision } from "../board/fold";
 import { openBoard } from "../board/store";
+import { CONFLICT_PREFIX, MOVED_PREFIX } from "../board/ticket-reasons";
 import type { MapState } from "../map/fold";
 import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
@@ -152,7 +153,10 @@ async function runBuilderLoop(
     return { result: "broken", reason: "the ticket names no make check", passes: 0 };
   }
 
-  const opened = await openWorktree(request.target, ticketId);
+  // A ticket that the merge queue sent back builds on its own branch. See #build-conflict.
+  const sentBack = board.read().board.tickets.get(ticketId)?.reason ?? "";
+  const afterMerge = sentBack.startsWith(CONFLICT_PREFIX) || sentBack.startsWith(MOVED_PREFIX);
+  const opened = await openWorktree(request.target, ticketId, afterMerge);
   if (!opened.ok) return { result: "broken", reason: opened.reason, passes: 0 };
   const { worktree } = opened;
   const ports = treePorts.allocate(worktree.path);
@@ -391,6 +395,17 @@ async function runBuilderLoop(
     }
   };
   try {
+    if (afterMerge && request.resume === undefined) {
+      // The tip goes into the branch now, so the first brief holds the conflicted files and the output.
+      const tip = await mergeTip(worktree);
+      if (tip.kind === "broken") {
+        return { result: "broken", reason: tip.reason, branch: worktree.branch, passes: 0 };
+      }
+      failure = failureText(
+        "the merge queue sent the ticket back",
+        tip.kind === "conflict" ? tip.output : sentBack,
+      );
+    }
     for (;;) {
       // The cost of the pass that just ended is in the pipeline log by now.
       if (passes > 0 || request.resume !== undefined) {

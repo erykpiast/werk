@@ -9,3 +9,9 @@ export const STUCK_PREFIX = "stuck:";
 
 /** A ticket that a loop that stopped moved back to ready; the next run builds it first. */
 export const STOP_PREFIX = "run stopped:";
+
+/** A ticket that the merge queue sent back to building because git could not merge it. */
+export const CONFLICT_PREFIX = "the merge conflicted:";
+
+/** A ticket that the merge queue sent back to building because the main line moved during the merge. */
+export const MOVED_PREFIX = "the main line moved to";
