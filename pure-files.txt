@@ -109,5 +109,12 @@ server/map/session-tag.ts
 server/board/running.ts
 server/board/events/session-started.ts
 server/board/events/session-ended.ts
+server/board/ticket-moves.ts
+server/board/tickets.ts
+server/board/events/ticket-planned.ts
+server/board/events/ticket-moved.ts
+server/board/events/ticket-reordered.ts
+server/board/events/ticket-archived.ts
+server/board/events/ticket-restored.ts
 server/pipeline/ports.ts
 server/pipeline/check-verdict.ts

@@ -57,6 +57,9 @@ describe("calls that cannot be read", () => {
     expect(error(["a", "--title", "t", "--force=1"])).toContain("takes no value"));
   test("extra argument", () => expect(error(["a", "b", "--title", "t"])).toContain("b"));
   test("unknown actor", () => expect(error(["a", "--title", "t", "--actor", "x"])).toContain("x"));
+  test("a named agent is an agent", () => {
+    expect(ok(["a", "--title", "t", "--actor", "agent-1"]).actor).toBe("agent-1");
+  });
 });
 
 describe("actor", () => {
