@@ -126,3 +126,4 @@ server/board/events/build-started.ts
 server/board/events/pass-recorded.ts
 server/board/events/build-ended.ts
 server/map/events/obligation-opened.ts
+server/pipeline/steps.ts

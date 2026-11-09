@@ -61,6 +61,11 @@ describe("agentArgs", () => {
     expect(JUDGE_TOOLS.join(",")).not.toMatch(/Edit|Write/);
   });
 
+  test("a step author has no tool at all", () => {
+    const args = agentArgs("step-author");
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+  });
+
   test("a builder runs in the auto mode with edit tools, make and git", () => {
     const args = agentArgs("builder", ["--extra"], "m1");
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("auto");

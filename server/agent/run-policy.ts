@@ -83,7 +83,7 @@ export function agentEnv(
   return env;
 }
 
-/** The permission arguments of a role. A judge has a fixed list and no way to ask for more. Only a builder gets the auto mode. */
+/** The permission arguments of a role. A judge has a fixed list and no way to ask for more. Only a builder gets the auto mode. The step author gets no tools. */
 export function permissionArgs(role: Role): string[] {
   if (isJudge(role)) {
     return [
@@ -95,6 +95,8 @@ export function permissionArgs(role: Role): string[] {
       "dontAsk",
     ];
   }
+  // The step author reads text only: it has no tool at all.
+  if (role === "step-author") return ["--tools", ""];
   if (role === "builder") {
     return ["--permission-mode", "auto", "--allowedTools", BUILDER_ALLOW.join(",")];
   }

@@ -18,6 +18,7 @@ import { loadBoardEventTypes } from "../../board/load-events";
 import { openBoard } from "../../board/store";
 import { foldLog } from "../../map/fold";
 import { loadEventTypes } from "../../map/load-events";
+import { freshenSteps } from "../../pipeline/step-author";
 
 const project = freshProject();
 let target: string;
@@ -336,3 +337,94 @@ describe("an archive ends the build", () => {
 function messageOf(records: { type: string; text?: string }[]): string {
   return records.find((r) => r.type === "message")?.text ?? "";
 }
+
+describe("held-out steps", () => {
+  const authorReply = (json: unknown) => [{ event: { ...result, result: JSON.stringify(json) } }];
+  const STEP = "Given the thing\nWhen the user looks\nThen ok.txt shows";
+  // The fake picks a reply by the launch count of the role, so a later session skips the earlier replies.
+  const roles = (author: object[][]) =>
+    writeFileSync(
+      script,
+      JSON.stringify({
+        roles: {
+          builder: { replies: [reply(edit("ok.txt", "yes\n"))] },
+          "step-author": { replies: author },
+        },
+      }),
+    );
+  const stepsFile = () =>
+    JSON.parse(readFileSync(join(project.dir, ".werk", "steps", "app-1.json"), "utf8")) as {
+      steps: { id: string; text: string; cards: Record<string, number>; notRun?: string }[];
+    };
+  const card = (id: string) => ({ id, title: "Thing", why: "w", body: "", rejected: [] });
+  const freshen = () =>
+    freshenSteps({ mapDir: join(project.dir, ".werk"), ticketId: "app/1", card, run: "r1" });
+
+  async function built() {
+    await setUp();
+    project.run(["add", "a", "--title", "Thing", "--why", "w", "--status", "open", "--who", "you"]);
+    project.run(["accept", "a", "--actor", "you"]);
+    roles([authorReply({ steps: [{ text: STEP, cards: ["a"] }] })]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+  }
+
+  test("a build start launches a step author with no tools, and the stored steps hold the card's version", async () => {
+    await built();
+    const author = launches().filter((l) => l.type === "launch" && l.role === "step-author");
+    expect(author).toHaveLength(1);
+    expect(author[0].args).toContain("--tools");
+    const { steps } = stepsFile();
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.text).toBe(STEP);
+    expect(steps[0]?.cards.a).toBeGreaterThan(0);
+  });
+
+  test("the builder's brief holds none of the step text", async () => {
+    await built();
+    const builderMessages = launches().filter((l) => l.type === "message" && l.role === "builder");
+    expect(builderMessages.length).toBeGreaterThan(0);
+    for (const message of builderMessages) expect(message.text).not.toContain("the user looks");
+  });
+
+  test("a step author that fails to answer leaves the build green and stores no steps", async () => {
+    await setUp();
+    writeFileSync(
+      script,
+      JSON.stringify({ roles: { builder: { replies: [reply(edit("ok.txt", "yes\n"))] } } }),
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(existsSync(join(project.dir, ".werk", "steps", "app-1.json"))).toBe(false);
+  });
+
+  test("a retitle of a source card sends the step back to the step author, which rewrites it at the new version", async () => {
+    await built();
+    const before = stepsFile().steps[0]?.cards.a as number;
+    expect(project.run(["retitle", "a", "Other thing"]).code).toBe(0);
+    roles([[], authorReply({ text: "Given the other thing\nThen it shows" })]);
+    const file = await freshen();
+    expect(file?.steps[0]?.text).toBe("Given the other thing\nThen it shows");
+    expect(stepsFile().steps[0]?.cards.a).toBeGreaterThan(before);
+    // A second run finds nothing stale and asks nobody.
+    const asked = launches().length;
+    await freshen();
+    expect(launches()).toHaveLength(asked);
+  });
+
+  test("a step the author drops is gone from the stored steps", async () => {
+    await built();
+    project.run(["retitle", "a", "Other thing"]);
+    roles([[], authorReply({ drop: true })]);
+    await freshen();
+    expect(stepsFile().steps).toEqual([]);
+  });
+
+  test("a step author that gives no answer leaves the stale step marked not run", async () => {
+    await built();
+    project.run(["retitle", "a", "Other thing"]);
+    roles([[], []]);
+    await freshen();
+    const [step] = stepsFile().steps;
+    expect(step?.text).toBe(STEP);
+    expect(step?.notRun).toContain("step author");
+  });
+});

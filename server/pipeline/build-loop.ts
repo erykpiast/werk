@@ -13,6 +13,7 @@ import { recordCheck, runCheck } from "./check-run";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { takeStamp } from "./stamp";
+import { authorSteps } from "./step-author";
 import { commitPass, openWorktree, removeWorktree } from "./worktree";
 
 export type BuildRequest = {
@@ -107,6 +108,20 @@ async function runBuilderLoop(
   };
   let failure: string | undefined;
   let passes = 0;
+  // The step author starts beside the first builder pass. Its steps stay in the store, out of the brief.
+  const startFolded = map.read().map;
+  let authorLive: { stop: () => void } | undefined;
+  const authoring = authorSteps({
+    mapDir: map.dir,
+    ticketId,
+    ticketText: request.ticketText,
+    cards: citedCards(startFolded, request.ticketText),
+    decidedCards: decidedCards(startFolded),
+    run: buildId,
+    onStart: (agent) => {
+      authorLive = agent;
+    },
+  });
   const isArchived = () => board.read().board.tickets.get(ticketId)?.archived === true;
   // Every second the loop reads the board; an archive stops the running agent at once.
   let live: { stop: () => void } | undefined;
@@ -115,6 +130,7 @@ async function runBuilderLoop(
     if (archived || !isArchived()) return;
     archived = true;
     live?.stop();
+    authorLive?.stop();
   }, archivePollMs());
   const stopped = (commit?: string) => {
     board.write([
@@ -210,6 +226,8 @@ async function runBuilderLoop(
       }
     }
   } finally {
+    if (archived || isArchived()) authorLive?.stop();
+    await authoring;
     clearInterval(watch);
     treePorts.release(worktree.path);
     await removeWorktree(worktree);
