@@ -20,7 +20,10 @@ export const runEnded: BoardEventType = {
   },
   apply(board, event) {
     const found = board.runs?.[event.run as string];
-    if (found) found.ended = event.how as string;
+    if (found) {
+      found.ended = event.how as string;
+      found.reason = event.reason as string;
+    }
   },
 };
 

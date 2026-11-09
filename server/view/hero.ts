@@ -46,6 +46,10 @@ export function heroElement(map: MapState, node: Node): ReactElement {
         : markedLine(node.why, pending.why),
     bodyHtml: bodyHtml(map, node),
     actions: actionsElement(map, node),
+    runHost:
+      node.kind === "card" && !node.ghost
+        ? createElement("div", { "data-island": "subtree-run", "data-card": node.id })
+        : undefined,
     counts: countsElement(map, node.id),
   });
 }

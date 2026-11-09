@@ -74,6 +74,8 @@ export type BoardRun = {
   subtree: string;
   pid: number;
   ended?: string;
+  /** Why it ended, as the end recorded it. */
+  reason?: string;
 };
 
 /** One recorded pass as the cap counter reads it. */

@@ -8,8 +8,11 @@ export const boardRead: Route = {
   path: "/api/board",
   async handle(_req, ctx) {
     const store = await openBoard(ctx.store.dir);
-    return Response.json(boardView(store.read().board), {
-      headers: { "cache-control": "no-store" },
-    });
+    return Response.json(
+      boardView(store.read().board, undefined, (id) => ctx.read().map.nodes.get(id)?.parent),
+      {
+        headers: { "cache-control": "no-store" },
+      },
+    );
   },
 };

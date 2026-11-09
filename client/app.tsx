@@ -11,10 +11,12 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import { Board } from "./board/board";
-import { loadBoard, loadTicket, ticketArchivePath } from "./boot";
+import { SubtreeRunIsland } from "./board/subtree-run-island";
+import { loadBoard, loadSubtree, loadTicket, ticketArchivePath } from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
 import { Offline } from "./cards/offline";
@@ -36,6 +38,8 @@ export type AppProps = {
   load: (place: Place) => Promise<Read>;
   /** Reads the board from the server. Without it the page reads its own server. */
   loadBoard?: () => Promise<BoardView>;
+  /** Reads the run state of a subtree for its card hero. Without it the page reads its own server. */
+  loadSubtree?: (id: string) => Promise<SubtreeState>;
   /** Reads one ticket for its drawer. Without it the page reads its own server. */
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Reads the header index from the server. */
@@ -73,6 +77,8 @@ export function App(props: AppProps) {
   const slot = useRef<HTMLElement>(null);
   // The hosts of the card actions island in the HTML that the server rendered.
   const [hosts, setHosts] = useState<HTMLElement[]>([]);
+  // The hosts of the subtree-run island, one in each card hero.
+  const [runHosts, setRunHosts] = useState<HTMLElement[]>([]);
   const indexReads = useRef(0);
   // Changes on each signal that the board log grew, and on each connect; the board reads again.
   const [boardTick, setBoardTick] = useState(0);
@@ -173,6 +179,8 @@ export function App(props: AppProps) {
   useLayoutEffect(() => {
     const found = slot.current?.querySelectorAll<HTMLElement>('[data-island="card-actions"]');
     setHosts(found === undefined ? [] : [...found]);
+    const runs = slot.current?.querySelectorAll<HTMLElement>('[data-island="subtree-run"]');
+    setRunHosts(runs === undefined ? [] : [...runs]);
   }, [html, loading]);
 
   /** After a write the server took, the page reads again; the live channel is a second trigger. */
@@ -293,6 +301,7 @@ export function App(props: AppProps) {
               tick={boardTick}
               loadTicket={props.loadTicket ?? ((id) => loadTicket(id))}
               archive={(id) => latest.current.send(ticketArchivePath(id))}
+              send={(path) => latest.current.send(path)}
               storage={props.storage}
             />
           </main>
@@ -314,6 +323,18 @@ export function App(props: AppProps) {
             <CardActions info={readActions(host)} send={latest.current.send} onDone={written} />,
             host,
             host.getAttribute("data-card") ?? "",
+          ),
+        )}
+        {runHosts.map((host) =>
+          createPortal(
+            <SubtreeRunIsland
+              subtree={host.getAttribute("data-card") ?? ""}
+              load={(id) => (props.loadSubtree ?? loadSubtree)(id)}
+              send={(path) => latest.current.send(path)}
+              tick={boardTick}
+            />,
+            host,
+            `run-${host.getAttribute("data-card") ?? ""}`,
           ),
         )}
       </section>

@@ -15,6 +15,8 @@ import { page } from "./page";
 import { removeWrite } from "./remove";
 import type { Route } from "./route";
 import { status } from "./status";
+import { subtreeRead } from "./subtree-read";
+import { subtreeRestart, subtreeResume } from "./subtree-run";
 import { testWrite } from "./test-write";
 import { ticketArchive } from "./ticket-archive";
 import { ticketRead } from "./ticket-read";
@@ -42,4 +44,7 @@ export const routes: Route[] = [
   boardRead,
   ticketRead,
   ticketArchive,
+  subtreeResume,
+  subtreeRestart,
+  subtreeRead,
 ];

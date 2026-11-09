@@ -29,7 +29,11 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   running: false,
   ...more,
 });
-const view = (tickets: BoardViewTicket[]): BoardView => ({ columns: COLUMNS, tickets });
+const view = (tickets: BoardViewTicket[]): BoardView => ({
+  columns: COLUMNS,
+  tickets,
+  subtrees: [],
+});
 
 const detail = (id: string, more: Partial<TicketDetail> = {}): TicketDetail => ({
   id,

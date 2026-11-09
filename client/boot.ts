@@ -1,5 +1,7 @@
 // Starts the client: the project name and the first place, found before the first draw.
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
+
+import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import type { WriteResult } from "./card-actions";
@@ -89,4 +91,13 @@ export async function loadTicket(id: string, get: typeof fetch = fetch): Promise
   const res = await get(ticketReadPath(id), { headers: { accept: "application/json" } });
   if (res.status !== 200) throw new Error(`the ticket read failed: ${res.status}`);
   return (await res.json()) as TicketDetail;
+}
+
+/** Reads the run state of one subtree for its card hero. It changes nothing, so it carries no token. */
+export async function loadSubtree(id: string, get: typeof fetch = fetch): Promise<SubtreeState> {
+  const res = await get(`/api/subtree/${encodeURIComponent(id)}`, {
+    headers: { accept: "application/json" },
+  });
+  if (res.status !== 200) throw new Error(`the subtree read failed: ${res.status}`);
+  return (await res.json()) as SubtreeState;
 }

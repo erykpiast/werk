@@ -12,6 +12,25 @@ function chain(parentOf: (id: string) => string | undefined, subtree: string): s
   return seen;
 }
 
+/** The run in progress that blocks a start on the subtree: on the subtree itself or on an ancestor. */
+export type BlockingRun = { run: string; subtree: string; pid: number; same: boolean };
+
+/** The blocking run, or undefined when no run is in progress on the subtree or on an ancestor. */
+export function blockingRun(
+  board: BoardState,
+  parentOf: (id: string) => string | undefined,
+  subtree: string,
+  alive: (pid: number) => boolean = processAlive,
+): BlockingRun | undefined {
+  const covered = chain(parentOf, subtree);
+  for (const [run, found] of Object.entries(board.runs ?? {})) {
+    if (found.ended !== undefined || !covered.includes(found.subtree)) continue;
+    if (!alive(found.pid)) continue;
+    return { run, subtree: found.subtree, pid: found.pid, same: found.subtree === subtree };
+  }
+  return undefined;
+}
+
 /**
  * The refusal that names the blocking run, or undefined when no run is in progress on the subtree
  * or on an ancestor. A run on a descendant never blocks.
@@ -22,12 +41,8 @@ export function runGuard(
   subtree: string,
   alive: (pid: number) => boolean = processAlive,
 ): string | undefined {
-  const covered = chain(parentOf, subtree);
-  for (const [run, found] of Object.entries(board.runs ?? {})) {
-    if (found.ended !== undefined || !covered.includes(found.subtree)) continue;
-    if (!alive(found.pid)) continue;
-    const where = found.subtree === subtree ? "the same subtree" : `the ancestor ${found.subtree}`;
-    return `a run is in progress on ${where}: run ${run} on ${found.subtree}, process ${found.pid}; wait for it to end, or stop that process`;
-  }
-  return undefined;
+  const found = blockingRun(board, parentOf, subtree, alive);
+  if (found === undefined) return undefined;
+  const where = found.same ? "the same subtree" : `the ancestor ${found.subtree}`;
+  return `a run is in progress on ${where}: run ${found.run} on ${found.subtree}, process ${found.pid}; wait for it to end, or stop that process`;
 }

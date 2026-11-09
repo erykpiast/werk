@@ -2,6 +2,7 @@
 // See #ui-board-columns and #pipe-builder-running.
 import type { BoardState, BoardTicket } from "./fold";
 import { isRunning } from "./running";
+import { type SubtreeState, subtreeStates } from "./subtree-run";
 import { COLUMNS, type Column } from "./ticket-moves";
 
 export type BoardViewTicket = {
@@ -24,10 +25,16 @@ export type BoardViewTicket = {
 export type BoardView = {
   columns: readonly Column[];
   tickets: BoardViewTicket[];
+  /** One line above the columns for each subtree with tickets. See #ui-build-resume. */
+  subtrees: SubtreeState[];
 };
 
 /** The tickets in rank order. Only a session that names the ticket makes it run. */
-export function boardView(board: BoardState, alive?: (pid: number) => boolean): BoardView {
+export function boardView(
+  board: BoardState,
+  alive?: (pid: number) => boolean,
+  parentOf: (id: string) => string | undefined = () => undefined,
+): BoardView {
   const sessions = Object.entries(board.sessions ?? {});
   const live = [...board.tickets.values()].filter((ticket) => !ticket.archived);
   const tickets = live
@@ -44,7 +51,7 @@ export function boardView(board: BoardState, alive?: (pid: number) => boolean): 
           ([id, session]) => session.ticket === ticket.id && isRunning(board, id, alive),
         ),
     }));
-  return { columns: COLUMNS, tickets };
+  return { columns: COLUMNS, tickets, subtrees: subtreeStates(board, parentOf, alive) };
 }
 
 /** The held-out badge of a done ticket: counts from its latest result, and its follow-up ticket. */

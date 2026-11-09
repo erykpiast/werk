@@ -2,8 +2,10 @@
 // #build-run-guard and #ui-build-resume. Without the confirm flag it only prints what it would end.
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BoardTicket } from "../../board/fold";
 import { processAlive } from "../../board/running";
 import { openBoard } from "../../board/store";
+import { restartPreview } from "../../board/subtree-run";
 import { LOG_FILE } from "../../map/store";
 import { driveRun } from "../../pipeline/run-drive";
 import { runGuard } from "../../pipeline/run-guard";
@@ -16,7 +18,6 @@ import { Refused, register } from "../registry";
 
 const DEFAULT_CAP = 5;
 const REASON = "restart";
-const UNFINISHED = ["ready", "blocked", "building", "merging"];
 
 register({
   verb: "restart",
@@ -46,18 +47,13 @@ register({
     }
 
     const prefix = `${subtree}/`;
-    const unfinished = [...folded.tickets.values()].filter(
-      (t) => t.id.startsWith(prefix) && !t.archived && UNFINISHED.includes(t.column),
-    );
-    const builds = Object.entries(folded.builds ?? {}).filter(
-      ([, b]) => b.ended === undefined && b.ticket.startsWith(prefix),
-    );
-    for (const [id, build] of builds)
-      io.out(`would cancel build ${id} of ${build.ticket}, keeping its branch`);
+    const preview = restartPreview(folded, subtree);
+    const unfinished = preview.tickets.map((t) => folded.tickets.get(t.id) as BoardTicket);
+    const builds = preview.builds;
+    for (const { id, ticket } of builds)
+      io.out(`would cancel build ${id} of ${ticket}, keeping its branch`);
     for (const t of unfinished) io.out(`would archive ${t.id} (${t.column}): ${t.title}`);
-    const done = [...folded.tickets.values()].filter(
-      (t) => t.id.startsWith(prefix) && t.column === "done",
-    ).length;
+    const { done } = preview;
     if (call.flags.confirm === undefined) {
       io.out(`${done} done ticket(s) stay. Nothing changed; run again with --confirm to restart.`);
       return 0;
@@ -69,8 +65,8 @@ register({
     if (typeof checks === "string") throw new Refused(checks);
 
     const events = [];
-    for (const [id, build] of builds) {
-      if (processAlive(build.pid)) continue; // a live build sees the archive and ends itself
+    for (const { id } of builds) {
+      if (processAlive(folded.builds?.[id]?.pid ?? 0)) continue; // a live build sees the archive and ends itself
       events.push({ type: "build_ended", build: id, result: "archived", reason: REASON });
     }
     for (const t of unfinished) {

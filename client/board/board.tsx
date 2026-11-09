@@ -10,6 +10,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Drawer } from "./drawer";
+import { runLine, type Send, SubtreeRunControls } from "./subtree-run";
 
 export type BoardProps = {
   /** Reads the board from the server. */
@@ -20,6 +21,8 @@ export type BoardProps = {
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Archives a ticket with the server's token. Without it the drawer has no Archive button. */
   archive?: (id: string) => Promise<WriteResult>;
+  /** Sends a write with the server's token: Resume and Restart. Without it the board line has no controls. */
+  send?: Send;
   /** The browser store of the drawer's two layout choices. */
   storage?: Pick<Storage, "getItem" | "setItem">;
   /** How often a building ticket's drawer reads again, in milliseconds. */
@@ -28,7 +31,7 @@ export type BoardProps = {
 
 type Read = { state: "loading" } | { state: "failed" } | { state: "ok"; view: BoardView };
 
-export function Board({ load, tick, loadTicket, archive, storage, pollMs }: BoardProps) {
+export function Board({ load, tick, loadTicket, archive, send, storage, pollMs }: BoardProps) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [again, setAgain] = useState(0);
   const newest = useRef(0);
@@ -67,19 +70,23 @@ export function Board({ load, tick, loadTicket, archive, storage, pollMs }: Boar
       tick={tick}
       loadTicket={loadTicket}
       archive={archive}
+      send={send}
       storage={storage ?? window.localStorage}
       pollMs={pollMs}
     />
   );
 }
 
-type ColumnsProps = Pick<BoardProps, "loadTicket" | "archive" | "pollMs" | "tick"> & {
+type ColumnsProps = Pick<BoardProps, "loadTicket" | "archive" | "send" | "pollMs" | "tick"> & {
   view: BoardView;
   storage: NonNullable<BoardProps["storage"]>;
 };
 
-function Columns({ view, tick, loadTicket, archive, storage, pollMs }: ColumnsProps) {
+function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: ColumnsProps) {
   const [openId, setOpenId] = useState<string | undefined>();
+  const [digestRun, setDigestRun] = useState<string | undefined>();
+  const lines = view.subtrees;
+  const digest = lines.find((line) => line.digest?.run === digestRun)?.digest;
   // A ticket that left the board, archived or planned away, closes its drawer.
   const open = view.tickets.find((ticket) => ticket.id === openId);
   return (
@@ -89,6 +96,49 @@ function Columns({ view, tick, loadTicket, archive, storage, pollMs }: ColumnsPr
           No tickets are on the board yet. A plan puts its tickets here.
         </p>
       ) : null}
+      {lines.length === 0 ? null : (
+        <section data-part="subtree-lines" aria-label="Subtrees" className="grid gap-1">
+          {lines.map((line) => (
+            <div
+              key={line.subtree}
+              data-subtree-line={line.subtree}
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-2 py-1"
+            >
+              <span title={line.subtree} className="min-w-0 truncate text-sm font-medium">
+                {line.subtree}
+              </span>
+              {line.unfinished > 0 && send ? (
+                <SubtreeRunControls
+                  state={line}
+                  send={send}
+                  where="board"
+                  onOpenDigest={setDigestRun}
+                />
+              ) : (
+                <span data-part="run-state" className="text-sm text-muted">
+                  {line.unfinished > 0 ? runLine(line) : "No unfinished tickets."}
+                </span>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      {digest === undefined ? null : (
+        <section data-part="digest" aria-label="Run digest" className="grid gap-1 text-sm">
+          {digest.sections.map((section) => (
+            <div key={section.title}>
+              <h3 className="m-0 font-medium">{section.title}</h3>
+              <ul className="m-0 pl-4">
+                {section.lines.map((text) => (
+                  <li key={text} className="break-words">
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
       <section
         data-view="board"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a sideways scroll area must take focus for the keyboard

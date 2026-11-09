@@ -31,6 +31,8 @@ export type HeroProps = {
   whyHtml: string;
   bodyHtml: string;
   actions?: ReactNode;
+  /** The empty element the subtree-run island mounts into. */
+  runHost?: ReactNode;
   counts?: ReactNode;
 };
 
@@ -80,6 +82,7 @@ export function Hero(props: HeroProps) {
       {props.bodyHtml === "" ? null : (
         <Html as="div" data-part="body" className="mt-2 space-y-1.5" html={props.bodyHtml} />
       )}
+      {props.runHost}
       {props.counts}
     </Box>
   );

@@ -27,7 +27,11 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   running: false,
   ...more,
 });
-const view = (tickets: BoardViewTicket[]): BoardView => ({ columns: COLUMNS, tickets });
+const view = (tickets: BoardViewTicket[]): BoardView => ({
+  columns: COLUMNS,
+  tickets,
+  subtrees: [],
+});
 
 async function draw(load: () => Promise<BoardView>, tick = 0) {
   await act(async () => root.render(<Board load={load} tick={tick} />));

@@ -382,3 +382,65 @@ test("a folded sidebar stays folded after a reload", async ({ page }) => {
   await drawer(page).locator('[data-part="sidebar-unfold"]').click();
   await expect(drawer(page).locator('[data-part="sidebar"]')).toBeVisible();
 });
+
+const stampOf = { commit: "e2e" };
+
+test("a subtree with a stopped run offers Resume and Restart… on its card and its board line, and a running ancestor disables both", async ({
+  page,
+}) => {
+  append(
+    { type: "ticket_planned", id: "retry-delay/1", title: "A ticket left from a stopped run" },
+    { type: "ticket_planned", id: "retry-delay/2", title: "A second unfinished ticket" },
+    { type: "run_started", run: "rd1", subtree: "retry-delay", pid: process.pid, stamp: stampOf },
+    { type: "run_ended", run: "rd1", how: "stopped", reason: "stopped by SIGINT" },
+  );
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/board");
+  const line = page.locator('[data-subtree-line="retry-delay"]');
+  await expect(line.locator('[data-part="run-state"]')).toContainText("stopped by SIGINT");
+  await expect(line.locator('[data-action="resume"]')).toBeEnabled();
+  await expect(line.locator('[data-action="restart"]')).toBeEnabled();
+
+  // The confirmation lists what a restart ends before anything changes.
+  await line.locator('[data-action="restart"]').click();
+  const confirm = page.locator('[data-part="restart-confirm"]');
+  await expect(confirm.locator('[data-end="ticket"]')).toHaveCount(2);
+  await expect(confirm).toContainText("Archive retry-delay/1");
+  await expect(column(page, "ready").locator('[data-ticket="retry-delay/1"]')).toHaveCount(1);
+  await confirm.locator('[data-answer="cancel"]').click();
+  await expect(confirm).toHaveCount(0);
+
+  // The map card shows the same state and the same actions, and links to the board.
+  await page.goto("/map/retry-delay");
+  const hero = page.locator('[data-part="subtree-run"][data-where="hero"]');
+  await expect(hero.locator('[data-part="run-state"]')).toContainText("stopped by SIGINT");
+  await expect(hero.locator('[data-action="resume"]')).toBeEnabled();
+  await expect(hero.locator('[data-action="restart"]')).toBeEnabled();
+  await expect(hero.locator('[data-part="board-link"]')).toHaveAttribute("href", "/board");
+  await shoot(page, "resume-hero");
+
+  // A run in progress on an ancestor disables both and names that run.
+  append({
+    type: "run_started",
+    run: "rd2",
+    subtree: "checkout",
+    pid: process.pid,
+    stamp: stampOf,
+  });
+  await expect(hero.locator('[data-action="resume"]')).toBeDisabled();
+  await expect(hero.locator('[data-action="restart"]')).toBeDisabled();
+  await expect(hero.locator('[data-part="blocked-by"]')).toContainText("checkout");
+  await expect(hero.locator('[data-part="blocked-by"] a')).toHaveAttribute("href", "/map/checkout");
+  await page.goto("/board");
+  await expect(line.locator('[data-action="resume"]')).toBeDisabled();
+  await expect(line.locator('[data-part="blocked-by"]')).toContainText("checkout");
+  await shoot(page, "resume-blocked");
+  append({ type: "run_ended", run: "rd2", how: "stopped", reason: "test over" });
+});
+
+test("a Resume request without the token is refused", async ({ page }) => {
+  const refused = await page.request.post("/api/subtree-resume/retry-delay");
+  expect(refused.status()).toBe(403);
+  const restart = await page.request.post("/api/subtree-restart/retry-delay");
+  expect(restart.status()).toBe(403);
+});
