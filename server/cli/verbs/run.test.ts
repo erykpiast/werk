@@ -198,6 +198,9 @@ describe("run", () => {
     expect(await column("app/3")).toBe("done");
     expect(run.out).toContain("parked: app/1");
     expect(run.out).toContain("waiting on a parked ticket: app/2");
+    const endedStuck = events().find((e) => e.type === "run_ended") as Record<string, unknown>;
+    expect((endedStuck.parked as { id: string }[]).map((p) => p.id)).toEqual(["app/1"]);
+    expect(endedStuck.waiting).toEqual(["app/2"]);
     expect(merged()).toContain("werk-ticket/app/3");
     expect(merged()).not.toContain("werk-ticket/app/1");
   });

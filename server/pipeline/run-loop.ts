@@ -257,6 +257,29 @@ async function runLoop(
     }
   }
 
+  // The run's digest: each parked ticket, and each ticket that waits on one.
+  const digest = () => {
+    const final = board.read().board;
+    const mine = [...final.tickets.values()].filter((t) => t.id.startsWith(prefix));
+    const parked = mine
+      .filter((t) => t.column === "blocked" && t.reason.startsWith(STUCK_PREFIX))
+      .map((t) => ({ id: t.id, reason: t.reason.slice(STUCK_PREFIX.length).trim() }));
+    // A ticket waits on a parked one when a chain of blockers leads to it.
+    const holdsUp = new Set(parked.map((p) => p.id));
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const t of mine) {
+        if (!holdsUp.has(t.id) && t.blockedBy.some((b) => holdsUp.has(b))) {
+          holdsUp.add(t.id);
+          grew = true;
+        }
+      }
+    }
+    const stuck = new Set(parked.map((p) => p.id));
+    const waiting = mine.filter((t) => holdsUp.has(t.id) && !stuck.has(t.id)).map((t) => t.id);
+    return { parked, waiting };
+  };
+
   let how: RunResult["how"] = "finished";
   let reason = "every ticket is merged, parked or waits on a parked ticket";
   try {
@@ -318,26 +341,10 @@ async function runLoop(
         // A refused move leaves the ticket where it is; the next run reads it as left over.
       }
     }
-    board.write([{ type: "run_ended", run, how, reason }]);
+    const { parked, waiting } = digest();
+    board.write([{ type: "run_ended", run, how, reason, parked, waiting }]);
   }
 
-  const final = board.read().board;
-  const mine = [...final.tickets.values()].filter((t) => t.id.startsWith(prefix));
-  const parked = mine
-    .filter((t) => t.column === "blocked" && t.reason.startsWith(STUCK_PREFIX))
-    .map((t) => ({ id: t.id, reason: t.reason.slice(STUCK_PREFIX.length).trim() }));
-  // A ticket waits on a parked one when a chain of blockers leads to it.
-  const holdsUp = new Set(parked.map((p) => p.id));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const t of mine) {
-      if (!holdsUp.has(t.id) && t.blockedBy.some((b) => holdsUp.has(b))) {
-        holdsUp.add(t.id);
-        grew = true;
-      }
-    }
-  }
-  const stuck = new Set(parked.map((p) => p.id));
-  const waiting = mine.filter((t) => holdsUp.has(t.id) && !stuck.has(t.id)).map((t) => t.id);
+  const { parked, waiting } = digest();
   return { how, reason, run, merged, parked, waiting };
 }
