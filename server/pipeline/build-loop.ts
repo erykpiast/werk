@@ -242,7 +242,10 @@ export async function runBuild(
       stamp,
       at: at(),
     },
-    { type: "ticket_moved", id: ticketId, to: "building", reason: `build ${build}` },
+    // A restored ticket of an archived build is still in building, with no session: no move is needed.
+    ...(board.read().board.tickets.get(ticketId)?.column === "building"
+      ? []
+      : [{ type: "ticket_moved", id: ticketId, to: "building", reason: `build ${build}` }]),
   ]);
 
   let outcome: BuildOutcome;
