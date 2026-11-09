@@ -10,6 +10,8 @@ export type BoardTicket = {
   title: string;
   /** Ids of the tickets that block it. A ticket that is not done, or not on the board, is open. */
   blockedBy: string[];
+  /** The version of each card the ticket cites, as of the plan that last wrote it. */
+  cards?: Record<string, number>;
   column: Column;
   /** Why the ticket is in its column; empty when no move gave one. */
   reason: string;

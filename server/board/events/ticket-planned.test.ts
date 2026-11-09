@@ -68,3 +68,20 @@ describe("ticketPlanned", () => {
     }
   });
 });
+
+describe("ticketPlanned cards", () => {
+  test("keeps the cited card versions, and a replan replaces them", () => {
+    const text = [planned({ cards: { a: 3 } }), planned({ cards: { a: 5, b: 0 } })].join("\n");
+    expect(foldBoard(text).board.tickets.get("s/1")?.cards).toEqual({ a: 5, b: 0 });
+  });
+
+  test("refuses a version that is not a whole number", () => {
+    const board = foldBoard("").board;
+    const check = (cards: unknown) =>
+      ticketPlanned.check(board, { type: "ticket_planned", id: "s/1", title: "t", cards });
+    expect(check({ a: -1 })).toContain("version");
+    expect(check({ a: 1.5 })).toContain("version");
+    expect(check([1])).toContain("version");
+    expect(check({ a: 0 })).toBeUndefined();
+  });
+});
