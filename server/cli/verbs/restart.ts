@@ -1,0 +1,109 @@
+// Ends a subtree's unfinished work and runs it again from its current ticket folder. See #agents-cli-restart,
+// #build-run-guard and #ui-build-resume. Without the confirm flag it only prints what it would end.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { processAlive } from "../../board/running";
+import { openBoard } from "../../board/store";
+import { LOG_FILE } from "../../map/store";
+import { driveRun } from "../../pipeline/run-drive";
+import { runGuard } from "../../pipeline/run-guard";
+import { parallelSetting, startRun } from "../../pipeline/run-loop";
+import { cardVersions, versionOf } from "../../ticket/card-version";
+import { checkFolder, failureLines } from "../../ticket/folder-checks";
+import { placeEvents } from "../../ticket/place-plan";
+import { Refused, register } from "../registry";
+
+const DEFAULT_CAP = 5;
+const REASON = "restart";
+const UNFINISHED = ["ready", "blocked", "building", "merging"];
+
+register({
+  verb: "restart",
+  summary:
+    "End the unfinished work of a subtree and run it again; lists what it ends until --confirm is given",
+  positionals: [{ name: "subtree", kind: "id" }],
+  flags: [{ name: "cap", kind: "text" }, { name: "confirm" }],
+  async run(call, io, ctx) {
+    const subtree = call.positionals.subtree as string;
+    const { map } = ctx.read();
+    const store = await openBoard(ctx.map.dir);
+    const folded = store.read().board;
+    if (folded.target === undefined) {
+      throw new Refused(
+        "restart: no target is set; set one first with the target command, a run never guesses a location",
+      );
+    }
+    const blocked = runGuard(folded, (id) => map.nodes.get(id)?.parent, subtree);
+    if (blocked !== undefined) throw new Refused(`restart: ${blocked}`);
+    const capText = call.flags.cap;
+    const cap = capText === undefined ? DEFAULT_CAP : Number(capText);
+    if (!Number.isInteger(cap) || cap < 1) {
+      throw new Refused("restart: --cap is a whole number of 1 or more");
+    }
+
+    const prefix = `${subtree}/`;
+    const unfinished = [...folded.tickets.values()].filter(
+      (t) => t.id.startsWith(prefix) && !t.archived && UNFINISHED.includes(t.column),
+    );
+    const builds = Object.entries(folded.builds ?? {}).filter(
+      ([, b]) => b.ended === undefined && b.ticket.startsWith(prefix),
+    );
+    for (const [id, build] of builds)
+      io.out(`would cancel build ${id} of ${build.ticket}, keeping its branch`);
+    for (const t of unfinished) io.out(`would archive ${t.id} (${t.column}): ${t.title}`);
+    const done = [...folded.tickets.values()].filter(
+      (t) => t.id.startsWith(prefix) && t.column === "done",
+    ).length;
+    if (call.flags.confirm === undefined) {
+      io.out(`${done} done ticket(s) stay. Nothing changed; run again with --confirm to restart.`);
+      return 0;
+    }
+
+    const plan = join(ctx.map.dir, "plans", subtree);
+    const spec = join(plan, "spec.md");
+    const checks = checkFolder("restart", join(plan, "tickets"), spec, map, subtree);
+    if (typeof checks === "string") throw new Refused(checks);
+
+    const events = [];
+    for (const [id, build] of builds) {
+      if (processAlive(build.pid)) continue; // a live build sees the archive and ends itself
+      events.push({ type: "build_ended", build: id, result: "archived", reason: REASON });
+    }
+    for (const t of unfinished) {
+      if (t.column === "merging") {
+        events.push({
+          type: "ticket_moved",
+          id: t.id,
+          to: "ready",
+          reason: REASON,
+          actor: call.actor,
+        });
+      }
+      events.push({ type: "ticket_archived", id: t.id, reason: REASON, actor: call.actor });
+    }
+    store.write(events);
+
+    const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
+    const placed = placeEvents({
+      subtree,
+      ...checks,
+      board: store.read().board,
+      version: (card) => versionOf(versions, card),
+      actor: call.actor,
+    });
+    store.write(placed.events);
+    for (const line of [...failureLines(checks), ...placed.report]) io.out(line);
+    io.out(`archived ${unfinished.length} ticket(s), cancelled ${builds.length} build(s)`);
+
+    return driveRun(
+      startRun({
+        subtree,
+        target: folded.target,
+        cap,
+        parallel: parallelSetting(),
+        map: ctx.map,
+      }),
+      io,
+    );
+  },
+});
