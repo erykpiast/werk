@@ -136,3 +136,5 @@ server/board/events/run-ended.ts
 server/board/events/ticket-merged.ts
 server/pipeline/budget-line.ts
 server/board/events/ticket-over-budget.ts
+server/pipeline/small-gap.ts
+server/ticket/follow-up-text.ts
