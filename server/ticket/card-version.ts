@@ -74,6 +74,8 @@ export type LogScan = {
   versions: Map<string, number>;
   /** What the latest counted change of each card was: the event type, or the kind of side effect. */
   kinds: Map<string, string>;
+  /** The title of each card at the end of the log, for a reason that names a new title. */
+  titles: Map<string, string>;
   /** The number of events in the log. */
   events: number;
   /** The number of cards in the fold of the log. */
@@ -109,7 +111,8 @@ export function scanLog(logText: string): LogScan {
     }
     before = after;
   }
-  return { versions, kinds, events, cards: map.nodes.size };
+  const titles = new Map([...map.nodes].map(([id, node]) => [id, node.title]));
+  return { versions, kinds, titles, events, cards: map.nodes.size };
 }
 
 /** The kind of a change that no event names the card in: a stale mark, or a depends_on edge. */
