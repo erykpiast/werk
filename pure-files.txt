@@ -110,3 +110,5 @@ server/board/events/ticket-moved.ts
 server/board/events/ticket-reordered.ts
 server/board/events/ticket-archived.ts
 server/board/events/ticket-restored.ts
+server/pipeline/ports.ts
+server/pipeline/check-verdict.ts
