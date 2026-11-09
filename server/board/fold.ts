@@ -20,6 +20,8 @@ export type BoardTicket = {
   archived: boolean;
   /** How many pass records the board held when a person last gave the ticket the full cap again. */
   capResetAt?: number;
+  /** Set when the ticket's builds first crossed the money line. See #build-budget-money. */
+  overBudget?: { build: string; spent: number; line: number };
   /** Position among the tickets, lowest first. */
   rank: number;
 };
