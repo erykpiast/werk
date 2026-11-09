@@ -10,12 +10,12 @@ export type Cost = { usd: number; tokens: Tokens };
 export type Stamp = { commit: string; hash?: string };
 
 export type Step = {
-  /** The id that the started and the ended event share. */
+  /** The id that every event of one plan or build shares. */
   run: string;
+  /** The id that pairs a started event with its ended event within the run. */
+  stepId: string;
   /** What the step is: a plan, a build, a builder pass, a check, a grader. */
   step: string;
-  /** The plan or build this step belongs to, when it has one. */
-  group?: string;
   startedAt: string;
   stamp?: Stamp;
   /** Set when the step ended. */
@@ -33,6 +33,8 @@ export type Step = {
 export type SetAside = { line: number; rule: string };
 
 export type PipelineState = { steps: Map<string, Step> };
+
+const stepKey = (run: string, stepId: string) => JSON.stringify([run, stepId]);
 
 export type PipelineFold = { steps: Step[]; setAside: SetAside[] };
 
@@ -64,27 +66,30 @@ function readCost(value: unknown): Cost | string {
 export function applyPipelineEvent(state: PipelineState, event: Event): string | undefined {
   const { run } = event;
   if (!isText(run)) return `a ${event.type} event needs a run id`;
-  const step = state.steps.get(run);
+  const { stepId } = event;
+  if (!isText(stepId)) return `a ${event.type} event needs a step id`;
+  const where = `step ${stepId} of run ${run}`;
+  const step = state.steps.get(stepKey(run, stepId));
   switch (event.type) {
     case "step_started": {
-      if (step) return `run ${run} already started`;
+      if (step) return `${where} already started`;
       if (!isText(event.step)) return "a started event needs a step name";
       if (!isText(event.at)) return "a started event needs a time";
       const stamp = event.stamp as Stamp | undefined;
       if (stamp !== undefined && !isText(stamp.commit)) return "a stamp needs a commit";
       if (stamp?.hash !== undefined && !isText(stamp.hash)) return "a stamp hash is text";
-      state.steps.set(run, {
+      state.steps.set(stepKey(run, stepId), {
         run,
+        stepId,
         step: event.step,
-        group: isText(event.group) ? event.group : undefined,
         startedAt: event.at,
         stamp,
       });
       return undefined;
     }
     case "step_ended": {
-      if (!step) return `run ${run} has no started step`;
-      if (step.endedAt !== undefined) return `run ${run} already ended`;
+      if (!step) return `${where} has no started step`;
+      if (step.endedAt !== undefined) return `${where} already ended`;
       if (!isText(event.at)) return "an ended event needs a time";
       if (!isCount(event.wallMs)) return "an ended event needs the wall time in milliseconds";
       if (!isText(event.result)) return "an ended event needs a result";
@@ -105,7 +110,7 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
       return undefined;
     }
     case "cost_corrected": {
-      if (!step) return `run ${run} has no started step`;
+      if (!step) return `${where} has no started step`;
       const cost = readCost(event.cost);
       if (typeof cost === "string") return cost;
       step.cost = cost;

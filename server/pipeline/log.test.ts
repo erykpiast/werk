@@ -5,8 +5,16 @@ import { join } from "node:path";
 import { openPipelineLog, PipelineWriteRefused } from "./log";
 
 const cost = { usd: 1, tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } };
-const started = { type: "step_started", run: "r1", step: "check", at: "t0" };
-const ended = { type: "step_ended", run: "r1", at: "t1", wallMs: 5, cost, result: "green" };
+const started = { type: "step_started", run: "r1", stepId: "s1", step: "check", at: "t0" };
+const ended = {
+  type: "step_ended",
+  run: "r1",
+  stepId: "s1",
+  at: "t1",
+  wallMs: 5,
+  cost,
+  result: "green",
+};
 
 let repo: string;
 let dir: string;
@@ -27,7 +35,7 @@ describe("pipeline log files", () => {
   test("a write appends lines, and the original lines stay after a correction", () => {
     const log = openPipelineLog(dir);
     log.write([started, ended]);
-    log.write([{ type: "cost_corrected", run: "r1", cost: { ...cost, usd: 9 } }]);
+    log.write([{ type: "cost_corrected", run: "r1", stepId: "s1", cost: { ...cost, usd: 9 } }]);
     const lines = readFileSync(log.path, "utf8").trim().split("\n");
     expect(lines).toHaveLength(3);
     expect(lines[1]).toContain('"usd":1');
