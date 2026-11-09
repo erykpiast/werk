@@ -158,36 +158,4 @@ describe("runAgent", () => {
         ?.ended,
     ).toBe(true);
   });
-
-  test("an ask that nobody answers is denied and logged", async () => {
-    writeFileSync(
-      script,
-      JSON.stringify({
-        roles: {
-          builder: { replies: [[{ ask: { id: "a1", tool: "Bash", input: { command: "x" } } }]] },
-        },
-      }),
-    );
-    const { logPath } = await start("builder");
-    const answers = readFileSync(logPath, "utf8")
-      .split("\n")
-      .filter((l) => l.includes("werk_answer"));
-    expect(answers).toHaveLength(1);
-    expect(answers[0]).toContain("deny");
-    const record = readFileSync(`${script}.launches.jsonl`, "utf8");
-    expect(record).toContain('"behavior":"deny"');
-  });
-
-  test("an ask that the callback allows is allowed", async () => {
-    writeFileSync(
-      script,
-      JSON.stringify({
-        roles: {
-          builder: { replies: [[{ ask: { id: "a1", tool: "Bash", input: { command: "x" } } }]] },
-        },
-      }),
-    );
-    await start("builder", { onAsk: async () => ({ allow: true }) });
-    expect(readFileSync(`${script}.launches.jsonl`, "utf8")).toContain('"behavior":"allow"');
-  });
 });

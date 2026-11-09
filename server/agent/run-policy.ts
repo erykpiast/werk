@@ -47,7 +47,6 @@ export const BUILDER_ALLOW = [
   "Grep",
   "Bash(make:*)",
   "Bash(git:*)",
-  "Bash(werk:*)",
 ];
 
 export const isJudge = (role: Role): boolean => JUDGE_ROLES.includes(role);
@@ -84,7 +83,7 @@ export function agentEnv(
   return env;
 }
 
-/** The permission arguments of a role. A judge has a fixed list and no way to ask for more. */
+/** The permission arguments of a role. A judge has a fixed list and no way to ask for more. Only a builder gets the auto mode. */
 export function permissionArgs(role: Role): string[] {
   if (isJudge(role)) {
     return [
@@ -96,7 +95,10 @@ export function permissionArgs(role: Role): string[] {
       "dontAsk",
     ];
   }
-  return ["--permission-mode", "auto", "--allowedTools", BUILDER_ALLOW.join(",")];
+  if (role === "builder") {
+    return ["--permission-mode", "auto", "--allowedTools", BUILDER_ALLOW.join(",")];
+  }
+  return [];
 }
 
 /** The arguments after the program name: one-shot, streaming JSON in and out. */

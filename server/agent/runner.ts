@@ -31,8 +31,6 @@ export type RunRequest = {
   map?: FoldedMap;
   /** The environment the agent starts from. */
   baseEnv?: Env;
-  /** Answers a permission ask that a builder's engine could not settle. No answer means deny. */
-  onAsk?: (ask: { tool: string; input: unknown }) => Promise<{ allow: boolean; message?: string }>;
   /** Sees every stream line as it arrives. */
   onLine?: (line: string) => void;
   /** Gets the live agent right after it starts, for an overseer that must stop it. */
@@ -101,15 +99,11 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         request.onLine?.(line);
         const spent = costOfLine(line);
         if (spent) cost = spent;
-        let parsed: { type?: string; request_id?: string; request?: unknown } | undefined;
+        let type: string | undefined;
         try {
-          parsed = JSON.parse(line);
+          type = (JSON.parse(line) as { type?: string }).type;
         } catch {}
-        if (parsed?.type === "control_request" && parsed.request_id !== undefined) {
-          void answerAsk(agent, parsed, request, record);
-        } else if (parsed?.type === "result") {
-          agent.stop();
-        }
+        if (type === "result") agent.stop();
       },
     });
     if (board && agent.pid !== undefined) {
@@ -139,42 +133,4 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
     if (board && started) board.write([{ type: "session_ended", session, at: stamp() }]);
     if (scratch) rmSync(scratch.root, { recursive: true, force: true });
   }
-}
-
-/** A judge never reaches this: the runtime refuses its calls. Every other role gets the callback or a deny. */
-async function answerAsk(
-  agent: Agent,
-  parsed: { request_id?: string; request?: unknown },
-  request: RunRequest,
-  record: (line: string) => void,
-): Promise<void> {
-  const call = (parsed.request ?? {}) as { tool_name?: string; input?: unknown };
-  let verdict: { allow: boolean; message?: string } = {
-    allow: false,
-    message: "No verdict: an ask that nobody answers is denied.",
-  };
-  if (request.onAsk) {
-    try {
-      verdict = await request.onAsk({ tool: call.tool_name ?? "", input: call.input });
-    } catch {}
-  }
-  agent.write({
-    type: "control_response",
-    response: {
-      subtype: "success",
-      request_id: parsed.request_id,
-      response: verdict.allow
-        ? { behavior: "allow", updatedInput: call.input ?? {} }
-        : { behavior: "deny", message: verdict.message ?? "denied" },
-    },
-  });
-  record(
-    JSON.stringify({
-      type: "werk_answer",
-      request_id: parsed.request_id,
-      tool: call.tool_name,
-      behavior: verdict.allow ? "allow" : "deny",
-      message: verdict.message,
-    }),
-  );
 }
