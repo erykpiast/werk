@@ -10,6 +10,7 @@ import { loadBoardEventTypes } from "../../board/load-events";
 import { openBoard } from "../../board/store";
 import { loadEventTypes } from "../../map/load-events";
 import { openStore } from "../../map/store";
+import { DIGEST_TITLES } from "../../pipeline/run-digest";
 import { startRun } from "../../pipeline/run-loop";
 
 const project = freshProject();
@@ -165,6 +166,18 @@ describe("run", () => {
     expect(
       foldBoard(readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")).setAside,
     ).toEqual([]);
+    // The run ends by opening G2 on a digest whose sections keep the stated order. See #build-run-digest.
+    const gates = events().filter((e) => e.type === "gate_opened");
+    expect(gates).toHaveLength(1);
+    expect(gates[0]).toMatchObject({ gate: "G2", subtree: "app" });
+    const sections = (gates[0]?.sections as { title: string; lines: string[] }[]).map(
+      (x) => x.title,
+    );
+    expect(sections).toEqual([...DIGEST_TITLES]);
+    const text = (gates[0]?.sections as { lines: string[] }[]).flatMap((x) => x.lines);
+    expect(text).toContain("arbiter: 0 starts (gap 0, dispute 0)");
+    expect(text.some((line) => line.startsWith("app/1: 1 pass, $"))).toBe(true);
+    expect(run.out).toContain("main line red: 0 of 0 checks (base 0 of 0, held-out 0 of 0)");
   });
 
   test("the run started event names the run's process and stamp, and the run ended event its end", async () => {
@@ -200,6 +213,14 @@ describe("run", () => {
     expect(await column("app/3")).toBe("done");
     expect(run.out).toContain("parked: app/1");
     expect(run.out).toContain("waiting on a parked ticket: app/2");
+    // The digest lists the parked ticket with its reason and the ticket that waits on it.
+    const gate = events().find((e) => e.type === "gate_opened") as {
+      sections: { title: string; lines: string[] }[];
+    };
+    const parkedLines = gate.sections.find((x) => x.title === "Parked tickets")?.lines ?? [];
+    expect(parkedLines).toHaveLength(1);
+    expect(parkedLines[0]).toStartWith("app/1: ");
+    expect(parkedLines[0]).toEndWith("waiting on it: app/2");
     const endedStuck = events().find((e) => e.type === "run_ended") as Record<string, unknown>;
     expect((endedStuck.parked as { id: string }[]).map((p) => p.id)).toEqual(["app/1"]);
     expect(endedStuck.waiting).toEqual(["app/2"]);

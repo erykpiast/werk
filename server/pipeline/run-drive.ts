@@ -1,5 +1,6 @@
 // Drives a started run to its end and prints its result. See #agents-cli-run.
 import type { Io } from "../cli/registry";
+import { digestText } from "./run-digest";
 import type { RunHandle } from "./run-loop";
 import { reviewLines } from "./run-review";
 
@@ -18,7 +19,10 @@ export async function driveRun(handle: RunHandle, io: Io): Promise<number> {
   for (const parked of result.parked) io.out(`parked: ${parked.id}: ${parked.reason}`);
   if (result.waiting.length > 0) io.out(`waiting on a parked ticket: ${result.waiting.join(", ")}`);
   if (result.unbuilt.length > 0) io.out(`not built: ${result.unbuilt.join(", ")}`);
-  if (result.review) for (const line of reviewLines(result.review)) io.out(line);
+  if (result.review && !result.digest) for (const line of reviewLines(result.review)) io.out(line);
+  if (result.digest) for (const line of digestText(result.digest)) io.out(line);
   if (result.proposalError !== undefined) io.err(`decisions: ${result.proposalError}`);
-  return result.how === "finished" && result.parked.length === 0 && !result.proposalError ? 0 : 1;
+  if (result.gateError !== undefined) io.err(`G2: ${result.gateError}`);
+  const clean = result.parked.length === 0 && !result.proposalError && !result.gateError;
+  return result.how === "finished" && clean ? 0 : 1;
 }

@@ -50,8 +50,23 @@ export type BoardState = {
   questions?: BoardQuestion[];
   /** Every held-out run on a candidate, with every step's state. See #val-heldout-own. */
   heldOut?: BoardHeldOut[];
+  /** Every gate that a run opened, with the digest it opened on. See #build-run-digest. */
+  gates?: BoardGate[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
+};
+
+/** One section of a run digest: a plain title and its lines. */
+export type DigestSection = { title: string; lines: string[] };
+
+/** A gate that a run opened for the person, on the digest of the run. */
+export type BoardGate = {
+  gate: string;
+  run: string;
+  subtree: string;
+  /** The tip of the main line the gate belongs to. */
+  commit: string;
+  sections: DigestSection[];
 };
 
 /** One run of the merge loop: the process that holds it, and how it ended. Absent while it runs. */

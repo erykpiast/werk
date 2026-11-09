@@ -18,6 +18,8 @@ export type Step = {
   step: string;
   startedAt: string;
   stamp?: Stamp;
+  /** Why the step started, for a role with more than one cause: the arbiter's gap or dispute. */
+  startCause?: string;
   /** Set when the step ended. */
   endedAt?: string;
   wallMs?: number;
@@ -93,6 +95,7 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
         step: event.step,
         startedAt: event.at,
         stamp,
+        ...(isText(event.cause) ? { startCause: event.cause } : {}),
       });
       return undefined;
     }

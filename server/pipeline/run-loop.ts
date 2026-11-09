@@ -3,7 +3,7 @@
 // #build-stuck-park and #build-column-live.
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { BoardBuild, BoardState } from "../board/fold";
+import type { BoardBuild, BoardState, DigestSection } from "../board/fold";
 import { openBoard } from "../board/store";
 import { CONFLICT_PREFIX, MOVED_PREFIX, STOP_PREFIX, STUCK_PREFIX } from "../board/ticket-reasons";
 import type { Event } from "../map/fold";
@@ -11,7 +11,9 @@ import type { MapStore } from "../map/store";
 import { findTicketFile } from "../ticket/files";
 import { parseTicket } from "../ticket/parse";
 import { ticketChecks } from "./brief";
+import { ticketTotals } from "./budget-line";
 import { proposeDecisions } from "./decision-cards";
+import { runFinalHeldOut } from "./final-held-out";
 import { fileRedFollowUp } from "./follow-up";
 import { readMainLine } from "./git";
 import { openPipelineLog } from "./log";
@@ -20,10 +22,13 @@ import { HEALTH_POLL_MS, isHealthy, type MachineFacts } from "./machine-health";
 import { mergeTicket } from "./merge-queue";
 import { endedOutsideCode, OUTSIDE_LIMIT } from "./outside-code";
 import { budgetReason, budgetSpent, spentOnFinished } from "./run-budget";
+import { buildDigest, type FinalHeldOut, waitingOn } from "./run-digest";
+import { measuresOf } from "./run-measures";
 import type { ReviewGroup } from "./run-review";
 import { reviewRun } from "./run-review-run";
 import { type SchedTicket, schedule } from "./scheduler";
 import { takeStamp } from "./stamp";
+import { storiesReader } from "./ticket-stories";
 import { branchOf, releaseTicketWorktrees } from "./worktree";
 
 const MAIN_FILE = join(import.meta.dirname, "..", "cli", "main.ts");
@@ -70,6 +75,10 @@ export type RunResult = {
   proposalError?: string;
   /** The run review's cards in thematic groups, for the digest. See #build-run-review. */
   review?: ReviewGroup[];
+  /** The digest that G2 opened on; absent when the run did not end by itself. See #build-run-digest. */
+  digest?: DigestSection[];
+  /** Why G2 did not open on a run that finished, when the digest or the gate failed. */
+  gateError?: string;
 };
 
 export type RunHandle = {
@@ -129,7 +138,8 @@ async function runLoop(
   const planDir = join(map.dir, "plans", subtree);
   const prefix = `${subtree}/`;
 
-  board.write([{ type: "run_started", run, subtree, pid: process.pid, stamp: takeStamp(map.dir) }]);
+  const stamp = takeStamp(map.dir);
+  board.write([{ type: "run_started", run, subtree, pid: process.pid, stamp }]);
 
   const children = new Map<string, Child>();
   const conflicts = new Map<string, number>();
@@ -141,6 +151,9 @@ async function runLoop(
   const awaitHealth = new Set<string>();
   const pipeline = openPipelineLog(map.dir);
   const knownBuilds = new Set(Object.keys(board.read().board.builds ?? {}));
+  /** The pipeline steps that existed before this run, so the digest's measures read only its own. */
+  const stepKey = (s: { run: string; stepId: string }) => `${s.run}\n${s.stepId}`;
+  const knownSteps = new Set(pipeline.read().steps.map(stepKey));
   const files = new Map<string, { touches: string[]; checks: string[] }>();
 
   /** The touches and the checks of a ticket, read from its file once. */
@@ -356,7 +369,9 @@ async function runLoop(
     const unbuilt = mine
       .filter((t) => !t.archived && t.column !== "done" && !holdsUp.has(t.id))
       .map((t) => t.id);
-    return { parked, waiting, unbuilt };
+    const tickets = mine.map((t) => ({ id: t.id, blockedBy: t.blockedBy }));
+    const waitingBy = Object.fromEntries(parked.map((p) => [p.id, waitingOn(tickets, p.id)]));
+    return { parked, waiting, unbuilt, waitingBy };
   };
 
   /** A pause that a stop or an exit cuts short. */
@@ -372,6 +387,7 @@ async function runLoop(
   let reason = "every ticket is merged, parked or waits on a parked ticket";
   let overBudget = false;
   let budgetWhy = "";
+  let finalHeldOut: FinalHeldOut = { ran: false, reason: "the run did not end by itself" };
   try {
     for (;;) {
       const asked = stopReason();
@@ -463,6 +479,17 @@ async function runLoop(
         // A refused move leaves the ticket where it is; the next run reads it as left over.
       }
     }
+    // Nothing more can build or merge: the whole held-out set runs once on the final tree. It files nothing.
+    if (how === "finished") {
+      try {
+        const ids = [...board.read().board.tickets.values()]
+          .filter((t) => t.id.startsWith(prefix) && !t.archived)
+          .map((t) => t.id);
+        finalHeldOut = await runFinalHeldOut({ target, mapDir: map.dir, tickets: ids });
+      } catch (error) {
+        finalHeldOut = { ran: false, reason: `the run broke: ${(error as Error).message}` };
+      }
+    }
     const { parked, waiting, unbuilt } = digest();
     board.write([{ type: "run_ended", run, how, reason, parked, waiting, unbuilt }]);
   }
@@ -482,7 +509,74 @@ async function runLoop(
   } catch {
     review = undefined;
   }
-  const { parked, waiting, unbuilt } = digest();
+  const { parked, waiting, unbuilt, waitingBy } = digest();
+
+  // A run that ended by itself writes its digest and opens G2 on it. See #build-run-digest.
+  let sections: DigestSection[] | undefined;
+  let gateError: string | undefined;
+  if (how === "finished") {
+    try {
+      const state = board.read().board;
+      const steps = pipeline.read().steps;
+      const runBuilds = new Set(
+        Object.entries(state.builds ?? {})
+          .filter(([id, b]) => !knownBuilds.has(id) && b.ticket.startsWith(prefix))
+          .map(([id]) => id),
+      );
+      const inRun = (build: string | undefined) => build === undefined || runBuilds.has(build);
+      const buildsOfRun = Object.fromEntries(
+        [...runBuilds].map((id) => [id, { ticket: state.builds?.[id]?.ticket ?? "" }]),
+      );
+      const usd = ticketTotals(steps, buildsOfRun);
+      const passes = (state.passLog ?? []).filter(
+        (p) => p.ticket.startsWith(prefix) && inRun(p.build),
+      );
+      const maskedRed = merged.flatMap((ticket) => {
+        const tests = [
+          ...new Set(
+            passes
+              .filter((p) => p.ticket === ticket && p.result === "green")
+              .flatMap((p) => p.masked ?? []),
+          ),
+        ];
+        return tests.length === 0 ? [] : [{ ticket, tests }];
+      });
+      const main = await readMainLine({ cwd: target });
+      const commit = main.kind === "found" ? main.sha : finalHeldOut.ran ? finalHeldOut.commit : "";
+      sections = buildDigest({
+        questions: (state.questions ?? []).filter(
+          (q) => q.ticket.startsWith(prefix) && inRun(q.build),
+        ),
+        parked,
+        waitingOn: waitingBy,
+        decisions: (state.decisions ?? []).filter(
+          (d) => d.ticket.startsWith(prefix) && inRun(d.build),
+        ),
+        rulings: (state.rulings ?? []).filter((r) => r.ticket.startsWith(prefix) && inRun(r.build)),
+        ...(review ? { review } : {}),
+        merged: merged.map((id) => ({
+          id,
+          passes: passes.filter((p) => p.ticket === id).length,
+          usd: usd.get(id) ?? 0,
+        })),
+        unbuilt,
+        ...(overBudget ? { unbuiltReason: budgetWhy } : {}),
+        maskedRed,
+        heldOut: finalHeldOut,
+        stamp,
+        measures: measuresOf({
+          board: state,
+          steps: steps.filter((s) => !knownSteps.has(stepKey(s))),
+          stories: storiesReader(map.dir),
+          builds: runBuilds,
+        }),
+      });
+      board.write([{ type: "gate_opened", gate: "G2", run, subtree, commit, sections }]);
+    } catch (error) {
+      sections = undefined;
+      gateError = (error as Error).message;
+    }
+  }
   return {
     how,
     reason,
@@ -493,5 +587,7 @@ async function runLoop(
     unbuilt,
     ...(proposalError ? { proposalError } : {}),
     ...(review ? { review } : {}),
+    ...(sections ? { digest: sections } : {}),
+    ...(gateError ? { gateError } : {}),
   };
 }
