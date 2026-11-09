@@ -103,3 +103,5 @@ server/ticket/failure.ts
 server/pipeline/git-failure.ts
 server/board/fold.ts
 server/board/events/target-set.ts
+server/pipeline/ports.ts
+server/pipeline/check-verdict.ts

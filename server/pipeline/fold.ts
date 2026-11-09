@@ -25,6 +25,8 @@ export type Step = {
   result?: string;
   gate?: string;
   cause?: string;
+  /** The exit code of a check step; absent on every other step. */
+  exitCode?: number | null;
   /** The untracked detail file the ended event names. */
   detail?: string;
 };
@@ -113,6 +115,10 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
         gate: isText(event.gate) ? event.gate : undefined,
         cause: isText(event.cause) ? event.cause : undefined,
         detail: isText(event.detail) ? event.detail : undefined,
+        exitCode:
+          typeof event.exitCode === "number" || event.exitCode === null
+            ? event.exitCode
+            : undefined,
       });
       return undefined;
     }
