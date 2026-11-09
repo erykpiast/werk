@@ -96,10 +96,10 @@ register({
     const files = readdirSync(tickets)
       .filter((name) => name.endsWith(".md"))
       .map((name) => ({ name, text: readFileSync(join(tickets, name), "utf8") }));
-    for (const moved of renumber(files, keep, after)) {
-      rmSync(join(tickets, moved.from));
-      writeFileSync(join(tickets, moved.file.name), moved.file.text);
-    }
+    // A new name can equal another moved file's old name, so every source goes before any file is written.
+    const moves = renumber(files, keep, after);
+    for (const moved of moves) rmSync(join(tickets, moved.from));
+    for (const moved of moves) writeFileSync(join(tickets, moved.file.name), moved.file.text);
     const again = checkFolder("restart", tickets, spec, map, subtree);
     if (typeof again === "string") throw new Refused(again);
 

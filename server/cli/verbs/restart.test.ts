@@ -1,6 +1,6 @@
 // The named behaviours of the run guard at its callers and of the restart verb. See #build-run-guard.
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshProject } from "../../../test/project";
 
@@ -117,6 +117,20 @@ describe("restart", () => {
     const planned = log.filter((e) => e.type === "ticket_planned").map((e) => e.id);
     expect(planned).toContain("sub/4");
     expect(log.filter((e) => e.type === "ticket_planned" && e.id === "sub/4")).toHaveLength(1);
+  });
+
+  test("a new ticket number equal to another moved file's old number loses no file", () => {
+    setup();
+    writeFileSync(join(project.dir, ".werk", "plans", "sub", "tickets", "04-d.md"), ticketText);
+    append(
+      { type: "ticket_moved", id: "sub/3", to: "building" },
+      { type: "ticket_moved", id: "sub/3", to: "merging" },
+      { type: "ticket_moved", id: "sub/3", to: "done" },
+    );
+    const r = run("restart", "sub", "--confirm");
+    expect(r.err).toBe("");
+    const names = readdirSync(join(project.dir, ".werk", "plans", "sub", "tickets")).sort();
+    expect(names).toEqual(["04-a.md", "05-d.md"]);
   });
 
   test("a subtree the product does not have is reported as not found and changes nothing", () => {
