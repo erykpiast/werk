@@ -112,3 +112,5 @@ server/board/events/ticket-archived.ts
 server/board/events/ticket-restored.ts
 server/pipeline/ports.ts
 server/pipeline/check-verdict.ts
+server/ticket/card-version.ts
+server/ticket/place-plan.ts

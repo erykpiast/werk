@@ -1,0 +1,48 @@
+// Places a subtree's ticket folder on the board. See #agents-cli-tickets, #plan-ticket-checks and #pipe-board-replan.
+// Exit 0 when every check passes, 1 when a set check fails after the tickets are placed, 2 when the checks could not run.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { openBoard } from "../../board/store";
+import { LOG_FILE } from "../../map/store";
+import { cardVersions, versionOf } from "../../ticket/card-version";
+import { checkFolder, failureLines } from "../../ticket/folder-checks";
+import { placeEvents } from "../../ticket/place-plan";
+import { register } from "../registry";
+
+register({
+  verb: "ticket place",
+  summary:
+    "Place a folder of ticket files on the board; exit 0 pass, 1 failed set check, 2 broken call",
+  positionals: [{ name: "folder", kind: "text" }],
+  flags: [
+    { name: "spec", kind: "text", required: true },
+    { name: "subtree", kind: "id", required: true },
+  ],
+  async run(call, io, ctx) {
+    const { map } = ctx.read();
+    const subtree = call.flags.subtree as string;
+    const checks = checkFolder(
+      "ticket place",
+      call.positionals.folder as string,
+      call.flags.spec as string,
+      map,
+      subtree,
+    );
+    if (typeof checks === "string") {
+      io.err(checks);
+      return 2;
+    }
+    const store = await openBoard(ctx.map.dir);
+    const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
+    const { events, report } = placeEvents({
+      subtree,
+      ...checks,
+      board: store.read().board,
+      version: (card) => versionOf(versions, card),
+      actor: call.actor,
+    });
+    store.write(events);
+    for (const line of [...failureLines(checks), ...report]) io.out(line);
+    return checks.set.length === 0 ? 0 : 1;
+  },
+});
