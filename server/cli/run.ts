@@ -41,12 +41,14 @@ export async function runCli(argv: string[], io: Io, options: RunOptions = {}): 
     io.out(helpText());
     return EXIT_OK;
   }
-  const verb = getVerb(name);
+  // A subverb registers as "<verb> <subverb>", so the first two words find it. See #agents-cli-tickets.
+  const sub = rest[0] === undefined ? undefined : getVerb(`${name} ${rest[0]}`);
+  const verb = sub ?? getVerb(name);
   if (!verb) {
     io.err(`unknown verb ${name}\n${helpText()}`);
     return EXIT_USAGE;
   }
-  const parsed = parseArgs(verb, rest);
+  const parsed = parseArgs(verb, sub ? rest.slice(1) : rest);
   if (!parsed.ok) {
     io.err(`${parsed.error}\n${usageLine(verb)}`);
     return EXIT_USAGE;
