@@ -1,11 +1,31 @@
 // The event that records one builder pass of a build: its number and the loop's own verdict.
 // See #build-stateless and #build-ticket.
-import { type BoardEventType, registerBoardEventType } from "../fold";
+import { type BoardEventType, type BoardGrade, registerBoardEventType } from "../fold";
 
 export const RESULTS = ["green", "red", "stopped"] as const;
 
 /** What stopped a pass that no verdict ended. See #build-archive-ends. */
 export const STOPPED_BY = ["archive"] as const;
+
+/** The cause a red pass names when its verdict comes from the judge. See #build-failure-record. */
+export const CAUSES = ["judge", "judge-defect"] as const;
+
+function isGrade(value: unknown): boolean {
+  const grade = value as { lines?: unknown; missing?: unknown; advice?: unknown } | null;
+  if (!grade || !Array.isArray(grade.lines)) return false;
+  const text = (list: unknown) => Array.isArray(list) && list.every((i) => typeof i === "string");
+  if (!text(grade.missing) || !text(grade.advice)) return false;
+  return grade.lines.every((line) => {
+    const l = line as Record<string, unknown> | null;
+    return (
+      typeof l?.id === "string" &&
+      typeof l.label === "string" &&
+      typeof l.gap === "string" &&
+      typeof l.pass === "boolean" &&
+      Number.isInteger(l.score)
+    );
+  });
+}
 
 export const passRecorded: BoardEventType = {
   type: "pass_recorded",
@@ -26,11 +46,22 @@ export const passRecorded: BoardEventType = {
     if (result !== "stopped" && event.stoppedBy !== undefined) {
       return "only a stopped pass names what stopped it";
     }
+    if (event.cause !== undefined) {
+      if (!(CAUSES as readonly string[]).includes(event.cause as string)) {
+        return `a pass cause is ${CAUSES.join(", ")}`;
+      }
+      if (result !== "red") return "only a red pass has a cause";
+    }
+    if (event.grade !== undefined && !isGrade(event.grade)) {
+      return "a grade holds its lines, its missing ids and its advice";
+    }
     return undefined;
   },
   apply(board, event) {
     const found = board.builds?.[event.build as string];
-    if (found) found.passes = event.pass as number;
+    if (!found) return;
+    found.passes = event.pass as number;
+    if (event.grade !== undefined) found.grade = event.grade as BoardGrade;
   },
 };
 

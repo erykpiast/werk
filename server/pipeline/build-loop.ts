@@ -10,6 +10,17 @@ import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { recordCheck, runCheck } from "./check-run";
+import {
+  carry,
+  closureCards,
+  criteriaOf,
+  type GradedLine,
+  gradeFailureText,
+  gradeLines,
+  lastGradeOf,
+  obligationRecord,
+} from "./grade";
+import { gradeCandidate } from "./grader";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { takeStamp } from "./stamp";
@@ -39,6 +50,9 @@ function archivePollMs(): number {
   const set = Number(process.env.WERK_ARCHIVE_POLL_MS);
   return Number.isFinite(set) && set > 0 ? set : 1000;
 }
+
+/** Red passes that no code caused end the build at this many. See #build-retry-cap. */
+const FREE_PASS_LIMIT = 6;
 
 /** A ticket whose merge of the tip conflicts this many times in a row stops. See #build-conflict. */
 const MERGE_CONFLICT_LIMIT = 10;
@@ -115,6 +129,15 @@ async function runBuilderLoop(
   // Red passes that cost the cap, and merges of the tip that conflicted in a row. See #build-conflict.
   let counted = 0;
   let conflicts = 0;
+  // Red passes whose record blames no code: a grader that gave no readable answer.
+  let free = 0;
+  // The grade before the next one: the ticket's last grade at first, then each grade of this build.
+  let earlier: GradedLine[] = lastGradeOf(board.read().board, ticketId);
+  const criteria = criteriaOf(request.ticketText);
+  const cited = (parseTicket("ticket", request.ticketText).header.cites ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id !== "");
   // The step author starts beside the first builder pass. Its steps stay in the store, out of the brief.
   const startFolded = map.read().map;
   let authorLive: { stop: () => void } | undefined;
@@ -239,18 +262,104 @@ async function runBuilderLoop(
         }
       }
       if (archived || isArchived()) return stopped(commit.commit);
-      board.write([
-        {
-          type: "pass_recorded",
-          build: buildId,
-          pass: passes,
-          result: red ? "red" : "green",
-          commit: commit.commit,
-          at: new Date().toISOString(),
-        },
-      ]);
-      if (!red) {
-        return { result: "green", reason: "the checks are green", branch: worktree.branch, passes };
+      if (red) {
+        board.write([
+          {
+            type: "pass_recorded",
+            build: buildId,
+            pass: passes,
+            result: "red",
+            commit: commit.commit,
+            at: new Date().toISOString(),
+          },
+        ]);
+      } else {
+        // The checks are green, so a read-only grader scores the diff. See #pipe-grader.
+        const folded = map.read().map;
+        const closure = closureCards(folded, cited);
+        const graded = await gradeCandidate({
+          worktree,
+          mapDir: map.dir,
+          run: buildId,
+          ticketText: request.ticketText,
+          storyLines: stories,
+          criteria,
+          closure,
+          decisions: board.read().board.decisions ?? [],
+          obligation: obligationRecord(
+            folded.obligations?.[obligation],
+            board.read().board.decisions ?? [],
+            buildId,
+          ),
+          wantsAdvice: folded.obligations?.[obligation]?.closed?.how === "followed",
+          lines: gradeLines(criteria, closure),
+          earlier,
+          baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
+          onStart(agent) {
+            live = agent;
+            if (archived) agent.stop();
+          },
+        });
+        live = undefined;
+        if (archived || isArchived()) return stopped(commit.commit);
+        const at = new Date().toISOString();
+        if (graded.kind === "defect") {
+          board.write([
+            {
+              type: "pass_recorded",
+              build: buildId,
+              pass: passes,
+              result: "red",
+              cause: "judge-defect",
+              commit: commit.commit,
+              at,
+            },
+          ]);
+          free += 1;
+          failure = failureText("the grader gave no readable answer", graded.reason);
+          if (free >= FREE_PASS_LIMIT) {
+            return {
+              result: "capped",
+              reason: `the grader gave no readable answer on ${free} passes: ${graded.reason}`,
+              branch: worktree.branch,
+              passes,
+            };
+          }
+          continue;
+        }
+        const failed = graded.grade.lines.filter((line) => !line.pass);
+        board.write([
+          {
+            type: "pass_recorded",
+            build: buildId,
+            pass: passes,
+            result: failed.length > 0 ? "red" : "green",
+            ...(failed.length > 0 ? { cause: "judge" } : {}),
+            grade: graded.grade,
+            commit: commit.commit,
+            at,
+          },
+        ]);
+        earlier = carry(earlier, graded.grade);
+        if (failed.length === 0) {
+          return {
+            result: "green",
+            reason: "the checks and the grader are green",
+            branch: worktree.branch,
+            passes,
+          };
+        }
+        failure = gradeFailureText(graded.grade);
+        counted += 1;
+        if (counted >= request.cap) {
+          return {
+            result: "capped",
+            reason: `the grader still fails ${failed.map((l) => l.id).join(", ")} after ${counted} red passes, the retry cap (${request.cap})`,
+            branch: worktree.branch,
+            passes,
+          };
+        }
+        continue;
       }
       failure = failureText(`make ${red.target} failed`, red.output);
       counted += 1;

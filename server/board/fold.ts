@@ -63,6 +63,28 @@ export type BoardBuild = {
   passes: number;
   /** How the build ended: green, capped, broken or archived. Absent while it runs. */
   ended?: string;
+  /** The latest grade of the build, kept from the pass that got it. See #build-findings-ledger. */
+  grade?: BoardGrade;
+};
+
+/** One line of a grade: its score, its gap and whether it passed. */
+export type BoardGradeLine = {
+  id: string;
+  label: string;
+  score: number;
+  gap: string;
+  pass: boolean;
+  /** Set when the grader flagged the line as a regression. */
+  regression?: boolean;
+};
+
+/** The grade of one pass: the lines that got a verdict, and the ids that got none. */
+export type BoardGrade = {
+  lines: BoardGradeLine[];
+  /** The lines still without a verdict after the second ask; they are left out of the grade. */
+  missing: string[];
+  /** The choices that no named card gives, as advice. They fail nothing. */
+  advice: string[];
 };
 
 export type BoardEventType = {

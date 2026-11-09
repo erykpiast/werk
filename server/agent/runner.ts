@@ -59,7 +59,7 @@ export type RunResult = {
 };
 
 /** The reply text of a finished classifier session. */
-function replyText(line: string): string | undefined {
+export function replyText(line: string): string | undefined {
   try {
     const event = JSON.parse(line) as { type?: string; result?: unknown };
     return event.type === "result" && typeof event.result === "string" ? event.result : undefined;

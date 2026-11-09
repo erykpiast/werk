@@ -58,8 +58,19 @@ const result = {
 const reply = (...steps: object[]) => [...steps, { event: result }];
 const edit = (path: string, content: string) => ({ edit: { path, content } });
 
-function builder(replies: object[][]) {
-  writeFileSync(script, JSON.stringify({ roles: { builder: { replies } } }));
+const verdict = (line: string, score: number, gap = "") => ({ line, score, gap });
+const grade = (...verdicts: object[]) => [
+  { event: { ...result, result: JSON.stringify({ verdicts }) } },
+];
+// The ticket has one criterion, c1, and no decided card, so the lines are c1 and the scope.
+const PASS = grade(verdict("c1", 4), verdict("scope", 5));
+const passing = Array.from({ length: 8 }, () => PASS);
+
+function builder(replies: object[][], grader: object[][] = passing) {
+  writeFileSync(
+    script,
+    JSON.stringify({ roles: { builder: { replies }, grader: { replies: grader } } }),
+  );
 }
 
 const launches = () =>
@@ -167,7 +178,7 @@ describe("build", () => {
     builder([reply(), reply(edit("ok.txt", "yes\n"))]);
     const run = project.run(["build", "app/1"]);
     expect(run.code).toBe(0);
-    const messages = launches().filter((l) => l.type === "message");
+    const messages = launches().filter((l) => l.type === "message" && l.role === "builder");
     expect(messages).toHaveLength(2);
     expect(messages[0].text).toContain("Nothing is done yet");
     expect(messages[0].text.startsWith("/implement")).toBe(true);
@@ -225,7 +236,7 @@ describe("build", () => {
       'werk decide app/1 --question Q --option "X — fine" --chosen X --rule "Use X." --why safe --review "X hurts" --card a';
     builder([reply({ run: { command: decide } }), reply(edit("ok.txt", "y"))]);
     expect(project.run(["build", "app/1"]).code).toBe(0);
-    const [first, second] = launches().filter((l) => l.type === "message");
+    const [first, second] = launches().filter((l) => l.type === "message" && l.role === "builder");
     expect(first.text).toContain("- #a — Card A");
     expect(first.text).not.toContain("app/1 d1");
     expect(second.text).toContain("app/1 d1: Use X.");
@@ -249,6 +260,130 @@ describe("build", () => {
     const run = project.run(["build", "app/1"]);
     expect(run.code).toBe(1);
     expect(run.err).toContain("no ticket file");
+  });
+});
+
+const graderMessages = () =>
+  launches().filter((l) => l.type === "message" && l.role === "grader") as { text: string }[];
+const builderMessages = () =>
+  launches().filter((l) => l.type === "message" && l.role === "builder") as { text: string }[];
+const passRecords = () =>
+  boardText()
+    .split("\n")
+    .filter((l) => l.includes('"pass_recorded"'))
+    .map((l) => JSON.parse(l));
+
+describe("the grader", () => {
+  test("a grader that fails a criterion fails the pass, and the next brief quotes the gap", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply(edit("ok.txt", "yes\n"))],
+      [
+        grade(verdict("c1", 2, "ok.txt holds no newline test in ok.test.ts"), verdict("scope", 5)),
+        PASS,
+      ],
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(builderMessages()).toHaveLength(2);
+    expect(builderMessages()[1]?.text).toContain("ok.txt holds no newline test in ok.test.ts");
+    const [first, second] = passRecords();
+    expect(first).toMatchObject({ result: "red", cause: "judge" });
+    expect(first.grade.lines.find((l: { id: string }) => l.id === "c1")).toMatchObject({
+      pass: false,
+      score: 2,
+    });
+    expect(second.result).toBe("green");
+  });
+
+  test("the grader's prompt holds the ticket's What to build and its criterion", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [prompt] = graderMessages();
+    expect(prompt?.text).toContain("## What to build\n\nMake ok.txt exist.");
+    expect(prompt?.text).toContain("c1. ok.txt exists.");
+    expect(prompt?.text).toContain("+yes");
+    expect(launches().find((l) => l.type === "launch" && l.role === "grader")?.args).toContain(
+      "--allowedTools",
+    );
+  });
+
+  test("a grader that leaves one line out is asked again for that line only", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n"))],
+      [grade(verdict("c1", 4)), grade(verdict("scope", 2, "extra.txt"))],
+    );
+    expect(project.run(["build", "app/1", "--cap", "1"]).code).toBe(1);
+    const [first, again] = graderMessages();
+    expect(first?.text).toContain("- scope (scope)");
+    expect(first?.text).toContain("- c1 (delivery)");
+    expect(again?.text).toContain("- scope (scope)");
+    expect(again?.text).not.toContain("- c1 (delivery)");
+    expect(passRecords()[0]).toMatchObject({ result: "red", cause: "judge" });
+    expect(builderMessages()).toHaveLength(1);
+  });
+
+  test("a line still missing after the second ask is left out, and the pass is green on the rest", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))], [grade(verdict("c1", 4)), grade()]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(graderMessages()).toHaveLength(2);
+    const [record] = passRecords();
+    expect(record.result).toBe("green");
+    expect(record.grade.missing).toEqual(["scope"]);
+    expect(record.grade.lines.map((l: { id: string }) => l.id)).toEqual(["c1"]);
+  });
+
+  test("an unreadable grader answer fails the pass as a judge defect and costs no retry", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply()],
+      [[{ event: { ...result, result: "I cannot say." } }], PASS],
+    );
+    const run = project.run(["build", "app/1", "--cap", "1"]);
+    expect(run.code).toBe(0);
+    const [first, second] = passRecords();
+    expect(first).toMatchObject({ result: "red", cause: "judge-defect" });
+    expect(first.grade).toBeUndefined();
+    expect(second.result).toBe("green");
+    expect(builderMessages()[1]?.text).toContain("no readable");
+  });
+
+  test("the second grade of a build receives the first grade's failed lines, and a passed line fails only as a regression", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply(), reply()],
+      [
+        grade(verdict("c1", 1, "ok.txt is empty"), verdict("scope", 5)),
+        grade(verdict("c1", 4), verdict("scope", 2, "a small detail that was there before")),
+        grade(verdict("c1", 4), verdict("scope", 5)),
+      ],
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [, second] = graderMessages();
+    expect(second?.text).toContain("- c1 failed (1): ok.txt is empty");
+    expect(second?.text).toContain("- scope passed (5)");
+    // Pass 2 scored a passed line low without flagging a regression, so it stays a pass.
+    const records = passRecords();
+    expect(records[1].result).toBe("green");
+    expect(records).toHaveLength(2);
+  });
+
+  test("a later build of the ticket starts its first grade from the ticket's last grade", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n"))],
+      [grade(verdict("c1", 2, "ok.txt is thin"), verdict("scope", 5))],
+    );
+    expect(project.run(["build", "app/1", "--cap", "1"]).code).toBe(1);
+    // The fake picks a reply by the launch count of the role, which the first build already used.
+    builder(
+      [reply(edit("ok.txt", "yes\n")), reply()],
+      [grade(verdict("c1", 2, "ok.txt is thin"), verdict("scope", 5)), PASS],
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(graderMessages()[1]?.text).toContain("- c1 failed (2): ok.txt is thin");
   });
 });
 
@@ -327,7 +462,7 @@ describe("an archive ends the build", () => {
       { type: "ticket_moved", id: "app/1", to: "ready", reason: "again" },
     ]);
     expect(project.run(["build", "app/1"]).code).toBe(0);
-    const messages = launches().filter((l) => l.type === "message");
+    const messages = launches().filter((l) => l.type === "message" && l.role === "builder");
     expect(messages).toHaveLength(2);
     expect(messages[1].text).toContain("Nothing is done yet");
     expect(await column()).toBe("merging");
@@ -348,6 +483,7 @@ describe("held-out steps", () => {
       JSON.stringify({
         roles: {
           builder: { replies: [reply(edit("ok.txt", "yes\n"))] },
+          grader: { replies: passing },
           "step-author": { replies: author },
         },
       }),
@@ -390,7 +526,12 @@ describe("held-out steps", () => {
     await setUp();
     writeFileSync(
       script,
-      JSON.stringify({ roles: { builder: { replies: [reply(edit("ok.txt", "yes\n"))] } } }),
+      JSON.stringify({
+        roles: {
+          builder: { replies: [reply(edit("ok.txt", "yes\n"))] },
+          grader: { replies: passing },
+        },
+      }),
     );
     expect(project.run(["build", "app/1"]).code).toBe(0);
     expect(existsSync(join(project.dir, ".werk", "steps", "app-1.json"))).toBe(false);

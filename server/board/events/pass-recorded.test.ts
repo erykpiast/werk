@@ -46,3 +46,25 @@ test("a stopped pass names the archive that stopped it, and no other pass names 
   expect(fold(planned, started, pass(1, "stopped")).setAside).toHaveLength(1);
   expect(fold(planned, started, { ...pass(1), stoppedBy: "archive" }).setAside).toHaveLength(1);
 });
+
+const grade = {
+  lines: [{ id: "c1", label: "L", score: 2, gap: "g", pass: false }],
+  missing: ["scope"],
+  advice: [],
+};
+
+test("a pass keeps its grade on its build, and a red pass may name a judge cause", () => {
+  const folded = fold(planned, started, { ...pass(1), cause: "judge", grade });
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.builds?.b1?.grade).toEqual(grade);
+});
+
+test("a cause is a judge cause on a red pass, and a grade has its lines, missing ids and advice", () => {
+  const bad = [
+    { ...pass(1), cause: "luck" },
+    { ...pass(1, "green"), cause: "judge" },
+    { ...pass(1), grade: { lines: [{ id: "c1" }], missing: [], advice: [] } },
+    { ...pass(1), grade: { lines: [], missing: "x", advice: [] } },
+  ];
+  for (const event of bad) expect(fold(planned, started, event).setAside).toHaveLength(1);
+});
