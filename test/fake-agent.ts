@@ -5,6 +5,7 @@
 // launch record and the call's result is printed when it arrives),
 // { run: { command } } (a shell command run as the agent, whose result goes to the launch record)
 // { stderr: "text" } (text on the agent's error output) or { crash: true }.
+// A role with "hang": true never exits by itself, not even when its input closes; only a kill ends it.
 // Every launch and every message is appended to a launch record beside the script.
 import {
   appendFileSync,
@@ -33,7 +34,7 @@ type Step =
   | { stderr: string }
   | { crash: true };
 
-type RoleScript = { replies: Step[][]; exit?: number };
+type RoleScript = { replies: Step[][]; exit?: number; hang?: boolean };
 type Script = { roles: Record<string, RoleScript> };
 
 /** The part of the launch environment that a test checks: the role, the token settings and the search list. */
@@ -204,7 +205,11 @@ export async function runFakeAgent(): Promise<void> {
     }
   };
 
-  const finish = (): never => {
+  const finish = (): void => {
+    if (roleScript.hang) {
+      setInterval(() => {}, 1 << 30);
+      return;
+    }
     for (const id of [...open]) settle(id, true);
     process.exit(exitCode);
   };

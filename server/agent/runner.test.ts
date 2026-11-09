@@ -158,4 +158,14 @@ describe("runAgent", () => {
         ?.ended,
     ).toBe(true);
   });
+
+  test("a run that ends with a result and has to be killed is recorded as ok", async () => {
+    writeFileSync(
+      script,
+      JSON.stringify({ roles: { grader: { replies: [[{ event: result }]], hang: true } } }),
+    );
+    await start("grader");
+    const steps = foldPipeline(readFileSync(join(dir, "map", "pipeline.jsonl"), "utf8")).steps;
+    expect(steps[0]?.result).toBe("ok");
+  });
 });

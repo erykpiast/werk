@@ -89,6 +89,7 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
 
   let cost = NO_COST;
   let started = false;
+  let stoppedAfterResult = false;
   try {
     const agent: Agent = startAgent({
       args: agentArgs(role, config.args, request.model),
@@ -103,7 +104,10 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         try {
           type = (JSON.parse(line) as { type?: string }).type;
         } catch {}
-        if (type === "result") agent.stop();
+        if (type === "result") {
+          stoppedAfterResult = true;
+          agent.stop();
+        }
       },
     });
     if (board && agent.pid !== undefined) {
@@ -124,7 +128,8 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         stepId: session,
         at: stamp(),
         wallMs: now().getTime() - startedAt,
-        result: exit.code === 0 ? "ok" : "failed",
+        // The kill after a result ends a finished run with no code, which is not a failure.
+        result: exit.code === 0 || stoppedAfterResult ? "ok" : "failed",
         cost,
       },
     ]);
