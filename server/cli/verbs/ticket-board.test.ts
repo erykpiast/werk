@@ -1,0 +1,89 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { freshProject } from "../../../test/project";
+import { openBoard } from "../../board/store";
+
+const project = freshProject();
+const boardPath = () => join(project.dir, ".werk", "board.jsonl");
+const board = () => (existsSync(boardPath()) ? readFileSync(boardPath(), "utf8") : "");
+
+async function plan(id: string, title = "A ticket", extra: object = {}) {
+  const store = await openBoard(join(project.dir, ".werk"));
+  store.write([{ type: "ticket_planned", id, title, ...extra }]);
+}
+
+describe("ticket list, move, archive and restore", () => {
+  test("a planned ticket moved to blocked with a reason lists in blocked with it", async () => {
+    await plan("s/1");
+    const moved = project.run([
+      "ticket",
+      "move",
+      "#s/1",
+      "--to",
+      "blocked",
+      "--reason",
+      "needs a card",
+    ]);
+    expect(moved.code).toBe(0);
+    const log = board().trim().split("\n");
+    expect(JSON.parse(log[1] as string)).toMatchObject({
+      type: "ticket_moved",
+      to: "blocked",
+      reason: "needs a card",
+      actor: "agent",
+    });
+    const list = project.run(["ticket", "list"]);
+    expect(list.out).toContain("s/1  blocked  needs a card  A ticket");
+    const back = project.run(["ticket", "move", "s/1", "--to", "ready", "--reason", "card is in"]);
+    expect(back.code).toBe(0);
+    expect(project.run(["ticket", "list"]).out).toContain("s/1  ready  card is in");
+  });
+
+  test("a move from ready to done is refused with the rule, and the log does not grow", async () => {
+    await plan("s/1");
+    const before = board();
+    const r = project.run(["ticket", "move", "s/1", "--to", "done", "--reason", "x"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("ready to done");
+    expect(board()).toBe(before);
+  });
+
+  test("the command line refuses a move that only a loop makes", async () => {
+    await plan("s/1");
+    const before = board();
+    const r = project.run(["ticket", "move", "s/1", "--to", "building", "--reason", "x"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("only between ready and blocked");
+    expect(project.run(["ticket", "move", "s/1", "--to", "nowhere", "--reason", "x"]).code).toBe(1);
+    expect(project.run(["ticket", "move", "s/9", "--to", "blocked", "--reason", "x"]).code).toBe(1);
+    expect(board()).toBe(before);
+  });
+
+  test("archive and restore pair, with the actor and reason recorded", async () => {
+    await plan("s/1");
+    expect(
+      project.run(["ticket", "archive", "s/1", "--reason", "stop", "--actor", "you"]).code,
+    ).toBe(0);
+    const archived = JSON.parse(board().trim().split("\n")[1] as string);
+    expect(archived).toMatchObject({ type: "ticket_archived", actor: "you", reason: "stop" });
+    expect(project.run(["ticket", "list"]).out).toContain("(archived)");
+    const again = board();
+    expect(project.run(["ticket", "archive", "s/1", "--reason", "again"]).code).toBe(1);
+    expect(board()).toBe(again);
+    expect(project.run(["ticket", "restore", "s/1", "--reason", "back"]).out).toContain(
+      "restored to ready",
+    );
+    const restored = board();
+    const second = project.run(["ticket", "restore", "s/1", "--reason", "back"]);
+    expect(second.code).toBe(1);
+    expect(second.err).toContain("not archived");
+    expect(board()).toBe(restored);
+  });
+
+  test("an empty board lists no tickets, and a broken line warns", () => {
+    expect(project.run(["ticket", "list"]).out).toContain("no tickets");
+    writeFileSync(boardPath(), '{"type":"ticket_moved","id":"s/1","to":"done"}\n');
+    expect(project.run(["ticket", "list"]).out).toContain("warning: board log line 1:");
+  });
+});

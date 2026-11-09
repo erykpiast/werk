@@ -103,3 +103,10 @@ server/ticket/failure.ts
 server/pipeline/git-failure.ts
 server/board/fold.ts
 server/board/events/target-set.ts
+server/board/ticket-moves.ts
+server/board/tickets.ts
+server/board/events/ticket-planned.ts
+server/board/events/ticket-moved.ts
+server/board/events/ticket-reordered.ts
+server/board/events/ticket-archived.ts
+server/board/events/ticket-restored.ts
