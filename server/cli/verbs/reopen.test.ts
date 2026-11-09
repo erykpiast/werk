@@ -55,6 +55,10 @@ describe("reopen and stale", () => {
     expect(list.out).not.toContain("stale #k");
     expect(list.out.indexOf("stale #b")).toBeLessThan(list.out.indexOf("waiting #n"));
     expect(list.out).toContain("waits for #a (open)");
+  });
+
+  test("the stale list filters by kind and by card", () => {
+    reopenedA();
     expect(run("stale", "--kind", "waiting").out).not.toContain("stale #b");
     expect(run("stale", "--kind", "stale").out).not.toContain("waiting #n");
     expect(run("stale", "b").out).toContain("stale #b");
