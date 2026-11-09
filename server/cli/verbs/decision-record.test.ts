@@ -74,6 +74,21 @@ describe("decide", () => {
     expect(decisions?.[0]?.rule).toBe("Cap at 5.");
   });
 
+  test("one option with no unchallenged statement is refused with the fix, and with one it records", async () => {
+    await setUp();
+    const before = await boardText();
+    const at = full.indexOf("No cap — never ends");
+    const lone = [...full.slice(0, at - 1), ...full.slice(at + 1)];
+    const refused = await project.call(lone);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("--unchallenged");
+    expect(await boardText()).toBe(before);
+    const ok = await project.call([...lone, "--unchallenged", "no other answer fits"]);
+    expect(ok.code).toBe(0);
+    const decisions = (await openBoard(mapDir())).read().board.decisions;
+    expect(decisions?.[0]?.unchallenged).toBe("no other answer fits");
+  });
+
   test("a second decision of the same build records and leaves the obligation as it closed", async () => {
     await setUp();
     expect((await project.call(full)).code).toBe(0);

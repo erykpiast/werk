@@ -16,6 +16,8 @@ export type Answer = {
   basis?: { card: string; why: string }[];
   /** Each option that was weighed and lost, with the reason it lost. */
   rejected?: { title: string; whyNot: string }[];
+  /** The author's statement that no option was weighed. It is copied as given, never made up. */
+  unchallenged?: string;
   /** When present, the card is moved to decided with this review condition as its kill criterion. */
   review?: string;
 };
@@ -36,9 +38,7 @@ function eventsOf(answer: Answer, root: string, who: string): Event[] {
       body: answer.body ?? "",
       parent: answer.parent ?? root,
       who,
-      ...(answer.review !== undefined && rejected.length === 0
-        ? { unchallenged: "the builder weighed no other option" }
-        : {}),
+      ...(answer.unchallenged !== undefined ? { unchallenged: answer.unchallenged } : {}),
     },
   ];
   for (const { card, why } of answer.basis ?? []) {

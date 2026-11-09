@@ -60,6 +60,30 @@ describe("proposeDecisions", () => {
     expect(board.read().board.decisions?.[0]?.card).toBe("s-1-d1");
   });
 
+  test("a one-option decision copies its unchallenged statement onto the decided card", async () => {
+    const { map, board } = await setUp();
+    board.write([
+      {
+        type: "decision_recorded",
+        id: "s/1",
+        question: "Q2?",
+        options: [{ label: "Only" }],
+        chosen: 0,
+        rule: "Only.",
+        why: "Nothing else fits.",
+        review: "Another answer appears.",
+        refines: "a",
+        basis: [],
+        unchallenged: "no other answer fits",
+      },
+    ]);
+    await proposeDecisions(map, () => true);
+    expect(map.read().map.nodes.get("s-1-d2")).toMatchObject({
+      status: "decided",
+      unchallenged: "no other answer fits",
+    });
+  });
+
   test("a decision that already has a card is not proposed again", async () => {
     const { map } = await setUp();
     await proposeDecisions(map, () => true);

@@ -34,6 +34,7 @@ const spec: ArgSpec = {
     { name: "review", kind: "text", required: true },
     { name: "card", kind: "id", required: true, repeatable: true },
     { name: "basis", kind: "text", repeatable: true },
+    { name: "unchallenged", kind: "text" },
   ],
 };
 
@@ -62,6 +63,13 @@ register({
     if (place === -1) {
       options.push({ label: chosen.trim(), why: "" });
       place = options.length - 1;
+    }
+
+    const unchallenged = (call.flags.unchallenged ?? "").trim();
+    if (options.length < 2 && unchallenged === "") {
+      throw new Refused(
+        `a decision with one option needs a second --option, or a statement that none was weighed: --unchallenged "<why no other option was weighed>"`,
+      );
     }
 
     const [refines, ...rest] = cards as [string, ...string[]];
@@ -96,6 +104,7 @@ register({
         rule,
         why,
         review,
+        ...(unchallenged === "" ? {} : { unchallenged }),
         refines,
         basis: rest.map((card) => ({ card, why: reasons.get(card) as string })),
         actor: call.actor,

@@ -35,6 +35,7 @@ export async function proposeDecisions(
         .filter(({ place }) => place !== decision.chosen)
         .map(({ option }) => ({ title: option.label, whyNot: option.why || option.label })),
       review: decision.review,
+      unchallenged: decision.unchallenged,
     };
     try {
       proposeAnswers(map, [answer], decision.refines, "you");

@@ -10,7 +10,7 @@ const decided = {
   type: "decision_recorded",
   id: "s/1",
   question: "Q?",
-  options: [{ label: "A" }],
+  options: [{ label: "A" }, { label: "B" }],
   chosen: 0,
   rule: "R.",
   why: "W.",

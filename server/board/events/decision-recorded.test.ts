@@ -41,3 +41,13 @@ test("a decision breaks a rule when a field is missing, the place is out of rang
     "basis",
   );
 });
+
+test("one option needs an unchallenged statement, and the fold keeps it", () => {
+  const b = board();
+  const one = { ...event, options: [{ label: "x" }], chosen: 0 };
+  expect(decisionRecorded.check(b, one)).toContain("one option");
+  const stated = { ...one, unchallenged: "no other answer fits" };
+  expect(decisionRecorded.check(b, stated)).toBeUndefined();
+  decisionRecorded.apply(b, stated);
+  expect(b.decisions?.[0]?.unchallenged).toBe("no other answer fits");
+});

@@ -81,6 +81,8 @@ export type BoardDecision = {
   refines: string;
   /** The other cards it rests on, each with what the choice takes from it. */
   basis: { card: string; why: string }[];
+  /** The builder's statement that it weighed no other option; required when only one option is listed. */
+  unchallenged?: string;
   /** The card it became when its run ended. Absent until then. */
   card?: string;
 };

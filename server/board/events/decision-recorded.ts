@@ -28,6 +28,12 @@ export const decisionRecorded: BoardEventType = {
     ) {
       return "the chosen option is a place in the list of options";
     }
+    if (options.length === 1 && !isText(event.unchallenged)) {
+      return "a decision with one option states that no other option was weighed";
+    }
+    if (event.unchallenged !== undefined && !isText(event.unchallenged)) {
+      return "the unchallenged statement is text";
+    }
     if (!Array.isArray(basis)) return "a decision lists its basis";
     for (const line of basis) {
       const { card, why } = (line ?? {}) as { card?: unknown; why?: unknown };
@@ -51,6 +57,7 @@ export const decisionRecorded: BoardEventType = {
       review: event.review as string,
       refines: event.refines as string,
       basis: event.basis as { card: string; why: string }[],
+      ...(isText(event.unchallenged) ? { unchallenged: event.unchallenged } : {}),
     });
   },
 };

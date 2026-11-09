@@ -253,7 +253,7 @@ describe("build", () => {
       expect(project.run(step).code).toBe(0);
     }
     const decide =
-      'werk decide app/1 --question Q --option "X — fine" --chosen X --rule "Use X." --why safe --review "X hurts" --card a';
+      'werk decide app/1 --question Q --option "X — fine" --option "Y — worse" --chosen X --rule "Use X." --why safe --review "X hurts" --card a';
     builder([reply({ run: { command: decide } }), reply(edit("ok.txt", "y"))]);
     expect(project.run(["build", "app/1"]).code).toBe(0);
     const [first, second] = launches().filter((l) => l.type === "message" && l.role === "builder");
