@@ -2,23 +2,33 @@
 // building ticket whose session runs. See #ui-board-columns and #pipe-builder-running.
 // The page reads the board on load and again on each signal; it never patches from a signal.
 import { useEffect, useRef, useState } from "react";
+import type { TicketDetail } from "../../server/board/ticket-detail";
 import type { BoardView, BoardViewTicket } from "../../server/board/view";
+import type { WriteResult } from "../card-actions";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 import { Skeleton } from "../ui/skeleton";
+import { Drawer } from "./drawer";
 
 export type BoardProps = {
   /** Reads the board from the server. */
   load: () => Promise<BoardView>;
   /** Changes each time the board log grew or the channel reconnected; each change reads again. */
   tick: number;
+  /** Reads one ticket for its drawer. Without it a ticket does not open. */
+  loadTicket?: (id: string) => Promise<TicketDetail>;
+  /** Archives a ticket with the server's token. Without it the drawer has no Archive button. */
+  archive?: (id: string) => Promise<WriteResult>;
+  /** The browser store of the drawer's two layout choices. */
+  storage?: Pick<Storage, "getItem" | "setItem">;
+  /** How often a building ticket's drawer reads again, in milliseconds. */
+  pollMs?: number;
 };
 
 type Read = { state: "loading" } | { state: "failed" } | { state: "ok"; view: BoardView };
 
-export function Board({ load, tick }: BoardProps) {
+export function Board({ load, tick, loadTicket, archive, storage, pollMs }: BoardProps) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [again, setAgain] = useState(0);
   const newest = useRef(0);
@@ -51,10 +61,27 @@ export function Board({ load, tick }: BoardProps) {
       </Alert>
     );
   }
-  return <Columns view={read.view} />;
+  return (
+    <Columns
+      view={read.view}
+      tick={tick}
+      loadTicket={loadTicket}
+      archive={archive}
+      storage={storage ?? window.localStorage}
+      pollMs={pollMs}
+    />
+  );
 }
 
-function Columns({ view }: { view: BoardView }) {
+type ColumnsProps = Pick<BoardProps, "loadTicket" | "archive" | "pollMs" | "tick"> & {
+  view: BoardView;
+  storage: NonNullable<BoardProps["storage"]>;
+};
+
+function Columns({ view, tick, loadTicket, archive, storage, pollMs }: ColumnsProps) {
+  const [openId, setOpenId] = useState<string | undefined>();
+  // A ticket that left the board, archived or planned away, closes its drawer.
+  const open = view.tickets.find((ticket) => ticket.id === openId);
   return (
     <div className="grid gap-3">
       {view.tickets.length === 0 ? (
@@ -67,7 +94,7 @@ function Columns({ view }: { view: BoardView }) {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a sideways scroll area must take focus for the keyboard
         tabIndex={0}
         aria-label="Ticket board"
-        className="flex items-start gap-3 overflow-x-auto pb-2"
+        className={`flex items-start gap-3 overflow-x-auto ${open ? "" : "pb-2"}`}
       >
         {view.columns.map((column) => {
           const tickets = view.tickets.filter((ticket) => ticket.column === column);
@@ -82,24 +109,64 @@ function Columns({ view }: { view: BoardView }) {
                 {column}
                 <Badge data-part="column-count">{tickets.length}</Badge>
               </h2>
-              <ul className="m-0 grid list-none gap-2 p-0">
+              <ul
+                className={`m-0 grid list-none gap-2 p-0 ${open ? "max-h-32 overflow-y-auto" : ""}`}
+              >
                 {tickets.map((ticket) => (
-                  <TicketCard key={ticket.id} ticket={ticket} />
+                  <TicketCard
+                    key={ticket.id}
+                    ticket={ticket}
+                    selected={ticket.id === open?.id}
+                    onOpen={
+                      loadTicket
+                        ? () => setOpenId(ticket.id === open?.id ? undefined : ticket.id)
+                        : undefined
+                    }
+                  />
                 ))}
               </ul>
             </section>
           );
         })}
       </section>
+      {open && loadTicket ? (
+        <Drawer
+          key={open.id}
+          ticket={open}
+          load={loadTicket}
+          tick={tick}
+          archive={archive}
+          onClose={() => setOpenId(undefined)}
+          storage={storage}
+          pollMs={pollMs}
+        />
+      ) : null}
     </div>
   );
 }
 
-function TicketCard({ ticket }: { ticket: BoardViewTicket }) {
+function TicketCard({
+  ticket,
+  selected,
+  onOpen,
+}: {
+  ticket: BoardViewTicket;
+  selected: boolean;
+  onOpen?: () => void;
+}) {
   return (
     <li data-ticket={ticket.id} data-running={ticket.running ? "true" : "false"}>
-      <Card className="grid min-w-0 gap-1 p-2">
-        <div className="flex min-w-0 items-center gap-2">
+      <button
+        type="button"
+        data-part="ticket-open"
+        aria-pressed={selected}
+        disabled={onOpen === undefined}
+        onClick={onOpen}
+        className={`grid w-full min-w-0 gap-1 rounded-md border bg-surface p-2 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          selected ? "border-ring ring-1 ring-ring" : "border-border"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2">
           <span title={ticket.id} className="min-w-0 flex-1 truncate text-xs text-muted">
             {ticket.id}
           </span>
@@ -111,20 +178,20 @@ function TicketCard({ ticket }: { ticket: BoardViewTicket }) {
               className="size-2 shrink-0 animate-pulse rounded-full bg-pulse motion-reduce:animate-none"
             />
           ) : null}
-        </div>
-        <p data-part="ticket-title" title={ticket.title} className="min-w-0 truncate">
+        </span>
+        <span data-part="ticket-title" title={ticket.title} className="block min-w-0 truncate">
           {ticket.title}
-        </p>
+        </span>
         {ticket.column === "blocked" && ticket.reason !== "" ? (
-          <p
+          <span
             data-part="ticket-reason"
             title={ticket.reason}
-            className="min-w-0 truncate text-xs text-mark-stale"
+            className="block min-w-0 truncate text-xs text-mark-stale"
           >
             {ticket.reason}
-          </p>
+          </span>
         ) : null}
-      </Card>
+      </button>
     </li>
   );
 }

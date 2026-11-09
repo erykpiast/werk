@@ -1,7 +1,7 @@
 // The board view: five columns, a pulse on live builds, and a live update from the board log.
 // The tests pass on structure; the screenshots of each state in both themes are evidence.
 // See #ui-board-columns, #pipe-builder-running and #how-ui-states.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -10,7 +10,9 @@ import { expectPrinciples } from "./principles";
 
 const SHOTS = "test-results/screens";
 const EMPTY_PROJECT = `http://127.0.0.1:${emptyPort()}`;
-const BOARD_LOG = join(tmpdir(), `werk-e2e-project-${mainPort()}`, ".werk", "board.jsonl");
+const MAP_DIR = join(tmpdir(), `werk-e2e-project-${mainPort()}`, ".werk");
+const BOARD_LOG = join(MAP_DIR, "board.jsonl");
+const MAP_LOG = join(MAP_DIR, "log.jsonl");
 const COLUMNS = ["blocked", "ready", "building", "merging", "done"];
 
 function append(...events: object[]) {
@@ -169,4 +171,214 @@ test("a failed board read shows the failed state, and the retry button reads aga
   await failed.getByRole("button", { name: "Read again" }).click();
   await expect(failed).toHaveCount(0);
   await expect(column(page, "done")).toBeVisible();
+});
+
+// The drawer tests plan their own tickets, in a subtree that no other test reads.
+// See #ui-board-drawer.
+const BRIEF = (title: string) => `title: ${title}
+cites: checkout, receipts
+blocked_by: 1
+stories: 76
+touches: board view, session log
+
+## What to build
+
+The drawer brief of ${title}.
+
+## Acceptance criteria
+
+- [ ] The drawer opens.
+- [ ] The drawer closes.
+
+## Checks
+
+- \`make test\`
+- \`make e2e\`
+`;
+
+function plan(number: number, title: string) {
+  const folder = join(MAP_DIR, "plans", "dr", "tickets");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${number}-drawer.md`), BRIEF(title));
+}
+
+const build = (id: string, name: string) => ({
+  type: "build_started",
+  build: name,
+  id,
+  pid: process.pid,
+  cap: 5,
+  stamp: { commit: "e2e" },
+});
+
+const mapEvent = (...events: object[]) =>
+  appendFileSync(MAP_LOG, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+
+const drawer = (page: Page) => page.locator('[data-part="drawer"]');
+
+test("a click on a ticket opens its drawer with the brief, the relations and the followed cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  plan(1, "A ticket with a full brief");
+  append(
+    {
+      type: "ticket_planned",
+      id: "dr/1",
+      title: "A ticket with a full brief",
+      blocked_by: ["fx/5"],
+    },
+    build("dr/1", "dr-b1"),
+    { type: "pass_recorded", build: "dr-b1", pass: 1, result: "red", class: "code" },
+    { type: "pass_recorded", build: "dr-b1", pass: 2, result: "red", class: "code" },
+  );
+  mapEvent({
+    type: "obligation_opened",
+    id: "build-dr-b1",
+    build: "dr-b1",
+    ticket: "dr/1",
+    cards: ["checkout", "receipts"],
+  });
+  // Only a decided card can be followed, and the two roots are decided.
+  mapEvent({
+    type: "obligation_closed",
+    id: "build-dr-b1",
+    how: "followed",
+    cards: ["what", "how"],
+  });
+  await page.goto("/board");
+  await ticket(page, "dr/1").locator("button").click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(drawer(page).locator('[data-part="drawer-title"]')).toHaveText(
+    "A ticket with a full brief",
+  );
+  await expect(drawer(page).locator('[data-part="brief"]')).toContainText(
+    "The drawer brief of A ticket with a full brief.",
+  );
+  await expect(drawer(page).locator('[data-part="criteria"] li')).toHaveCount(2);
+  await expect(drawer(page).locator('[data-part="cites"] a')).toHaveCount(2);
+  await expect(drawer(page).locator('[data-part="blockers"]')).toContainText("fx/5");
+  await expect(drawer(page).locator('[data-part="retries"]')).toContainText("2 of 5");
+  await expect(drawer(page).locator('[data-part="touches"]')).toContainText("session log");
+  await expect(drawer(page).locator('[data-part="checks"]')).toContainText("make e2e");
+  const none = drawer(page).locator('[data-part="no-new-card"]');
+  await expect(none).toContainText("No new card");
+  await expect(none).toContainText("#what");
+  await expect(none).toContainText("#how");
+  // Each column shows two cards and scrolls.
+  const list = column(page, "ready").locator("ul");
+  expect(await list.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+  // A click on a cited card opens it on the map, inside the page.
+  await drawer(page).locator('[data-card-link="checkout"]').click();
+  await expect(page).toHaveURL(/\/map\/checkout$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/board$/);
+  await ticket(page, "dr/1").locator("button").click();
+  await shoot(page, "drawer");
+  await expectPrinciples(page);
+});
+
+test("Archive without the token is refused, and with it the ticket leaves the board", async ({
+  page,
+}) => {
+  plan(2, "A ticket to archive");
+  append({ type: "ticket_planned", id: "dr/2", title: "A ticket to archive" });
+  await page.goto("/board");
+  const refused = await page.request.post(`/api/ticket-archive/${encodeURIComponent("dr/2")}`);
+  expect(refused.status()).toBe(403);
+  await expect(ticket(page, "dr/2")).toBeVisible();
+  await ticket(page, "dr/2").locator("button").click();
+  await drawer(page).locator('[data-part="archive"]').click();
+  await expect(ticket(page, "dr/2")).toHaveCount(0);
+  await expect(drawer(page)).toHaveCount(0);
+});
+
+test("a ticket with a proposed decision card shows it marked proposal", async ({ page }) => {
+  plan(3, "A ticket with a decision");
+  mapEvent({
+    type: "added",
+    id: "dr-proposed",
+    kind: "card",
+    title: "A card a build decided",
+    why: "w",
+    body: "",
+    parent: "how-stack",
+  });
+  append(
+    { type: "ticket_planned", id: "dr/3", title: "A ticket with a decision" },
+    build("dr/3", "dr-b3"),
+    {
+      type: "decision_recorded",
+      id: "dr/3",
+      build: "dr-b3",
+      question: "q",
+      options: [{ label: "x" }, { label: "y" }],
+      chosen: 0,
+      rule: "A card a build decided",
+      why: "w",
+      review: "r",
+      refines: "how-stack",
+      basis: [],
+    },
+    { type: "decision_proposed", id: "dr/3 d1", card: "dr-proposed" },
+  );
+  await page.goto("/board");
+  await ticket(page, "dr/3").locator("button").click();
+  const row = drawer(page).locator('[data-decision-card="dr-proposed"]');
+  await expect(row).toHaveAttribute("data-state", "proposal");
+  await expect(row.locator('[data-part="decision-state"]')).toHaveText("proposal");
+  await expect(drawer(page).locator('[data-part="no-new-card"]')).toHaveCount(0);
+});
+
+test("a building ticket's drawer shows new session log lines without a reload", async ({
+  page,
+}) => {
+  plan(4, "A ticket that builds");
+  const logPath = join(MAP_DIR, "sessions", "dr-live.jsonl");
+  mkdirSync(join(MAP_DIR, "sessions"), { recursive: true });
+  const stored = (text: string, at: string) =>
+    `${JSON.stringify({ at, line: JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } }) })}\n`;
+  writeFileSync(logPath, stored("first line", "2026-11-09T10:00:00.000Z"));
+  append(
+    { type: "ticket_planned", id: "dr/4", title: "A ticket that builds" },
+    { type: "ticket_moved", id: "dr/4", to: "building" },
+    {
+      type: "session_started",
+      session: "dr-live",
+      pid: process.pid,
+      log: "sessions/dr-live.jsonl",
+      ticket: "dr/4",
+    },
+  );
+  await page.goto("/board");
+  await ticket(page, "dr/4").locator("button").click();
+  const lines = drawer(page).locator('[data-part="log-line"]');
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toContainText("2026-11-09T10:00:00.000Z");
+  await page.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  appendFileSync(logPath, stored("second line", "2026-11-09T10:00:05.000Z"));
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(1)).toContainText("second line");
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  // The log goes when the ticket leaves building.
+  append({ type: "ticket_moved", id: "dr/4", to: "ready", reason: "the loop stopped" });
+  await expect(drawer(page).locator('[data-part="drawer-log"]')).toHaveCount(0);
+});
+
+test("a folded sidebar stays folded after a reload", async ({ page }) => {
+  plan(5, "A ticket for the sidebar");
+  append({ type: "ticket_planned", id: "dr/5", title: "A ticket for the sidebar" });
+  await page.goto("/board");
+  await ticket(page, "dr/5").locator("button").click();
+  await expect(drawer(page).locator('[data-part="sidebar"]')).toBeVisible();
+  await drawer(page).locator('[data-part="sidebar-fold"]').click();
+  await expect(drawer(page).locator('[data-part="rail"]')).toBeVisible();
+  await page.reload();
+  await ticket(page, "dr/5").locator("button").click();
+  await expect(drawer(page).locator('[data-part="rail"]')).toBeVisible();
+  await expect(drawer(page).locator('[data-part="sidebar"]')).toHaveCount(0);
+  await drawer(page).locator('[data-part="sidebar-unfold"]').click();
+  await expect(drawer(page).locator('[data-part="sidebar"]')).toBeVisible();
 });

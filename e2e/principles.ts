@@ -54,6 +54,21 @@ export function controlViolations(page: Page): Promise<string[]> {
       const box = el.getBoundingClientRect();
       if (box.width === 0 || box.height === 0 || style.visibility === "hidden") continue;
       if (el.closest("[aria-hidden='true']")) continue;
+      // A control that a scroll area clips is whole once the person scrolls to it.
+      let scroller = el.parentElement;
+      while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowX)) {
+        scroller = scroller.parentElement;
+      }
+      const clip = scroller?.getBoundingClientRect();
+      if (
+        clip &&
+        (box.left < clip.left - 0.5 ||
+          box.right > clip.right + 0.5 ||
+          box.top < clip.top - 0.5 ||
+          box.bottom > clip.bottom + 0.5)
+      ) {
+        continue;
+      }
       const pane = el.closest("[data-pane]")?.getBoundingClientRect();
       if (pane && (box.left < pane.left - 0.5 || box.right > pane.right + 0.5)) {
         found.push(`${name(el)} leaves its pane`);
