@@ -61,7 +61,7 @@ export type BoardBuild = {
   cap: number;
   /** The number of passes recorded so far. */
   passes: number;
-  /** How the build ended: green, capped or broken. Absent while it runs. */
+  /** How the build ended: green, capped, broken or archived. Absent while it runs. */
   ended?: string;
 };
 

@@ -26,10 +26,21 @@ export type BuildRequest = {
 };
 
 export type BuildOutcome = {
-  result: "green" | "capped" | "broken";
+  result: "green" | "capped" | "broken" | "archived";
   reason: string;
   branch?: string;
   passes: number;
+};
+
+/** How often the builder loop reads the board for an archive of its ticket. See #build-archive-ends. */
+function archivePollMs(): number {
+  const set = Number(process.env.WERK_ARCHIVE_POLL_MS);
+  return Number.isFinite(set) && set > 0 ? set : 1000;
+}
+
+const ARCHIVED: Omit<BuildOutcome, "passes"> = {
+  result: "archived",
+  reason: "the ticket was archived",
 };
 
 function citedCards(map: MapState, ticketText: string): BriefCard[] {
@@ -96,9 +107,33 @@ async function runBuilderLoop(
   };
   let failure: string | undefined;
   let passes = 0;
+  const isArchived = () => board.read().board.tickets.get(ticketId)?.archived === true;
+  // Every second the loop reads the board; an archive stops the running agent at once.
+  let live: { stop: () => void } | undefined;
+  let archived = false;
+  const watch = setInterval(() => {
+    if (archived || !isArchived()) return;
+    archived = true;
+    live?.stop();
+  }, archivePollMs());
+  const stopped = (commit?: string) => {
+    board.write([
+      {
+        type: "pass_recorded",
+        build: buildId,
+        pass: passes,
+        result: "stopped",
+        stoppedBy: "archive",
+        ...(commit === undefined ? {} : { commit }),
+        at: new Date().toISOString(),
+      },
+    ]);
+    return { ...ARCHIVED, branch: worktree.branch, passes };
+  };
   try {
     for (;;) {
       passes += 1;
+      if (archived || isArchived()) return stopped();
       const folded = map.read().map;
       const prompt = buildBrief({
         ticketText: request.ticketText,
@@ -120,12 +155,20 @@ async function runBuilderLoop(
         mapDir: map.dir,
         project,
         baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
+        onStart(agent) {
+          live = agent;
+          if (archived) agent.stop();
+        },
         map: {
           cards: [...folded.nodes.values()]
             .filter((node) => node.kind === "card")
             .map(({ id, title, status, parent, ghost }) => ({ id, title, status, parent, ghost })),
         },
       });
+
+      live = undefined;
+      // A stopped pass commits nothing and runs no check.
+      if (archived || isArchived()) return stopped();
 
       const commit = await commitPass(worktree, ticketId, passes);
       if (!commit.ok)
@@ -136,11 +179,13 @@ async function runBuilderLoop(
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
         recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
+        if (archived || isArchived()) return stopped(commit.commit);
         if (outcome.result === "red") {
           red = { target, output: outcome.output };
           break;
         }
       }
+      if (archived || isArchived()) return stopped(commit.commit);
       board.write([
         {
           type: "pass_recorded",
@@ -165,6 +210,7 @@ async function runBuilderLoop(
       }
     }
   } finally {
+    clearInterval(watch);
     treePorts.release(worktree.path);
     await removeWorktree(worktree);
   }
@@ -224,14 +270,19 @@ export async function runBuild(
       branch: outcome.branch,
       at: at(),
     },
-    outcome.result === "green"
-      ? {
-          type: "ticket_moved",
-          id: ticketId,
-          to: "merging",
-          reason: `green on branch ${outcome.branch}`,
-        }
-      : { type: "ticket_moved", id: ticketId, to: "ready", reason: outcome.reason },
+    // An archived ticket keeps its column and does not move until it is restored.
+    ...(outcome.result === "archived"
+      ? []
+      : [
+          outcome.result === "green"
+            ? {
+                type: "ticket_moved",
+                id: ticketId,
+                to: "merging",
+                reason: `green on branch ${outcome.branch}`,
+              }
+            : { type: "ticket_moved", id: ticketId, to: "ready", reason: outcome.reason },
+        ]),
   ]);
   return { ...outcome, build };
 }

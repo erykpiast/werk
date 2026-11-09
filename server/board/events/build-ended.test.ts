@@ -31,3 +31,10 @@ test("an end needs a known build, a result and a reason, and happens once", () =
   expect(fold(planned, started, ...bad).setAside).toHaveLength(4);
   expect(fold(planned, started, ok, ok).setAside).toHaveLength(1);
 });
+
+test("an archived end is a result of its own", () => {
+  const archived = { ...ok, result: "archived", reason: "the ticket was archived" };
+  const folded = fold(planned, started, archived);
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.builds?.b1?.ended).toBe("archived");
+});

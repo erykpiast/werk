@@ -2,7 +2,10 @@
 // See #build-stateless and #build-ticket.
 import { type BoardEventType, registerBoardEventType } from "../fold";
 
-export const RESULTS = ["green", "red"] as const;
+export const RESULTS = ["green", "red", "stopped"] as const;
+
+/** What stopped a pass that no verdict ended. See #build-archive-ends. */
+export const STOPPED_BY = ["archive"] as const;
 
 export const passRecorded: BoardEventType = {
   type: "pass_recorded",
@@ -14,7 +17,14 @@ export const passRecorded: BoardEventType = {
     if (found.ended !== undefined) return `build ${build} already ended`;
     if (pass !== found.passes + 1) return `the next pass of build ${build} is ${found.passes + 1}`;
     if (typeof result !== "string" || !(RESULTS as readonly string[]).includes(result)) {
-      return `a pass is ${RESULTS.join(" or ")}`;
+      return `a pass is ${RESULTS.join(", ")}`;
+    }
+    // A stopped pass is no failure: it names its cause, so it counts no retry.
+    if (result === "stopped" && event.stoppedBy !== "archive") {
+      return `a stopped pass names what stopped it: ${STOPPED_BY.join(", ")}`;
+    }
+    if (result !== "stopped" && event.stoppedBy !== undefined) {
+      return "only a stopped pass names what stopped it";
     }
     return undefined;
   },

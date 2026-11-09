@@ -1,7 +1,15 @@
 // The named behaviours of the build verb, at the command line with the scripted fake agent.
 // See #how-pipeline-seam and #build-ticket.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freshProject } from "../../../test/project";
@@ -240,6 +248,88 @@ describe("build", () => {
     const run = project.run(["build", "app/1"]);
     expect(run.code).toBe(1);
     expect(run.err).toContain("no ticket file");
+  });
+});
+
+const mainFile = join(import.meta.dirname, "..", "main.ts");
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Starts a build in the background and returns when it ends, with the time it took after `since`. */
+function startBuild() {
+  const proc = Bun.spawn([process.execPath, mainFile, "build", "app/1"], {
+    cwd: project.dir,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return proc;
+}
+
+async function until(done: () => boolean, ms = 15000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await wait(25);
+  }
+}
+
+const boardText = () => readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8");
+const archive = () =>
+  expect(project.run(["ticket", "archive", "app/1", "--reason", "stop"]).code).toBe(0);
+
+describe("an archive ends the build", () => {
+  test("a ticket archived while its builder runs ends within two seconds, with no commit and no builder", async () => {
+    await setUp();
+    builder([[{ sleep: 60000 }]]);
+    const proc = startBuild();
+    await until(() => boardText().includes("session_started"));
+    const pid = Number(/"session_started".*?"pid":(\d+)/s.exec(boardText())?.[1]);
+    archive();
+    const archivedAt = Date.now();
+    await proc.exited;
+    expect(Date.now() - archivedAt).toBeLessThan(2000);
+    expect(() => process.kill(pid, 0)).toThrow();
+    expect(git(target, "log", "--format=%s", "werk-ticket/app/1")).not.toContain("pass 1");
+    expect(worktrees()).toHaveLength(1);
+    const board = foldBoard(boardText());
+    expect(board.setAside).toEqual([]);
+    const ticket = board.board.tickets.get("app/1");
+    expect(ticket).toMatchObject({ column: "building", archived: true });
+    expect(Object.values(board.board.builds ?? {})[0]).toMatchObject({ ended: "archived" });
+    expect(boardText()).toContain('"stoppedBy":"archive"');
+  });
+
+  test("a ticket archived while its checks run does not reach merging, though the checks pass", async () => {
+    await setUp();
+    const marker = join(work, "checking");
+    writeFileSync(join(target, "Makefile"), `test:\n\t@touch ${marker}; sleep 2; test -f ok.txt\n`);
+    git(target, "add", "-A");
+    git(target, "commit", "--quiet", "-m", "slow check");
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    const proc = startBuild();
+    await until(() => existsSync(marker));
+    archive();
+    expect(await proc.exited).toBe(1);
+    const board = foldBoard(boardText()).board;
+    expect(board.tickets.get("app/1")).toMatchObject({ column: "building", archived: true });
+    expect(Object.values(board.builds ?? {})[0]).toMatchObject({ ended: "archived" });
+  });
+
+  test("a new build after a restore starts with no failure from the stopped pass", async () => {
+    const board = await setUp();
+    builder([[{ sleep: 60000 }], reply(edit("ok.txt", "yes\n"))]);
+    const proc = startBuild();
+    await until(() => boardText().includes("session_started"));
+    archive();
+    await proc.exited;
+    board.write([
+      { type: "ticket_restored", id: "app/1" },
+      { type: "ticket_moved", id: "app/1", to: "ready", reason: "again" },
+    ]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const messages = launches().filter((l) => l.type === "message");
+    expect(messages).toHaveLength(2);
+    expect(messages[1].text).toContain("Nothing is done yet");
+    expect(await column()).toBe("merging");
   });
 });
 

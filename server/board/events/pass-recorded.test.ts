@@ -39,3 +39,10 @@ test("a pass comes in order, on a running build, with a result", () => {
   const ended = { type: "build_ended", build: "b1", result: "capped", reason: "r" };
   expect(fold(planned, started, ended, pass(1)).setAside).toHaveLength(1);
 });
+
+test("a stopped pass names the archive that stopped it, and no other pass names a cause", () => {
+  const stopped = { ...pass(1, "stopped"), stoppedBy: "archive" };
+  expect(fold(planned, started, stopped).setAside).toEqual([]);
+  expect(fold(planned, started, pass(1, "stopped")).setAside).toHaveLength(1);
+  expect(fold(planned, started, { ...pass(1), stoppedBy: "archive" }).setAside).toHaveLength(1);
+});
