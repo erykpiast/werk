@@ -75,9 +75,16 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
       if (step) return `${where} already started`;
       if (!isText(event.step)) return "a started event needs a step name";
       if (!isText(event.at)) return "a started event needs a time";
-      const stamp = event.stamp as Stamp | undefined;
-      if (stamp !== undefined && !isText(stamp.commit)) return "a stamp needs a commit";
-      if (stamp?.hash !== undefined && !isText(stamp.hash)) return "a stamp hash is text";
+      const raw = event.stamp as { commit?: unknown; hash?: unknown } | null | undefined;
+      let stamp: Stamp | undefined;
+      if (raw !== undefined) {
+        if (typeof raw !== "object" || raw === null || !isText(raw.commit)) {
+          return "a stamp needs a commit";
+        }
+        if (raw.hash !== undefined && !isText(raw.hash)) return "a stamp hash is text";
+        stamp =
+          raw.hash === undefined ? { commit: raw.commit } : { commit: raw.commit, hash: raw.hash };
+      }
       state.steps.set(stepKey(run, stepId), {
         run,
         stepId,

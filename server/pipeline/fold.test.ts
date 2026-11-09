@@ -72,6 +72,11 @@ describe("pipeline fold", () => {
     expect(
       foldPipeline(text({ ...started, stamp: { commit: "a", hash: 3 } })).setAside,
     ).toHaveLength(1);
+    for (const stamp of [null, "abc", 7]) {
+      const folded = foldPipeline(text({ ...started, stamp }));
+      expect(folded.steps).toHaveLength(0);
+      expect(folded.setAside[0]?.rule).toBe("a stamp needs a commit");
+    }
   });
 
   test("bad lines are set aside with a plain reason", () => {
