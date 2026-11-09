@@ -11,6 +11,8 @@ export type Step = {
   cards: Record<string, number>;
   /** Why the step is not run; absent while it may run. */
   notRun?: string;
+  /** Why the step left the gate for good; a step that has left is never run again. */
+  left?: string;
 };
 
 export type StepsFile = { ticket: string; steps: Step[] };

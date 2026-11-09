@@ -232,3 +232,57 @@ describe("runHeldOut", () => {
     expect(out.steps[0]?.result).toBe("not-run");
   });
 });
+
+describe("runHeldOut gate", () => {
+  const bindS1 = (content: string) => [
+    edit("held-out/s1.e2e.ts", content),
+    result({ steps: [{ step: "s1", status: "bound" }] }),
+  ];
+  const keptFile = () => join(keptDir(mapDir, "build/25"), "s1.e2e.ts");
+
+  test("a red kept test that a fresh binding makes green counts the step green", async () => {
+    writeScript([bindS1(passing), bindS1(passing)]);
+    await runHeldOut(request());
+    writeFileSync(keptFile(), "process.exit(1);\n");
+    const out = await runHeldOut(request());
+    expect(out.steps).toEqual([{ step: "s1", result: "green" }]);
+    expect(out.bound).toEqual(["s1"]);
+    expect(readFileSync(keptFile(), "utf8")).toBe(passing);
+    expect(launches().filter((l) => l.type === "launch")).toHaveLength(2);
+  });
+
+  test("a red kept test that a fresh binding leaves red is red with both outputs, and binds once", async () => {
+    writeScript([bindS1(passing), bindS1("console.log('second');process.exit(1);\n")]);
+    await runHeldOut(request());
+    writeFileSync(keptFile(), "console.log('first');process.exit(1);\n");
+    const out = await runHeldOut(request());
+    expect(out.steps[0]?.result).toBe("red");
+    expect(out.steps[0]?.reason).toContain("first");
+    expect(out.steps[0]?.reason).toContain("second");
+    expect(launches().filter((l) => l.type === "launch")).toHaveLength(2);
+  });
+
+  test("a test bound in this run that fails is not bound again", async () => {
+    writeScript([bindS1("process.exit(1);\n"), bindS1(passing)]);
+    const out = await runHeldOut(request());
+    expect(out.steps[0]?.result).toBe("red");
+    expect(launches().filter((l) => l.type === "launch")).toHaveLength(1);
+  });
+
+  test("a step whose test is green on the base commit too leaves the gate", async () => {
+    writeScript([bindS1(passing)]);
+    const out = await runHeldOut(request({ baseCommit: git("rev-parse", "HEAD") }));
+    expect(out.steps[0]).toMatchObject({ step: "s1", result: "green" });
+    expect(out.steps[0]?.left).toContain("base commit");
+  });
+
+  test("a step whose test is red on the base commit stays in the gate", async () => {
+    writeScript([bindS1("process.exit(require('node:fs').existsSync('feature.txt') ? 0 : 1);\n")]);
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(target, "feature.txt"), "x\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "feature");
+    const out = await runHeldOut(request({ commit: git("rev-parse", "HEAD"), baseCommit: base }));
+    expect(out.steps).toEqual([{ step: "s1", result: "green" }]);
+  });
+});

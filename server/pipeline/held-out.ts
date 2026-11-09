@@ -130,7 +130,13 @@ export type StepEnd = {
   result: "green" | "red" | "not-run";
   reason?: string;
   capability?: string;
+  /** Why the step leaves the gate for good, when it does. See #val-heldout-own. */
+  left?: string;
 };
+
+/** Why a green step whose test is green on the base commit too leaves the gate. */
+export const LEFT_BASE_GREEN =
+  "its test is green on the base commit too, so it tests nothing the ticket built";
 
 export type StepFacts = {
   step: Step;
@@ -161,7 +167,12 @@ export function judgeStep(facts: StepFacts): StepEnd {
     if (facts.test === "not-run") {
       return noRun(id, facts.testReason ?? "the check could not run the bound test");
     }
-    return { step: id, result: facts.test === "green" ? "green" : "red" };
+    if (facts.test === "green") return { step: id, result: "green" };
+    return {
+      step: id,
+      result: "red",
+      ...(facts.testReason === undefined ? {} : { reason: facts.testReason }),
+    };
   }
   const binder = facts.binder;
   if (binder.kind === "not-started") return noRun(id, `binder error: ${binder.reason}`);
