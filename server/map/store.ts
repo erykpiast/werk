@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, parse } from "node:path";
 import { type Event, type Folded, foldLog, planWrite } from "./fold";
 import { loadEventTypes } from "./load-events";
+import { tagSession } from "./session-tag";
 
 export const MAP_FOLDER = ".werk";
 export const LOG_FILE = "log.jsonl";
@@ -38,6 +39,7 @@ export async function openStore(dir: string): Promise<MapStore> {
     dir,
     read: () => foldLog(text()),
     write(events) {
+      events = tagSession(events, process.env.WERK_SESSION);
       const current = text();
       const plan = planWrite(current, events);
       if (!plan.ok) throw new WriteRefused(plan.rule);
