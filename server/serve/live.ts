@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { BOARD_FILE } from "../board/store";
 import { type Chat, type ChatOptions, makeChat } from "../chat/chat";
 import { LOG_FILE } from "../map/store";
+import { recoverDeadBuilds } from "../pipeline/dead-builds";
 import { runTicketWatch } from "../ticket/watch";
 import { type Channel, makeChannel } from "./channel";
 import { builtClient, type Client } from "./client";
@@ -44,6 +45,10 @@ export function startLive(
   const boardPath = join(mapDir, BOARD_FILE);
   appendFileSync(boardPath, "");
   const boardWatcher = watchLog(boardPath, () => channel.send(BOARD_CHANGED));
+  // A build that died while no server watched is found at start. See #build-died.
+  void recoverDeadBuilds(mapDir).catch((error) =>
+    console.error(`dead build recovery failed: ${error instanceof Error ? error.message : error}`),
+  );
   const client = makeClient(channel);
   const chat = makeChat({ mapDir, send: channel.send, ...flags });
   return {

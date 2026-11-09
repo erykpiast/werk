@@ -115,3 +115,20 @@ export async function removeWorktree(worktree: Worktree): Promise<void> {
   rmSync(worktree.path, { recursive: true, force: true });
   await runWorktreeChange(["worktree", "prune"], options);
 }
+
+/** Removes any worktree of the target that holds the branch, so a fresh worktree can take it. See #build-died. */
+export async function releaseBranch(target: string, branch: string): Promise<void> {
+  const options = { cwd: target };
+  const listed = await runGit(["worktree", "list", "--porcelain"], options);
+  if (!listed.ok) return;
+  for (const block of listed.stdout.split("\n\n")) {
+    const lines = block.split("\n");
+    const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    if (path === undefined || path === target) continue;
+    if (lines.includes(`branch refs/heads/${branch}`)) {
+      await runWorktreeChange(["worktree", "remove", "--force", path], options);
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+  await runWorktreeChange(["worktree", "prune"], options);
+}

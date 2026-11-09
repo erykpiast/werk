@@ -20,9 +20,13 @@ function findTicketFile(folder: string, number: number): string | undefined {
 
 register({
   verb: "build",
-  summary: "Build one ticket in its own worktree of the target repository, with a retry cap",
+  summary:
+    "Build one ticket in its own worktree of the target repository, with a retry cap; --resume continues a dead build",
   positionals: [{ name: "ticket", kind: "id" }],
-  flags: [{ name: "cap", kind: "text" }],
+  flags: [
+    { name: "cap", kind: "text" },
+    { name: "resume", kind: "text" },
+  ],
   async run(call, io, ctx) {
     const id = call.positionals.ticket as string;
     const board = await openBoard(ctx.map.dir);
@@ -52,6 +56,7 @@ register({
       map: ctx.map,
       ticketText: readFileSync(file, "utf8"),
       specText: existsSync(specPath) ? readFileSync(specPath, "utf8") : "",
+      ...(call.flags.resume === undefined ? {} : { resume: call.flags.resume }),
     });
     io.out(
       `build ${result.build}: ${result.result} after ${result.passes} pass(es): ${result.reason}`,

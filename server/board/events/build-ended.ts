@@ -1,7 +1,7 @@
-// The event that records the end of a build and why it ended. See #build-column-live.
+// The event that records the end of a build and why it ended. See #build-column-live and #build-died.
 import { type BoardEventType, registerBoardEventType } from "../fold";
 
-export const END_RESULTS = ["green", "capped", "broken", "archived"] as const;
+export const END_RESULTS = ["green", "capped", "broken", "archived", "died"] as const;
 
 export const buildEnded: BoardEventType = {
   type: "build_ended",
