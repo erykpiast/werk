@@ -1,6 +1,7 @@
 // Turns the checked tickets of a subtree's folder into the board events that place them.
 // See #plan-ticket-checks, #pipe-board-replan and #pipe-ticket-moves.
 import type { BoardState } from "../board/fold";
+import { WAITS_PREFIX } from "../board/ticket-reasons";
 import type { Event } from "../map/fold";
 import type { Failure } from "./failure";
 import { listOf, numbersOf, type Ticket, ticketNumber } from "./parse";
@@ -72,7 +73,7 @@ export function placeEvents(input: PlaceInput): Placement {
     });
     const failed = failureReason(input.set, t.name);
     const open = blockers.filter((b) => board.tickets.get(b)?.column !== "done");
-    const waits = existing || open.length === 0 ? undefined : `waits on ${open.join(", ")}`;
+    const waits = existing || open.length === 0 ? undefined : `${WAITS_PREFIX} ${open.join(", ")}`;
     const reason = failed ?? waits;
     if (reason !== undefined && existing?.column !== "blocked") {
       moves.push({ type: "ticket_moved", id, to: "blocked", reason, actor });

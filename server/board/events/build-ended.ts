@@ -19,7 +19,9 @@ export const buildEnded: BoardEventType = {
   },
   apply(board, event) {
     const found = board.builds?.[event.build as string];
-    if (found) found.ended = event.result as string;
+    if (!found) return;
+    found.ended = event.result as string;
+    found.reason = event.reason as string;
   },
 };
 

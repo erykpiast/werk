@@ -66,7 +66,7 @@ export async function openDetachedWorktree(
   return { ok: true, worktree: { path, branch: "", target } };
 }
 
-const IDENTITY = [
+export const IDENTITY = [
   "-c",
   "user.name=werk",
   "-c",
@@ -114,4 +114,21 @@ export async function removeWorktree(worktree: Worktree): Promise<void> {
   await runWorktreeChange(["worktree", "remove", "--force", worktree.path], options);
   rmSync(worktree.path, { recursive: true, force: true });
   await runWorktreeChange(["worktree", "prune"], options);
+}
+
+/**
+ * Removes every worktree that still holds a ticket's branch, such as one that a killed build left.
+ * The branch stays. A ticket with no such worktree is not an error.
+ */
+export async function releaseTicketWorktrees(target: string, ticketId: string): Promise<void> {
+  const listed = await runGit(["worktree", "list", "--porcelain"], { cwd: target });
+  if (!listed.ok) return;
+  const wanted = `branch refs/heads/${branchOf(ticketId)}`;
+  for (const block of listed.stdout.split("\n\n")) {
+    const lines = block.split("\n");
+    const path = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
+    if (path !== undefined && lines.includes(wanted)) {
+      await removeWorktree({ path, branch: branchOf(ticketId), target });
+    }
+  }
 }
