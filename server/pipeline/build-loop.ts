@@ -9,7 +9,11 @@ import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
+import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
+import { CAUSE_INFRA } from "./check-verdict";
+import { classify, type FailureFacts, redElsewhere } from "./failure-class";
+import { redIds, redTestsOf } from "./fingerprint";
 import {
   carry,
   closureCards,
@@ -28,7 +32,7 @@ import { reviewCandidate } from "./reviewer";
 import { takeStamp } from "./stamp";
 import { authorSteps } from "./step-author";
 import { mergeTip } from "./tip-in";
-import { commitPass, openWorktree, removeWorktree } from "./worktree";
+import { commitPass, openWorktree, removeWorktree, treeOf } from "./worktree";
 
 export type BuildRequest = {
   ticketId: string;
@@ -53,11 +57,23 @@ function archivePollMs(): number {
   return Number.isFinite(set) && set > 0 ? set : 1000;
 }
 
-/** Red passes that no code caused end the build at this many. See #build-retry-cap. */
-const FREE_PASS_LIMIT = 6;
-
-/** A ticket whose merge of the tip conflicts this many times in a row stops. See #build-conflict. */
-const MERGE_CONFLICT_LIMIT = 10;
+/** The words of the reason a build ends, from what the standing says. */
+function stopReason(
+  stop: "retry cap" | "free-pass ceiling" | "no progress",
+  cap: number,
+  passes: number,
+  facts: { red: string[]; judge?: boolean },
+  failureClass: string,
+): string {
+  const red = facts.red.join(", ");
+  if (stop === "retry cap") {
+    return `${facts.judge ? "the grader or the review still fails" : "the checks are still red"} (${red}); the retry cap (${cap}) is reached`;
+  }
+  if (stop === "free-pass ceiling") {
+    return `free-pass ceiling: ${FREE_PASS_LIMIT} red passes in a row blamed nothing in the code; the last was ${failureClass} (${red})`;
+  }
+  return `no progress: pass ${passes} repeats the code and the failure of two earlier passes (${red})`;
+}
 
 const ARCHIVED: Omit<BuildOutcome, "passes"> = {
   result: "archived",
@@ -128,11 +144,14 @@ async function runBuilderLoop(
   };
   let failure: string | undefined;
   let passes = 0;
-  // Red passes that cost the cap, and merges of the tip that conflicted in a row. See #build-conflict.
-  let counted = 0;
-  let conflicts = 0;
-  // Red passes whose record blames no code: a grader that gave no readable answer.
-  let free = 0;
+  // True when the last counted failure repeated an earlier one; the next brief says so.
+  let repeats = false;
+  let agentFactsOfPass: { silent?: boolean; looping?: boolean } = {};
+  const ticketPassLog = () => {
+    const folded = board.read().board;
+    return ticketPasses(folded.passLog ?? [], ticketId, folded.tickets.get(ticketId)?.capResetAt);
+  };
+  repeats = standing(ticketPassLog().records, buildId, request.cap).repeat;
   // Reviews started in this build; the limit ends them. See #pipe-review-limit.
   let reviews = 0;
   // The grade before the next one: the ticket's last grade at first, then each grade of this build.
@@ -180,6 +199,48 @@ async function runBuilderLoop(
     ]);
     return { ...ARCHIVED, branch: worktree.branch, passes };
   };
+  /**
+   * Records a red pass with its class and fingerprint, then reads where the ticket stands across every
+   * build. Returns the outcome when the pass ends the build. See #build-failure-record.
+   */
+  const redPass = async (
+    commit: string,
+    facts: Omit<FailureFacts, "elsewhere"> & { red: string[] },
+    extra: Record<string, unknown>,
+  ): Promise<BuildOutcome | undefined> => {
+    const at = new Date();
+    const folded = board.read().board;
+    const elsewhere = redElsewhere(
+      (folded.passLog ?? [])
+        .filter((p) => p.result === "red")
+        .map((p) => ({ ticket: p.ticket, red: p.fingerprint?.red, at: p.at })),
+      { ticket: ticketId, red: facts.red, now: at },
+    );
+    const { class: failureClass } = classify({ ...facts, elsewhere, ...agentFactsOfPass });
+    board.write([
+      {
+        type: "pass_recorded",
+        build: buildId,
+        pass: passes,
+        result: "red",
+        ...extra,
+        class: failureClass,
+        fingerprint: { tree: (await treeOf(worktree)) ?? commit, red: facts.red },
+        commit,
+        at: at.toISOString(),
+      },
+    ]);
+    const { records, resetAfter } = ticketPassLog();
+    const where = standing(records, buildId, request.cap, resetAfter);
+    repeats = where.repeat;
+    if (where.stop === undefined) return undefined;
+    return {
+      result: "capped",
+      reason: stopReason(where.stop, request.cap, passes, facts, failureClass),
+      branch: worktree.branch,
+      passes,
+    };
+  };
   try {
     for (;;) {
       passes += 1;
@@ -196,8 +257,9 @@ async function runBuilderLoop(
         decisions: board.read().board.decisions ?? [],
         ports,
         failure,
+        repeats,
       });
-      await runAgent({
+      const session = await runAgent({
         role: "builder",
         cwd: worktree.path,
         prompt,
@@ -217,6 +279,10 @@ async function runBuilderLoop(
       });
 
       live = undefined;
+      agentFactsOfPass = {
+        silent: session.cancelled === "silence" || session.cancelled === "frozen",
+        looping: session.cancelled === "loop",
+      };
       // A stopped pass commits nothing and runs no check.
       if (archived || isArchived()) return stopped();
 
@@ -230,53 +296,40 @@ async function runBuilderLoop(
         return { result: "broken", reason: tip.reason, branch: worktree.branch, passes };
       }
       if (tip.kind === "conflict") {
-        conflicts += 1;
-        board.write([
-          {
-            type: "pass_recorded",
-            build: buildId,
-            pass: passes,
-            result: "red",
-            commit: commit.commit,
-            at: new Date().toISOString(),
-          },
-        ]);
         failure = failureText("the merge of the main line's tip conflicted", tip.output);
-        if (conflicts >= MERGE_CONFLICT_LIMIT) {
-          return {
-            result: "capped",
-            reason: `the merge conflicted ${conflicts} times in a row; conflicted files: ${tip.files.join(", ")}`,
-            branch: worktree.branch,
-            passes,
-          };
-        }
+        const ended = await redPass(
+          commit.commit,
+          { conflict: true, red: redIds({ checks: ["merge"] }), output: tip.output },
+          {},
+        );
+        if (ended) return ended;
         continue;
       }
-      conflicts = 0;
 
       // The loop's own run of the checks is the verdict, whatever the agent claims.
-      let red: { target: string; output: string } | undefined;
+      let red: { target: string; output: string; infra: boolean } | undefined;
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
         recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
         if (archived || isArchived()) return stopped(commit.commit);
         if (outcome.result === "red") {
-          red = { target, output: outcome.output };
+          red = { target, output: outcome.output, infra: outcome.cause === CAUSE_INFRA };
           break;
         }
       }
       if (archived || isArchived()) return stopped(commit.commit);
       if (red) {
-        board.write([
+        failure = failureText(`make ${red.target} failed`, red.output);
+        const ended = await redPass(
+          commit.commit,
           {
-            type: "pass_recorded",
-            build: buildId,
-            pass: passes,
-            result: "red",
-            commit: commit.commit,
-            at: new Date().toISOString(),
+            infra: red.infra,
+            output: red.output,
+            red: redIds({ checks: [red.target], tests: redTestsOf(red.output) }),
           },
-        ]);
+          {},
+        );
+        if (ended) return ended;
       } else {
         // The checks are green, so a read-only grader scores the diff. See #pipe-grader.
         const folded = map.read().map;
@@ -308,27 +361,13 @@ async function runBuilderLoop(
         if (archived || isArchived()) return stopped(commit.commit);
         const at = new Date().toISOString();
         if (graded.kind === "defect") {
-          board.write([
-            {
-              type: "pass_recorded",
-              build: buildId,
-              pass: passes,
-              result: "red",
-              cause: "judge-defect",
-              commit: commit.commit,
-              at,
-            },
-          ]);
-          free += 1;
           failure = failureText("the grader gave no readable answer", graded.reason);
-          if (free >= FREE_PASS_LIMIT) {
-            return {
-              result: "capped",
-              reason: `the grader gave no readable answer on ${free} passes: ${graded.reason}`,
-              branch: worktree.branch,
-              passes,
-            };
-          }
+          const ended = await redPass(
+            commit.commit,
+            { judgeDefect: true, red: redIds({ checks: ["grader"] }) },
+            { cause: "judge-defect" },
+          );
+          if (ended) return ended;
           continue;
         }
         const failed = graded.grade.lines.filter((line) => !line.pass);
@@ -351,38 +390,28 @@ async function runBuilderLoop(
           if (archived || isArchived()) return stopped(commit.commit);
         }
         const blocking = review ? blockingFindings(review) : [];
-        board.write([
-          {
-            type: "pass_recorded",
-            build: buildId,
-            pass: passes,
-            result: failed.length > 0 || blocking.length > 0 ? "red" : "green",
-            ...(failed.length > 0
-              ? { cause: "judge" }
-              : blocking.length > 0
-                ? { cause: "review" }
-                : {}),
-            grade: graded.grade,
-            ...(review ? { review: { findings: review } } : {}),
-            commit: commit.commit,
-            at,
-          },
-        ]);
+        const record = {
+          ...(failed.length > 0
+            ? { cause: "judge" }
+            : blocking.length > 0
+              ? { cause: "review" }
+              : {}),
+          grade: graded.grade,
+          ...(review ? { review: { findings: review } } : {}),
+        };
         earlier = carry(earlier, graded.grade);
-        if (blocking.length > 0) {
-          failure = reviewFailureText(review ?? []);
-          counted += 1;
-          if (counted >= request.cap) {
-            return {
-              result: "capped",
-              reason: `the reviewer still blocks with ${blocking.length} finding(s) after ${counted} red passes, the retry cap (${request.cap})`,
-              branch: worktree.branch,
-              passes,
-            };
-          }
-          continue;
-        }
-        if (failed.length === 0) {
+        if (failed.length === 0 && blocking.length === 0) {
+          board.write([
+            {
+              type: "pass_recorded",
+              build: buildId,
+              pass: passes,
+              result: "green",
+              ...record,
+              commit: commit.commit,
+              at,
+            },
+          ]);
           return {
             result: "green",
             reason: "the checks and the grader are green",
@@ -390,27 +419,20 @@ async function runBuilderLoop(
             passes,
           };
         }
-        failure = gradeFailureText(graded.grade);
-        counted += 1;
-        if (counted >= request.cap) {
-          return {
-            result: "capped",
-            reason: `the grader still fails ${failed.map((l) => l.id).join(", ")} after ${counted} red passes, the retry cap (${request.cap})`,
-            branch: worktree.branch,
-            passes,
-          };
-        }
-        continue;
-      }
-      failure = failureText(`make ${red.target} failed`, red.output);
-      counted += 1;
-      if (counted >= request.cap) {
-        return {
-          result: "capped",
-          reason: `the checks are still red after ${counted} red passes, the retry cap (${request.cap}); last failure: make ${red.target}`,
-          branch: worktree.branch,
-          passes,
-        };
+        failure =
+          blocking.length > 0 ? reviewFailureText(review ?? []) : gradeFailureText(graded.grade);
+        const ended = await redPass(
+          commit.commit,
+          {
+            judge: true,
+            red: redIds({
+              gradeLines: failed.map((l) => l.id),
+              findings: blocking.map((f) => `${f.area}:${f.file}`),
+            }),
+          },
+          record,
+        );
+        if (ended) return ended;
       }
     }
   } finally {

@@ -88,3 +88,29 @@ test("a review holds a list of findings with the text fields of a finding", () =
   ];
   for (const event of bad) expect(fold(planned, started, event).setAside).toHaveLength(1);
 });
+
+test("a red pass keeps its failure class, fingerprint and hint in the pass log", () => {
+  const fingerprint = { tree: "t1", red: ["check:test"] };
+  const folded = fold(
+    planned,
+    started,
+    { ...pass(1), class: "code", fingerprint, hint: "spec gap" },
+    pass(2, "green"),
+  );
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.passLog?.[0]).toMatchObject({
+    ticket: "app/1",
+    class: "code",
+    fingerprint,
+    hint: "spec gap",
+  });
+});
+
+test("a class must be known, a fingerprint must hold a tree, and only a red pass has a class", () => {
+  const bad = [
+    { ...pass(1), class: "mystery" },
+    { ...pass(1), class: "code", fingerprint: { red: [] } },
+    { ...pass(1, "green"), class: "code" },
+  ];
+  expect(fold(planned, started, ...bad).setAside).toHaveLength(3);
+});

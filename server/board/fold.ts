@@ -18,6 +18,8 @@ export type BoardTicket = {
   /** Why the ticket is in its column; empty when no move gave one. */
   reason: string;
   archived: boolean;
+  /** How many pass records the board held when a person last gave the ticket the full cap again. */
+  capResetAt?: number;
   /** Position among the tickets, lowest first. */
   rank: number;
 };
@@ -30,10 +32,26 @@ export type BoardState = {
   sessions?: Record<string, { pid: number; log: string; ended: boolean; ticket?: string }>;
   /** Every build by id, with its ticket, retry cap, passes and end. See #build-ticket. */
   builds?: Record<string, BoardBuild>;
+  /** Every pass record of every build, in the order recorded. See #build-failure-record. */
+  passLog?: BoardPass[];
   /** Every builder decision of the run, in the order recorded. See #build-agent-decisions. */
   decisions?: BoardDecision[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
+};
+
+/** One recorded pass as the cap counter reads it. */
+export type BoardPass = {
+  ticket: string;
+  build: string;
+  pass: number;
+  result: string;
+  /** The failure class of a red pass. */
+  class?: string;
+  fingerprint?: { tree: string; red: string[] };
+  /** The cause the builder named; kept, never read. */
+  hint?: string;
+  at?: string;
 };
 
 /** One decision a builder recorded: its id is the ticket and a number, such as `app/1 d2`. */

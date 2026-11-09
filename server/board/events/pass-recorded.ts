@@ -1,6 +1,12 @@
 // The event that records one builder pass of a build: its number and the loop's own verdict.
 // See #build-stateless and #build-ticket.
-import { type BoardEventType, type BoardGrade, registerBoardEventType } from "../fold";
+import { FAILURE_CLASSES } from "../../pipeline/failure-class";
+import {
+  type BoardEventType,
+  type BoardGrade,
+  type BoardPass,
+  registerBoardEventType,
+} from "../fold";
 
 export const RESULTS = ["green", "red", "stopped"] as const;
 
@@ -25,6 +31,16 @@ function isReview(value: unknown): boolean {
       (f.line === undefined || Number.isInteger(f.line))
     );
   });
+}
+
+function isFingerprint(value: unknown): boolean {
+  const f = value as { tree?: unknown; red?: unknown } | null;
+  return (
+    typeof f?.tree === "string" &&
+    f.tree !== "" &&
+    Array.isArray(f.red) &&
+    f.red.every((id) => typeof id === "string")
+  );
 }
 
 function isGrade(value: unknown): boolean {
@@ -69,6 +85,16 @@ export const passRecorded: BoardEventType = {
       }
       if (result !== "red") return "only a red pass has a cause";
     }
+    if (event.class !== undefined) {
+      if (!(FAILURE_CLASSES as readonly string[]).includes(event.class as string)) {
+        return `a failure class is ${FAILURE_CLASSES.join(", ")}`;
+      }
+      if (result !== "red") return "only a red pass has a failure class";
+    }
+    if (event.fingerprint !== undefined && !isFingerprint(event.fingerprint)) {
+      return "a fingerprint holds a tree and the ids of what was red";
+    }
+    if (event.hint !== undefined && typeof event.hint !== "string") return "a hint is text";
     if (event.grade !== undefined && !isGrade(event.grade)) {
       return "a grade holds its lines, its missing ids and its advice";
     }
@@ -82,6 +108,17 @@ export const passRecorded: BoardEventType = {
     if (!found) return;
     found.passes = event.pass as number;
     if (event.grade !== undefined) found.grade = event.grade as BoardGrade;
+    board.passLog ??= [];
+    board.passLog.push({
+      ticket: found.ticket,
+      build: event.build as string,
+      pass: event.pass as number,
+      result: event.result as string,
+      ...(typeof event.class === "string" ? { class: event.class } : {}),
+      ...(event.fingerprint ? { fingerprint: event.fingerprint as BoardPass["fingerprint"] } : {}),
+      ...(typeof event.hint === "string" ? { hint: event.hint } : {}),
+      ...(typeof event.at === "string" ? { at: event.at } : {}),
+    });
   },
 };
 

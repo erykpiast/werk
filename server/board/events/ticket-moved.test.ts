@@ -90,3 +90,39 @@ describe("ticketMoved", () => {
     expect(setAside[3]?.rule).toContain("restore it first");
   });
 });
+
+describe("the cap reset", () => {
+  const started = line({
+    type: "build_started",
+    build: "b1",
+    id: "s/1",
+    pid: 7,
+    cap: 5,
+    stamp: { commit: "abc" },
+  });
+  const pass = (n: number) =>
+    line({ type: "pass_recorded", build: "b1", pass: n, result: "red", class: "code" });
+
+  test("a person's move to ready marks the passes spent, and the passes stay", () => {
+    const { board } = fold(
+      plan("s/1"),
+      started,
+      pass(1),
+      move("s/1", "building", { reason: "build" }),
+      move("s/1", "ready", { actor: "you" }),
+    );
+    expect(board.tickets.get("s/1")?.capResetAt).toBe(1);
+    expect(board.passLog).toHaveLength(1);
+  });
+
+  test("a move that names no person, or leaves blocked for a merged blocker, resets nothing", () => {
+    const { board } = fold(
+      plan("s/1"),
+      started,
+      pass(1),
+      move("s/1", "blocked", { reason: "waits" }),
+      move("s/1", "ready", { reason: "blocker merged", actor: "agent" }),
+    );
+    expect(board.tickets.get("s/1")?.capResetAt).toBeUndefined();
+  });
+});

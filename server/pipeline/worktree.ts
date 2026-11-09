@@ -102,6 +102,12 @@ export async function commitPass(
   return { ok: true, commit: head.stdout.trim() };
 }
 
+/** The id of the code tree at HEAD, or undefined when git cannot read it. */
+export async function treeOf(worktree: Worktree): Promise<string | undefined> {
+  const tree = await runGit(["rev-parse", "HEAD^{tree}"], { cwd: worktree.path });
+  return tree.ok ? tree.stdout.trim() : undefined;
+}
+
 /** Removes the worktree and keeps the branch. A worktree that is gone already is not an error. */
 export async function removeWorktree(worktree: Worktree): Promise<void> {
   const options = { cwd: worktree.target };

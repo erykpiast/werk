@@ -3,6 +3,7 @@
 // the last failure into one text, and cuts a failure to its end.
 import type { BoardDecision } from "../board/fold";
 import { parseTicket } from "../ticket/parse";
+import { REPEAT_WARNING } from "./cap-counter";
 import type { PortRange } from "./ports";
 
 /** A failure keeps about this many characters, counted from its end. */
@@ -37,6 +38,8 @@ export type BriefInput = {
   ports: PortRange;
   /** The last failure of the build, already cut; absent on the first pass. */
   failure?: string;
+  /** True when the last counted failure repeated an earlier one. See #build-no-progress. */
+  repeats?: boolean;
 };
 
 /** The make targets in a ticket's Checks section. */
@@ -98,6 +101,7 @@ export function buildBrief(input: BriefInput): string {
     `## Ports\n\nEvery server you or a test start takes its port from the range ${input.ports.first} to ${input.ports.last}. Never fix one port in code or in a test.`,
     `## Rules\n\n${RULES.map((rule) => `- ${rule}`).join("\n")}`,
     `## Last failure\n\n${input.failure === undefined ? "Nothing is done yet. This is the first pass." : input.failure}`,
+    ...(input.repeats ? [`## Repeat\n\n${REPEAT_WARNING}`] : []),
   ];
   return `${parts.join("\n\n")}\n`;
 }

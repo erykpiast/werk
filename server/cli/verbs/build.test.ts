@@ -667,3 +667,63 @@ describe("held-out steps", () => {
     expect(step?.notRun).toContain("step author");
   });
 });
+
+describe("the failure class and the cap", () => {
+  const RESOURCE_MAKEFILE =
+    'test:\n\t@test -f ok.txt || (echo "fork: Resource temporarily unavailable"; exit 1)\n';
+  const commitMakefile = (text: string) => {
+    writeFileSync(join(target, "Makefile"), text);
+    git(target, "add", "-A");
+    git(target, "commit", "--quiet", "-m", "makefile");
+  };
+  const records = async () =>
+    (await openBoard(join(project.dir, ".werk"))).read().board.passLog ?? [];
+
+  test("a pass whose output names a resource error is free, so the cap of 1 still allows a second pass", async () => {
+    commitMakefile(RESOURCE_MAKEFILE);
+    await setUp();
+    builder([reply(), reply(edit("ok.txt", "yes\n"))]);
+    const run = project.run(["build", "app/1", "--cap", "1"]);
+    expect(run.code).toBe(0);
+    expect((await records())[0]).toMatchObject({ result: "red", class: "env" });
+  });
+
+  test("six free passes in a row end the build with the free-pass ceiling", async () => {
+    commitMakefile(RESOURCE_MAKEFILE);
+    await setUp();
+    builder(Array.from({ length: 8 }, () => reply()));
+    const run = project.run(["build", "app/1", "--cap", "5"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("free-pass ceiling");
+    expect(launches().filter((l) => l.type === "launch" && l.role === "builder")).toHaveLength(6);
+  });
+
+  test("a pass that repeats the tree and the red check is warned once, and the next repeat ends the build", async () => {
+    await setUp();
+    builder(Array.from({ length: 6 }, () => reply()));
+    const run = project.run(["build", "app/1", "--cap", "5"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("no progress");
+    const messages = launches().filter((l) => l.type === "message" && l.role === "builder");
+    expect(messages).toHaveLength(3);
+    expect(messages[1].text).not.toContain("repeats an earlier pass");
+    expect(messages[2].text).toContain("repeats an earlier pass");
+    const passes = await records();
+    expect(passes.map((p) => p.class)).toEqual(["code", "code", "code"]);
+    expect(passes[0]?.fingerprint?.tree).toBe(passes[1]?.fingerprint?.tree as string);
+  });
+
+  test("passes counted in an earlier build count in the next build of the ticket", async () => {
+    await setUp();
+    builder([
+      reply(edit("a.txt", "1\n")),
+      reply(edit("a.txt", "2\n")),
+      reply(edit("a.txt", "3\n")),
+    ]);
+    expect(project.run(["build", "app/1", "--cap", "2"]).code).toBe(1);
+    const run = project.run(["build", "app/1", "--cap", "3"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("after 1 pass(es)");
+    expect(run.out).toContain("retry cap (3)");
+  });
+});
