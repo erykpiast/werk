@@ -676,6 +676,49 @@ describe("held-out steps", () => {
     expect(project.run(["build", "app/1"]).code).toBe(0);
   }
 
+  test("a red held-out step fails the pass and reaches the next brief as text, and a second red step leaves the gate", async () => {
+    await setUp();
+    project.run(["add", "a", "--title", "Thing", "--why", "w", "--status", "open", "--who", "you"]);
+    project.run(["accept", "a", "--actor", "you"]);
+    writeFileSync(
+      join(target, "Makefile"),
+      "test:\n\t@test -f ok.txt || (echo NOT_OK_YET; exit 1)\ne2e:\n\t@bun $(E2E_ARGS)\n",
+    );
+    git(target, "add", "-A");
+    git(target, "commit", "--quiet", "-m", "e2e target");
+    const bound = [
+      edit("held-out/s1.e2e.ts", "process.exit(1);\n"),
+      {
+        event: { ...result, result: JSON.stringify({ steps: [{ step: "s1", status: "bound" }] }) },
+      },
+    ];
+    writeFileSync(
+      script,
+      JSON.stringify({
+        roles: {
+          builder: { replies: [reply(edit("ok.txt", "yes\n")), reply(edit("ok2.txt", "yes\n"))] },
+          grader: { replies: passing },
+          reviewer: { replies: clean },
+          "step-author": { replies: [authorReply({ steps: [{ text: STEP, cards: ["a"] }] })] },
+          binder: { replies: [bound, bound] },
+        },
+      }),
+    );
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const messages = launches().filter((l) => l.type === "message" && l.role === "builder");
+    expect(messages).toHaveLength(2);
+    expect(messages[0].text).not.toContain("the user looks");
+    expect(messages[1].text).toContain("Given the thing\nWhen the user looks\nThen ok.txt shows");
+    expect(messages[1].text).not.toContain("process.exit");
+    const board = (await openBoard(join(project.dir, ".werk"))).read().board;
+    expect(board.heldOut?.map((h) => [h.pass, h.steps[0]?.result])).toEqual([
+      [1, "red"],
+      [2, "red"],
+    ]);
+    expect(board.passLog?.map((p) => p.result)).toEqual(["red", "green"]);
+    expect(stepsFile().steps[0]).toMatchObject({ left: expect.stringContaining("two passes") });
+  });
+
   test("a build start launches a step author with no tools, and the stored steps hold the card's version", async () => {
     await built();
     const author = launches().filter((l) => l.type === "launch" && l.role === "step-author");

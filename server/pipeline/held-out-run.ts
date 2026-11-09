@@ -17,6 +17,7 @@ import {
   changedOutside,
   HELD_OUT_FOLDER,
   judgeStep,
+  LEFT_BASE_GREEN,
   parseReport,
   SETUP_SCRIPT,
   type StepEnd,
@@ -49,6 +50,8 @@ export type HeldOutRequest = {
   run: string;
   /** The ticket that owns a capability and is not merged yet, or undefined when none does. */
   unmergedOwner?: (capability: string) => string | undefined;
+  /** The base commit: a step whose test is green there too tests nothing the ticket built. Absent: no such run. */
+  baseCommit?: string;
   baseEnv?: Record<string, string | undefined>;
   /** Overrides the binder's time limit. Default: grows with the number of steps it binds. */
   binderTimeoutMs?: number;
@@ -157,6 +160,102 @@ async function runSetup(
   return code === 0 ? undefined : `the setup script exited ${code}: ${out}${err}`.trim();
 }
 
+type Ran = { test: "green" | "red" | "not-run"; reason?: string; output?: string };
+
+type TestsRun = {
+  request: HeldOutRequest;
+  check: (options: CheckOptions) => Promise<CheckOutcome>;
+  log: ReturnType<typeof openPipelineLog>;
+  tree: string;
+  ports: ReturnType<PortPool["allocate"]>;
+  base: string;
+  env: Record<string, string | undefined>;
+  steps: Step[];
+};
+
+/** Runs the setup script once, then each step's bound test through the check runner, in one checkout. */
+async function runTests(run: TestsRun): Promise<Map<string, Ran>> {
+  const { request, tree, ports, base } = run;
+  const ran = new Map<string, Ran>();
+  if (run.steps.length === 0) return ran;
+  const setupFailure = await runSetup(tree, base, run.env);
+  const stamp = `${request.commit.slice(0, 7)}-${Date.now().toString(36)}`;
+  for (const step of run.steps) {
+    if (setupFailure !== undefined) {
+      ran.set(step.id, { test: "not-run", reason: `binder error: ${setupFailure}` });
+      continue;
+    }
+    const outcome = await run.check({
+      target: "e2e",
+      tree,
+      args: [`E2E_ARGS=${HELD_OUT_FOLDER}/${testFileOf(step.id)}`],
+      ports,
+      extraEnv: { [BASE_ENV]: base, [TREE_ENV]: tree },
+    });
+    recordCheck(
+      run.log,
+      { run: request.run, stepId: `${request.run}-heldout-${stamp}-${step.id}` },
+      outcome,
+    );
+    ran.set(
+      step.id,
+      outcome.result === "green"
+        ? { test: "green" }
+        : outcome.cause === "infra"
+          ? { test: "not-run", reason: "the check could not run the bound test" }
+          : { test: "red", output: outcome.output },
+    );
+  }
+  return ran;
+}
+
+/** The steps whose bound test is green on the base commit too. A base run that cannot run counts none. */
+async function greenOnBase(
+  request: HeldOutRequest,
+  check: TestsRun["check"],
+  log: TestsRun["log"],
+  folder: string,
+  env: Record<string, string | undefined>,
+  pool: PortPool,
+  steps: Step[],
+): Promise<string[]> {
+  const opened = await openDetachedWorktree(request.target, request.baseCommit as string);
+  if (!opened.ok) return [];
+  const { worktree } = opened;
+  const ports = pool.allocate(worktree.path);
+  const base = mkdtempSync(join(tmpdir(), "werk-heldout-base-"));
+  try {
+    const installed = await ensureInstalled(
+      worktree.path,
+      join(request.mapDir, DEPS_FOLDER),
+      request.install ?? runBunInstall,
+    );
+    if (!installed.ok) return [];
+    const into = join(worktree.path, HELD_OUT_FOLDER);
+    mkdirSync(into, { recursive: true });
+    if (existsSync(join(folder, SETUP_SCRIPT)))
+      cpSync(join(folder, SETUP_SCRIPT), join(into, SETUP_SCRIPT));
+    for (const step of steps) {
+      cpSync(join(folder, testFileOf(step.id)), join(into, testFileOf(step.id)));
+    }
+    const ran = await runTests({
+      request,
+      check,
+      log,
+      tree: worktree.path,
+      ports,
+      base,
+      env: { ...env, ...portEnv(ports), [BASE_ENV]: base },
+      steps,
+    });
+    return steps.filter((step) => ran.get(step.id)?.test === "green").map((step) => step.id);
+  } finally {
+    pool.release(worktree.path);
+    rmSync(base, { recursive: true, force: true });
+    await removeWorktree(worktree);
+  }
+}
+
 export async function runHeldOut(request: HeldOutRequest): Promise<HeldOutResult> {
   if (request.steps.length === 0) return { steps: [], bound: [] };
   const opened = await openDetachedWorktree(request.target, request.commit);
@@ -221,46 +320,86 @@ export async function runHeldOut(request: HeldOutRequest): Promise<HeldOutResult
     }
 
     const tests = request.steps.filter((step) => step.notRun === undefined && has(step));
-    const setupFailure = tests.length > 0 ? await runSetup(worktree.path, base, env) : undefined;
     const check = request.check ?? runCheck;
-    const stamp = `${request.commit.slice(0, 7)}-${Date.now().toString(36)}`;
     const log = openPipelineLog(request.mapDir);
-    const ran = new Map<string, { test: "green" | "red" | "not-run"; reason?: string }>();
+    const ran = await runTests({
+      request,
+      check,
+      log,
+      tree: worktree.path,
+      ports,
+      base,
+      env,
+      steps: tests,
+    });
+
+    // A kept test that went red is bound once more from its step, once per run. See #val-heldout-rebind-red.
     for (const step of tests) {
-      if (setupFailure !== undefined) {
-        ran.set(step.id, { test: "not-run", reason: `binder error: ${setupFailure}` });
+      const end = ran.get(step.id);
+      if (end?.test !== "red" || bound.includes(step.id)) continue;
+      const name = testFileOf(step.id);
+      const old = join(folder, name);
+      rmSync(old, { force: true });
+      const again = await bind(
+        request,
+        worktree.path,
+        env,
+        [step],
+        existsSync(join(folder, SETUP_SCRIPT)),
+      );
+      const entry = again.entries.find((candidate) => candidate.step === step.id);
+      const fresh = again.state.kind === "ok" && existsSync(old) && entry?.status === "bound";
+      if (!fresh) {
+        // No new test: the old one comes back and the step stays red.
+        rmSync(old, { force: true });
+        if (existsSync(join(kept, name))) cpSync(join(kept, name), old);
         continue;
       }
-      const outcome = await check({
-        target: "e2e",
-        tree: worktree.path,
-        args: [`E2E_ARGS=${HELD_OUT_FOLDER}/${testFileOf(step.id)}`],
-        ports,
-        extraEnv: { [BASE_ENV]: base, [TREE_ENV]: worktree.path },
-      });
-      recordCheck(
-        log,
-        { run: request.run, stepId: `${request.run}-heldout-${stamp}-${step.id}` },
-        outcome,
-      );
-      ran.set(
-        step.id,
-        outcome.result === "green"
-          ? { test: "green" }
-          : outcome.cause === "infra"
-            ? { test: "not-run", reason: "the check could not run the bound test" }
-            : { test: "red" },
-      );
+      const second = (
+        await runTests({
+          request,
+          check,
+          log,
+          tree: worktree.path,
+          ports,
+          base,
+          env,
+          steps: [step],
+        })
+      ).get(step.id);
+      if (second?.test === "green") {
+        cpSync(old, join(kept, name));
+        bound.push(step.id);
+        ran.set(step.id, { test: "green" });
+      } else {
+        // The old test comes back, and the record holds both outputs.
+        rmSync(old, { force: true });
+        if (existsSync(join(kept, name))) cpSync(join(kept, name), old);
+        ran.set(step.id, {
+          test: "red",
+          reason: `the kept test failed:\n${end.output ?? ""}\nthe test bound again from the step failed:\n${second?.output ?? second?.reason ?? ""}`,
+        });
+      }
+    }
+
+    // A green step whose test is green on the base commit too tests nothing the ticket built.
+    const leaving = new Map<string, string>();
+    const greens = tests.filter((step) => ran.get(step.id)?.test === "green");
+    if (request.baseCommit !== undefined && greens.length > 0) {
+      for (const id of await greenOnBase(request, check, log, folder, env, pool, greens)) {
+        leaving.set(id, LEFT_BASE_GREEN);
+      }
     }
 
     return {
       steps: request.steps.map((step) => {
         const entry = binding.entries.find((candidate) => candidate.step === step.id);
         const end = ran.get(step.id);
-        return judgeStep({
+        const judged = judgeStep({
           step,
           tested: end !== undefined,
-          ...(end ? { test: end.test, ...(end.reason ? { testReason: end.reason } : {}) } : {}),
+          ...(end ? { test: end.test } : {}),
+          ...(end?.reason ? { testReason: end.reason } : {}),
           binder: binding.state,
           ...(entry ? { entry } : {}),
           ...(entry?.capability !== undefined &&
@@ -268,6 +407,8 @@ export async function runHeldOut(request: HeldOutRequest): Promise<HeldOutResult
             ? { owner: request.unmergedOwner(entry.capability) as string }
             : {}),
         });
+        const left = leaving.get(step.id);
+        return left === undefined ? judged : { ...judged, left };
       }),
       bound,
     };
