@@ -17,9 +17,15 @@ const failed = (what: string, result: GitResult): string =>
 
 /**
  * Makes the worktree from the main line's tip. An earlier branch of the ticket is the start point
- * when it sits on top of the tip; otherwise the branch starts again from the tip.
+ * when it sits on top of the tip, or when the build follows a merge conflict (#build-conflict);
+ * otherwise the branch starts again from the tip.
  */
-export async function openWorktree(target: string, ticketId: string): Promise<WorktreeOutcome> {
+export async function openWorktree(
+  target: string,
+  ticketId: string,
+  /** True after a merge conflict: the ticket's own branch is the start even when the tip is not in it. */
+  keepBranch = false,
+): Promise<WorktreeOutcome> {
   const options = { cwd: target };
   const main = await readMainLine(options);
   if (main.kind === "missing-branch") {
@@ -36,7 +42,7 @@ export async function openWorktree(target: string, ticketId: string): Promise<Wo
   );
   if (earlier.ok) {
     const above = await runGit(["merge-base", "--is-ancestor", main.sha, branch], options);
-    if (above.ok) start = branch;
+    if (keepBranch || above.ok) start = branch;
   }
   const path = mkdtempSync(join(tmpdir(), "werk-ticket-"));
   const added = await runWorktreeChange(

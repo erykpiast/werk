@@ -68,3 +68,56 @@ export function followUpText(input: FollowUpInput): string {
     "",
   ].join("\n");
 }
+
+export type RedFollowUpInput = {
+  /** The title of the merged ticket. */
+  sourceTitle: string;
+  /** The cards the merged ticket cites; the follow-up cites them too. */
+  cites: string[];
+  /** The merged ticket's touches line. */
+  touches: string;
+  /** Each check that was red at the merge, with its output. */
+  reds: { check: string; output: string }[];
+};
+
+/** The tail of one check's output kept in the follow-up, so a ticket stays within its size limit. */
+const TAIL_LIMIT = 800;
+
+/** The last lines of an output, indented so none can read as a section heading, with its paths cut. */
+function tailOf(output: string): string[] {
+  const text = output.trim();
+  const tail = text.length > TAIL_LIMIT ? text.slice(text.length - TAIL_LIMIT) : text;
+  return tail.split("\n").map((line) => `    ${cutPaths(line)}`.trimEnd());
+}
+
+/** The text of the follow-up ticket for the red checks of one merge. It waits on nothing. */
+export function redFollowUpText(input: RedFollowUpInput): string {
+  const checks = input.reds.map((r) => r.check);
+  const named = input.reds.flatMap((r) => [
+    `- make ${r.check} was red on the merged tree. The tail of its output:`,
+    "",
+    ...tailOf(r.output),
+    "",
+  ]);
+  return [
+    `title: ${cutPaths(`Fix the red checks at the merge of ${input.sourceTitle}`)}`,
+    `cites: ${input.cites.join(", ")}`,
+    "blocked_by:",
+    "stories:",
+    `touches: ${input.touches}`,
+    "",
+    "## What to build",
+    "",
+    "The merge of the source ticket moved the main line while these checks were red on the merged tree. Decide for each whether the check or the code is wrong, and make it green.",
+    "",
+    ...named,
+    "## Acceptance criteria",
+    "",
+    ...checks.map((check) => `- [ ] make ${check} is green on the main line.`),
+    "",
+    "## Checks",
+    "",
+    ...checks.map((check) => `- \`make ${check}\``),
+    "",
+  ].join("\n");
+}

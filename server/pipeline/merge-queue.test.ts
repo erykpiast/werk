@@ -103,6 +103,26 @@ describe("merge queue", () => {
     expect(git(target, "worktree", "list").split("\n")).toHaveLength(1);
   });
 
+  test("two branches that each add a line to the end of one list both merge with no conflict", async () => {
+    git(target, "checkout", "--quiet", "-b", "b1");
+    commitFile(target, "shared.txt", "base\nfrom-b1\n");
+    git(target, "checkout", "--quiet", "main");
+    commitFile(target, "shared.txt", "base\nfrom-main\n");
+    const outcome = await mergeTicket(request("b1"));
+    expect(outcome.kind).toBe("merged");
+    expect(git(target, "show", "main:shared.txt")).toBe("base\nfrom-main\nfrom-b1");
+  });
+
+  test("a red check carries its output for the follow-up ticket", async () => {
+    writeFileSync(join(target, "Makefile"), "test:\n\t@echo boom; false\n");
+    git(target, "add", "-A");
+    git(target, "commit", "--quiet", "-m", "red");
+    branchWith("b1", "one.txt", "1\n");
+    const outcome = await mergeTicket(request("b1"));
+    expect(outcome).toMatchObject({ kind: "merged", red: ["test"] });
+    expect((outcome as { reds: { output: string }[] }).reds[0]?.output).toContain("boom");
+  });
+
   test("a main line moved by hand during the merge is not overwritten", async () => {
     writeFileSync(
       join(target, "Makefile"),

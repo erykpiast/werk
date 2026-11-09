@@ -5,13 +5,14 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:f
 import { dirname, join } from "node:path";
 import type { BoardBuild, BoardState } from "../board/fold";
 import { openBoard } from "../board/store";
-import { STOP_PREFIX, STUCK_PREFIX } from "../board/ticket-reasons";
+import { CONFLICT_PREFIX, MOVED_PREFIX, STOP_PREFIX, STUCK_PREFIX } from "../board/ticket-reasons";
 import type { Event } from "../map/fold";
 import type { MapStore } from "../map/store";
 import { findTicketFile } from "../ticket/files";
 import { parseTicket } from "../ticket/parse";
 import { ticketChecks } from "./brief";
 import { proposeDecisions } from "./decision-cards";
+import { fileRedFollowUp } from "./follow-up";
 import { mergeTicket } from "./merge-queue";
 import { type SchedTicket, schedule } from "./scheduler";
 import { takeStamp } from "./stamp";
@@ -215,6 +216,19 @@ async function runLoop(
         merged.push(id);
         conflicts.delete(id);
         conflicted.delete(id);
+        // One follow-up ticket holds every red check of this merge. See #build-merge-red.
+        if (outcome.reds.length > 0) {
+          try {
+            const filed = await fileRedFollowUp({
+              mapDir: map.dir,
+              source: id,
+              reds: outcome.reds,
+            });
+            if (!filed.filed) console.error(`no follow-up for ${id}: ${filed.reason}`);
+          } catch (error) {
+            console.error(`no follow-up for ${id}: ${(error as Error).message}`);
+          }
+        }
         return undefined;
       case "conflict": {
         const count = (conflicts.get(id) ?? 0) + 1;
@@ -223,15 +237,13 @@ async function runLoop(
         if (count >= CONFLICT_LIMIT) {
           park(id, `the merge conflicted ${count} times in a row`);
         } else {
-          board.write([move(id, "building", `the merge conflicted: ${outcome.output}`)]);
+          board.write([move(id, "building", `${CONFLICT_PREFIX} ${outcome.output}`)]);
         }
         return undefined;
       }
       case "moved":
         conflicted.add(id);
-        board.write([
-          move(id, "building", `the main line moved to ${outcome.base} during the merge`),
-        ]);
+        board.write([move(id, "building", `${MOVED_PREFIX} ${outcome.base} during the merge`)]);
         return undefined;
       case "blocked":
         return outcome.reason;

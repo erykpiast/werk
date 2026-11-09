@@ -1,6 +1,7 @@
 // Files a follow-up ticket of a source ticket: a new ticket file under the next free number of the
-// source's subtree, placed on the board, waiting on the source. See #build-grade-defer. The build loop
-// files one for small grader gaps, and the merge queue files one for a red check at the merge.
+// source's subtree, placed on the board. See #build-grade-defer and #build-merge-red. The build loop
+// files one for small grader gaps, waiting on the source; the merge loop files one for the red
+// checks of a merge, waiting on nothing.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openBoard } from "../board/store";
@@ -8,7 +9,7 @@ import { LOG_FILE } from "../map/store";
 import { cardVersions, versionOf } from "../ticket/card-version";
 import { formatFailure } from "../ticket/failure";
 import { findTicketFile } from "../ticket/files";
-import { type FollowUpInput, followUpText, type QuotedGap } from "../ticket/follow-up-text";
+import { followUpText, type QuotedGap, redFollowUpText } from "../ticket/follow-up-text";
 import { ownChecks } from "../ticket/own-checks";
 import { parseTicket, ticketNumber } from "../ticket/parse";
 import { placeEvents } from "../ticket/place-plan";
@@ -19,6 +20,14 @@ export type FileFollowUp = {
   /** The id of the source ticket. */
   source: string;
   gaps: QuotedGap[];
+};
+
+export type FileRedFollowUp = {
+  mapDir: string;
+  /** The id of the merged ticket. */
+  source: string;
+  /** Each check that was red at the merge, with its output. */
+  reds: { check: string; output: string }[];
 };
 
 export type Filed = { filed: true; id: string; file: string } | { filed: false; reason: string };
@@ -34,8 +43,42 @@ function splitId(id: string): { subtree: string; number: number } {
  * written and not placed; the reason lists each failure.
  */
 export async function fileFollowUp(request: FileFollowUp): Promise<Filed> {
-  const { mapDir, source, gaps } = request;
+  const { gaps } = request;
   if (gaps.length === 0) return { filed: false, reason: "no gap to quote" };
+  return place(request.mapDir, request.source, (source) =>
+    followUpText({
+      sourceTitle: source.title,
+      sourceNumber: source.number,
+      sourceText: source.text,
+      gaps,
+    }),
+  );
+}
+
+/** Files the one follow-up ticket for the red checks of a merge. See #build-merge-red. */
+export async function fileRedFollowUp(request: FileRedFollowUp): Promise<Filed> {
+  const { reds } = request;
+  if (reds.length === 0) return { filed: false, reason: "no red check" };
+  return place(request.mapDir, request.source, (source) =>
+    redFollowUpText({
+      sourceTitle: source.title,
+      cites: (parseTicket("source", source.text).header.cites ?? "")
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => id !== ""),
+      touches: parseTicket("source", source.text).header.touches ?? "",
+      reds,
+    }),
+  );
+}
+
+type Source = { title: string; number: number; text: string };
+
+async function place(
+  mapDir: string,
+  source: string,
+  write: (source: Source) => string,
+): Promise<Filed> {
   const { subtree, number } = splitId(source);
   const folder = join(mapDir, "plans", subtree, "tickets");
   const sourceFile = findTicketFile(folder, number);
@@ -57,13 +100,11 @@ export async function fileFollowUp(request: FileFollowUp): Promise<Filed> {
   const digits = /^\d+/.exec(sourceFile.split("/").pop() ?? "")?.[0].length ?? 2;
   const name = `${String(next).padStart(digits, "0")}-follow-up-of-${number}.md`;
 
-  const input: FollowUpInput = {
-    sourceTitle: parseTicket("source", sourceText).header.title ?? source,
-    sourceNumber: number,
-    sourceText,
-    gaps,
-  };
-  const text = followUpText(input);
+  const text = write({
+    title: parseTicket("source", sourceText).header.title ?? source,
+    number,
+    text: sourceText,
+  });
   const ticket = parseTicket(name, text);
   const failures = ownChecks(ticket);
   if (failures.length > 0) {
