@@ -1,6 +1,8 @@
 // Runs the merge loop over a planned subtree; running it again resumes. See #agents-cli-run,
 // #build-merge and #build-parallel.
 import { openBoard } from "../../board/store";
+import { driveRun } from "../../pipeline/run-drive";
+import { runGuard } from "../../pipeline/run-guard";
 import { parallelSetting, startRun } from "../../pipeline/run-loop";
 import { Refused, register } from "../registry";
 
@@ -24,6 +26,9 @@ register({
     if (![...folded.tickets.keys()].some((id) => id.startsWith(`${subtree}/`))) {
       throw new Refused(`run: no ticket of ${subtree} is on the board`);
     }
+    const { map } = ctx.read();
+    const blocked = runGuard(folded, (id) => map.nodes.get(id)?.parent, subtree);
+    if (blocked !== undefined) throw new Refused(`run: ${blocked}`);
     const capText = call.flags.cap;
     const cap = capText === undefined ? DEFAULT_CAP : Number(capText);
     if (!Number.isInteger(cap) || cap < 1) {
@@ -37,21 +42,6 @@ register({
       parallel: parallelSetting(),
       map: ctx.map,
     });
-    const onSignal = (name: string) => () => handle.stop(`stopped by ${name}`);
-    const handlers = (["SIGINT", "SIGTERM", "SIGHUP"] as const).map((name) => {
-      const handler = onSignal(name);
-      process.on(name, handler);
-      return [name, handler] as const;
-    });
-    const result = await handle.done;
-    for (const [name, handler] of handlers) process.off(name, handler);
-
-    io.out(`run ${result.run}: ${result.how}: ${result.reason}`);
-    io.out(`merged: ${result.merged.length === 0 ? "none" : result.merged.join(", ")}`);
-    for (const parked of result.parked) io.out(`parked: ${parked.id}: ${parked.reason}`);
-    if (result.waiting.length > 0)
-      io.out(`waiting on a parked ticket: ${result.waiting.join(", ")}`);
-    if (result.proposalError !== undefined) io.err(`decisions: ${result.proposalError}`);
-    return result.how === "finished" && result.parked.length === 0 && !result.proposalError ? 0 : 1;
+    return driveRun(handle, io);
   },
 });

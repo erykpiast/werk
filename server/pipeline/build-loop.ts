@@ -14,6 +14,7 @@ import { answerGap, ruleDispute } from "./arbiter-run";
 import { baseResult } from "./baseline";
 import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
+import { budgetLines, budgetSettings, standingOfCost, ticketTotals } from "./budget-line";
 import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
 import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
@@ -262,6 +263,45 @@ async function runBuilderLoop(
       passes,
     };
   };
+  /**
+   * Reads the ticket's total across its builds against the money lines. The first crossing of the flag
+   * line writes an over-budget event; the stop line ends the build. See #build-budget-money.
+   */
+  const money = (): BuildOutcome | undefined => {
+    const folded = board.read().board;
+    const builds = folded.builds ?? {};
+    const totals = ticketTotals(pipeline.read().steps, builds);
+    const green = new Set(
+      Object.values(builds)
+        .filter((b) => b.ended === "green")
+        .map((b) => b.ticket),
+    );
+    const lines = budgetLines(
+      [...green].map((id) => totals.get(id) ?? 0),
+      budgetSettings(process.env),
+    );
+    const total = totals.get(ticketId) ?? 0;
+    const where = standingOfCost(total, lines);
+    if (where === "within") return undefined;
+    if (folded.tickets.get(ticketId)?.overBudget === undefined) {
+      board.write([
+        {
+          type: "ticket_over_budget",
+          id: ticketId,
+          build: buildId,
+          spent: total,
+          line: lines.flag,
+        },
+      ]);
+    }
+    if (where === "flag") return undefined;
+    return {
+      result: "capped",
+      reason: `money ceiling: the ticket's builds cost $${total.toFixed(2)}, over the stop line of $${lines.stop.toFixed(2)}`,
+      branch: worktree.branch,
+      passes,
+    };
+  };
   /** Keeps a question no option could answer on the board and ends the build on it. See #build-arbiter. */
   const keepQuestion = (gap: GapDecision, why: string): BuildOutcome => {
     board.write([
@@ -286,6 +326,11 @@ async function runBuilderLoop(
   };
   try {
     for (;;) {
+      // The cost of the pass that just ended is in the pipeline log by now.
+      if (passes > 0 || request.resume !== undefined) {
+        const over = money();
+        if (over) return over;
+      }
       passes += 1;
       if (archived || isArchived()) return stopped();
       const folded = map.read().map;
@@ -538,6 +583,8 @@ async function runBuilderLoop(
         };
         earlier = carry(earlier, grade);
         if (failed.length === 0 && blocking.length === 0) {
+          // A green pass is not stopped for its cost, but a crossing of the flag line is still recorded.
+          money();
           board.write([
             {
               type: "pass_recorded",
