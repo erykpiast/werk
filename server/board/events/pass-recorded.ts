@@ -8,7 +8,24 @@ export const RESULTS = ["green", "red", "stopped"] as const;
 export const STOPPED_BY = ["archive"] as const;
 
 /** The cause a red pass names when its verdict comes from the judge. See #build-failure-record. */
-export const CAUSES = ["judge", "judge-defect"] as const;
+export const CAUSES = ["judge", "judge-defect", "review"] as const;
+
+/** A review is the list of findings that the reviewer of the pass reported. See #pipe-review. */
+function isReview(value: unknown): boolean {
+  const findings = (value as { findings?: unknown } | null)?.findings;
+  if (!Array.isArray(findings)) return false;
+  return findings.every((finding) => {
+    const f = finding as Record<string, unknown> | null;
+    return (
+      typeof f?.area === "string" &&
+      typeof f.severity === "string" &&
+      typeof f.file === "string" &&
+      typeof f.impact === "string" &&
+      typeof f.fix === "string" &&
+      (f.line === undefined || Number.isInteger(f.line))
+    );
+  });
+}
 
 function isGrade(value: unknown): boolean {
   const grade = value as { lines?: unknown; missing?: unknown; advice?: unknown } | null;
@@ -54,6 +71,9 @@ export const passRecorded: BoardEventType = {
     }
     if (event.grade !== undefined && !isGrade(event.grade)) {
       return "a grade holds its lines, its missing ids and its advice";
+    }
+    if (event.review !== undefined && !isReview(event.review)) {
+      return "a review holds its findings, each with an area, a severity, a file, an impact and a fix";
     }
     return undefined;
   },

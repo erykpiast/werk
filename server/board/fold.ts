@@ -87,6 +87,16 @@ export type BoardGrade = {
   advice: string[];
 };
 
+/** One finding of a review. The severity is kept as the reviewer wrote it. See #pipe-review-severity. */
+export type BoardFinding = {
+  area: string;
+  severity: string;
+  file: string;
+  line?: number;
+  impact: string;
+  fix: string;
+};
+
 export type BoardEventType = {
   type: string;
   /** Returns the rule that the event breaks against the board, or undefined when it holds. */

@@ -68,3 +68,23 @@ test("a cause is a judge cause on a red pass, and a grade has its lines, missing
   ];
   for (const event of bad) expect(fold(planned, started, event).setAside).toHaveLength(1);
 });
+
+const finding = { area: "design", severity: "HIGH", file: "a.ts", line: 2, impact: "i", fix: "f" };
+
+test("a pass may hold a review, and a red pass may name the review cause", () => {
+  const good = [
+    { ...pass(1), cause: "review", review: { findings: [finding] } },
+    { ...pass(1), review: { findings: [{ ...finding, severity: "urgent", line: undefined }] } },
+  ];
+  for (const event of good) expect(fold(planned, started, event).setAside).toEqual([]);
+});
+
+test("a review holds a list of findings with the text fields of a finding", () => {
+  const bad = [
+    { ...pass(1), review: {} },
+    { ...pass(1), review: { findings: [{ ...finding, fix: 3 }] } },
+    { ...pass(1), review: { findings: [{ ...finding, line: "x" }] } },
+    { ...pass(1), review: { findings: [null] } },
+  ];
+  for (const event of bad) expect(fold(planned, started, event).setAside).toHaveLength(1);
+});

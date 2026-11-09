@@ -66,10 +66,29 @@ const grade = (...verdicts: object[]) => [
 const PASS = grade(verdict("c1", 4), verdict("scope", 5));
 const passing = Array.from({ length: 8 }, () => PASS);
 
-function builder(replies: object[][], grader: object[][] = passing) {
+const finding = (severity: string, impact = "the cost grows") => ({
+  area: "design",
+  severity,
+  file: "ok.txt",
+  line: 1,
+  impact,
+  fix: "split it",
+});
+const review = (...findings: object[]) => [
+  { event: { ...result, result: JSON.stringify({ findings }) } },
+];
+const clean = Array.from({ length: 8 }, () => review());
+
+function builder(replies: object[][], grader: object[][] = passing, reviewer: object[][] = clean) {
   writeFileSync(
     script,
-    JSON.stringify({ roles: { builder: { replies }, grader: { replies: grader } } }),
+    JSON.stringify({
+      roles: {
+        builder: { replies },
+        grader: { replies: grader },
+        reviewer: { replies: reviewer },
+      },
+    }),
   );
 }
 
@@ -384,6 +403,85 @@ describe("the grader", () => {
     );
     expect(project.run(["build", "app/1"]).code).toBe(0);
     expect(graderMessages()[1]?.text).toContain("- c1 failed (2): ok.txt is thin");
+  });
+});
+
+const reviewerLaunches = () =>
+  launches().filter((l) => l.type === "launch" && l.role === "reviewer");
+
+describe("the reviewer", () => {
+  test("a pass whose check is red starts no reviewer", async () => {
+    await setUp();
+    builder([reply()]);
+    expect(project.run(["build", "app/1", "--cap", "1"]).code).toBe(1);
+    expect(reviewerLaunches()).toHaveLength(0);
+  });
+
+  test("a pass whose grade is red starts no reviewer", async () => {
+    await setUp();
+    builder(
+      [reply(edit("ok.txt", "yes\n"))],
+      [grade(verdict("c1", 1, "empty"), verdict("scope", 5))],
+    );
+    expect(project.run(["build", "app/1", "--cap", "1"]).code).toBe(1);
+    expect(reviewerLaunches()).toHaveLength(0);
+  });
+
+  test("a HIGH finding fails the pass, and the next brief holds it", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n")), reply()], passing, [
+      review(finding("HIGH", "the loop never ends")),
+      review(),
+    ]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(builderMessages()[1]?.text).toContain("the loop never ends");
+    const [first, second] = passRecords();
+    expect(first).toMatchObject({ result: "red", cause: "review" });
+    expect(first.review.findings[0]).toMatchObject({ severity: "HIGH", area: "design" });
+    expect(second.result).toBe("green");
+  });
+
+  test("a MEDIUM finding is recorded on the pass, and the pass is green", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))], passing, [review(finding("MEDIUM"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [record] = passRecords();
+    expect(record.result).toBe("green");
+    expect(record.review.findings).toHaveLength(1);
+  });
+
+  test("a finding with the severity urgent is recorded and does not block", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))], passing, [review(finding("urgent"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [record] = passRecords();
+    expect(record.result).toBe("green");
+    expect(record.review.findings[0].severity).toBe("urgent");
+  });
+
+  test("two blocking reviews end the build green on the third green pass with no third reviewer", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n")), reply(), reply()], passing, [
+      review(finding("CRITICAL")),
+      review(finding("HIGH")),
+      review(finding("HIGH")),
+    ]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    expect(reviewerLaunches()).toHaveLength(2);
+    const records = passRecords();
+    expect(records.map((r) => r.result)).toEqual(["red", "red", "green"]);
+    expect(records[2].review).toBeUndefined();
+  });
+
+  test("the reviewer's launch record shows its role and the read-only tool list", async () => {
+    await setUp();
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [launch] = reviewerLaunches();
+    expect(launch.env.WERK_AGENT_ROLE).toBe("reviewer");
+    expect(launch.args).toContain("--allowedTools");
+    expect(launch.args.join(" ")).toContain("Bash(git diff:*)");
+    expect(launch.args.join(" ")).not.toContain("Edit");
   });
 });
 

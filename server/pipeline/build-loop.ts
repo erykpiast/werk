@@ -23,6 +23,8 @@ import {
 import { gradeCandidate } from "./grader";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
+import { blockingFindings, type Finding, REVIEW_LIMIT, reviewFailureText } from "./review";
+import { reviewCandidate } from "./reviewer";
 import { takeStamp } from "./stamp";
 import { authorSteps } from "./step-author";
 import { mergeTip } from "./tip-in";
@@ -131,6 +133,8 @@ async function runBuilderLoop(
   let conflicts = 0;
   // Red passes whose record blames no code: a grader that gave no readable answer.
   let free = 0;
+  // Reviews started in this build; the limit ends them. See #pipe-review-limit.
+  let reviews = 0;
   // The grade before the next one: the ticket's last grade at first, then each grade of this build.
   let earlier: GradedLine[] = lastGradeOf(board.read().board, ticketId);
   const criteria = criteriaOf(request.ticketText);
@@ -328,19 +332,56 @@ async function runBuilderLoop(
           continue;
         }
         const failed = graded.grade.lines.filter((line) => !line.pass);
+        // One reviewer reads a candidate whose checks and grade are green, at most twice per build.
+        let review: Finding[] | undefined;
+        if (failed.length === 0 && reviews < REVIEW_LIMIT) {
+          reviews += 1;
+          review = await reviewCandidate({
+            worktree,
+            mapDir: map.dir,
+            run: buildId,
+            ticketText: request.ticketText,
+            baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
+            onStart(agent) {
+              live = agent;
+              if (archived) agent.stop();
+            },
+          });
+          live = undefined;
+          if (archived || isArchived()) return stopped(commit.commit);
+        }
+        const blocking = review ? blockingFindings(review) : [];
         board.write([
           {
             type: "pass_recorded",
             build: buildId,
             pass: passes,
-            result: failed.length > 0 ? "red" : "green",
-            ...(failed.length > 0 ? { cause: "judge" } : {}),
+            result: failed.length > 0 || blocking.length > 0 ? "red" : "green",
+            ...(failed.length > 0
+              ? { cause: "judge" }
+              : blocking.length > 0
+                ? { cause: "review" }
+                : {}),
             grade: graded.grade,
+            ...(review ? { review: { findings: review } } : {}),
             commit: commit.commit,
             at,
           },
         ]);
         earlier = carry(earlier, graded.grade);
+        if (blocking.length > 0) {
+          failure = reviewFailureText(review ?? []);
+          counted += 1;
+          if (counted >= request.cap) {
+            return {
+              result: "capped",
+              reason: `the reviewer still blocks with ${blocking.length} finding(s) after ${counted} red passes, the retry cap (${request.cap})`,
+              branch: worktree.branch,
+              passes,
+            };
+          }
+          continue;
+        }
         if (failed.length === 0) {
           return {
             result: "green",

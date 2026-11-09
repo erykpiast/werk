@@ -62,7 +62,7 @@ async function ask(request: GradeRequest, prompt: string): Promise<string | unde
 }
 
 /** The diff of the branch against the main line's tip, which the pass has merged in. */
-async function diffOf(worktree: Worktree): Promise<string | undefined> {
+export async function diffOf(worktree: Worktree): Promise<string | undefined> {
   const main = await readMainLine({ cwd: worktree.target });
   if (main.kind !== "found") return undefined;
   const diff = await runGit(["diff", main.sha, "HEAD"], { cwd: worktree.path });
