@@ -11,9 +11,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import { Board } from "./board/board";
-import { loadBoard } from "./boot";
+import { loadBoard, loadTicket, ticketArchivePath } from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
 import { Offline } from "./cards/offline";
@@ -35,6 +36,8 @@ export type AppProps = {
   load: (place: Place) => Promise<Read>;
   /** Reads the board from the server. Without it the page reads its own server. */
   loadBoard?: () => Promise<BoardView>;
+  /** Reads one ticket for its drawer. Without it the page reads its own server. */
+  loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Reads the header index from the server. */
   loadIndex: () => Promise<HeaderIndex>;
   /** Opens the live channel and returns the function that closes it. */
@@ -285,7 +288,13 @@ export function App(props: AppProps) {
         {offline ? <Offline /> : null}
         {onBoard ? (
           <main ref={slot} data-slot="view" className="view p-4">
-            <Board load={props.loadBoard ?? loadBoard} tick={boardTick} />
+            <Board
+              load={props.loadBoard ?? loadBoard}
+              tick={boardTick}
+              loadTicket={props.loadTicket ?? ((id) => loadTicket(id))}
+              archive={(id) => latest.current.send(ticketArchivePath(id))}
+              storage={props.storage}
+            />
           </main>
         ) : loading ? (
           <main ref={slot} data-slot="view" className="view p-4">

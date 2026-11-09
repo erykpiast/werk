@@ -16,6 +16,7 @@ export async function driveRun(handle: RunHandle, io: Io): Promise<number> {
   io.out(`merged: ${result.merged.length === 0 ? "none" : result.merged.join(", ")}`);
   for (const parked of result.parked) io.out(`parked: ${parked.id}: ${parked.reason}`);
   if (result.waiting.length > 0) io.out(`waiting on a parked ticket: ${result.waiting.join(", ")}`);
+  if (result.unbuilt.length > 0) io.out(`not built: ${result.unbuilt.join(", ")}`);
   if (result.proposalError !== undefined) io.err(`decisions: ${result.proposalError}`);
   return result.how === "finished" && result.parked.length === 0 && !result.proposalError ? 0 : 1;
 }

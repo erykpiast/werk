@@ -1,5 +1,6 @@
 // Starts the client: the project name and the first place, found before the first draw.
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
+import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import type { WriteResult } from "./card-actions";
 import type { HeaderIndex } from "./header-index";
@@ -75,4 +76,17 @@ export async function sendWrite(
     // The answer holds no JSON, so the status stays the message.
   }
   return { ok: false, error };
+}
+
+/** The address of one ticket's read. The id holds a slash, so it is URL-encoded. */
+export const ticketReadPath = (id: string) => `/api/ticket/${encodeURIComponent(id)}`;
+
+/** The address of one ticket's archive write. */
+export const ticketArchivePath = (id: string) => `/api/ticket-archive/${encodeURIComponent(id)}`;
+
+/** Reads one ticket for its drawer. It changes nothing, so it carries no token. See #ui-board-drawer. */
+export async function loadTicket(id: string, get: typeof fetch = fetch): Promise<TicketDetail> {
+  const res = await get(ticketReadPath(id), { headers: { accept: "application/json" } });
+  if (res.status !== 200) throw new Error(`the ticket read failed: ${res.status}`);
+  return (await res.json()) as TicketDetail;
 }
