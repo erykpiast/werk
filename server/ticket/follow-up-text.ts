@@ -1,11 +1,12 @@
 // The text of a follow-up ticket that quotes the small grader gaps of a source ticket.
 // See #build-grade-defer and #plan-ticket-shape. Pure: it reads the source ticket's text and returns text.
+import { findPath } from "./own-checks";
 import { listOf, parseTicket } from "./parse";
 
 export type QuotedGap = { card: string; score: number; gap: string };
 
-/** A path with one or more folders, with or without a leading marker, and a trailing slash allowed. */
-const PATH = /(?:~|\.{1,2})?(?:\/[\w.@-]+)+\/?|[\w.@-]+(?:\/[\w.@-]+)+\/?/g;
+/** A run of characters that can make up a path; the own ticket check decides whether it is one. */
+const CANDIDATE = /[\w.@~/-]*\/[\w.@~/-]*|[\w.@-]+\.[A-Za-z0-9]+/g;
 
 const FILE_NAME = /^[\w.@-]+\.[A-Za-z0-9]+$/;
 
@@ -14,10 +15,13 @@ const FILE_NAME = /^[\w.@-]+\.[A-Za-z0-9]+$/;
  * ticket's own check, which reads a plain file name as a path, still reads it as a name.
  */
 export function cutPaths(text: string): string {
-  return text.replace(PATH, (path) => {
+  return text.replace(CANDIDATE, (candidate) => {
+    const tail = /[.:]+$/.exec(candidate)?.[0] ?? "";
+    const path = tail === "" ? candidate : candidate.slice(0, -tail.length);
+    if (findPath(path) === undefined) return candidate;
     const name = path.replace(/\/+$/, "").split("/").pop() ?? "";
-    if (name === "") return "";
-    return FILE_NAME.test(name) ? `**${name}**` : name;
+    if (name === "") return tail;
+    return `${FILE_NAME.test(name) ? `**${name}**` : name}${tail}`;
   });
 }
 

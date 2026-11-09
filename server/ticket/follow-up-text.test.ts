@@ -26,7 +26,7 @@ test("a file path is cut to the bare file name", () => {
   expect(cutPaths("see server/pipeline/grade.ts line 4")).toBe("see **grade.ts** line 4");
   expect(cutPaths("in /abs/dir/x.ts and ./y/z.json")).toBe("in **x.ts** and **z.json**");
   expect(cutPaths("the folder server/pipeline/ holds it")).toBe("the folder pipeline holds it");
-  expect(cutPaths("and/or Given/When")).toBe("or When");
+  expect(cutPaths("and/or Given/When")).toBe("and/or Given/When");
   expect(cutPaths("no path here")).toBe("no path here");
 });
 
