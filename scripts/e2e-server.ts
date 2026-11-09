@@ -25,7 +25,8 @@ mkdirSync(project);
 if (!empty) {
   mkdirSync(join(project, ".werk"));
   cpSync(join(root, "e2e", "fixture", "log.jsonl"), join(project, ".werk", "log.jsonl"));
-  writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\n");
+  cpSync(join(root, "e2e", "fixture", "board.jsonl"), join(project, ".werk", "board.jsonl"));
+  writeFileSync(join(project, ".werk", ".gitignore"), "*\n!.gitignore\n!log.jsonl\n!board.jsonl\n");
 }
 
 // The chat agent is the fake one. Reply 1 ends at once with a code fence. Reply 4 streams and never

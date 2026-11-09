@@ -95,3 +95,22 @@ test("an error of the source reaches onDisconnect, and a source with no error ho
   ).not.toThrow();
   (fake.source.onerror as () => void)();
 });
+
+test("a board-changed signal reaches onBoardChange, and a page with no such handler ignores it", () => {
+  const fake = fakeSource();
+  const seen: string[] = [];
+  connectLive(
+    {
+      onConnect: () => {},
+      onChange: () => seen.push("change"),
+      onBoardChange: () => seen.push("board"),
+      onReload: () => {},
+    },
+    () => fake.source,
+  );
+  fake.listeners.get("board-changed")?.({});
+  expect(seen).toEqual(["board"]);
+  const bare = fakeSource();
+  connectLive({ onConnect: () => {}, onChange: () => {}, onReload: () => {} }, () => bare.source);
+  bare.listeners.get("board-changed")?.({});
+});

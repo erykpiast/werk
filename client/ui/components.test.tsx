@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { isPaletteClass } from "../../scripts/colour-check";
+import { Alert } from "./alert";
+import { Badge } from "./badge";
 import { Button } from "./button";
+import { Card } from "./card";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +25,7 @@ import {
 import { Input } from "./input";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
+import { Skeleton } from "./skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
 let host: HTMLElement;
@@ -162,4 +166,18 @@ test("the dropdown menu renders its open items with only role classes", async ()
   );
   expect(document.body.querySelectorAll('[role="menuitem"]').length).toBe(2);
   expectOnlyRoles();
+});
+
+test("the card, badge, skeleton and alert render and use only role classes", async () => {
+  await render(
+    <>
+      <Card>Card text</Card>
+      <Badge>3</Badge>
+      <Skeleton className="h-3" />
+      <Alert>Alert text</Alert>
+    </>,
+  );
+  expect(document.body.textContent).toContain("Card text");
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toBe("Alert text");
+  expect(expectOnlyRoles()).toContain("bg-surface-sunken");
 });

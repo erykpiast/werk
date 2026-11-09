@@ -529,3 +529,24 @@ test("a ✓ on a pending removal of the open card moves the page to its parent",
   await click(host.querySelector('[data-action="accept"]') as Element);
   expect(window.location.pathname).toBe(pathOf({ kind: "card", id: "p" }));
 });
+
+test("the board address draws the board from its own read, and a board signal reads it again", async () => {
+  window.history.replaceState(null, "", "/board");
+  let reads = 0;
+  const loadBoard = async () => {
+    reads++;
+    return {
+      columns: ["blocked", "ready", "building", "merging", "done"] as const,
+      tickets: [{ id: "t/1", title: "One", column: "ready" as const, reason: "", running: false }],
+    };
+  };
+  const { handlers, pending } = await mount({ kind: "board" }, false, { loadBoard });
+  expect(pending).toHaveLength(0);
+  expect(host.querySelector('[data-column="ready"]')?.textContent).toContain("One");
+  const first = reads;
+  await act(async () => handlers.current?.onBoardChange?.());
+  expect(reads).toBe(first + 1);
+  await act(async () => handlers.current?.onChange());
+  expect(reads).toBe(first + 1);
+  expect(pending).toHaveLength(0);
+});

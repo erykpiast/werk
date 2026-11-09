@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { appendFileSync } from "node:fs";
 import { noStore } from "../../test/no-store";
 import { freshProject } from "../../test/project";
 import { foldLog } from "../map/fold";
@@ -102,5 +103,19 @@ describe("serve trust and live channel", () => {
     await Bun.sleep(300);
     expect(a).toEqual([{ kind: "map-changed", data: "" }]);
     expect(b).toEqual([{ kind: "map-changed", data: "" }]);
+  });
+});
+
+describe("board log signal", () => {
+  test("a write to the board log sends each client one bare board-changed signal", async () => {
+    const { base } = start();
+    const events = listen(await fetch(`${base}/api/live`));
+    await Bun.sleep(300);
+    appendFileSync(
+      `${project.dir}/.werk/board.jsonl`,
+      `${JSON.stringify({ type: "ticket_planned", id: "t/1", title: "One" })}\n`,
+    );
+    await until(() => events.length > 0);
+    expect(events).toEqual([{ kind: "board-changed", data: "" }]);
   });
 });

@@ -7,6 +7,8 @@ export type LiveHandlers = {
   onDisconnect?: () => void;
   /** The server says the log grew. The signal carries no data. */
   onChange: () => void;
+  /** The server says the board log grew. The signal carries no data. */
+  onBoardChange?: () => void;
   /** The server says an edit of the client needs a page load. */
   onReload: () => void;
   /** A chat event of the named kind, with its data parsed from JSON. */
@@ -47,6 +49,7 @@ export function connectLive(
   source.onopen = () => handlers.onConnect();
   source.onerror = () => handlers.onDisconnect?.();
   source.addEventListener("map-changed", () => handlers.onChange());
+  source.addEventListener("board-changed", () => handlers.onBoardChange?.());
   source.addEventListener("reload", () => handlers.onReload());
   for (const kind of CHAT_KINDS) {
     source.addEventListener(kind, (event) => {

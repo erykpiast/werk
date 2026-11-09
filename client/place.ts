@@ -1,25 +1,32 @@
-// The place the browser shows: the home, or one card. See #ui-routes, #ui-home and #ui-tabs.
-import { cardOfPath, viewPath } from "../server/view/address";
+// The place the browser shows: the home, one card, or the board. See #ui-routes, #ui-home and #ui-tabs.
+import { BOARD_PATH, cardOfPath, viewPath } from "../server/view/address";
 
-export type Place = { kind: "home" } | { kind: "card"; id: string };
+export type Place = { kind: "home" } | { kind: "card"; id: string } | { kind: "board" };
 
 export const HOME: Place = { kind: "home" };
+export const BOARD: Place = { kind: "board" };
 
 /** The address of a place. */
 export function pathOf(place: Place): string {
+  if (place.kind === "board") return BOARD_PATH;
   return place.kind === "home" ? viewPath() : viewPath(place.id);
 }
 
 /** The place of a view address, "bare" for the bare address, or undefined for any other address. */
 export function placeOf(pathname: string): Place | "bare" | undefined {
   if (pathname === "/") return "bare";
+  if (pathname === BOARD_PATH) return BOARD;
   const id = cardOfPath(pathname);
   if (id === undefined) return undefined;
   return id === "" ? HOME : { kind: "card", id };
 }
 
+/** The address of the board read, which answers JSON and not HTML. */
+export const BOARD_READ_PATH = "/api/board";
+
 /** The address the client reads to draw a place. */
 export function readPathOf(place: Place): string {
+  if (place.kind === "board") return BOARD_READ_PATH;
   return place.kind === "home" ? "/api/home" : `/api/card/${encodeURIComponent(place.id)}`;
 }
 
