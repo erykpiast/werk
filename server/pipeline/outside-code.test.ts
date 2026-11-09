@@ -4,6 +4,11 @@ import { endedOutsideCode } from "./outside-code";
 test("a build at the free-pass ceiling ended outside its code", () => {
   expect(endedOutsideCode("capped", "free-pass ceiling: 6 red passes in a row")).toBe(true);
 });
+test("a build that died at the free-pass ceiling ended outside its code", () => {
+  expect(
+    endedOutsideCode("capped", "the build process died; free-pass ceiling: 6 red passes in a row"),
+  ).toBe(true);
+});
 test("a build at the retry cap or the money ceiling did not", () => {
   expect(endedOutsideCode("capped", "the checks are still red; the retry cap (5) is reached")).toBe(
     false,

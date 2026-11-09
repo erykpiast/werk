@@ -185,6 +185,19 @@ async function runLoop(
     board.write(events);
   };
 
+  /** Counts an end outside the code: the ticket waits for a healthy machine, and parks at the limit. */
+  const endOutside = (id: string, why: string) => {
+    const count = (outside.get(id) ?? 0) + 1;
+    outside.set(id, count);
+    if (count >= OUTSIDE_LIMIT) {
+      park(id, `${count} builds ended outside the code; the last: ${why}`);
+      return;
+    }
+    const ticket = board.read().board.tickets.get(id);
+    if (ticket?.column === "merging") board.write([move(id, "building", why)]);
+    awaitHealth.add(id);
+  };
+
   const spawn = (id: string): Child => {
     const number = id.slice(prefix.length);
     const fd = openSync(join(logs, `ticket-${number}.log`), "a");
@@ -215,13 +228,7 @@ async function runLoop(
         ? "the build process ended with no end of its own"
         : (last.reason ?? `the build ${last.ended}`);
     if (endedOutsideCode(last?.ended, last?.reason)) {
-      const count = (outside.get(id) ?? 0) + 1;
-      outside.set(id, count);
-      if (count >= OUTSIDE_LIMIT) {
-        park(id, `${count} builds ended outside the code; the last: ${why}`);
-      } else {
-        awaitHealth.add(id);
-      }
+      endOutside(id, why);
       return;
     }
     park(id, why);
@@ -278,6 +285,11 @@ async function runLoop(
       case "broken":
         // Only a missing main line stops the run; any other break parks the ticket. See #build-watchdog.
         if (outcome.missing) return `the merge of ${id} broke: ${outcome.reason}`;
+        // Git failing under load ends outside the code: wait for a healthy machine and merge again.
+        if (endedOutsideCode("broken", outcome.reason)) {
+          endOutside(id, `the merge broke: ${outcome.reason}`);
+          return undefined;
+        }
         park(id, `the merge broke: ${outcome.reason}`);
         return undefined;
     }
