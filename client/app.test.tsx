@@ -537,7 +537,18 @@ test("the board address draws the board from its own read, and a board signal re
     reads++;
     return {
       columns: ["blocked", "ready", "building", "merging", "done"] as const,
-      tickets: [{ id: "t/1", title: "One", column: "ready" as const, reason: "", running: false }],
+      tickets: [
+        {
+          id: "t/1",
+          title: "One",
+          column: "ready" as const,
+          reason: "",
+          running: false,
+          passes: [],
+          counted: 0,
+          cap: 5,
+        },
+      ],
     };
   };
   const { handlers, pending } = await mount({ kind: "board" }, false, { loadBoard });

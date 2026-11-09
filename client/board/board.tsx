@@ -115,6 +115,33 @@ function TicketCard({ ticket }: { ticket: BoardViewTicket }) {
         <p data-part="ticket-title" title={ticket.title} className="min-w-0 truncate">
           {ticket.title}
         </p>
+        {ticket.passes.length > 0 ? (
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <ul data-part="pipeline" className="m-0 flex list-none flex-wrap gap-1 p-0">
+              {ticket.passes.map((pass) => (
+                <li
+                  key={`${pass.build}/${pass.pass}`}
+                  data-pass={`${pass.build}/${pass.pass}`}
+                  data-result={pass.result}
+                  data-free={pass.free ? "true" : "false"}
+                  title={`${pass.build} pass ${pass.pass}${pass.class ? `: ${pass.class}` : ""}`}
+                  className={
+                    pass.result !== "red"
+                      ? "text-muted"
+                      : pass.free
+                        ? "text-muted"
+                        : "text-mark-stale"
+                  }
+                >
+                  {pass.result === "red" ? "✗" : "✓"}
+                </li>
+              ))}
+            </ul>
+            <span data-part="counted" className="text-muted">
+              {ticket.counted} of {ticket.cap} counted passes
+            </span>
+          </div>
+        ) : null}
         {ticket.column === "blocked" && ticket.reason !== "" ? (
           <p
             data-part="ticket-reason"
