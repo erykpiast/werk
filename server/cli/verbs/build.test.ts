@@ -201,6 +201,30 @@ describe("build", () => {
     expect(messageOf(launches())).toContain(id as string);
   });
 
+  test("a decision pass 1 records is in pass 2's brief with every decided card, and closes the obligation", async () => {
+    await setUp();
+    for (const step of [
+      ["add", "a", "--title", "Card A"],
+      ["who", "a", "me"],
+      ["kill", "a", "--form", "revisit"],
+      ["status", "a", "decided"],
+      ["accept", "a", "--actor", "you"],
+    ]) {
+      expect(project.run(step).code).toBe(0);
+    }
+    const decide =
+      'werk decide app/1 --question Q --option "X — fine" --chosen X --rule "Use X." --why safe --review "X hurts" --card a';
+    builder([reply({ run: { command: decide } }), reply(edit("ok.txt", "y"))]);
+    expect(project.run(["build", "app/1"]).code).toBe(0);
+    const [first, second] = launches().filter((l) => l.type === "message");
+    expect(first.text).toContain("- #a — Card A");
+    expect(first.text).not.toContain("app/1 d1");
+    expect(second.text).toContain("app/1 d1: Use X.");
+    const folded = foldLog(readFileSync(project.logPath, "utf8"));
+    const [obligation] = Object.values(folded.map.obligations ?? {});
+    expect(obligation?.closed?.how).toBe("decided");
+  });
+
   test("a target with no main line breaks the build and moves the ticket back to ready", async () => {
     await setUp();
     git(target, "branch", "-m", "trunk");

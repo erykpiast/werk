@@ -35,6 +35,25 @@ const input = {
   ],
   checks: ["test", "lint"],
   obligation: "build-b1",
+  ticketId: "app/1",
+  decidedCards: [
+    { id: "a", title: "Card A" },
+    { id: "z", title: "Card Z" },
+  ],
+  decisions: [
+    {
+      id: "app/1 d1",
+      ticket: "app/1",
+      question: "q",
+      options: [{ label: "x" }],
+      chosen: 0,
+      rule: "The cap is five.",
+      why: "It is easy to undo.",
+      review: "r",
+      refines: "a",
+      basis: [],
+    },
+  ],
   ports: { first: 41000, last: 41099 },
 };
 
@@ -58,6 +77,17 @@ test("the brief starts with the skill and holds every part", () => {
   }
 });
 
+test("the brief lists every decided card and the earlier decisions of the run", () => {
+  const brief = buildBrief(input);
+  expect(brief).toContain("- #z — Card Z");
+  expect(brief).toContain("- #a — Card A");
+  expect(brief).toContain("app/1 d1: The cap is five.");
+  expect(brief).toContain('werk search "<term>"');
+  expect(brief).toContain("werk decide app/1");
+  expect(brief).toContain("werk followed build-b1");
+  expect(brief).toContain("A name, a path, a port");
+});
+
 test("the first pass is told nothing is done, and a later pass gets the failure", () => {
   expect(buildBrief(input)).toContain("Nothing is done yet");
   const later = buildBrief({ ...input, failure: "make test failed\nboom" });
@@ -66,8 +96,15 @@ test("the first pass is told nothing is done, and a later pass gets the failure"
 });
 
 test("empty parts say none", () => {
-  const brief = buildBrief({ ...input, storyLines: [], cards: [], checks: [] });
-  expect(brief.match(/None\./g)).toHaveLength(3);
+  const brief = buildBrief({
+    ...input,
+    storyLines: [],
+    cards: [],
+    checks: [],
+    decidedCards: [],
+    decisions: [],
+  });
+  expect(brief.match(/None\./g)).toHaveLength(5);
 });
 
 test("the checks are the make targets of the Checks section", () => {

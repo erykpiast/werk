@@ -155,7 +155,13 @@ export type MapState = {
 };
 
 /** A card obligation: what one build owes the map. It belongs to no card. See #build-card-obligation. */
-export type Obligation = { build: string; ticket: string; cards: string[] };
+export type Obligation = {
+  build: string;
+  ticket: string;
+  cards: string[];
+  /** How the obligation closed, and the cards it names; absent while it is open. */
+  closed?: { how: "followed" | "decided"; cards: string[] };
+};
 
 export type EventType = {
   type: string;

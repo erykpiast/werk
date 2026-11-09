@@ -8,7 +8,7 @@ import type { MapState } from "../map/fold";
 import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
-import { type BriefCard, buildBrief, failureText, ticketChecks } from "./brief";
+import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { recordCheck, runCheck } from "./check-run";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
@@ -52,6 +52,13 @@ function citedCards(map: MapState, ticketText: string): BriefCard[] {
     cards.push({ id, title: node.title, why: node.why, body: node.body, rejected });
   }
   return cards;
+}
+
+/** The id and title of every decided card of the map, ghosts left out. */
+function decidedCards(map: MapState): DecidedCard[] {
+  return [...map.nodes.values()]
+    .filter((node) => node.kind === "card" && !node.ghost && node.status === "decided")
+    .map(({ id, title }) => ({ id, title }));
 }
 
 /** The build's own record of what the fold shows: the id of one build. */
@@ -99,6 +106,9 @@ async function runBuilderLoop(
         cards: citedCards(folded, request.ticketText),
         checks,
         obligation,
+        ticketId,
+        decidedCards: decidedCards(folded),
+        decisions: board.read().board.decisions ?? [],
         ports,
         failure,
       });
@@ -109,7 +119,7 @@ async function runBuilderLoop(
         run: buildId,
         mapDir: map.dir,
         project,
-        baseEnv: { ...process.env, ...portEnv(ports) },
+        baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
         map: {
           cards: [...folded.nodes.values()]
             .filter((node) => node.kind === "card")

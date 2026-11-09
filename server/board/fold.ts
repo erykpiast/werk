@@ -30,8 +30,28 @@ export type BoardState = {
   sessions?: Record<string, { pid: number; log: string; ended: boolean }>;
   /** Every build by id, with its ticket, retry cap, passes and end. See #build-ticket. */
   builds?: Record<string, BoardBuild>;
+  /** Every builder decision of the run, in the order recorded. See #build-agent-decisions. */
+  decisions?: BoardDecision[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
+};
+
+/** One decision a builder recorded: its id is the ticket and a number, such as `app/1 d2`. */
+export type BoardDecision = {
+  id: string;
+  ticket: string;
+  build?: string;
+  question: string;
+  options: { label: string; why?: string }[];
+  /** The place of the chosen option in the list. */
+  chosen: number;
+  rule: string;
+  why: string;
+  review: string;
+  /** The card the decision refines. */
+  refines: string;
+  /** The other cards it rests on, each with what the choice takes from it. */
+  basis: { card: string; why: string }[];
 };
 
 /** One build of one ticket as the board log folds it. */
