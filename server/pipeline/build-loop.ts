@@ -70,11 +70,16 @@ async function runBuilderLoop(
   const board = await openBoard(map.dir);
   const pipeline = openPipelineLog(map.dir);
 
+  // A ticket with no make check has nothing to give a verdict, so it must never end green.
+  const checks = ticketChecks(request.ticketText);
+  if (checks.length === 0) {
+    return { result: "broken", reason: "the ticket names no make check", passes: 0 };
+  }
+
   const opened = await openWorktree(request.target, ticketId);
   if (!opened.ok) return { result: "broken", reason: opened.reason, passes: 0 };
   const { worktree } = opened;
   const ports = treePorts.allocate(worktree.path);
-  const checks = ticketChecks(request.ticketText);
   const numbers = numbersOf(parseTicket("ticket", request.ticketText).header.stories) ?? [];
   const stories = storyLines(request.specText, numbers);
   const project = {

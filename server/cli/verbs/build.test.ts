@@ -111,6 +111,21 @@ describe("build", () => {
     expect(readFileSync(board.path, "utf8")).not.toContain("build_started");
   });
 
+  test("a ticket with no make check ends broken, back in ready, and launches no builder", async () => {
+    await setUp();
+    const dir = join(project.dir, ".werk");
+    writeFileSync(
+      join(dir, "plans", "app", "tickets", "01-thing.md"),
+      TICKET.replace("- `make test`\n", "- `bun test`\n"),
+    );
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    const run = project.run(["build", "app/1"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("the ticket names no make check");
+    expect(await column()).toBe("ready");
+    expect(branches()).toBe("");
+  });
+
   test("a green build moves the ticket to merging, commits pass 1 and removes the worktree", async () => {
     await setUp();
     builder([reply(edit("ok.txt", "yes\n"))]);
