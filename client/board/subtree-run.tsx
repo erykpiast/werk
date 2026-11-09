@@ -21,6 +21,9 @@ export const resumePath = (subtree: string) => `/api/subtree-resume/${encodeURIC
 export const restartPath = (subtree: string) =>
   `/api/subtree-restart/${encodeURIComponent(subtree)}`;
 
+/** How long the controls wait for the state to show the run after the server took a start. */
+const ASKED_MS = 15000;
+
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** One plain sentence on how the run of the subtree stands. */
@@ -57,6 +60,15 @@ export function SubtreeRunControls({
   const stamp = `${state.run.state}:${state.run.id ?? ""}:${state.blocked?.run ?? ""}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new run state ends the wait
   useEffect(() => setAsked(false), [stamp]);
+  // A start that the server took but that records no run must not leave the controls disabled.
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => {
+      setAsked(false);
+      setError("The run did not start. Try again.");
+    }, ASKED_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
 
   const disabled = busy || asked || state.blocked !== undefined || state.run.state === "running";
   const blocker = state.blocked;

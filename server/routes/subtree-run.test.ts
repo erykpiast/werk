@@ -39,7 +39,14 @@ async function start() {
       `${events.map((e) => JSON.stringify(e)).join("\n")}\n`,
     );
   const spawned: RunStart[] = [];
-  setRunSpawner((s) => spawned.push(s));
+  let refusal: string | undefined;
+  setRunSpawner((s) => {
+    spawned.push(s);
+    return Promise.resolve(refusal);
+  });
+  const refuseWith = (text: string) => {
+    refusal = text;
+  };
   const post = (path: string, token = true) =>
     fetch(`http://127.0.0.1:${server.port}${path}`, {
       method: "POST",
@@ -50,7 +57,7 @@ async function start() {
     { type: "target_set", path: project.dir },
     { type: "ticket_planned", id: "sub/1", title: "One" },
   );
-  return { board, post, read, spawned };
+  return { board, post, read, spawned, refuseWith };
 }
 
 test("a Resume request without the token is refused and starts nothing", async () => {
@@ -65,6 +72,14 @@ test("a Resume with the token starts the run of the subtree as a process", async
   const res = await post("/api/subtree-resume/sub");
   expect(res.status).toBe(200);
   expect(spawned).toEqual([{ kind: "resume", subtree: "sub", projectDir: project.dir }]);
+});
+
+test("a start that the command line refuses at once answers its error", async () => {
+  const { post, refuseWith } = await start();
+  refuseWith("a run is in progress");
+  const res = await post("/api/subtree-resume/sub");
+  expect(res.status).toBe(409);
+  expect(((await res.json()) as { error: string }).error).toBe("a run is in progress");
 });
 
 test("a Restart with the token starts the confirmed restart", async () => {

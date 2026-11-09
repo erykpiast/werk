@@ -10,7 +10,11 @@ export type RunStart = {
   projectDir: string;
 };
 
-export type RunSpawner = (start: RunStart) => void;
+/** Resolves to the refusal text when the process ends at once with an error, and to nothing otherwise. */
+export type RunSpawner = (start: RunStart) => Promise<string | undefined>;
+
+/** How long a start waits for an early refusal: a refused or crashed start ends well inside it. */
+const EARLY_MS = 2000;
 
 const main = join(import.meta.dirname, "..", "cli", "main.ts");
 
@@ -19,15 +23,28 @@ export function runArgv(start: Pick<RunStart, "kind" | "subtree">): string[] {
   return start.kind === "resume" ? ["run", start.subtree] : ["restart", start.subtree, "--confirm"];
 }
 
-const detached: RunSpawner = (start) => {
+const detached: RunSpawner = async (start) => {
   const proc = Bun.spawn([process.execPath, main, ...runArgv(start)], {
     cwd: start.projectDir,
     stdin: "ignore",
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: "pipe",
     detached: true,
   });
-  proc.unref();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const early = await Promise.race([
+    proc.exited,
+    new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), EARLY_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (early === undefined || early === 0) {
+    proc.unref();
+    return undefined;
+  }
+  const text = (await new Response(proc.stderr).text()).trim();
+  return text === "" ? `the run ended at once with exit code ${early}` : text;
 };
 
 let spawner: RunSpawner = detached;
@@ -37,8 +54,8 @@ export function setRunSpawner(next?: RunSpawner): void {
   spawner = next ?? detached;
 }
 
-export function spawnRun(start: RunStart): void {
-  spawner(start);
+export async function spawnRun(start: RunStart): Promise<string | undefined> {
+  return spawner(start);
 }
 
 export const projectOf = (mapDir: string) => dirname(mapDir);

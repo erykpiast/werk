@@ -43,7 +43,8 @@ function route(verb: "resume" | "restart"): Route {
           { status: 409 },
         );
       }
-      spawnRun({ kind: verb, subtree, projectDir: projectOf(ctx.store.dir) });
+      const refused = await spawnRun({ kind: verb, subtree, projectDir: projectOf(ctx.store.dir) });
+      if (refused !== undefined) return Response.json({ error: refused }, { status: 409 });
       return Response.json({ ok: true });
     },
   };
