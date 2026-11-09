@@ -13,6 +13,8 @@ export type BoardTicket = {
   /** The version of each card the ticket cites, as of the plan that last wrote it. */
   cards?: Record<string, number>;
   column: Column;
+  /** The cited cards that changed since the plan, with the kind of change; set while the ticket is marked. */
+  marked?: Record<string, string>;
   /** Why the ticket is in its column; empty when no move gave one. */
   reason: string;
   archived: boolean;

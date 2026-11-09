@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { freshProject } from "../../test/project";
+import { runTicketWatch } from "./watch";
+
+const project = freshProject();
+const run = (...argv: string[]) => project.run(argv);
+const mapDir = () => join(project.dir, ".werk");
+const boardLines = () =>
+  readFileSync(join(mapDir(), "board.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
+
+const TICKET = `title: A
+cites: sub
+blocked_by:
+stories: 5
+touches: map view
+
+## What to build
+
+Text.
+
+## Acceptance criteria
+
+- [ ] One.
+
+## Checks
+
+- \`make test\`
+`;
+
+function planned() {
+  run("add", "sub", "--title", "Sub", "--why", "w", "--parent", "what", "--who", "me");
+  run("accept", "sub", "--actor", "you");
+  run("kill", "sub", "--form", "revisit");
+  run("status", "sub", "decided");
+  const folder = project.sub("tickets");
+  const spec = join(project.dir, "spec.md");
+  writeFileSync(spec, "# Spec\n\n## User stories\n\n5. As an agent\n");
+  writeFileSync(join(folder, "01-a.md"), TICKET);
+  run("ticket", "place", folder, "--spec", spec, "--subtree", "sub");
+}
+const retitle = () => {
+  run("reopen", "sub");
+  run("retitle", "sub", "Other words");
+};
+const marks = () => boardLines().filter((e) => e.type === "ticket_marked");
+
+describe("ticket watch", () => {
+  test("a retitle while no server runs blocks the ticket at the next start, once", async () => {
+    planned();
+    retitle();
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(1);
+    const [mark] = marks();
+    expect(mark.reason).toContain("#sub retitled");
+    expect(mark.seen.log).toBe(join(mapDir(), "log.jsonl"));
+    expect(mark.seen.events).toBeGreaterThan(3);
+    expect(mark.seen.cards).toBeGreaterThanOrEqual(2);
+    expect(run("ticket", "list").out).toContain("sub/1  blocked");
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(1);
+  });
+
+  test("a note on a cited card moves nothing", async () => {
+    planned();
+    run("say", "sub", "hello");
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(0);
+  });
+
+  test("an agent move of the marked ticket back to ready is refused", async () => {
+    planned();
+    retitle();
+    await runTicketWatch(mapDir());
+    const r = run("ticket", "move", "sub/1", "--to", "ready", "--reason", "fine");
+    expect(r.code).not.toBe(0);
+    expect(run("ticket", "list").out).toContain("sub/1  blocked");
+  });
+
+  test("a decision log outside a map folder is ignored", async () => {
+    planned();
+    retitle();
+    const scratch = join(project.dir, "scratch");
+    mkdirSync(scratch);
+    writeFileSync(join(scratch, "log.jsonl"), readFileSync(join(mapDir(), "log.jsonl")));
+    writeFileSync(join(scratch, "board.jsonl"), readFileSync(join(mapDir(), "board.jsonl")));
+    await runTicketWatch(scratch);
+    expect(readFileSync(join(scratch, "board.jsonl"), "utf8")).not.toContain("ticket_marked");
+  });
+
+  test("a failed run writes an error, marks nothing and does not throw", async () => {
+    planned();
+    retitle();
+    const broken = join(project.dir, "broken", ".werk");
+    mkdirSync(join(broken, "board.jsonl"), { recursive: true });
+    writeFileSync(join(broken, "log.jsonl"), readFileSync(join(mapDir(), "log.jsonl")));
+    const errors: string[] = [];
+    await runTicketWatch(broken, (m) => errors.push(m));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("ticket watch failed");
+    expect(marks()).toHaveLength(0);
+  });
+});

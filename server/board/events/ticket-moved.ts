@@ -12,6 +12,9 @@ export const ticketMoved: BoardEventType = {
     const rule = moveRule(ticket.column, event.to);
     if (rule !== undefined) return rule;
     if (ticket.archived) return `ticket ${ticket.id} is archived: restore it first`;
+    if (ticket.marked && event.to === "ready") {
+      return `ticket ${ticket.id} is marked: a plan must change or keep it against the new versions`;
+    }
     if (needsReason(ticket.column, event.to) && wordOf(event, "reason") === "") {
       return `a move from ${ticket.column} to ${event.to} needs a reason`;
     }
