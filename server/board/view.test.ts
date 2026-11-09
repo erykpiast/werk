@@ -27,26 +27,8 @@ test("each ticket carries its id, title, column and reason, in rank order", () =
     line({ type: "ticket_moved", id: "t/2", to: "blocked", reason: "waits on t/1" }),
   ]);
   expect(tickets).toEqual([
-    {
-      id: "t/1",
-      title: "Ticket 1",
-      column: "ready",
-      reason: "",
-      running: false,
-      passes: [],
-      counted: 0,
-      cap: 5,
-    },
-    {
-      id: "t/2",
-      title: "Ticket 2",
-      column: "blocked",
-      reason: "waits on t/1",
-      running: false,
-      passes: [],
-      counted: 0,
-      cap: 5,
-    },
+    { id: "t/1", title: "Ticket 1", column: "ready", reason: "", running: false },
+    { id: "t/2", title: "Ticket 2", column: "blocked", reason: "waits on t/1", running: false },
   ]);
 });
 
@@ -90,25 +72,4 @@ test("a session runs only the ticket it names, and a session with no ticket runs
 test("a ticket outside the building column does not run", () => {
   const lines = [planned(1), started("s1", "t/1")];
   expect(view(lines).tickets[0]?.running).toBe(false);
-});
-
-test("a ticket carries its passes, a grey free pass and the counted total against its cap", () => {
-  const pass = (n: number, cls: string) =>
-    line({ type: "pass_recorded", build: "b1", pass: n, result: "red", class: cls });
-  const [ticket] = view([
-    planned(1),
-    line({
-      type: "build_started",
-      build: "b1",
-      id: "t/1",
-      pid: 1,
-      cap: 5,
-      stamp: { commit: "abc" },
-    }),
-    pass(1, "code"),
-    pass(2, "env"),
-  ]).tickets;
-  expect(ticket?.passes.map((p) => p.free)).toEqual([false, true]);
-  expect(ticket?.counted).toBe(1);
-  expect(ticket?.cap).toBe(5);
 });

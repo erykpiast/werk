@@ -24,9 +24,6 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   title: `Title ${id}`,
   column,
   reason: "",
-  passes: [],
-  counted: 0,
-  cap: 5,
   running: false,
   ...more,
 });
