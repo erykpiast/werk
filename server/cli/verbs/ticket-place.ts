@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openBoard } from "../../board/store";
 import { LOG_FILE } from "../../map/store";
+import { runGuard } from "../../pipeline/run-guard";
 import { cardVersions, versionOf } from "../../ticket/card-version";
 import { checkFolder, failureLines } from "../../ticket/folder-checks";
 import { placeEvents } from "../../ticket/place-plan";
-import { register } from "../registry";
+import { Refused, register } from "../registry";
 
 register({
   verb: "ticket place",
@@ -33,6 +34,8 @@ register({
       return 2;
     }
     const store = await openBoard(ctx.map.dir);
+    const blocked = runGuard(store.read().board, (id) => map.nodes.get(id)?.parent, subtree);
+    if (blocked !== undefined) throw new Refused(`ticket place: ${blocked}`);
     const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
     const { events, report } = placeEvents({
       subtree,
