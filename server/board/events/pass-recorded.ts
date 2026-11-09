@@ -14,7 +14,7 @@ export const RESULTS = ["green", "red", "stopped"] as const;
 export const STOPPED_BY = ["archive"] as const;
 
 /** The cause a red pass names when its verdict comes from the judge. See #build-failure-record. */
-export const CAUSES = ["judge", "judge-defect", "review"] as const;
+export const CAUSES = ["judge", "judge-defect", "review", "held-out"] as const;
 
 /** A review is the list of findings that the reviewer of the pass reported. See #pipe-review. */
 function isReview(value: unknown): boolean {

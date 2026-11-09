@@ -21,6 +21,7 @@ import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
 import { fileFollowUp } from "./follow-up";
+import { readMainLine } from "./git";
 import {
   applyRulings,
   carry,
@@ -33,13 +34,16 @@ import {
   obligationRecord,
 } from "./grade";
 import { diffOf, gradeCandidate } from "./grader";
+import { gateHeldOut, heldOutFailureText } from "./held-out-gate";
+import { runHeldOut } from "./held-out-run";
 import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { blockingFindings, type Finding, REVIEW_LIMIT, reviewFailureText } from "./review";
 import { reviewCandidate } from "./reviewer";
 import { cardOfLine, failsOnlySmall, usesUpCap } from "./small-gap";
 import { takeStamp } from "./stamp";
-import { authorSteps } from "./step-author";
+import { authorSteps, freshenSteps, readSteps, writeSteps } from "./step-author";
+import type { Step } from "./steps";
 import { mergeTip } from "./tip-in";
 import { commitPass, openWorktree, removeWorktree, treeOf } from "./worktree";
 
@@ -326,6 +330,66 @@ async function runBuilderLoop(
       passes,
     };
   };
+  /**
+   * Runs the ticket's own held-out steps on a candidate that passed its checks, grade and review, and
+   * records the run. Returns the steps that fail the pass, as step text. See #val-heldout-own.
+   */
+  const heldOutOf = async (candidate: string): Promise<Step[]> => {
+    try {
+      await authoring;
+      const fresh = await freshenSteps({
+        mapDir: map.dir,
+        ticketId,
+        card: (id) => citedCards(map.read().map, request.ticketText).find((c) => c.id === id),
+        run: buildId,
+      });
+      const steps = (fresh?.steps ?? []).filter((step) => step.left === undefined);
+      if (steps.length === 0) return [];
+      const main = await readMainLine({ cwd: request.target });
+      const result = await runHeldOut({
+        target: request.target,
+        commit: candidate,
+        ticketId,
+        steps,
+        mapDir: map.dir,
+        run: buildId,
+        ...(main.kind === "found" ? { baseCommit: main.sha } : {}),
+      });
+      const redBefore = (board.read().board.heldOut ?? [])
+        .filter((h) => h.build === buildId && h.pass === passes - 1)
+        .flatMap((h) => h.steps.filter((s) => s.result === "red").map((s) => s.step));
+      const verdict = gateHeldOut({ steps, ends: result.steps, redBefore });
+      board.write([
+        {
+          type: "held_out_result",
+          id: ticketId,
+          build: buildId,
+          pass: passes,
+          steps: result.steps.map(({ step, result: state, reason, left }) => ({
+            step,
+            result: state,
+            ...(reason === undefined ? {} : { reason }),
+            ...(left === undefined ? {} : { left }),
+          })),
+          at: new Date().toISOString(),
+        },
+      ]);
+      const leaving = new Map(verdict.leaving.map((l) => [l.step, l.reason]));
+      const stored = readSteps(map.dir, ticketId);
+      if (stored && leaving.size > 0) {
+        writeSteps(map.dir, {
+          ...stored,
+          steps: stored.steps.map((step) =>
+            leaving.has(step.id) ? { ...step, left: leaving.get(step.id) as string } : step,
+          ),
+        });
+      }
+      return verdict.failing;
+    } catch (error) {
+      console.error(`held-out steps of ${ticketId} did not run: ${(error as Error).message}`);
+      return [];
+    }
+  };
   try {
     for (;;) {
       // The cost of the pass that just ended is in the pipeline log by now.
@@ -579,18 +643,26 @@ async function runBuilderLoop(
           if (archived || isArchived()) return stopped(commit.commit);
         }
         const blocking = review ? blockingFindings(review) : [];
+        // The ticket's own held-out steps run on a candidate that passed everything else.
+        const heldFailing =
+          standingFailed.length === 0 && blocking.length === 0
+            ? await heldOutOf(commit.commit)
+            : [];
+        if (archived || isArchived()) return stopped(commit.commit);
         const record = {
           ...(masked.length > 0 ? { masked } : {}),
           ...(standingFailed.length > 0
             ? { cause: "judge" }
             : blocking.length > 0
               ? { cause: "review" }
-              : {}),
+              : heldFailing.length > 0
+                ? { cause: "held-out" }
+                : {}),
           grade,
           ...(review ? { review: { findings: review } } : {}),
         };
         earlier = carry(earlier, grade);
-        if (standingFailed.length === 0 && blocking.length === 0) {
+        if (standingFailed.length === 0 && blocking.length === 0 && heldFailing.length === 0) {
           // A green pass is not stopped for its cost, but a crossing of the flag line is still recorded.
           money();
           board.write([
@@ -622,7 +694,9 @@ async function runBuilderLoop(
         failure =
           blocking.length > 0
             ? reviewFailureText(review ?? [])
-            : gradeFailureText(grade, rulingsOfTicket());
+            : heldFailing.length > 0
+              ? heldOutFailureText(heldFailing)
+              : gradeFailureText(grade, rulingsOfTicket());
         const ended = await redPass(
           commit.commit,
           {
@@ -630,6 +704,7 @@ async function runBuilderLoop(
             personGap: gaps.length > 0,
             masked: masked.length > 0,
             red: redIds({
+              checks: heldFailing.map((step) => `held-out:${step.id}`),
               gradeLines: failed.map((l) => l.id),
               findings: blocking.map((f) => `${f.area}:${f.file}`),
             }),

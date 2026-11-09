@@ -48,6 +48,8 @@ export type BoardState = {
   rulings?: BoardRuling[];
   /** Every question the arbiter could not rank, kept for the digest. See #build-arbiter. */
   questions?: BoardQuestion[];
+  /** Every held-out run on a candidate, with every step's state. See #val-heldout-own. */
+  heldOut?: BoardHeldOut[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
 };
@@ -92,6 +94,15 @@ export type BoardRuling = {
   line: string;
   ruling: "waive" | "uphold";
   reason: string;
+};
+
+/** One held-out run on a candidate: the state of each step. */
+export type BoardHeldOut = {
+  ticket: string;
+  build: string;
+  pass: number;
+  steps: { step: string; result: "green" | "red" | "not-run"; reason?: string; left?: string }[];
+  at?: string;
 };
 
 /** A question that no option could answer; the build ended on it. */
