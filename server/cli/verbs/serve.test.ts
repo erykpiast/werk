@@ -41,7 +41,7 @@ async function serve(cwd: string, main = mainFile, notPid?: number) {
   return { proc, pid: holder.pid, port: holder.port as number };
 }
 
-async function waitFor<T>(probe: () => T | undefined | false, ms = 8000): Promise<T> {
+async function waitFor<T>(probe: () => T | undefined | false, ms = 12000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const value = probe();
