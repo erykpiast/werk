@@ -75,6 +75,17 @@ describe("ticket place", () => {
     expect(list).toContain("sub/3  ready  C");
   });
 
+  test("a ticket that fails only its own checks exits 1 after the others are placed", () => {
+    const { folder, spec } = setup();
+    writeFileSync(join(folder, "01-a.md"), ticket("A", "", " See server/map/fold.ts."));
+    writeFileSync(join(folder, "02-b.md"), ticket("B"));
+    const r = place(folder, spec);
+    expect(r.code).toBe(1);
+    const list = run("ticket", "list").out;
+    expect(list).not.toContain("sub/1");
+    expect(list).toContain("sub/2  ready  B");
+  });
+
   test("placing again rewrites the open ticket in place and leaves no second copy", () => {
     const { folder, spec } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A"));

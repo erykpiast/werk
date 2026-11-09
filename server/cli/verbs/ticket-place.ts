@@ -1,5 +1,5 @@
 // Places a subtree's ticket folder on the board. See #agents-cli-tickets, #plan-ticket-checks and #pipe-board-replan.
-// Exit 0 when every check passes, 1 when a set check fails after the tickets are placed, 2 when the checks could not run.
+// Exit 0 when every check passes, 1 when an own or set check fails after the passing tickets are placed, 2 when the checks could not run.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openBoard } from "../../board/store";
@@ -12,7 +12,7 @@ import { register } from "../registry";
 register({
   verb: "ticket place",
   summary:
-    "Place a folder of ticket files on the board; exit 0 pass, 1 failed set check, 2 broken call",
+    "Place a folder of ticket files on the board; exit 0 pass, 1 failed check, 2 broken call",
   positionals: [{ name: "folder", kind: "text" }],
   flags: [
     { name: "spec", kind: "text", required: true },
@@ -43,6 +43,6 @@ register({
     });
     store.write(events);
     for (const line of [...failureLines(checks), ...report]) io.out(line);
-    return checks.set.length === 0 ? 0 : 1;
+    return checks.own.length === 0 && checks.set.length === 0 ? 0 : 1;
   },
 });
