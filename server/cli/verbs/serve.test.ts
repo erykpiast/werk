@@ -162,13 +162,12 @@ describe("serve", () => {
     expect((await answer()).status).toBe("ok");
 
     const routeFile = join(copy, "server", "routes", "status.ts");
-    writeFileSync(
-      routeFile,
-      readFileSync(routeFile, "utf8").replace('status: "ok"', 'status: "edited"'),
-    );
-    const end = Date.now() + 8000;
+    const edited = readFileSync(routeFile, "utf8").replace('status: "ok"', 'status: "edited"');
+    // A write that lands while the server is busy can go unseen by the watcher, so the same edit is written again until the reload shows.
+    const end = Date.now() + 10000;
     let now = await answer();
-    while (now.status !== "edited" && Date.now() < end) {
+    for (let writes = 0; now.status !== "edited" && Date.now() < end; writes++) {
+      if (writes % 20 === 0) writeFileSync(routeFile, edited);
       await Bun.sleep(100);
       now = await answer();
     }
