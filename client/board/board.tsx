@@ -122,6 +122,7 @@ function Columns({ view, tick, loadTicket, archive, storage, pollMs }: ColumnsPr
                         ? () => setOpenId(ticket.id === open?.id ? undefined : ticket.id)
                         : undefined
                     }
+                    onJump={loadTicket ? setOpenId : undefined}
                   />
                 ))}
               </ul>
@@ -149,10 +150,12 @@ function TicketCard({
   ticket,
   selected,
   onOpen,
+  onJump,
 }: {
   ticket: BoardViewTicket;
   selected: boolean;
   onOpen?: () => void;
+  onJump?: (id: string) => void;
 }) {
   return (
     <li data-ticket={ticket.id} data-running={ticket.running ? "true" : "false"}>
@@ -192,7 +195,51 @@ function TicketCard({
           </span>
         ) : null}
       </button>
+      {ticket.heldOut ? (
+        <HeldOutBadges ticket={ticket} heldOut={ticket.heldOut} onJump={onJump} />
+      ) : null}
     </li>
+  );
+}
+
+/** A red badge for red held-out steps and a grey one for steps not run. The red one links to the follow-up. */
+function HeldOutBadges({
+  ticket,
+  heldOut,
+  onJump,
+}: {
+  ticket: BoardViewTicket;
+  heldOut: NonNullable<BoardViewTicket["heldOut"]>;
+  onJump?: (id: string) => void;
+}) {
+  const target = heldOut.followUp ?? ticket.id;
+  const badge = (part: string, count: number, label: string, colour: string) => (
+    <button
+      type="button"
+      data-part={part}
+      data-target={target}
+      disabled={onJump === undefined}
+      title={`${label}: ${target}`}
+      onClick={() => onJump?.(target)}
+      className={`min-w-0 max-w-full truncate rounded-full px-1.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${colour}`}
+    >
+      {count} {label}
+    </button>
+  );
+  return (
+    <div className="mt-1 flex min-w-0 flex-wrap gap-1">
+      {heldOut.red > 0
+        ? badge("held-out-red", heldOut.red, "held-out red", "bg-mark-stale-bg text-mark-stale")
+        : null}
+      {heldOut.notRun > 0
+        ? badge(
+            "held-out-not-run",
+            heldOut.notRun,
+            "held-out not run",
+            "bg-surface-sunken text-muted",
+          )
+        : null}
+    </div>
   );
 }
 

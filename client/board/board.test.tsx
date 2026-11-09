@@ -125,3 +125,37 @@ test("a read that ends late does not replace a newer one", async () => {
   expect(column("ready").textContent).toContain("t/new");
   expect(column("ready").textContent).not.toContain("t/old");
 });
+
+test("a done ticket's red badge counts red steps and opens its follow-up", async () => {
+  const opened: string[] = [];
+  const done = ticket("t/1", "done", { heldOut: { red: 2, notRun: 0, followUp: "t/3" } });
+  await act(async () =>
+    root.render(
+      <Board
+        load={async () => view([done, ticket("t/3", "ready")])}
+        tick={0}
+        loadTicket={async (id) => {
+          opened.push(id);
+          return new Promise(() => {});
+        }}
+        storage={{ getItem: () => null, setItem: () => {} }}
+      />,
+    ),
+  );
+  const badge = host.querySelector('[data-part="held-out-red"]') as HTMLElement;
+  expect(badge.textContent).toContain("2");
+  expect(badge.dataset.target).toBe("t/3");
+  expect(host.querySelector('[data-part="held-out-not-run"]')).toBeNull();
+  await act(async () => badge.click());
+  expect(opened).toEqual(["t/3"]);
+});
+
+test("steps not run show a grey badge and no red one; a clean done ticket shows none", async () => {
+  await draw(async () =>
+    view([ticket("t/1", "done", { heldOut: { red: 0, notRun: 1 } }), ticket("t/2", "done")]),
+  );
+  expect(host.querySelector('[data-part="held-out-red"]')).toBeNull();
+  const grey = host.querySelector('[data-part="held-out-not-run"]') as HTMLElement;
+  expect(grey.dataset.target).toBe("t/1");
+  expect(host.querySelectorAll('[data-part^="held-out"]').length).toBe(1);
+});
