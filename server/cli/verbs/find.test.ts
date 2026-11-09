@@ -4,8 +4,21 @@ import { freshProject, seeded } from "../../../test/project";
 const project = freshProject();
 const run = (...argv: string[]) => project.run(argv);
 
-function real(id: string, parent: string) {
-  run("add", id, "--title", `T ${id}`, "--why", "w", "--parent", parent, "--who", "me");
+function real(id: string, parent: string, status = "open") {
+  run(
+    "add",
+    id,
+    "--title",
+    `T ${id}`,
+    "--why",
+    "w",
+    "--parent",
+    parent,
+    "--status",
+    status,
+    "--who",
+    "me",
+  );
   run("accept", id, "--actor", "you");
 }
 
@@ -26,16 +39,20 @@ describe("find", () => {
 
   test("lists open and proto cards with no mark, breadth first", () => {
     real("product", "what");
-    real("billing", "product");
+    real("billing", "product", "proto");
     real("export", "product");
-    run("status", "billing", "proto");
-    run("add", "g", "--title", "Ghost", "--parent", "product");
     const lines = run("find", "product").out.trim().split("\n");
     expect(lines).toEqual([
       "#product open T product",
       "#billing proto T billing",
       "#export open T export",
     ]);
+  });
+
+  test("a ghost is left out", () => {
+    real("product", "what");
+    run("add", "g", "--title", "Ghost", "--parent", "product");
+    expect(run("find", "product").out).not.toContain("#g");
   });
 
   test("a decided card is left out", () => {
@@ -80,8 +97,7 @@ describe("find", () => {
 
   test("a status filter keeps only that status", () => {
     real("p", "what");
-    real("q", "p");
-    run("status", "q", "proto");
+    real("q", "p", "proto");
     expect(run("find", "p", "--status", "proto").out.trim()).toBe("#q proto T q");
   });
 

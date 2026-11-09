@@ -1,5 +1,5 @@
 // The event that puts a ticket on the board, or replans it. See #pipe-board-log and #pipe-board-replan.
-// A replan of a blocked or ready ticket replaces its title and blockers and keeps the rest.
+// A replan of a blocked or ready ticket replaces its title, blockers and card versions and keeps the rest.
 import type { Event } from "../../map/fold";
 import { type BoardEventType, registerBoardEventType } from "../fold";
 import { isTicketId } from "../ticket-moves";
@@ -8,6 +8,15 @@ function blockersOf(event: Event): string[] | undefined {
   const value = event.blocked_by ?? [];
   if (!Array.isArray(value) || !value.every(isTicketId)) return undefined;
   return value;
+}
+
+/** The version of each card the ticket cites, by card id; undefined when the field is malformed. */
+function cardsOf(event: Event): Record<string, number> | undefined {
+  const value = event.cards ?? {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value);
+  if (!entries.every(([, v]) => Number.isInteger(v) && (v as number) >= 0)) return undefined;
+  return Object.fromEntries(entries) as Record<string, number>;
 }
 
 export const ticketPlanned: BoardEventType = {
@@ -20,6 +29,7 @@ export const ticketPlanned: BoardEventType = {
     const blockers = blockersOf(event);
     if (blockers === undefined) return "blocked_by lists ticket ids";
     if (blockers.includes(event.id)) return "a ticket cannot block itself";
+    if (cardsOf(event) === undefined) return "cards maps each cited card id to its version";
     const ticket = board.tickets.get(event.id);
     if (ticket && !["blocked", "ready"].includes(ticket.column)) {
       return `a ${ticket.column} ticket is not replanned`;
@@ -30,16 +40,19 @@ export const ticketPlanned: BoardEventType = {
     const id = event.id as string;
     const title = (event.title as string).trim();
     const blockedBy = blockersOf(event) as string[];
+    const cards = cardsOf(event) as Record<string, number>;
     const ticket = board.tickets.get(id);
     if (ticket) {
       ticket.title = title;
       ticket.blockedBy = blockedBy;
+      ticket.cards = cards;
       return;
     }
     board.tickets.set(id, {
       id,
       title,
       blockedBy,
+      cards,
       column: "ready",
       reason: "",
       archived: false,

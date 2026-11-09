@@ -1,0 +1,89 @@
+// Reads a folder of ticket files and runs the own checks and the set checks on it.
+// See #plan-ticket-checks. The ticket check and the place operation share it.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { MapState } from "../map/fold";
+import { type Failure, formatFailure } from "./failure";
+import { ownChecks } from "./own-checks";
+import { parseTicket, type Ticket, ticketNumber } from "./parse";
+import { setChecks } from "./set-checks";
+import { specStories } from "./spec";
+
+/** The decided real cards of a subtree: the card itself and everything below it through refines links. */
+export function decidedCards(map: MapState, root: string): string[] {
+  const order = [root];
+  for (let i = 0; i < order.length; i++) {
+    for (const node of map.nodes.values()) {
+      if (node.parent === order[i] && !order.includes(node.id)) order.push(node.id);
+    }
+  }
+  return order.filter((id) => {
+    const node = map.nodes.get(id);
+    return node !== undefined && node.kind === "card" && !node.ghost && node.status === "decided";
+  });
+}
+
+export type FolderChecks = {
+  /** Every ticket file, in file name order. */
+  tickets: Ticket[];
+  /** The tickets that passed their own checks. */
+  passed: Ticket[];
+  /** The failures of the own checks, which name one ticket each. */
+  own: Failure[];
+  /** The failures of the set checks. */
+  set: Failure[];
+};
+
+/** The checks of a folder, or the message of the broken call that kept them from running. */
+export function checkFolder(
+  verb: string,
+  folderArg: string,
+  specArg: string,
+  map: MapState,
+  root: string,
+): FolderChecks | string {
+  const folder = resolve(folderArg);
+  const specPath = resolve(specArg);
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    return `${verb}: no folder ${folder}`;
+  }
+  if (!existsSync(specPath) || !statSync(specPath).isFile()) {
+    return `${verb}: no spec file ${specPath}`;
+  }
+  const stories = specStories(readFileSync(specPath, "utf8"));
+  if (stories === undefined) return `${verb}: the spec ${specPath} has no user stories heading`;
+  if (!map.nodes.has(root)) return `${verb}: no card ${root}`;
+
+  const files = readdirSync(folder)
+    .filter((file) => file.endsWith(".md"))
+    .sort();
+  const tickets = files.map((file) => parseTicket(file, readFileSync(join(folder, file), "utf8")));
+  const numbered = new Map<number, number>();
+  for (const t of tickets) {
+    const n = ticketNumber(t.name);
+    if (n !== undefined) numbered.set(n, (numbered.get(n) ?? 0) + 1);
+  }
+
+  const own: Failure[] = [];
+  const passed: Ticket[] = [];
+  for (const t of tickets) {
+    const failures = ownChecks(t);
+    const n = ticketNumber(t.name);
+    if (n !== undefined && (numbered.get(n) ?? 0) > 1) {
+      failures.push({
+        ticket: t.name,
+        check: "number",
+        field: "file name",
+        detail: `another ticket file has the number ${n}`,
+      });
+    }
+    own.push(...failures);
+    if (failures.length === 0) passed.push(t);
+  }
+  const set = setChecks({ tickets: passed, cards: decidedCards(map, root), stories });
+  return { tickets, passed, own, set };
+}
+
+export function failureLines(checks: FolderChecks): string[] {
+  return [...checks.own, ...checks.set].map(formatFailure);
+}
