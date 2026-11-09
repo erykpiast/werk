@@ -44,7 +44,15 @@ export type BuildRequest = {
   map: MapStore;
   ticketText: string;
   specText: string;
+  /** The id of a build that died: this run continues it under the same id. See #build-died. */
+  resume?: string;
 };
+
+/** The last failure of the first pass after a death. The brief carries it. See #build-died. */
+export const DIED_FAILURE = failureText(
+  "the process of the earlier build died before its pass ended",
+  "Work the dead pass did not commit is lost. The branch holds the last commit of the ticket.",
+);
 
 export type BuildOutcome = {
   result: "green" | "capped" | "broken" | "archived";
@@ -144,8 +152,9 @@ async function runBuilderLoop(
     WERK_BOARD: board.path,
     WERK_PIPELINE: pipeline.path,
   };
-  let failure: string | undefined;
-  let passes = 0;
+  let failure: string | undefined = request.resume === undefined ? undefined : DIED_FAILURE;
+  let passes =
+    request.resume === undefined ? 0 : (board.read().board.builds?.[buildId]?.passes ?? 0);
   // True when the last counted failure repeated an earlier one; the next brief says so.
   let repeats = false;
   let agentFactsOfPass: { silent?: boolean; looping?: boolean } = {};
@@ -492,7 +501,14 @@ export async function runBuild(
 ): Promise<BuildOutcome & { build: string }> {
   const { ticketId, map } = request;
   const board = await openBoard(map.dir);
-  const build = newBuildId(ticketId, now());
+  const folded = board.read().board;
+  if (request.resume !== undefined) {
+    const dead = folded.builds?.[request.resume];
+    if (dead?.ended !== "died" || dead.ticket !== ticketId) {
+      throw new Error(`build ${request.resume} is not a dead build of ${ticketId}`);
+    }
+  }
+  const build = request.resume ?? newBuildId(ticketId, now());
   const obligation = `build-${build}`;
   const at = () => now().toISOString();
 
@@ -503,7 +519,8 @@ export async function runBuild(
       build,
       id: ticketId,
       pid: process.pid,
-      cap: request.cap,
+      cap:
+        request.resume === undefined ? request.cap : (folded.builds?.[build]?.cap ?? request.cap),
       stamp,
       at: at(),
     },
@@ -519,7 +536,10 @@ export async function runBuild(
       .split(",")
       .map((id) => id.trim())
       .filter((id) => id !== "");
-    map.write([{ type: "obligation_opened", id: obligation, build, ticket: ticketId, cards }]);
+    // A continued build keeps the obligation that its first process opened.
+    if (request.resume === undefined) {
+      map.write([{ type: "obligation_opened", id: obligation, build, ticket: ticketId, cards }]);
+    }
     outcome = await runBuilderLoop(request, build, obligation);
   } catch (error) {
     outcome = {

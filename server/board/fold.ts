@@ -81,7 +81,7 @@ export type BoardBuild = {
   cap: number;
   /** The number of passes recorded so far. */
   passes: number;
-  /** How the build ended: green, capped, broken or archived. Absent while it runs. */
+  /** How the build ended: green, capped, broken, archived or died. Absent while it runs. */
   ended?: string;
   /** The latest grade of the build, kept from the pass that got it. See #build-findings-ledger. */
   grade?: BoardGrade;
