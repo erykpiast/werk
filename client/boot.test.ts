@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { bootPlace, loadIndex, loadPlace, projectName, sendWrite, tokenOf } from "./boot";
+import {
+  bootPlace,
+  loadBoard,
+  loadIndex,
+  loadPlace,
+  projectName,
+  sendWrite,
+  tokenOf,
+} from "./boot";
 import { storageKey } from "./place";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -106,4 +114,15 @@ test("a refused write answers the server's reason, or the status when there is n
     ok: false,
     error: "the write failed: 409",
   });
+});
+
+test("the board read answers the JSON view, and a failed read throws", async () => {
+  const view = { columns: ["ready"], tickets: [] };
+  const get = (async (url: string) => {
+    expect(url).toBe("/api/board");
+    return new Response(JSON.stringify(view));
+  }) as unknown as typeof fetch;
+  expect(await loadBoard(get)).toEqual(view as never);
+  const bad = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
+  await expect(loadBoard(bad)).rejects.toThrow();
 });

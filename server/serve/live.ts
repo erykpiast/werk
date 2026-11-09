@@ -1,6 +1,8 @@
 // What the server holds across a hot reload: the token and the live channel, with the log watcher
 // that feeds it, and the chat conversation. See #proj-serve-trust, #map-views-read and #chat.
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { BOARD_FILE } from "../board/store";
 import { type Chat, type ChatOptions, makeChat } from "../chat/chat";
 import { LOG_FILE } from "../map/store";
 import { runTicketWatch } from "../ticket/watch";
@@ -22,6 +24,8 @@ export type ChatFlags = Pick<ChatOptions, "allow" | "fresh" | "env">;
 
 /** The event kind that tells a page the log grew. It carries no data. */
 export const MAP_CHANGED = "map-changed";
+/** The event kind that tells a page the board log grew. It carries no data. */
+export const BOARD_CHANGED = "board-changed";
 
 /** Makes the token, the channel and the chat, and starts to watch the log before any connection. */
 export function startLive(
@@ -36,6 +40,10 @@ export function startLive(
     watching = watching.then(() => runTicketWatch(mapDir));
     channel.send(MAP_CHANGED);
   });
+  // The board log may not exist yet, and a watch needs a file.
+  const boardPath = join(mapDir, BOARD_FILE);
+  appendFileSync(boardPath, "");
+  const boardWatcher = watchLog(boardPath, () => channel.send(BOARD_CHANGED));
   const client = makeClient(channel);
   const chat = makeChat({ mapDir, send: channel.send, ...flags });
   return {
@@ -47,6 +55,7 @@ export function startLive(
       client.close();
       chat.close();
       watcher.close();
+      boardWatcher.close();
       channel.close();
     },
   };

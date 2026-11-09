@@ -120,3 +120,4 @@ server/pipeline/ports.ts
 server/pipeline/check-verdict.ts
 server/ticket/card-version.ts
 server/ticket/place-plan.ts
+server/board/view.ts

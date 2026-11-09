@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cardOfPath, isViewAddress, viewPath } from "./address";
+import { BOARD_PATH, cardOfPath, isViewAddress, viewPath } from "./address";
 
 test("the home and a card have addresses under one prefix, and the id is URL-encoded", () => {
   expect(viewPath()).toBe("/map");
@@ -24,4 +24,11 @@ test("the server answers the bare address and the map views, and nothing else", 
   expect(isViewAddress("/map/checkout")).toBe(true);
   expect(isViewAddress("/v/board")).toBe(false);
   expect(isViewAddress("/nope")).toBe(false);
+});
+
+test("the board has one address of its own, and it names no card", () => {
+  expect(BOARD_PATH).toBe("/board");
+  expect(isViewAddress("/board")).toBe(true);
+  expect(isViewAddress("/board/x")).toBe(false);
+  expect(cardOfPath("/board")).toBeUndefined();
 });

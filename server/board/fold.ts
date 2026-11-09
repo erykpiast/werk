@@ -27,7 +27,7 @@ export type BoardState = {
   /** The project's target repository, an absolute path. The latest record wins. */
   target?: string;
   /** Every builder session that started, by id. See #pipe-builder-running. */
-  sessions?: Record<string, { pid: number; log: string; ended: boolean }>;
+  sessions?: Record<string, { pid: number; log: string; ended: boolean; ticket?: string }>;
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
 };

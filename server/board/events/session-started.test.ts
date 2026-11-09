@@ -26,3 +26,10 @@ test("a start needs its session, its process and its log", () => {
   ];
   expect(foldBoard(bad.map(line).join("\n")).setAside).toHaveLength(3);
 });
+
+test("a start may name the ticket it builds, and the name must be a string", () => {
+  const named = { ...started, session: "s2", ticket: "t/1" };
+  expect(foldBoard(line(named)).board.sessions?.s2?.ticket).toBe("t/1");
+  expect(foldBoard(line({ ...started, ticket: "" })).setAside).toHaveLength(1);
+  expect(foldBoard(line({ ...started, ticket: 5 })).setAside).toHaveLength(1);
+});

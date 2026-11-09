@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  BOARD,
   HOME,
   isPlainClick,
   type Place,
@@ -55,4 +56,11 @@ test("only a plain left click opens a place inside the page", () => {
 test("two places are the same when their addresses are", () => {
   expect(samePlace(card("a"), card("a"))).toBe(true);
   expect(samePlace(card("a"), HOME)).toBe(false);
+});
+
+test("the board is a place with its own address and its own JSON read", () => {
+  expect(pathOf(BOARD)).toBe("/board");
+  expect(placeOf("/board")).toEqual(BOARD);
+  expect(readPathOf(BOARD)).toBe("/api/board");
+  expect(startPlace("/board", "stored")).toEqual({ place: BOARD, restored: false });
 });

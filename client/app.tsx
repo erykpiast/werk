@@ -11,6 +11,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { BoardView } from "../server/board/view";
+import { Board } from "./board/board";
+import { loadBoard } from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
 import { Offline } from "./cards/offline";
@@ -30,6 +33,8 @@ export type AppProps = {
   initial: { place: Place; restored: boolean };
   /** Reads the HTML of a place from the server. */
   load: (place: Place) => Promise<Read>;
+  /** Reads the board from the server. Without it the page reads its own server. */
+  loadBoard?: () => Promise<BoardView>;
   /** Reads the header index from the server. */
   loadIndex: () => Promise<HeaderIndex>;
   /** Opens the live channel and returns the function that closes it. */
@@ -66,6 +71,8 @@ export function App(props: AppProps) {
   // The hosts of the card actions island in the HTML that the server rendered.
   const [hosts, setHosts] = useState<HTMLElement[]>([]);
   const indexReads = useRef(0);
+  // Changes on each signal that the board log grew, and on each connect; the board reads again.
+  const [boardTick, setBoardTick] = useState(0);
   // A view with no card in its address keeps the last card named.
   const lastCard = useRef<string | undefined>(undefined);
   if (place.kind === "card") lastCard.current = place.id;
@@ -77,7 +84,8 @@ export function App(props: AppProps) {
   const bus = useRef<ChatBus>(undefined as never);
   bus.current ??= makeChatBus();
   // Until the read of this place lands, the view is a placeholder, never a blank.
-  const loading = html === "" || drawn !== pathOf(place);
+  const onBoard = place.kind === "board";
+  const loading = !onBoard && (html === "" || drawn !== pathOf(place));
   const api = useMemo(() => props.chat ?? httpChatApi(tokenOf(document)), [props.chat]);
   const session = props.session ?? window.sessionStorage;
 
@@ -128,13 +136,14 @@ export function App(props: AppProps) {
   );
 
   useEffect(() => {
-    void reader.read(place);
+    // The board reads its own data, as JSON; the reader only reads the HTML views.
+    if (place.kind !== "board") void reader.read(place);
     readIndex();
   }, [place, reader, readIndex]);
 
   useEffect(() => {
     const again = () => {
-      void reader.read(placeRef.current);
+      if (placeRef.current.kind !== "board") void reader.read(placeRef.current);
       readIndex();
     };
     return latest.current.connect({
@@ -142,9 +151,11 @@ export function App(props: AppProps) {
       onConnect: () => {
         setOffline(false);
         again();
+        setBoardTick((n) => n + 1);
         bus.current.emit({ type: "connect" });
       },
       onChange: again,
+      onBoardChange: () => setBoardTick((n) => n + 1),
       onReload: () => {
         // The reload loses the page, so the composer draft goes to the tab's storage first.
         const { project, session: store } = latest.current;
@@ -168,7 +179,7 @@ export function App(props: AppProps) {
       go(done.parent === undefined ? { ...HOME } : { kind: "card", id: done.parent });
       return;
     }
-    void reader.read(placeRef.current);
+    if (placeRef.current.kind !== "board") void reader.read(placeRef.current);
     readIndex();
   }
 
@@ -272,7 +283,11 @@ export function App(props: AppProps) {
           </div>
         </header>
         {offline ? <Offline /> : null}
-        {loading ? (
+        {onBoard ? (
+          <main ref={slot} data-slot="view" className="view p-4">
+            <Board load={props.loadBoard ?? loadBoard} tick={boardTick} />
+          </main>
+        ) : loading ? (
           <main ref={slot} data-slot="view" className="view p-4">
             <CardLoading />
           </main>

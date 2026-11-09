@@ -1,0 +1,19 @@
+{"type": "ticket_planned", "id": "fx/1", "title": "A merged ticket"}
+{"type": "ticket_planned", "id": "fx/2", "title": "A ticket in the merge queue"}
+{"type": "ticket_planned", "id": "fx/3", "title": "A ticket with a live builder"}
+{"type": "ticket_planned", "id": "fx/4", "title": "A ticket whose builder died"}
+{"type": "ticket_planned", "id": "fx/5", "title": "A ticket that is ready"}
+{"type": "ticket_planned", "id": "fx/6", "title": "A ticket that waits on another"}
+{"type": "ticket_planned", "id": "fx/7", "title": "An archived ticket"}
+{"type": "ticket_planned", "id": "fx/8", "title": "A ticket with a very long title that cannot fit inside one card of the board, so the card cuts it with an ellipsis and keeps the rest in its title attribute"}
+{"type": "ticket_planned", "id": "fx/9", "title": "A ticket for the move test"}
+{"type": "ticket_moved", "id": "fx/1", "to": "building"}
+{"type": "ticket_moved", "id": "fx/1", "to": "merging"}
+{"type": "ticket_moved", "id": "fx/2", "to": "building"}
+{"type": "ticket_moved", "id": "fx/2", "to": "merging"}
+{"type": "ticket_moved", "id": "fx/1", "to": "done"}
+{"type": "ticket_moved", "id": "fx/3", "to": "building"}
+{"type": "ticket_moved", "id": "fx/4", "to": "building"}
+{"type": "ticket_moved", "id": "fx/6", "to": "blocked", "reason": "waits on fx/5, which is not merged yet"}
+{"type": "ticket_archived", "id": "fx/7"}
+{"type": "session_started", "session": "fx-dead", "pid": 2147483646, "log": "sessions/fx-dead.jsonl", "ticket": "fx/4"}
