@@ -88,12 +88,12 @@ export function SubtreeRunControls({
       <span data-part="run-state" className="min-w-0 break-words text-muted">
         {runLine(state)}
       </span>
-      {state.digest !== undefined && state.run.state !== "running" ? (
+      {state.digest !== undefined && state.run.state !== "running" && onOpenDigest !== undefined ? (
         <button
           type="button"
           data-part="digest-link"
           className="text-link underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => onOpenDigest?.(state.digest?.run ?? "")}
+          onClick={() => onOpenDigest(state.digest?.run ?? "")}
         >
           Digest
         </button>
