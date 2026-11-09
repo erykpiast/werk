@@ -130,3 +130,7 @@ server/pipeline/steps.ts
 server/pipeline/held-out.ts
 server/pipeline/add-only-merge.ts
 server/pipeline/grade.ts
+server/pipeline/scheduler.ts
+server/board/events/run-started.ts
+server/board/events/run-ended.ts
+server/board/events/ticket-merged.ts

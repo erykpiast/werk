@@ -18,7 +18,7 @@ describe("foldBoard", () => {
   test("passes over an unknown type and sets aside a broken line with its number", () => {
     const text = [
       line({ type: "target_set", path: "/a" }),
-      line({ type: "run_started", id: "t1" }),
+      line({ type: "run_paused", id: "t1" }),
       line({ type: "target_set", path: "relative" }),
       "not json",
       "[1]",

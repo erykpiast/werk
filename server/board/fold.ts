@@ -32,6 +32,8 @@ export type BoardState = {
   sessions?: Record<string, { pid: number; log: string; ended: boolean; ticket?: string }>;
   /** Every build by id, with its ticket, retry cap, passes and end. See #build-ticket. */
   builds?: Record<string, BoardBuild>;
+  /** Every run of the merge loop by id, with its subtree, its process and its end. See #build-merge. */
+  runs?: Record<string, BoardRun>;
   /** Every pass record of every build, in the order recorded. See #build-failure-record. */
   passLog?: BoardPass[];
   /** Every builder decision of the run, in the order recorded. See #build-agent-decisions. */
@@ -44,6 +46,13 @@ export type BoardState = {
   questions?: BoardQuestion[];
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
+};
+
+/** One run of the merge loop: the process that holds it, and how it ended. Absent while it runs. */
+export type BoardRun = {
+  subtree: string;
+  pid: number;
+  ended?: string;
 };
 
 /** One recorded pass as the cap counter reads it. */
@@ -115,8 +124,10 @@ export type BoardBuild = {
   cap: number;
   /** The number of passes recorded so far. */
   passes: number;
-  /** How the build ended: green, capped, broken or archived. Absent while it runs. */
+  /** How the build ended: green, capped, broken, archived or died. Absent while it runs. */
   ended?: string;
+  /** Why the build ended; absent while it runs. */
+  reason?: string;
   /** The latest grade of the build, kept from the pass that got it. See #build-findings-ledger. */
   grade?: BoardGrade;
 };

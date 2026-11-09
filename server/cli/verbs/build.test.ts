@@ -18,6 +18,7 @@ import { loadBoardEventTypes } from "../../board/load-events";
 import { openBoard } from "../../board/store";
 import { foldLog } from "../../map/fold";
 import { loadEventTypes } from "../../map/load-events";
+import { recoverDeadBuilds } from "../../pipeline/dead-builds";
 import { freshenSteps } from "../../pipeline/step-author";
 
 const project = freshProject();
@@ -570,6 +571,50 @@ describe("an archive ends the build", () => {
     expect(messages).toHaveLength(2);
     expect(messages[1].text).toContain("Nothing is done yet");
     expect(await column()).toBe("merging");
+  });
+});
+
+describe("a build whose process died", () => {
+  const buildsOf = () =>
+    foldBoard(boardText()).board.builds as Record<string, { pid: number; ended?: string }>;
+
+  test("a killed build is restarted under its build id, and the brief names the death", async () => {
+    await setUp();
+    builder([[{ sleep: 60000 }]]);
+    const proc = startBuild();
+    await until(() => boardText().includes("session_started"));
+    proc.kill("SIGKILL");
+    await proc.exited;
+    // The script is read at each launch: the fresh pass gets a builder that finishes the work.
+    builder([reply(edit("ok.txt", "yes\n"))]);
+    const dir = join(project.dir, ".werk");
+    const [id] = Object.keys(buildsOf());
+    expect(await recoverDeadBuilds(dir)).toEqual([id as string]);
+    await until(() => boardText().split("build_ended").length > 2);
+    const text = boardText();
+    expect(text.split('"type":"build_started"')).toHaveLength(3);
+    expect(text).toContain('"result":"died"');
+    const folded = foldBoard(text);
+    expect(folded.setAside).toEqual([]);
+    expect(Object.keys(folded.board.builds ?? {})).toEqual([id as string]);
+    expect(folded.board.builds?.[id as string]).toMatchObject({ ended: "green", cap: 5 });
+    const [dead, fresh] = folded.board.passLog ?? [];
+    expect(dead).toMatchObject({ result: "red", class: "dead" });
+    expect(fresh).toMatchObject({ result: "green", pass: 2 });
+    const messages = launches().filter((l) => l.type === "message" && l.role === "builder");
+    expect(messages.at(-1)?.text).toContain("process of the earlier build died");
+    expect(await column()).toBe("merging");
+  });
+
+  test("a build whose process is alive is not touched at server start", async () => {
+    await setUp();
+    builder([[{ sleep: 60000 }]]);
+    const proc = startBuild();
+    await until(() => boardText().includes("session_started"));
+    expect(await recoverDeadBuilds(join(project.dir, ".werk"))).toEqual([]);
+    expect(Object.values(buildsOf())[0]?.ended).toBeUndefined();
+    proc.kill("SIGKILL");
+    await proc.exited;
   });
 });
 

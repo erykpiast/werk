@@ -1,0 +1,285 @@
+// The named behaviours of the run verb, at the command line with the scripted fake agent.
+// See #how-pipeline-seam, #build-merge, #build-parallel and #build-stuck-park.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { freshProject } from "../../../test/project";
+import { type BoardState, foldBoard } from "../../board/fold";
+import { loadBoardEventTypes } from "../../board/load-events";
+import { openBoard } from "../../board/store";
+import { loadEventTypes } from "../../map/load-events";
+
+const project = freshProject();
+const mainFile = join(import.meta.dirname, "..", "main.ts");
+let target: string;
+let script: string;
+let work: string;
+
+const ticketText = (
+  opts: { touches?: string; blockedBy?: string; check?: string } = {},
+) => `title: A ticket
+cites: a
+blocked_by: ${opts.blockedBy ?? ""}
+stories: 1
+touches: ${opts.touches ?? ""}
+
+## What to build
+
+Make a text file exist.
+
+## Acceptance criteria
+
+- [ ] A text file exists.
+
+## Checks
+
+- \`make ${opts.check ?? "test"}\`
+`;
+
+const git = (cwd: string, ...args: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString();
+};
+
+const result = {
+  type: "result",
+  total_cost_usd: 0.1,
+  usage: { input_tokens: 1, output_tokens: 1 },
+};
+const reply = (...steps: object[]) => [...steps, { event: result }];
+const verdict = (line: string, score: number) => ({ line, score, gap: "" });
+const judged = (payload: object) => [{ event: { ...result, result: JSON.stringify(payload) } }];
+const many = <T>(item: T) => Array.from({ length: 12 }, () => item);
+
+/** A builder that makes a text file named for its own worktree, so two builds never add the same file. */
+const makesFile = reply({ run: { command: 'touch "$(basename "$PWD").txt"' } });
+
+function agents(builderReply: object[]) {
+  writeFileSync(
+    script,
+    JSON.stringify({
+      roles: {
+        builder: { replies: many(builderReply) },
+        grader: { replies: many(judged({ verdicts: [verdict("c1", 4), verdict("scope", 5)] })) },
+        reviewer: { replies: many(judged({ findings: [] })) },
+      },
+    }),
+  );
+}
+
+beforeEach(async () => {
+  await loadBoardEventTypes();
+  await loadEventTypes();
+  work = realpathSync(mkdtempSync(join(tmpdir(), "werk-run-test-")));
+  target = join(work, "target");
+  mkdirSync(target);
+  script = join(work, "script.json");
+  git(target, "init", "--quiet", "-b", "main");
+  writeFileSync(
+    join(target, "Makefile"),
+    "test:\n\t@ls *.txt >/dev/null 2>&1 || (echo NOT_OK_YET; exit 1)\nstuck:\n\t@echo STUCK; exit 1\n",
+  );
+  git(target, "add", "-A");
+  git(target, "commit", "--quiet", "-m", "base");
+  process.env.WERK_AGENT_SCRIPT = script;
+  process.env.WERK_GIT_PAUSE_MS = "1";
+});
+afterEach(() => {
+  delete process.env.WERK_AGENT_SCRIPT;
+  delete process.env.WERK_GIT_PAUSE_MS;
+  delete process.env.WERK_BUILD_PARALLEL;
+  rmSync(work, { recursive: true, force: true });
+});
+
+type Planned = { n: number; text: string; blockedBy?: number[] };
+
+async function setUp(tickets: Planned[]) {
+  const dir = join(project.dir, ".werk");
+  const board = await openBoard(dir);
+  board.write([{ type: "target_set", path: target }]);
+  const folder = join(dir, "plans", "app", "tickets");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(dir, "plans", "app", "spec.md"),
+    "## User stories\n\n1. As a person, I want it\n",
+  );
+  for (const t of tickets) {
+    const blockers = (t.blockedBy ?? []).map((b) => `app/${b}`);
+    board.write([
+      { type: "ticket_planned", id: `app/${t.n}`, title: "A ticket", blocked_by: blockers },
+      ...(blockers.length === 0
+        ? []
+        : [
+            {
+              type: "ticket_moved",
+              id: `app/${t.n}`,
+              to: "blocked",
+              reason: `waits on ${blockers.join(", ")}`,
+            },
+          ]),
+    ]);
+    writeFileSync(join(folder, `0${t.n}-ticket.md`), t.text);
+  }
+  return board;
+}
+
+const folded = async () => (await openBoard(join(project.dir, ".werk"))).read().board;
+const column = async (id: string) => (await folded()).tickets.get(id)?.column;
+const merged = () => git(target, "branch", "--merged", "main", "--list", "werk-ticket/*");
+const events = () =>
+  readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+
+describe("run", () => {
+  test("a project with no target, or a subtree with no ticket, refuses and writes no run", async () => {
+    const board = await setUp([]);
+    expect(project.run(["run", "app"]).err).toContain("no ticket of app");
+    const dir = join(project.dir, ".werk");
+    const bare = await openBoard(dir);
+    expect(bare.read().board.runs).toBeUndefined();
+    expect(readFileSync(board.path, "utf8")).not.toContain("run_started");
+  });
+
+  test("two independent tickets with passing builders both end done on the main line", async () => {
+    await setUp([
+      { n: 1, text: ticketText({ touches: "alpha" }) },
+      { n: 2, text: ticketText({ touches: "beta" }) },
+    ]);
+    agents(makesFile);
+    const run = project.run(["run", "app"]);
+    expect(run.err).toBe("");
+    expect(run.code).toBe(0);
+    expect(await column("app/1")).toBe("done");
+    expect(await column("app/2")).toBe("done");
+    expect(merged()).toContain("werk-ticket/app/1");
+    expect(merged()).toContain("werk-ticket/app/2");
+    expect(git(target, "ls-files", "--", "*.txt").trim().split("\n")).toHaveLength(2);
+    const log = events();
+    expect(log.filter((e) => e.type === "ticket_merged")).toHaveLength(2);
+    expect(
+      foldBoard(readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")).setAside,
+    ).toEqual([]);
+  });
+
+  test("the run started event names the run's process and stamp, and the run ended event its end", async () => {
+    await setUp([{ n: 1, text: ticketText() }]);
+    agents(makesFile);
+    const proc = Bun.spawn([process.execPath, mainFile, "run", "app"], {
+      cwd: project.dir,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await proc.exited).toBe(0);
+    const started = events().find((e) => e.type === "run_started") as Record<string, unknown>;
+    expect(started.pid).toBe(proc.pid);
+    expect(started.subtree).toBe("app");
+    expect((started.stamp as { commit: string }).commit).not.toBe("");
+    const ended = events().find((e) => e.type === "run_ended");
+    expect(ended).toMatchObject({ run: started.run, how: "finished" });
+  });
+
+  test("a ticket whose builder never goes green parks, its dependant waits, an independent one merges", async () => {
+    await setUp([
+      { n: 1, text: ticketText({ check: "stuck", touches: "one" }) },
+      { n: 2, text: ticketText({ touches: "two" }), blockedBy: [1] },
+      { n: 3, text: ticketText({ touches: "three" }) },
+    ]);
+    agents(makesFile);
+    const run = project.run(["run", "app", "--cap", "1"]);
+    expect(run.code).toBe(1);
+    const board = await folded();
+    expect(board.tickets.get("app/1")).toMatchObject({ column: "blocked" });
+    expect(board.tickets.get("app/1")?.reason).toStartWith("stuck:");
+    expect(await column("app/2")).toBe("blocked");
+    expect(await column("app/3")).toBe("done");
+    expect(run.out).toContain("parked: app/1");
+    expect(run.out).toContain("waiting on a parked ticket: app/2");
+    const endedStuck = events().find((e) => e.type === "run_ended") as Record<string, unknown>;
+    expect((endedStuck.parked as { id: string }[]).map((p) => p.id)).toEqual(["app/1"]);
+    expect(endedStuck.waiting).toEqual(["app/2"]);
+    expect(merged()).toContain("werk-ticket/app/3");
+    expect(merged()).not.toContain("werk-ticket/app/1");
+  });
+
+  test("a blocked ticket goes to ready when its blocker has merged, and then builds", async () => {
+    await setUp([
+      { n: 1, text: ticketText({ touches: "one" }) },
+      { n: 2, text: ticketText({ touches: "two" }), blockedBy: [1] },
+    ]);
+    agents(makesFile);
+    expect(project.run(["run", "app"]).code).toBe(0);
+    expect(await column("app/2")).toBe("done");
+    const log = events();
+    const releases = log.filter(
+      (e) => e.type === "ticket_moved" && e.id === "app/2" && e.to === "ready",
+    );
+    expect(releases).toHaveLength(1);
+  });
+
+  test("a main line moved by hand during a merge is not overwritten, and the ticket goes back to building", async () => {
+    writeFileSync(
+      join(target, "Makefile"),
+      [
+        "test:",
+        "\t@ls *.txt >/dev/null 2>&1 || (echo NOT_OK_YET; exit 1)",
+        // Only the check inside the temporary merge worktree moves the main line, once.
+        `\t@case "$$(basename "$$PWD")" in werk-heldout-*) if [ ! -f ${work}/moved ]; then touch ${work}/moved; git -c user.name=t -c user.email=t@t -C ${target} commit --quiet --allow-empty -m by-hand; fi;; esac`,
+        "",
+      ].join("\n"),
+    );
+    git(target, "commit", "--quiet", "-am", "make test move the main line once");
+    await setUp([{ n: 1, text: ticketText() }]);
+    agents(makesFile);
+    const run = project.run(["run", "app"]);
+    expect(run.err).toBe("");
+    const back = events().filter((e) => e.type === "ticket_moved" && e.to === "building");
+    expect(back.some((e) => String(e.reason).includes("main line moved"))).toBe(true);
+    expect(git(target, "log", "--format=%s", "main")).toContain("by-hand");
+    expect(await column("app/1")).toBe("done");
+  });
+
+  test("a loop stopped by a signal leaves nothing in building or merging, and the next run builds that ticket first", async () => {
+    process.env.WERK_BUILD_PARALLEL = "1";
+    await setUp([
+      { n: 1, text: ticketText({ touches: "one" }) },
+      { n: 2, text: ticketText({ touches: "two" }) },
+    ]);
+    agents([{ sleep: 60000 }]);
+    const proc = Bun.spawn([process.execPath, mainFile, "run", "app"], {
+      cwd: project.dir,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const until = async (ok: (b: BoardState) => boolean) => {
+      for (let i = 0; i < 300; i += 1) {
+        if (ok(await folded())) return;
+        await Bun.sleep(50);
+      }
+      throw new Error("the board never reached the state");
+    };
+    await until((b) => b.tickets.get("app/1")?.column === "building" && b.sessions !== undefined);
+    proc.kill("SIGTERM");
+    await proc.exited;
+
+    const after = await folded();
+    for (const ticket of after.tickets.values()) {
+      expect(["building", "merging"]).not.toContain(ticket.column);
+    }
+    expect(after.tickets.get("app/1")?.reason).toStartWith("run stopped:");
+    expect(Object.values(after.runs ?? {})[0]?.ended).toBe("stopped");
+
+    // Put the stopped ticket behind the other, so only its stop reason can send it first.
+    const board = await openBoard(join(project.dir, ".werk"));
+    board.write([{ type: "ticket_reordered", id: "app/2", position: 0 }]);
+    agents(makesFile);
+    expect(project.run(["run", "app"]).code).toBe(0);
+    const starts = events().filter((e) => e.type === "build_started");
+    expect(starts[1]?.id).toBe("app/1");
+    expect(await column("app/1")).toBe("done");
+    expect(await column("app/2")).toBe("done");
+  });
+});
