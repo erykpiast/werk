@@ -361,4 +361,60 @@ describe("the budget, the watchdog and the main line", () => {
     expect(board.tickets.get("app/1")?.reason).toStartWith("stuck:");
     expect(result.parked.map((p) => p.id)).toEqual(["app/1"]);
   });
+
+  test("a run that ends with a proposed card launches one review that lists it, and the digest prints its groups", async () => {
+    for (const id of ["a", "b"]) {
+      await project.call(["add", id, "--title", id.toUpperCase()]);
+      await project.call(["who", id, "me"]);
+      await project.call(["kill", id, "--form", "revisit"]);
+      await project.call(["status", id, "decided"]);
+      await project.call(["accept", id, "--actor", "you"]);
+    }
+    const board = await setUp([{ n: 1, text: ticketText() }]);
+    board.write([
+      {
+        type: "decision_recorded",
+        id: "app/1",
+        question: "Q?",
+        options: [{ label: "Lose", why: "worse" }, { label: "Win" }],
+        chosen: 1,
+        rule: "Win.",
+        why: "Safer.",
+        review: "A ticket needs more.",
+        refines: "a",
+        basis: [{ card: "b", why: "takes B's shape" }],
+      },
+    ]);
+    const groups = [
+      { theme: "Wins", cards: [{ id: "app-1-d1", sentence: "Fine.", action: "kept" }] },
+    ];
+    const text = JSON.stringify({ groups });
+    writeFileSync(
+      script,
+      JSON.stringify({
+        roles: {
+          builder: { replies: many(makesFile) },
+          grader: { replies: many(judged({ verdicts: [verdict("c1", 4), verdict("scope", 5)] })) },
+          reviewer: { replies: many(judged({ findings: [] })) },
+          "run-review": { replies: [[{ event: { ...result, result: text } }]] },
+        },
+      }),
+    );
+    const run = project.run(["run", "app"]);
+    expect(run.out).toContain("Wins:");
+    expect(run.out).toContain("#app-1-d1 (kept): Fine.");
+    const launched = readFileSync(`${script}.launches.jsonl`, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { type: string; role: string });
+    expect(launched.filter((l) => l.type === "launch" && l.role === "run-review")).toHaveLength(1);
+    expect(readFileSync(`${script}.launches.jsonl`, "utf8")).toContain("#app-1-d1 — Win.");
+  });
+
+  test("a run with no proposed card starts no review", async () => {
+    await setUp([{ n: 1, text: ticketText() }]);
+    agents(makesFile);
+    expect(project.run(["run", "app"]).code).toBe(0);
+    expect(readFileSync(`${script}.launches.jsonl`, "utf8")).not.toContain("run-review");
+  });
 });

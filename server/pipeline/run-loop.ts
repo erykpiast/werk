@@ -19,6 +19,8 @@ import { HEALTH_POLL_MS, isHealthy, type MachineFacts } from "./machine-health";
 import { mergeTicket } from "./merge-queue";
 import { endedOutsideCode, OUTSIDE_LIMIT } from "./outside-code";
 import { budgetReason, budgetSpent, spentOnFinished } from "./run-budget";
+import type { ReviewGroup } from "./run-review";
+import { reviewRun } from "./run-review-run";
 import { type SchedTicket, schedule } from "./scheduler";
 import { takeStamp } from "./stamp";
 import { branchOf, releaseTicketWorktrees } from "./worktree";
@@ -65,6 +67,8 @@ export type RunResult = {
   unbuilt: string[];
   /** Why the run's decisions did not all become proposed cards, when a decision was refused. */
   proposalError?: string;
+  /** The run review's cards in thematic groups, for the digest. See #build-run-review. */
+  review?: ReviewGroup[];
 };
 
 export type RunHandle = {
@@ -453,10 +457,18 @@ async function runLoop(
 
   // Each decision of the run becomes a proposed card now that the run has ended. See #build-decision-card.
   let proposalError: string | undefined;
+  let proposed: string[] = [];
   try {
-    await proposeDecisions(map, (ticket) => ticket.startsWith(prefix));
+    proposed = await proposeDecisions(map, (ticket) => ticket.startsWith(prefix));
   } catch (error) {
     proposalError = (error as Error).message;
+  }
+  // Before G2 opens, a review agent reworks the proposed cards. A review that breaks never fails the run.
+  let review: ReviewGroup[] | undefined;
+  try {
+    review = (await reviewRun(map, run, proposed))?.groups;
+  } catch {
+    review = undefined;
   }
   const { parked, waiting, unbuilt } = digest();
   return {
@@ -468,5 +480,6 @@ async function runLoop(
     waiting,
     unbuilt,
     ...(proposalError ? { proposalError } : {}),
+    ...(review ? { review } : {}),
   };
 }
