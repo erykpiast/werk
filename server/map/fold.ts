@@ -150,7 +150,12 @@ export type MapState = {
   outBy: Map<string, string>;
   /** The links with an end out. They go live again when both ends are in. */
   outLinks: Link[];
+  /** The card obligations of builds, by id. No card shows one. */
+  obligations?: Record<string, Obligation>;
 };
+
+/** A card obligation: what one build owes the map. It belongs to no card. See #build-card-obligation. */
+export type Obligation = { build: string; ticket: string; cards: string[] };
 
 export type EventType = {
   type: string;
