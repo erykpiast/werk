@@ -84,3 +84,10 @@ test("a pass that fails later with a masked red is inherited", () => {
   expect(classify({ red: ["grade:c1"], masked: true, judge: true }).class).toBe("inherited");
   expect(classify({ red: ["grade:c1"], judge: true }).class).toBe("judge");
 });
+
+import { expect as expectNoProcesses, test as testNoProcesses } from "bun:test";
+import { namesResourceError as namesNoProcesses } from "./failure-class";
+
+testNoProcesses("a no processes left message is an exhausted machine", () => {
+  expectNoProcesses(namesNoProcesses("sh: fork: no processes left")).toBe(true);
+});

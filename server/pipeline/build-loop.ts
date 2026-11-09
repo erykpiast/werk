@@ -13,7 +13,7 @@ import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
-import { CAUSE_INFRA } from "./check-verdict";
+import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
 import {
@@ -313,8 +313,12 @@ async function runBuilderLoop(
       const masked: string[] = [];
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
-        recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
-        if (archived || isArchived()) return stopped(commit.commit);
+        const ids = { run: buildId, stepId: `${buildId}-p${passes}-${target}` };
+        if (archived || isArchived()) {
+          recordCheck(pipeline, ids, outcome);
+          return stopped(commit.commit);
+        }
+        if (outcome.result !== "red") recordCheck(pipeline, ids, outcome);
         if (outcome.result === "red") {
           const infra = outcome.cause === CAUSE_INFRA;
           // A red that stays red is read against the same check on the base commit.
@@ -324,17 +328,24 @@ async function runBuilderLoop(
               check: target,
               log: pipeline,
             }).catch(() => undefined);
-            if (archived || isArchived()) return stopped(commit.commit);
+            if (archived || isArchived()) {
+              recordCheck(pipeline, ids, outcome);
+              return stopped(commit.commit);
+            }
             if (base) {
               const compared = compareToBase(outcome.output, base);
               if (compared.kind === "masked") {
+                // The check counts as green against the baseline, and the log says so.
+                recordCheck(pipeline, ids, { ...outcome, result: "green", cause: CAUSE_BASELINE });
                 masked.push(...compared.tests);
                 continue;
               }
+              recordCheck(pipeline, ids, outcome);
               red = { target, output: outcome.output, infra, baseRed: compared.baseRed };
               break;
             }
           }
+          recordCheck(pipeline, ids, outcome);
           red = { target, output: outcome.output, infra };
           break;
         }

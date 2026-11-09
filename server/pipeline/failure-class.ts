@@ -40,6 +40,8 @@ const RESOURCE_ERRORS = [
   /\bout of memory\b/i,
   /cannot fork/i,
   /fork failed/i,
+  /no processes/i,
+  /fork: .*(retry|unavailable)/i,
 ];
 
 export function namesResourceError(output: string): boolean {

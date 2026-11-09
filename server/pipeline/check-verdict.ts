@@ -5,6 +5,8 @@ import { type PortRange, portEnv } from "./ports";
 /** The cause of a green check whose first run was red. */
 export const CAUSE_FLAKY = "flaky";
 /** The cause of a check that could not judge the code. */
+/** The cause of a red check whose red tests are all red on the base commit too. */
+export const CAUSE_BASELINE = "baseline";
 export const CAUSE_INFRA = "infra";
 /** The cause of a red check that nothing has classified yet: the failure record sets it later. */
 export const CAUSE_UNCLASSIFIED = "unclassified";
@@ -55,7 +57,7 @@ export function judgeAttempt(attempt: Attempt): Judgement {
 export type Verdict = {
   result: "green" | "red";
   /** Absent on a plain green and on a red that no one classified as flaky or infrastructure. */
-  cause?: typeof CAUSE_FLAKY | typeof CAUSE_INFRA;
+  cause?: typeof CAUSE_FLAKY | typeof CAUSE_INFRA | typeof CAUSE_BASELINE;
 };
 
 /**
