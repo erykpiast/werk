@@ -128,3 +128,4 @@ server/board/events/build-ended.ts
 server/map/events/obligation-opened.ts
 server/pipeline/steps.ts
 server/pipeline/held-out.ts
+server/pipeline/add-only-merge.ts

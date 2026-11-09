@@ -14,6 +14,7 @@ import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { takeStamp } from "./stamp";
 import { authorSteps } from "./step-author";
+import { mergeTip } from "./tip-in";
 import { commitPass, openWorktree, removeWorktree } from "./worktree";
 
 export type BuildRequest = {
@@ -38,6 +39,9 @@ function archivePollMs(): number {
   const set = Number(process.env.WERK_ARCHIVE_POLL_MS);
   return Number.isFinite(set) && set > 0 ? set : 1000;
 }
+
+/** A ticket whose merge of the tip conflicts this many times in a row stops. See #build-conflict. */
+const MERGE_CONFLICT_LIMIT = 10;
 
 const ARCHIVED: Omit<BuildOutcome, "passes"> = {
   result: "archived",
@@ -108,6 +112,9 @@ async function runBuilderLoop(
   };
   let failure: string | undefined;
   let passes = 0;
+  // Red passes that cost the cap, and merges of the tip that conflicted in a row. See #build-conflict.
+  let counted = 0;
+  let conflicts = 0;
   // The step author starts beside the first builder pass. Its steps stay in the store, out of the brief.
   const startFolded = map.read().map;
   let authorLive: { stop: () => void } | undefined;
@@ -190,6 +197,36 @@ async function runBuilderLoop(
       if (!commit.ok)
         return { result: "broken", reason: commit.reason, branch: worktree.branch, passes };
 
+      // The main line's tip goes in before any check, so the checks see the merged tree.
+      const tip = await mergeTip(worktree);
+      if (tip.kind === "broken") {
+        return { result: "broken", reason: tip.reason, branch: worktree.branch, passes };
+      }
+      if (tip.kind === "conflict") {
+        conflicts += 1;
+        board.write([
+          {
+            type: "pass_recorded",
+            build: buildId,
+            pass: passes,
+            result: "red",
+            commit: commit.commit,
+            at: new Date().toISOString(),
+          },
+        ]);
+        failure = failureText("the merge of the main line's tip conflicted", tip.output);
+        if (conflicts >= MERGE_CONFLICT_LIMIT) {
+          return {
+            result: "capped",
+            reason: `the merge conflicted ${conflicts} times in a row; conflicted files: ${tip.files.join(", ")}`,
+            branch: worktree.branch,
+            passes,
+          };
+        }
+        continue;
+      }
+      conflicts = 0;
+
       // The loop's own run of the checks is the verdict, whatever the agent claims.
       let red: { target: string; output: string } | undefined;
       for (const target of checks) {
@@ -216,10 +253,11 @@ async function runBuilderLoop(
         return { result: "green", reason: "the checks are green", branch: worktree.branch, passes };
       }
       failure = failureText(`make ${red.target} failed`, red.output);
-      if (passes >= request.cap) {
+      counted += 1;
+      if (counted >= request.cap) {
         return {
           result: "capped",
-          reason: `the checks are still red after ${passes} red passes, the retry cap (${request.cap}); last failure: make ${red.target}`,
+          reason: `the checks are still red after ${counted} red passes, the retry cap (${request.cap}); last failure: make ${red.target}`,
           branch: worktree.branch,
           passes,
         };
