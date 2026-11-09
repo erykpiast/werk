@@ -112,10 +112,19 @@ describe("restart", () => {
     const log = folded();
     const archived = log.filter((e) => e.type === "ticket_archived");
     expect(archived.map((e) => e.id)).toEqual(["sub/1", "sub/3"]);
-    expect(archived.every((e) => e.reason === "restart")).toBe(true);
+    expect(archived.every((e) => e.reason === "restart" && e.actor === "restart")).toBe(true);
     expect(log.some((e) => e.type === "run_started")).toBe(true);
     const planned = log.filter((e) => e.type === "ticket_planned").map((e) => e.id);
     expect(planned).toContain("sub/4");
     expect(log.filter((e) => e.type === "ticket_planned" && e.id === "sub/4")).toHaveLength(1);
+  });
+
+  test("a subtree the product does not have is reported as not found and changes nothing", () => {
+    setup();
+    const before = readFileSync(boardFile(), "utf8");
+    const r = run("restart", "sub/archive", "--confirm");
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("subtree sub/archive is not found");
+    expect(readFileSync(boardFile(), "utf8")).toBe(before);
   });
 });

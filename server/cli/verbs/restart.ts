@@ -34,6 +34,9 @@ register({
         "restart: no target is set; set one first with the target command, a run never guesses a location",
       );
     }
+    const known = [...folded.tickets.keys()].some((id) => id.startsWith(`${subtree}/`));
+    if (!map.nodes.has(subtree) && !known)
+      throw new Refused(`restart: subtree ${subtree} is not found`);
     const blocked = runGuard(folded, (id) => map.nodes.get(id)?.parent, subtree);
     if (blocked !== undefined) throw new Refused(`restart: ${blocked}`);
     const capText = call.flags.cap;
@@ -77,10 +80,10 @@ register({
           id: t.id,
           to: "ready",
           reason: REASON,
-          actor: call.actor,
+          actor: REASON,
         });
       }
-      events.push({ type: "ticket_archived", id: t.id, reason: REASON, actor: call.actor });
+      events.push({ type: "ticket_archived", id: t.id, reason: REASON, actor: REASON });
     }
     store.write(events);
 
