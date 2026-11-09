@@ -60,6 +60,7 @@ describe("ticket watch", () => {
     expect(marks()).toHaveLength(1);
     const [mark] = marks();
     expect(mark.reason).toContain("#sub retitled");
+    expect(mark.reason).toContain("Other words");
     expect(mark.seen.log).toBe(join(mapDir(), "log.jsonl"));
     expect(mark.seen.events).toBeGreaterThan(3);
     expect(mark.seen.cards).toBeGreaterThanOrEqual(2);

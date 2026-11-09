@@ -47,7 +47,12 @@ export function marksFor(
       Object.keys(ticket.marked).length === changed.length &&
       changed.every(({ card, kind }) => ticket.marked?.[card] === kind);
     if (same) continue;
-    const reason = `cited ${changed.map(({ card, kind }) => `#${card} ${kind}`).join(", ")}`;
+    const reason = `cited ${changed
+      .map(({ card, kind }) => {
+        const title = scan.titles?.get(card);
+        return kind === "retitled" && title ? `#${card} ${kind} to "${title}"` : `#${card} ${kind}`;
+      })
+      .join(", ")}`;
     marks.push({ id: ticket.id, changed, reason });
   }
   return marks;
