@@ -1,6 +1,6 @@
 // Ends a subtree's unfinished work and runs it again from its current ticket folder. See #agents-cli-restart,
 // #build-run-guard and #ui-build-resume. Without the confirm flag it only prints what it would end.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { processAlive } from "../../board/running";
 import { openBoard } from "../../board/store";
@@ -11,6 +11,7 @@ import { parallelSetting, startRun } from "../../pipeline/run-loop";
 import { cardVersions, versionOf } from "../../ticket/card-version";
 import { checkFolder, failureLines } from "../../ticket/folder-checks";
 import { placeEvents } from "../../ticket/place-plan";
+import { renumber } from "../../ticket/renumber";
 import { Refused, register } from "../registry";
 
 const DEFAULT_CAP = 5;
@@ -83,16 +84,32 @@ register({
     }
     store.write(events);
 
+    // Archived ids are never written again: every file that is not done moves to a number after the highest.
+    const tickets = join(plan, "tickets");
+    const numberOf = (id: string) => Number(id.slice(prefix.length));
+    const all = [...store.read().board.tickets.values()].filter((t) => t.id.startsWith(prefix));
+    const keep = new Set(all.filter((t) => t.column === "done").map((t) => numberOf(t.id)));
+    const after = Math.max(0, ...all.map((t) => numberOf(t.id)));
+    const files = readdirSync(tickets)
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => ({ name, text: readFileSync(join(tickets, name), "utf8") }));
+    for (const moved of renumber(files, keep, after)) {
+      rmSync(join(tickets, moved.from));
+      writeFileSync(join(tickets, moved.file.name), moved.file.text);
+    }
+    const again = checkFolder("restart", tickets, spec, map, subtree);
+    if (typeof again === "string") throw new Refused(again);
+
     const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
     const placed = placeEvents({
       subtree,
-      ...checks,
+      ...again,
       board: store.read().board,
       version: (card) => versionOf(versions, card),
       actor: call.actor,
     });
     store.write(placed.events);
-    for (const line of [...failureLines(checks), ...placed.report]) io.out(line);
+    for (const line of [...failureLines(again), ...placed.report]) io.out(line);
     io.out(`archived ${unfinished.length} ticket(s), cancelled ${builds.length} build(s)`);
 
     return driveRun(

@@ -114,5 +114,8 @@ describe("restart", () => {
     expect(archived.map((e) => e.id)).toEqual(["sub/1", "sub/3"]);
     expect(archived.every((e) => e.reason === "restart")).toBe(true);
     expect(log.some((e) => e.type === "run_started")).toBe(true);
+    const planned = log.filter((e) => e.type === "ticket_planned").map((e) => e.id);
+    expect(planned).toContain("sub/4");
+    expect(log.filter((e) => e.type === "ticket_planned" && e.id === "sub/4")).toHaveLength(1);
   });
 });
