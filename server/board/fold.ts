@@ -2,11 +2,30 @@
 // It holds no list of event types: each type module registers its own fold rule and write check.
 // A line of a type it does not know is passed over; a line that breaks a rule is set aside.
 import { type Event, parseLine, type SetAside } from "../map/fold";
+import type { Column } from "./ticket-moves";
+
+/** One ticket as the board log folds it. The ticket's text stays in its file. */
+export type BoardTicket = {
+  id: string;
+  title: string;
+  /** Ids of the tickets that block it. A ticket that is not done, or not on the board, is open. */
+  blockedBy: string[];
+  column: Column;
+  /** Why the ticket is in its column; empty when no move gave one. */
+  reason: string;
+  archived: boolean;
+  /** Position among the tickets, lowest first. */
+  rank: number;
+};
 
 /** The folded board. Every event type adds the facts it defines. */
 export type BoardState = {
   /** The project's target repository, an absolute path. The latest record wins. */
   target?: string;
+  /** Every builder session that started, by id. See #pipe-builder-running. */
+  sessions?: Record<string, { pid: number; log: string; ended: boolean }>;
+  /** Every ticket by id, in the order they were planned. */
+  tickets: Map<string, BoardTicket>;
 };
 
 export type BoardEventType = {
@@ -30,7 +49,7 @@ export function clearBoardEventTypes(): void {
 }
 
 export function emptyBoard(): BoardState {
-  return {};
+  return { tickets: new Map() };
 }
 
 /** Folds the whole log from its first line. */

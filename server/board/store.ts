@@ -2,6 +2,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Event } from "../map/fold";
+import { tagSession } from "../map/session-tag";
 import { WriteRefused } from "../map/store";
 import { type BoardFolded, foldBoard, planBoardWrite } from "./fold";
 import { loadBoardEventTypes } from "./load-events";
@@ -25,6 +26,7 @@ export async function openBoard(mapDir: string): Promise<BoardStore> {
     path,
     read: () => foldBoard(text()),
     write(events) {
+      events = tagSession(events, process.env.WERK_SESSION);
       const current = text();
       const plan = planBoardWrite(current, events);
       if (!plan.ok) throw new WriteRefused(plan.rule);

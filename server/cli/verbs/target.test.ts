@@ -96,7 +96,7 @@ describe("target", () => {
     const a = repo("main", true);
     Bun.write(
       boardPath(),
-      `{"type":"ticket_moved","id":"t"}\n{"type":"target_set","path":"rel"}\n{"type":"target_set","path":"${a}"}\n`,
+      `{"type":"run_started","id":"t"}\n{"type":"target_set","path":"rel"}\n{"type":"target_set","path":"${a}"}\n`,
     );
     const r = project.run(["target"]);
     expect(r.code).toBe(0);
