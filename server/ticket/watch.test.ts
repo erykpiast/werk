@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshProject } from "../../test/project";
-import { runTicketWatch } from "./watch";
+import { openBoard } from "../board/store";
+import { loadEventTypes } from "../map/load-events";
+import { scanLog } from "./card-version";
+import { marksFor, runTicketWatch } from "./watch";
 
 const project = freshProject();
 const run = (...argv: string[]) => project.run(argv);
@@ -57,6 +60,7 @@ describe("ticket watch", () => {
     expect(marks()).toHaveLength(1);
     const [mark] = marks();
     expect(mark.reason).toContain("#sub retitled");
+    expect(mark.reason).toContain("Other words");
     expect(mark.seen.log).toBe(join(mapDir(), "log.jsonl"));
     expect(mark.seen.events).toBeGreaterThan(3);
     expect(mark.seen.cards).toBeGreaterThanOrEqual(2);
@@ -79,6 +83,45 @@ describe("ticket watch", () => {
     const r = run("ticket", "move", "sub/1", "--to", "ready", "--reason", "fine");
     expect(r.code).not.toBe(0);
     expect(run("ticket", "list").out).toContain("sub/1  blocked");
+  });
+
+  const startRun = async (subtree: string) => {
+    await loadEventTypes();
+    const store = await openBoard(mapDir());
+    store.write([
+      { type: "run_started", run: "r1", subtree, pid: process.pid, stamp: { commit: "abc" } },
+    ]);
+    return store;
+  };
+
+  test("a retitle during a run in progress moves no ticket, and the first growth after the run blocks it", async () => {
+    planned();
+    const store = await startRun("sub");
+    retitle();
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(0);
+    store.write([{ type: "run_ended", run: "r1", how: "finished", reason: "done" }]);
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0].reason).toContain("#sub retitled");
+  });
+
+  test("a ticket of another subtree with no run in progress is blocked at once", async () => {
+    planned();
+    await startRun("other");
+    retitle();
+    await runTicketWatch(mapDir());
+    expect(marks()).toHaveLength(1);
+  });
+
+  test("a run whose process is gone does not hold its tickets", async () => {
+    planned();
+    await startRun("sub");
+    retitle();
+    const board = (await openBoard(mapDir())).read().board;
+    const scan = scanLog(readFileSync(join(mapDir(), "log.jsonl"), "utf8"));
+    expect(marksFor(board, scan, () => false)).toHaveLength(1);
+    expect(marksFor(board, scan, () => true)).toHaveLength(0);
   });
 
   test("a decision log outside a map folder is ignored", async () => {
