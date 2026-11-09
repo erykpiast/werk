@@ -102,16 +102,22 @@ export type RedRecord = {
 
 export const ENV_WINDOW_MS = 60 * 60 * 1000;
 
-/** True when another ticket's build was red on the same ids within the last hour. */
+const testKey = (ids: string[]): string =>
+  [...new Set(ids.filter((id) => id.startsWith("test:")))].sort().join("\n");
+
+/**
+ * True when another ticket's build was red on the same tests within the last hour. Only test ids
+ * count: check and judge-line ids are shared by every ticket. See #build-failure-record.
+ */
 export function redElsewhere(
   records: RedRecord[],
   own: { ticket: string; red: string[]; now: Date },
 ): boolean {
-  if (own.red.length === 0) return false;
-  const key = [...new Set(own.red)].sort().join("\n");
+  const key = testKey(own.red);
+  if (key === "") return false;
   return records.some((record) => {
     if (record.ticket === own.ticket || !record.red || record.at === undefined) return false;
     if (Math.abs(own.now.getTime() - Date.parse(record.at)) > ENV_WINDOW_MS) return false;
-    return [...new Set(record.red)].sort().join("\n") === key;
+    return testKey(record.red) === key;
   });
 }

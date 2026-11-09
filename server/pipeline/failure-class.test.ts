@@ -45,19 +45,37 @@ describe("namesResourceError", () => {
 describe("redElsewhere", () => {
   const now = new Date("2026-01-01T12:00:00Z");
   const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
-  test("the same red ids in another ticket within the hour", () =>
+  test("the same red tests in another ticket within the hour", () =>
     expect(
-      redElsewhere([{ ticket: "b/1", red: ["y", "x"], at: at(30) }], {
+      redElsewhere([{ ticket: "b/1", red: ["test:y", "test:x"], at: at(30) }], {
         ticket: "a/1",
-        red: ["x", "y"],
+        red: ["test:x", "test:y"],
         now,
       }),
     ).toBe(true));
-  test("an older record, the own ticket, other ids and empty ids do not count", () => {
-    const own = { ticket: "a/1", red: ["x"], now };
-    expect(redElsewhere([{ ticket: "b/1", red: ["x"], at: at(90) }], own)).toBe(false);
-    expect(redElsewhere([{ ticket: "a/1", red: ["x"], at: at(5) }], own)).toBe(false);
-    expect(redElsewhere([{ ticket: "b/1", red: ["z"], at: at(5) }], own)).toBe(false);
+  test("an older record, the own ticket, other tests and empty ids do not count", () => {
+    const own = { ticket: "a/1", red: ["test:x"], now };
+    expect(redElsewhere([{ ticket: "b/1", red: ["test:x"], at: at(90) }], own)).toBe(false);
+    expect(redElsewhere([{ ticket: "a/1", red: ["test:x"], at: at(5) }], own)).toBe(false);
+    expect(redElsewhere([{ ticket: "b/1", red: ["test:z"], at: at(5) }], own)).toBe(false);
     expect(redElsewhere([{ ticket: "b/1", red: [], at: at(5) }], { ...own, red: [] })).toBe(false);
   });
+  test("grade, review and check ids shared by two tickets are not elsewhere", () => {
+    const shared = ["grade:scope-line", "check:test", "review:design:a.ts"];
+    expect(
+      redElsewhere([{ ticket: "b/1", red: shared, at: at(5) }], {
+        ticket: "a/1",
+        red: shared,
+        now,
+      }),
+    ).toBe(false);
+  });
+  test("non-test ids beside the same tests do not change the match", () =>
+    expect(
+      redElsewhere([{ ticket: "b/1", red: ["test:x", "grade:g"], at: at(5) }], {
+        ticket: "a/1",
+        red: ["test:x", "check:test"],
+        now,
+      }),
+    ).toBe(true));
 });
