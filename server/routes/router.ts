@@ -16,6 +16,8 @@ import { removeWrite } from "./remove";
 import type { Route } from "./route";
 import { status } from "./status";
 import { testWrite } from "./test-write";
+import { ticketArchive } from "./ticket-archive";
+import { ticketRead } from "./ticket-read";
 import { cardRead, homeRead } from "./view-read";
 
 export const routes: Route[] = [
@@ -38,4 +40,6 @@ export const routes: Route[] = [
   homeRead,
   headerIndexRead,
   boardRead,
+  ticketRead,
+  ticketArchive,
 ];
