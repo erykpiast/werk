@@ -1,0 +1,74 @@
+// The fold core of the board log. See #pipe-board-log.
+// It holds no list of event types: each type module registers its own fold rule and write check.
+// A line of a type it does not know is passed over; a line that breaks a rule is set aside.
+import { type Event, parseLine, type SetAside } from "../map/fold";
+
+/** The folded board. Every event type adds the facts it defines. */
+export type BoardState = {
+  /** The project's target repository, an absolute path. The latest record wins. */
+  target?: string;
+};
+
+export type BoardEventType = {
+  type: string;
+  /** Returns the rule that the event breaks against the board, or undefined when it holds. */
+  check: (board: BoardState, event: Event) => string | undefined;
+  apply: (board: BoardState, event: Event) => void;
+};
+
+export type BoardFolded = { board: BoardState; setAside: SetAside[] };
+
+const eventTypes = new Map<string, BoardEventType>();
+
+/** A second registration of a type replaces the first. */
+export function registerBoardEventType(eventType: BoardEventType): void {
+  eventTypes.set(eventType.type, eventType);
+}
+
+export function clearBoardEventTypes(): void {
+  eventTypes.clear();
+}
+
+export function emptyBoard(): BoardState {
+  return {};
+}
+
+/** Folds the whole log from its first line. */
+export function foldBoard(text: string): BoardFolded {
+  const board = emptyBoard();
+  const setAside: SetAside[] = [];
+  for (const [index, raw] of text.split("\n").entries()) {
+    if (raw.trim() === "") continue;
+    const event = parseLine(raw);
+    if (typeof event === "string") {
+      setAside.push({ line: index + 1, rule: event });
+      continue;
+    }
+    const eventType = eventTypes.get(event.type);
+    if (!eventType) continue;
+    const rule = eventType.check(board, event);
+    if (rule !== undefined) setAside.push({ line: index + 1, rule });
+    else eventType.apply(board, event);
+  }
+  return { board, setAside };
+}
+
+/** The log lines to append for events that all pass in order against the folded log, or the refusal. */
+export function planBoardWrite(
+  logText: string,
+  events: Event[],
+): { ok: true; lines: string[] } | { ok: false; rule: string } {
+  const { board } = foldBoard(logText);
+  for (const [index, event] of events.entries()) {
+    const eventType = eventTypes.get(event.type);
+    const rule = eventType
+      ? eventType.check(board, event)
+      : `unknown event type ${JSON.stringify(event.type)}`;
+    if (rule !== undefined) {
+      const where = events.length > 1 ? `event ${index + 1} of ${events.length}: ` : "";
+      return { ok: false, rule: `${where}${rule}` };
+    }
+    (eventType as BoardEventType).apply(board, event);
+  }
+  return { ok: true, lines: events.map((event) => JSON.stringify(event)) };
+}

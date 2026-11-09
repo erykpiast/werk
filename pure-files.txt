@@ -95,3 +95,5 @@ client/cards/home.tsx
 client/cards/not-found.tsx
 client/cards/page.tsx
 server/pipeline/git-failure.ts
+server/board/fold.ts
+server/board/events/target-set.ts
