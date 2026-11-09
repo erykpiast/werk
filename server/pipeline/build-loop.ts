@@ -8,10 +8,12 @@ import type { MapState } from "../map/fold";
 import { LOG_FILE, type MapStore } from "../map/store";
 import { numbersOf, parseTicket } from "../ticket/parse";
 import { storyLines } from "../ticket/spec";
+import { baseResult } from "./baseline";
+import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
-import { CAUSE_INFRA } from "./check-verdict";
+import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
 import {
@@ -42,7 +44,15 @@ export type BuildRequest = {
   map: MapStore;
   ticketText: string;
   specText: string;
+  /** The id of a build that died: this run continues it under the same id. See #build-died. */
+  resume?: string;
 };
+
+/** The last failure of the first pass after a death. The brief carries it. See #build-died. */
+export const DIED_FAILURE = failureText(
+  "the process of the earlier build died before its pass ended",
+  "Work the dead pass did not commit is lost. The branch holds the last commit of the ticket.",
+);
 
 export type BuildOutcome = {
   result: "green" | "capped" | "broken" | "archived";
@@ -142,8 +152,9 @@ async function runBuilderLoop(
     WERK_BOARD: board.path,
     WERK_PIPELINE: pipeline.path,
   };
-  let failure: string | undefined;
-  let passes = 0;
+  let failure: string | undefined = request.resume === undefined ? undefined : DIED_FAILURE;
+  let passes =
+    request.resume === undefined ? 0 : (board.read().board.builds?.[buildId]?.passes ?? 0);
   // True when the last counted failure repeated an earlier one; the next brief says so.
   let repeats = false;
   let agentFactsOfPass: { silent?: boolean; looping?: boolean } = {};
@@ -307,13 +318,44 @@ async function runBuilderLoop(
       }
 
       // The loop's own run of the checks is the verdict, whatever the agent claims.
-      let red: { target: string; output: string; infra: boolean } | undefined;
+      let red: { target: string; output: string; infra: boolean; baseRed?: string[] } | undefined;
+      const masked: string[] = [];
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
-        recordCheck(pipeline, { run: buildId, stepId: `${buildId}-p${passes}-${target}` }, outcome);
-        if (archived || isArchived()) return stopped(commit.commit);
+        const ids = { run: buildId, stepId: `${buildId}-p${passes}-${target}` };
+        if (archived || isArchived()) {
+          recordCheck(pipeline, ids, outcome);
+          return stopped(commit.commit);
+        }
+        if (outcome.result !== "red") recordCheck(pipeline, ids, outcome);
         if (outcome.result === "red") {
-          red = { target, output: outcome.output, infra: outcome.cause === CAUSE_INFRA };
+          const infra = outcome.cause === CAUSE_INFRA;
+          // A red that stays red is read against the same check on the base commit.
+          if (!infra && notComparable(outcome.output) === undefined) {
+            const base = await baseResult({
+              target: request.target,
+              check: target,
+              log: pipeline,
+            }).catch(() => undefined);
+            if (archived || isArchived()) {
+              recordCheck(pipeline, ids, outcome);
+              return stopped(commit.commit);
+            }
+            if (base) {
+              const compared = compareToBase(outcome.output, base);
+              if (compared.kind === "masked") {
+                // The check counts as green against the baseline, and the log says so.
+                recordCheck(pipeline, ids, { ...outcome, result: "green", cause: CAUSE_BASELINE });
+                masked.push(...compared.tests);
+                continue;
+              }
+              recordCheck(pipeline, ids, outcome);
+              red = { target, output: outcome.output, infra, baseRed: compared.baseRed };
+              break;
+            }
+          }
+          recordCheck(pipeline, ids, outcome);
+          red = { target, output: outcome.output, infra };
           break;
         }
       }
@@ -326,8 +368,10 @@ async function runBuilderLoop(
             infra: red.infra,
             output: red.output,
             red: redIds({ checks: [red.target], tests: redTestsOf(red.output) }),
+            ...(red.baseRed ? { baseRed: redIds({ tests: red.baseRed }) } : {}),
+            masked: masked.length > 0,
           },
-          {},
+          masked.length > 0 ? { masked } : {},
         );
         if (ended) return ended;
       } else {
@@ -391,6 +435,7 @@ async function runBuilderLoop(
         }
         const blocking = review ? blockingFindings(review) : [];
         const record = {
+          ...(masked.length > 0 ? { masked } : {}),
           ...(failed.length > 0
             ? { cause: "judge" }
             : blocking.length > 0
@@ -425,6 +470,7 @@ async function runBuilderLoop(
           commit.commit,
           {
             judge: true,
+            masked: masked.length > 0,
             red: redIds({
               gradeLines: failed.map((l) => l.id),
               findings: blocking.map((f) => `${f.area}:${f.file}`),
@@ -455,7 +501,14 @@ export async function runBuild(
 ): Promise<BuildOutcome & { build: string }> {
   const { ticketId, map } = request;
   const board = await openBoard(map.dir);
-  const build = newBuildId(ticketId, now());
+  const folded = board.read().board;
+  if (request.resume !== undefined) {
+    const dead = folded.builds?.[request.resume];
+    if (dead?.ended !== "died" || dead.ticket !== ticketId) {
+      throw new Error(`build ${request.resume} is not a dead build of ${ticketId}`);
+    }
+  }
+  const build = request.resume ?? newBuildId(ticketId, now());
   const obligation = `build-${build}`;
   const at = () => now().toISOString();
 
@@ -466,7 +519,8 @@ export async function runBuild(
       build,
       id: ticketId,
       pid: process.pid,
-      cap: request.cap,
+      cap:
+        request.resume === undefined ? request.cap : (folded.builds?.[build]?.cap ?? request.cap),
       stamp,
       at: at(),
     },
@@ -482,7 +536,10 @@ export async function runBuild(
       .split(",")
       .map((id) => id.trim())
       .filter((id) => id !== "");
-    map.write([{ type: "obligation_opened", id: obligation, build, ticket: ticketId, cards }]);
+    // A continued build keeps the obligation that its first process opened.
+    if (request.resume === undefined) {
+      map.write([{ type: "obligation_opened", id: obligation, build, ticket: ticketId, cards }]);
+    }
     outcome = await runBuilderLoop(request, build, obligation);
   } catch (error) {
     outcome = {

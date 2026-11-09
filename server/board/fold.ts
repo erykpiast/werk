@@ -58,6 +58,8 @@ export type BoardPass = {
   /** The failure class of a red pass. */
   class?: string;
   fingerprint?: { tree: string; red: string[] };
+  /** The red tests of a check that were red on the base commit too, so the check counted green. */
+  masked?: string[];
   /** The cause the builder named; kept, never read. */
   hint?: string;
   at?: string;
@@ -88,7 +90,7 @@ export type BoardBuild = {
   cap: number;
   /** The number of passes recorded so far. */
   passes: number;
-  /** How the build ended: green, capped, broken or archived. Absent while it runs. */
+  /** How the build ended: green, capped, broken, archived or died. Absent while it runs. */
   ended?: string;
   /** Why the build ended; absent while it runs. */
   reason?: string;
