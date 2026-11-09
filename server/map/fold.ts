@@ -235,7 +235,7 @@ export function applyEvent(map: MapState, event: Event, line = 0): string | unde
   return undefined;
 }
 
-function parseLine(text: string): Event | string {
+export function parseLine(text: string): Event | string {
   let value: unknown;
   try {
     value = JSON.parse(text);

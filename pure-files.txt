@@ -101,3 +101,5 @@ server/ticket/own-checks.ts
 server/ticket/set-checks.ts
 server/ticket/failure.ts
 server/pipeline/git-failure.ts
+server/board/fold.ts
+server/board/events/target-set.ts
