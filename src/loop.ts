@@ -18,6 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { backgroundBrowserEnv } from './instructions.ts'
+import { portsOrNone } from './ports.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { freshPrompt, tail, type CheckResult } from './loop-prompt.ts'
 import type { GraphNode } from './types.ts'
@@ -85,13 +86,16 @@ export async function snapshot(cwd: string, run: string): Promise<string> {
 }
 
 /** One check: a shell command, its exit code the whole verdict (#lp-checks). It runs in its
- *  own process group, so a cap or a stop kills the test runner under `make` too. */
-export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS, signal?: AbortSignal): Promise<CheckResult> {
+ *  own process group, so a cap or a stop kills the test runner under `make` too. `extra` adds
+ *  settings to its environment, such as the pass's screenshot folder (#pipe-visual-shots). */
+export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<CheckResult> {
   const start = Date.now()
   return new Promise((resolve) => {
     // A check tests the code in `cwd`; it never writes this project's map or board.
     const { WERK_LOG: _log, WERK_BOARD: _board, ...env } = process.env
-    const proc = spawn('sh', ['-c', cmd], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...backgroundBrowserEnv(env), CI: 'true' }, detached: true })
+    // #build-tree-ports: the tree's own range of ports, so parallel trees never share one.
+    const ports = portsOrNone(cwd)
+    const proc = spawn('sh', ['-c', cmd], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...backgroundBrowserEnv({ ...env, ...ports, ...extra }), CI: 'true' }, detached: true })
     let out = ''
     let killed: string | undefined
     let timedOut = false
@@ -164,6 +168,7 @@ export async function loop(
         logPath: join(agentDir, `pass-${pass}.jsonl`),
         role: 'builder',
         instructions: true,
+        ownTree: true,
       })
       await addAll(worktree)
       await runGit(worktree, ['commit', '--allow-empty', '--no-verify', '-m', `werk loop ${run}: pass ${pass}`])

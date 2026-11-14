@@ -71,7 +71,8 @@ const CLI = join(import.meta.dir, '..', 'cli.ts')
 /**
  * `werk serve` as its own process, on a scratch .werk, with the fake claude on PATH. The
  * returned promise settles once the server prints its URL. Ports 4942-4949 belong to the
- * behaviour tests; 4941 is the e2e server's.
+ * behaviour tests; 4941 is the e2e server's. A tree with a port range takes them from it
+ * instead (testPort in test-ports.ts, #build-tree-ports).
  */
 export async function serveScratch(port: number, opts: { dir?: string; env?: Record<string, string>; wait?: boolean } = {}): Promise<Served> {
   const dir = opts.dir ?? scratchDir('werk-serve-')

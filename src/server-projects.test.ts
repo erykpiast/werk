@@ -4,8 +4,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { scratchDir, waitFor } from './test/harness.ts'
+import { testPort } from './test/test-ports.ts'
 
-const PORT = 4944
+// #build-tree-ports: 4944 unless the tree has a range.
+const PORT = testPort(3)
 const url = `http://localhost:${PORT}`
 const CLI = join(import.meta.dir, 'cli.ts')
 let dir: string

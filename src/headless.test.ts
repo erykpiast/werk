@@ -116,16 +116,17 @@ describe('runHeadless', () => {
     expect(seen.filter((e) => e.type === 'werk_overseer')).toEqual(acts)
   })
 
-  test('a session judged not looping gets another stretch of the cap, and ends at the last one (#lp-overseer-cap-extend)', async () => {
+  test('a session judged not looping gets up to three more stretches of the cap, and ends at four times the cap (#build-overseer-loop)', async () => {
     use([{ hangMs: 3000 }])
     const log = join(dir, 'e.jsonl')
     const r = await runHeadless(dir, 'x', { role: 'builder', timeoutMs: 200, moreTime: () => 'moving forward', logPath: log })
-    // Three stretches in all: two extend lines, then the cap.
-    expect(r.error).toContain('600ms wall-clock cap')
+    // Four stretches in all: three extend lines, then the cap.
+    expect(r.error).toContain('800ms wall-clock cap')
+    expect(r.timedOut).toBe(true)
     const acts = readJsonl(log).filter((e) => e.type === 'werk_overseer')
-    expect(acts.map((a) => a.kind)).toEqual(['extend', 'extend', 'timeout'])
+    expect(acts.map((a) => a.kind)).toEqual(['extend', 'extend', 'extend', 'timeout'])
     expect(acts[0]).toMatchObject({ stretch: 2, reason: 'moving forward' })
-    expect(acts[2]).toMatchObject({ stretches: 3 })
+    expect(acts[3]).toMatchObject({ stretches: 4 })
   })
 
   test('a session with no verdict ends at the first cap', async () => {
@@ -160,7 +161,10 @@ describe('the overseer on a running tool call (#lp-overseer-inflight)', () => {
   test('a call whose process tree uses CPU is working, not silence', async () => {
     use([{ toolSh: 'sleep 1.2' }])
     let cpu = 0
-    const busy: ProcessProbe = { sample: async () => ({ cpuMs: (cpu += 10), pids: [1] }) }
+    const busy: ProcessProbe = { sample: async () => {
+        cpu += 10
+        return { cpuMs: cpu, pids: [1] }
+      }, }
     const r = await runHeadless(dir, 'x', { role: 'builder', timeoutMs: 10_000, silenceMs: 300, logPath: join(dir, 'e.jsonl'), inflight: { probe: busy, flatMs: 400, everyMs: 50 } })
     expect(r.silent).toBeUndefined()
     expect(r.error).toBeUndefined()

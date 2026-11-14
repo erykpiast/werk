@@ -81,3 +81,19 @@ describe('prototype, worktree tier', () => {
     expect(readFileSync(`${repo}/view.txt`, 'utf8')).toBe('plain\n')
   })
 })
+
+describe('prototype, the rough-build contract', () => {
+  test('both tiers tell the builder to skip every production habit', async () => {
+    const repo = makeRepo({ 'view.txt': 'plain\n' })
+    for (const tier of ['output', 'worktree'] as const) {
+      const fake = use([{ role: 'prototyper', files: { 'x.txt': 'x\n' }, result: 'built' }])
+
+      await prototype(repo, { field: 'f', options: [{ label: 'A', brief: 'Show a grid.' }] }, { tier, timeoutMs: 30_000 })
+
+      const [call] = fake.calls()
+      expect(call.prompt).toContain('simplest and quickest')
+      expect(call.prompt).toContain('Write no tests')
+      expect(call.prompt).toContain('Show a grid.')
+    }
+  })
+})

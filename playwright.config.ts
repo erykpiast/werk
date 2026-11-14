@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
+import { testPort } from './src/test/test-ports.ts'
+
+const PORT = process.env.WERK_E2E_PORT ?? String(testPort(0))
 
 /**
  * The browser half of #werk-test-runner. Specs assert DOM and accessibility structure;
@@ -12,7 +15,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: `http://localhost:${process.env.WERK_E2E_PORT ?? '4941'}`,
+    baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
     // Never a visible window: it would take focus from the person at the keyboard.
     headless: true,
@@ -20,7 +23,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
   webServer: {
     command: 'bun e2e/serve-fixture.ts',
-    url: `http://localhost:${process.env.WERK_E2E_PORT ?? '4941'}/api/graph`,
+    url: `http://localhost:${PORT}/api/graph`,
     reuseExistingServer: false,
     timeout: 30_000,
     stdout: 'pipe',

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Stands in for the system `mktemp` in every agent and every check that werk starts. With no
+# template, macOS's mktemp ignores TMPDIR, so a scratch folder an agent makes would land outside
+# the temp folder of its session and outlive the session (#build-agent-reap). With no template,
+# this one makes the name inside $TMPDIR. A call with a template or a folder goes to the real
+# mktemp unchanged.
+real=/usr/bin/mktemp
+[ -x "$real" ] || real=/bin/mktemp
+
+for a in "$@"; do
+  case "$a" in
+    -t | -p | --tmpdir* | -[a-z]*t | -[a-z]*p) exec "$real" "$@" ;;
+    -*) ;;
+    *) exec "$real" "$@" ;;
+  esac
+done
+dir="${TMPDIR:-/tmp}"
+exec "$real" "$@" "${dir%/}/tmp.XXXXXXXXXX"

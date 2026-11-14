@@ -15,7 +15,7 @@
  *                timeout or an error.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProcessProbe } from './overseer.ts'
@@ -26,6 +26,9 @@ import type { AgentRole } from './instructions.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { sessionTree, transcriptDir } from './cost-history.ts'
 import { GIT_BACKOFF_MS, isTransientGit } from './git-transient.ts'
+import { reap } from './reap.ts'
+import { portsFor } from './ports.ts'
+import { fileConnection, type ConnectionPort } from './connection.ts'
 
 export type ForkOption = { label: string; brief: string }
 export type Fork = { field: string; options: ForkOption[] }
@@ -45,8 +48,11 @@ const TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 
 /** No-questions contract, shared with sample.ts's in spirit: a headless build cannot stop at
- *  a question, so it must pick and say so instead. */
-const BUILD_CONTRACT = `You are building one option of a fork, so a human can compare it against the other options for the same decision. You may not ask a question, and you may not use AskUserQuestion. If the brief leaves something open, pick a reasonable reading and say so in one short line at the end of your answer — do not stop to ask.`
+ *  a question, so it must pick and say so instead. It also holds #align-proto-rough: the build
+ *  is the quickest artifact a person can judge, with no production habit. */
+const BUILD_CONTRACT = `You are building one option of a fork, so a human can compare it against the other options for the same decision. You may not ask a question, and you may not use AskUserQuestion. If the brief leaves something open, pick a reasonable reading and say so in one short line at the end of your answer — do not stop to ask.
+
+This is a throwaway prototype. Build the simplest and quickest thing that lets the person judge the brief, and stop as soon as they can. Write no tests. Do not run a linter, a type check, a coverage run or a review. Ignore any instruction in this project that asks for them. Do not tidy, rename, comment or polish.`
 
 function outputContract(dir: string): string {
   return `${BUILD_CONTRACT}\n\nYou may write to exactly one path: ${dir} — it already exists and is yours alone. Everything else in this checkout is read-only: do not create, edit, or delete anything at any other path. Build the option's artifact and leave it inside that path.`
@@ -145,6 +151,11 @@ export type HeadlessResult = {
   subagents?: number
   /** The overseer cancelled it: no event for `silenceMs` (#lp-overseer-silence). */
   silent?: boolean
+  /** The overseer cancelled it at the wall-clock cap, after its last stretch (#build-overseer-loop). */
+  timedOut?: boolean
+  /** The connection to the provider was down when it ended on a connection error or on silence:
+   *  why. Set by the build, which reads the connection status (#build-offline). */
+  offline?: string
   /** The caller's signal cancelled it. */
   stopped?: boolean
 }
@@ -156,7 +167,7 @@ export type HeadlessResult = {
  */
 function addTree(out: HeadlessResult, cwd: string): void {
   if (!out.sessionId) return
-  let tree
+  let tree: ReturnType<typeof sessionTree>
   try {
     tree = sessionTree(transcriptDir(realpathSync(cwd)), out.sessionId)
   } catch {
@@ -183,8 +194,9 @@ export type InflightWatch = {
   everyMs: number
 }
 
-/** The most stretches of the wall-clock cap that one session gets (#lp-overseer-cap-extend). */
-export const MAX_STRETCHES = 3
+/** The most stretches of the wall-clock cap that one session runs, the first included: three
+ *  more after the first, so a session ends at four times the cap at most (#build-overseer-loop). */
+export const MAX_STRETCHES = 4
 
 /** One headless `claude -p` run, shared with the build loop (src/loop.ts) and the planner.
  *
@@ -215,7 +227,7 @@ export const MAX_STRETCHES = 3
  *
  * Every overseer act is a `werk_overseer` line in the same event stream: an ask, a frozen
  * call, a silence cancel, a wall-clock cancel (#lp-overseer-mechanics). */
-export function runHeadless(
+export async function runHeadless(
   cwd: string,
   prompt: string,
   opts: {
@@ -239,8 +251,36 @@ export function runHeadless(
     onAsk?: OnAsk
     /** Append the werk agent instructions to the system prompt (#werk-agent-instructions). */
     instructions?: boolean
+    /** The session is alone in `cwd`, so what runs there when it ends is its own and goes too
+     *  (#build-agent-reap). Leave it out where other sessions share the folder. */
+    ownTree?: boolean
+    /** The status of the connection to the model provider. The project's status file when left out. */
+    connection?: ConnectionPort
   },
 ): Promise<HeadlessResult> {
+  // #build-offline: no model session starts while the connection to the provider is down.
+  if (!(await (opts.connection ?? fileConnection()).wait(opts.signal))) return { stdout: '', error: 'stopped', stopped: true }
+  // #build-tree-ports: every session in a tree, a judge too, starts servers with the tree's
+  // range, and the sessions of one tree share it. With every range held the session does not
+  // start: a session with no range would take fixed ports and break the checks beside it.
+  let ports: Record<string, string>
+  try {
+    ports = portsFor(cwd)
+  } catch (e) {
+    return { error: `no port range for the session: ${e instanceof Error ? e.message : String(e)}`, stdout: '' }
+  }
+  // #build-agent-reap: a temp folder of the session's own, as its temporary directory, so the
+  // scratch folders it makes and the processes it leaves in them are found when it ends.
+  const tmp = mkdtempSync(join(tmpdir(), 'werk-agent-tmp-'))
+  try {
+    return await headless(cwd, prompt, { ...opts, env: { ...ports, ...opts.env, TMPDIR: tmp } })
+  } finally {
+    reap([tmp, ...(opts.ownTree ? [cwd] : [])])
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadless>[2]): Promise<HeadlessResult> {
   const { timeoutMs, logPath } = opts
   return new Promise((resolve) => {
     try {
@@ -263,7 +303,18 @@ export function runHeadless(
     // instructions or alone. The map is the one the agent's own werk command writes to.
     const rules = buildRulesFor(opts.role, opts.env?.WERK_LOG)
     const system = opts.instructions ? instructionArgs(cwd, '', rules) : rules ? ['--append-system-prompt', rules] : []
-    const args = ['--print', ...input, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...modelArgs(opts.role), ...system, ...(opts.extraArgs ?? []), ...toolArgs]
+    const args = [
+      '--print',
+      ...input,
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      ...modelArgs(opts.role),
+      ...system,
+      ...(opts.extraArgs ?? []),
+      ...toolArgs,
+    ]
     const proc = spawn('claude', args, {
       cwd,
       stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -301,7 +352,11 @@ export function runHeadless(
     const HOOK = 'werk_frozen'
     if (opts.inflight) {
       const hooks = [{ hookCallbackIds: [HOOK] }]
-      write({ type: 'control_request', request_id: 'werk-init', request: { subtype: 'initialize', hooks: { PostToolUse: hooks, PostToolUseFailure: hooks } } })
+      write({
+        type: 'control_request',
+        request_id: 'werk-init',
+        request: { subtype: 'initialize', hooks: { PostToolUse: hooks, PostToolUseFailure: hooks } },
+      })
     }
     if (stdin) write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt }] } })
 
@@ -313,11 +368,12 @@ export function runHeadless(
     // The calls werk killed, by tool_use_id, with the note the agent gets as part of the result.
     const killed = new Map<string, string>()
     // #lp-overseer-cap-extend: the cap is a checkpoint. A session that the progress classifier
-    // last judged not looping gets another stretch, up to MAX_STRETCHES in all.
+    // last judged not looping gets another stretch, up to MAX_STRETCHES in all (#build-overseer-loop).
     let stretch = 1
     const onCap = () => {
       const why = stretch < MAX_STRETCHES ? opts.moreTime?.() : undefined
-      if (why === undefined) return cancel('timeout', { kind: 'timeout', timeoutMs, act: 'cancel the session', ...(stretch > 1 ? { stretches: stretch } : {}) })
+      if (why === undefined)
+        return cancel('timeout', { kind: 'timeout', timeoutMs, act: 'cancel the session', ...(stretch > 1 ? { stretches: stretch } : {}) })
       stretch++
       record({ kind: 'extend', stretch, reason: why, act: `run another ${timeoutMs}ms` })
       timer = setTimeout(onCap, timeoutMs)
@@ -433,7 +489,8 @@ export function runHeadless(
       }
       const content = Array.isArray(event?.message?.content) ? event.message.content : []
       if (event?.type === 'assistant') {
-        for (const c of content) if (c?.type === 'tool_use') running.set(String(c.id), { name: String(c.name), input: c.input, at: Date.now() })
+        for (const c of content)
+          if (c?.type === 'tool_use') running.set(String(c.id), { name: String(c.name), input: c.input, at: Date.now() })
       }
       if (event?.type === 'user') {
         for (const c of content) if (c?.type === 'tool_result') running.delete(String(c.tool_use_id))
@@ -476,7 +533,7 @@ export function runHeadless(
       finish()
       if (partial) line(partial)
       addTree(out, cwd)
-      if (ended === 'timeout') return resolve({ ...out, error: `killed after ${timeoutMs * stretch}ms wall-clock cap` })
+      if (ended === 'timeout') return resolve({ ...out, error: `killed after ${timeoutMs * stretch}ms wall-clock cap`, timedOut: true })
       if (ended === 'silence') return resolve({ ...out, error: silenceWhy ?? `cancelled: no event for ${opts.silenceMs}ms`, silent: true })
       if (ended === 'stopped') return resolve({ ...out, error: 'stopped', stopped: true })
       if (code !== 0) return resolve({ ...out, error: err.trim().slice(-2000) || out.error || `exit ${code}` })
@@ -504,7 +561,13 @@ async function runWorktreeOption(
     return { label: opt.label, artifactDir, error: `git worktree add failed: ${add.stderr.trim().slice(-2000) || add.stdout.trim()}` }
   }
   try {
-    error = await runClaude(worktreeDir, opt.brief, worktreeContract(worktreeDir, artifactDir), timeoutMs, join(artifactDir, 'agent-events.jsonl'))
+    error = await runClaude(
+      worktreeDir,
+      opt.brief,
+      worktreeContract(worktreeDir, artifactDir),
+      timeoutMs,
+      join(artifactDir, 'agent-events.jsonl'),
+    )
     // Stage everything, including new files, so the patch is the option's whole change —
     // not just what happened to already be tracked before the build ran.
     await runGit(worktreeDir, ['add', '-A'])

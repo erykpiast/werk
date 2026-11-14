@@ -24,8 +24,13 @@ process.env.WERK_LOG = join(werk, 'log.jsonl')
 process.env.WERK_BOARD = join(werk, 'board.jsonl')
 process.env.WERK_PIPELINE = join(werk, 'pipeline.jsonl')
 process.env.WERK_TEST_ROOT = root
+// #build-tree-ports: the port leases of a test process are its own, so a test tree never holds a
+// range that a real build of this machine needs, and the tests of two processes never run out of ranges.
+process.env.WERK_PORT_LEASES = join(root, 'ports')
 // A rerun of a red check never waits for a quiet machine in a test.
 process.env.WERK_LOAD_WAIT_MS = '0'
+// A test never probes the real model provider (#how-test-no-external).
+process.env.WERK_NO_CONNECTION_WATCH = '1'
 // The project list lives in the person's own config folder. A test never touches it.
 process.env.WERK_CONFIG_DIR = join(root, 'config')
 delete process.env.WERK_DEV
@@ -40,12 +45,28 @@ process.env.WERK_FAKE_BIN = bin
 
 // The globals server code needs from the runtime. happy-dom brings its own of each.
 const RUNTIME_GLOBALS = [
-  'fetch', 'Request', 'Response', 'Headers', 'FormData', 'File', 'Blob', 'URL', 'WebSocket',
-  'AbortController', 'AbortSignal', 'ReadableStream', 'WritableStream', 'TransformStream',
-  'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask',
+  'fetch',
+  'Request',
+  'Response',
+  'Headers',
+  'FormData',
+  'File',
+  'Blob',
+  'URL',
+  'WebSocket',
+  'AbortController',
+  'AbortSignal',
+  'ReadableStream',
+  'WritableStream',
+  'TransformStream',
+  'setTimeout',
+  'clearTimeout',
+  'setInterval',
+  'clearInterval',
+  'queueMicrotask',
 ] as const
 const g = globalThis as Record<string, unknown>
-const runtime = new Map(RUNTIME_GLOBALS.map(k => [k, g[k]]))
+const runtime = new Map(RUNTIME_GLOBALS.map((k) => [k, g[k]]))
 GlobalRegistrator.register()
 for (const [k, v] of runtime) g[k] = v
 

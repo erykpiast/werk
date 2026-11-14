@@ -5,11 +5,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { request } from 'node:http'
 import { basename, join } from 'node:path'
 import { launches, scratchDir, serveScratch, waitFor, type Served } from './test/harness.ts'
+import { testPort } from './test/test-ports.ts'
+
+// #build-tree-ports: the ports come from the tree's range when it has one.
+const PORT = testPort(1)
 
 let s: Served
 
 beforeAll(async () => {
-  s = await serveScratch(4942)
+  s = await serveScratch(PORT)
 })
 
 afterAll(async () => {
@@ -26,7 +30,7 @@ const post = (path: string, body: unknown, type = 'application/json') =>
 /** GET with the path sent exactly as written — fetch would normalise `..` away first. */
 const raw = (path: string) =>
   new Promise<{ status: number; body: string; location?: string }>((resolve, reject) => {
-    const req = request({ host: 'localhost', port: 4942, path, method: 'GET' }, (res) => {
+    const req = request({ host: 'localhost', port: PORT, path, method: 'GET' }, (res) => {
       let body = ''
       res.on('data', (c) => (body += c))
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body, location: res.headers.location }))
@@ -48,8 +52,7 @@ async function listen() {
         const { value, done } = await reader.read()
         if (done) return
         buf += new TextDecoder().decode(value)
-        let at: number
-        while ((at = buf.indexOf('\n\n')) >= 0) {
+        for (let at = buf.indexOf('\n\n'); at >= 0; at = buf.indexOf('\n\n')) {
           const frame = buf.slice(0, at)
           buf = buf.slice(at + 2)
           const event = /^event: (.*)$/m.exec(frame)?.[1]
@@ -64,19 +67,19 @@ async function listen() {
 
 describe('server.ts', () => {
   test('1. a second server on the same .werk refuses to start', async () => {
-    const second = await serveScratch(4943, { dir: s.dir, wait: false })
+    const second = await serveScratch(testPort(2), { dir: s.dir, wait: false })
     const code = await second.proc.exited
     expect(code).toBe(1)
-    expect(second.out()).toContain('another werk is already serving this repository on port 4942')
+    expect(second.out()).toContain(`another werk is already serving this repository on port ${PORT}`)
     // The first one is untouched.
     expect((await fetch(s.url + '/api/graph')).status).toBe(200)
-  }, 15000)
+  })
 
   test('1a. the lock is serve.lock and holds the real port once the server listens (#werk-onelock-take-lockfile)', async () => {
     const lock = JSON.parse(readFileSync(join(s.werk, 'serve.lock'), 'utf8'))
     // The CLI re-runs itself in a child, so the lock holds the child's pid.
     expect(lock.pid).toBeGreaterThan(0)
-    expect(lock.port).toBe(4942)
+    expect(lock.port).toBe(PORT)
   })
 
   test('1b. a lock with port 0 and a live holder refuses, and the message says the port is not known (#werk-onelock-take-lockfile, #werk-onelock-take-wait)', async () => {
@@ -84,27 +87,57 @@ describe('server.ts', () => {
     mkdirSync(join(dir, '.werk'), { recursive: true })
     writeFileSync(join(dir, '.werk', 'serve.lock'), JSON.stringify({ pid: process.pid, port: 0 }))
     const started = Date.now()
-    const second = await serveScratch(4944, { dir, wait: false, env: { WERK_LOCK_WAIT_MS: '400' } })
+    const second = await serveScratch(testPort(3), { dir, wait: false, env: { WERK_LOCK_WAIT_MS: '400' } })
     expect(await second.proc.exited).toBe(1)
     expect(second.out()).toContain('on port not known yet')
     expect(Date.now() - started).toBeLessThan(4000)
-  }, 15000)
+  })
 
   test('1c. a start waits for a live holder that exits, then takes the lock (#werk-onelock-take-wait)', async () => {
     const dir = scratchDir('werk-lock-')
     mkdirSync(join(dir, '.werk'), { recursive: true })
     const holder = Bun.spawn(['sleep', '1'])
     writeFileSync(join(dir, '.werk', 'serve.lock'), JSON.stringify({ pid: holder.pid, port: 1 }))
-    const second = await serveScratch(4945, { dir, env: { WERK_LOCK_WAIT_MS: '4000' } })
+    const second = await serveScratch(testPort(4), { dir, env: { WERK_LOCK_WAIT_MS: '4000' } })
     try {
       expect(second.out()).toContain(`waiting for pid ${holder.pid}`)
       const lock = JSON.parse(readFileSync(join(dir, '.werk', 'serve.lock'), 'utf8'))
       expect(lock.pid).not.toBe(holder.pid)
-      expect(lock.port).toBe(4945)
+      expect(lock.port).toBe(testPort(4))
     } finally {
       await second.stop()
     }
-  }, 15000)
+  })
+
+  test('1d. the ✓ in the map records no session tag, even when the server started with one in its environment (#agents-cli-args)', async () => {
+    const dir = scratchDir('werk-session-')
+    const log = join(dir, '.werk', 'log.jsonl')
+    Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
+    const seed = Bun.spawnSync(['bun', join(import.meta.dir, 'cli.ts'), 'add', 'g', '--title', 'G'], {
+      cwd: dir,
+      env: { ...process.env, WERK_LOG: log, WERK_SESSION: '' },
+    })
+    expect(seed.exitCode).toBe(0)
+    const tagged = await serveScratch(testPort(5), { dir, env: { WERK_SESSION: 'card-review:r1:abc' } })
+    try {
+      const res = await fetch(tagged.url + '/api/change/accept', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: 'g' }),
+      })
+      expect(res.status).toBe(200)
+      const events = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+      const accepted = events.filter((e) => e.type === 'change.accepted')
+      expect(accepted).toHaveLength(1)
+      expect(accepted[0]).toMatchObject({ actor: 'you' })
+      expect(accepted[0].session).toBeUndefined()
+    } finally {
+      await tagged.stop()
+    }
+  })
 
   test('2. upload takes png/jpeg/gif/webp only, and nothing over 20 MB', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
@@ -144,7 +177,14 @@ describe('server.ts', () => {
     expect(home.status).toBe(302)
     expect(home.location).toBe(`/p/${encodeURIComponent(basename(s.dir))}/map`)
     expect((await raw(home.location!)).body).toContain('<html')
-    for (const path of ['/../package.json', '/../../etc/hosts', '/%2e%2e/package.json', '/..%2fpackage.json', '/../src/cli.ts', '//etc/hosts']) {
+    for (const path of [
+      '/../package.json',
+      '/../../etc/hosts',
+      '/%2e%2e/package.json',
+      '/..%2fpackage.json',
+      '/../src/cli.ts',
+      '//etc/hosts',
+    ]) {
       const r = await raw(path)
       expect(r.status).toBe(404)
       expect(r.body).not.toContain('"devDependencies"')
@@ -186,6 +226,10 @@ describe('server.ts', () => {
     expect(bad.status).toBe(400)
     const badAdvisor = await post('/api/model', { model: 'claude-opus-5-5', advisor: 'x' })
     expect(badAdvisor.status).toBe(400)
+    const bareSonnet = await post('/api/model', { model: 'claude-sonnet-5-5[1m]', advisor: null })
+    expect(bareSonnet.status).toBe(400)
+    const badEffort = await post('/api/model', { model: 'claude-opus-5-5[1m]', advisor: null, effort: 'turbo' })
+    expect(badEffort.status).toBe(400)
     await Bun.sleep(300)
     const after = launches(s.log).slice(before)
     expect(after.flat().join(' ')).not.toContain('claude-evil')
