@@ -201,8 +201,13 @@ export function startOverseer(options: OverseerOptions): Overseer {
       const tick = now();
       const elapsed = tick - tickedAt;
       tickedAt = tick;
+      if (!judging && pending.length > 0 && tick - lastJudged >= options.loopMs) {
+        lastJudged = tick;
+        void judge();
+      }
       // The cap: a session not judged looping gets another stretch, up to four in all.
-      if (tick - began >= stretch * options.capMs) {
+      // A verdict still on its way is awaited, so a slow classifier never reads as no verdict.
+      if (tick - began >= stretch * options.capMs && !judging) {
         if (lastVerdict === "not_looping" && stretch < MAX_STRETCHES) {
           stretch++;
           record(act({ act: "extend", stretch }));
@@ -214,10 +219,6 @@ export function startOverseer(options: OverseerOptions): Overseer {
           });
           return;
         }
-      }
-      if (!judging && pending.length > 0 && tick - lastJudged >= options.loopMs) {
-        lastJudged = tick;
-        void judge();
       }
       if (lastEvent === undefined) return;
       // An ask that waits for its answer is not silence.
