@@ -145,3 +145,4 @@ server/pipeline/run-measures.ts
 server/pipeline/run-digest.ts
 server/ticket/plan-scope.ts
 server/ticket/shape.ts
+server/ticket/writer-lists.ts
