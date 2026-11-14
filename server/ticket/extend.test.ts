@@ -121,6 +121,19 @@ describe("extendFiles", () => {
     expect(out.files.map((f) => f.name)).toEqual(["01-a.md", "05-c.md"]);
   });
 
+  test("two new files on one number each get their own number", () => {
+    const out = run(
+      [["01-a.md", text("a")]],
+      [
+        ["01-a.md", text("a")],
+        ["09-x.md", text("x")],
+        ["09-y.md", text("y")],
+      ],
+      boardOf(ticket("app/1", "ready")),
+    );
+    expect(out.files.map((f) => f.name)).toEqual(["01-a.md", "02-x.md", "03-y.md"]);
+  });
+
   test("an open ticket's new text follows a moved blocker", () => {
     const board = boardOf(ticket("app/1", "ready"), ticket("app/2", "ready", true));
     const out = run(

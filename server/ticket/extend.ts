@@ -103,7 +103,7 @@ export function extendFiles(input: ExtendInput): Extension {
   for (const { from, file } of moved) {
     const old = ticketNumber(from);
     const now = ticketNumber(file.name);
-    if (old !== undefined && now !== undefined) map.set(old, now);
+    if (old !== undefined && now !== undefined && !map.has(old)) map.set(old, now);
     report.push(`renumbered ${from} to ${file.name}: its number is not free on the board`);
   }
   const numberless = unplaced.filter((f) => ticketNumber(f.name) === undefined);
