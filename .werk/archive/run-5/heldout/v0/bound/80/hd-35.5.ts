@@ -1,0 +1,26 @@
+// Library test: no verb or route reads the pipeline log; this calls the product's writer and reader (src/pipelog).
+import { readFileSync } from "node:fs";
+import { check, finish, need } from "./hd-lib.ts";
+import { cost, createPipelineWriter, logDir } from "./hd-lib-I2.ts";
+import { readPipelineLog } from "../src/pipelog/writer.ts";
+const { log } = logDir();
+const w = createPipelineWriter(log);
+const run = "run-1";
+const build = w.start({ run, kind: "build" });
+const s = w.start({ run, kind: "session" });
+s.end({ result: "green", cost: cost(1.5) });
+build.end({ result: "green" });
+const firstLog = readFileSync(log, "utf8");
+const firstEnded = firstLog.split("\n").filter((l) => l.includes('"ended"') && l.includes(s.id));
+need(firstEnded.length === 1 && firstEnded[0].includes('"usd":1.5'), "first cost event written");
+w.correctCost(s.id, cost(0.75));
+const folded = readPipelineLog(log);
+const step = folded.steps.find((x) => x.step === s.id);
+check(step?.cost?.usd === 0.75, `the session shows the new cost, saw ${step?.cost?.usd}`);
+const after = readFileSync(log, "utf8");
+check(after.startsWith(firstLog), "the log keeps the earlier lines unchanged");
+check(after.split("\n").filter((l) => l.includes('"ended"') && l.includes(s.id))[0] === firstEnded[0], "first cost event unchanged");
+const total = folded.steps.filter((x) => x.run === run).reduce((n, x) => n + (x.cost?.usd ?? 0), 0);
+check(Math.abs(total - 0.75) < 1e-9, `total cost of the build uses the new cost one time: ${total}`);
+check(folded.setAside.length === 0, "nothing set aside");
+finish();

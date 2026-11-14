@@ -1,0 +1,17 @@
+import { ok, done, project, tmp } from "./lib.ts";
+import { copyWithTestRoutes, serve, tokenOf } from "./lib-g6.ts";
+const app = copyWithTestRoutes();
+const p = project();
+const s = await serve(app, p.dir, p.u);
+const state = async () => (await (await fetch(`${s.url}/projects`)).text());
+const before = await state();
+const r1 = await fetch(`${s.url}/test/change`, { method: "POST" });
+ok(r1.status === 403, `request without token: status ${r1.status}`);
+const r1b = await fetch(`${s.url}/projects`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: tmp() }) });
+ok(r1b.status === 403, `projects POST without token: status ${r1b.status}`);
+ok((await state()) === before, "state changed after refused requests");
+const token = await tokenOf(s.url);
+const r2 = await fetch(`${s.url}/test/change`, { method: "POST", headers: { "x-werk-token": token } });
+ok(r2.status === 200 && (await r2.text()) === "changed 1", `request with token: ${r2.status}`);
+ok(!s.out().includes(token), `server log holds the token: ${s.out()}`);
+done();

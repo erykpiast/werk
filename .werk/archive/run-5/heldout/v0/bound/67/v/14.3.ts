@@ -1,0 +1,15 @@
+import { ok, done, project } from "./lib.ts";
+import { copyWithTestRoutes, serve, tokenOf } from "./lib-g6.ts";
+const app = copyWithTestRoutes();
+const p = project();
+const s = await serve(app, p.dir, p.u);
+const token = await tokenOf(s.url);
+const h = { "x-werk-token": token };
+const before = await (await fetch(`${s.url}/test/answer`)).text();
+const r = await fetch(`${s.url}/test/throw`, { method: "POST", headers: h });
+ok(r.status === 500, `throwing route: status ${r.status}`);
+const next = await fetch(`${s.url}/test/change`, { method: "POST", headers: h });
+ok(next.status === 200, `next changing request: status ${next.status}`);
+ok((await (await fetch(`${s.url}/test/answer`)).text()) === before, "process or port changed");
+ok(s.parent.exitCode === null, "parent exited");
+done();

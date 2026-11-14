@@ -1,0 +1,17 @@
+import { done, first, ghost, ok, project, run, show, werk } from "./lib-g3.ts";
+const p = project();
+run(p, ["add", "base", "--title", "Base", "--body", "b", "--parent", "what", "--who", "me"]);
+run(p, ["kill", "base", "--form", "revisit"]);
+run(p, ["status", "base", "decided"]);
+run(p, ["accept", "base", "--actor", "you"]);
+run(p, ["add", "g", "--title", "G", "--body", "b", "--parent", "what", "--who", "you"]);
+run(p, ["link", "g", "base", "--type", "depends_on", "--why", "needs the base"]);
+run(p, ["add", "g:opt0", "--kind", "option", "--title", "Alt", "--why_not", "worse"]);
+run(p, ["link", "g:opt0", "g", "--type", "alternative_to"]);
+run(p, ["kill", "g", "--form", "revisit"]);
+ok(/ghost/.test(first(show(p, "g").out)), "g is a ghost");
+ok(/\[held\]/.test(show(p, "g").out), `links are held: ${show(p, "g").out}`);
+const r = werk(p, ["status", "g", "decided"]);
+ok(r.code === 0, `status exits 0: ${r.all}`);
+ok(/decided/.test(first(show(p, "g").out)), `show shows decided: ${show(p, "g").out}`);
+done();

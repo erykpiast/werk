@@ -1,0 +1,11 @@
+import { check, planTicket, project, werk } from "./w-lib.ts";
+const d = project();
+planTicket(d, "v0/01");
+const r = werk(d, ["ticket", "move", "v0/01", "done", "--reason", "finished"]);
+check(r.code === 1 || r.code === 2, "exit 1 or 2, got " + r.code + r.out);
+check(/not allowed|cannot|refus|blocked or ready/i.test(r.out), "a message that the move is not allowed: " + r.out);
+const l = werk(d, ["ticket", "list"]).out;
+const lines = l.split("\n");
+const ready = lines.findIndex((x) => /^ready/.test(x));
+check(lines[ready + 1]?.includes("v0/01"), "v0/01 still under ready: " + l);
+check(!/set aside/.test(l), "set-aside lines shown: " + l);

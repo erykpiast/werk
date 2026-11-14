@@ -1,0 +1,14 @@
+[
+  {
+    "id": "v0-heldout-gate-run",
+    "title": "Before the merge loop runs it, the held-out set runs when a gate check finds no result for the tip",
+    "why": "The held-out set must be built and gated on a run's tree before the merge loop calls it, so it needs a caller of its own.",
+    "body": "A gate check of a run whose main-line tip has no held-out result runs the held-out set on that tip first, then reports G2. This gives the held-out set a working path before the merge loop starts it after each merge, and it stays as the way the set runs when a person checks the gate on a tip that no merge has covered yet. The approve of G2 is refused while a step is red or not run, and the refusal names the steps."
+  },
+  {
+    "id": "v0-convos-no-home",
+    "title": "In v0 the conversation list leaves out the home card",
+    "why": "A home card belongs to the chat tabs, which v0 does not build, so a v0 conversation has none to print.",
+    "body": "The list of conversations prints the name, the session, the turn count and the last activity of each conversation. It prints no home card column, because v0 has one conversation per project and no tabs, and nothing in v0 gives a conversation a home card. The column comes back with the tabs."
+  }
+]

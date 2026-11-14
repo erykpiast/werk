@@ -1,0 +1,7 @@
+{
+  "09.1": "cd .werk-heldout && CI=true bun test overseer.test.ts -t \"09.1\"",
+  "09.2": "cd .werk-heldout && CI=true bun test overseer.test.ts -t \"09.2\"",
+  "09.3": "cd .werk-heldout && CI=true bun test overseer.test.ts -t \"09.3\"",
+  "09.4": "cd .werk-heldout && CI=true bun test overseer.test.ts -t \"09.4\"",
+  "09.5": "cd .werk-heldout && CI=true bun test overseer.test.ts -t \"09.5\""
+}

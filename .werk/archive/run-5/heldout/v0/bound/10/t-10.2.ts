@@ -1,0 +1,14 @@
+import { check, finish, need, project } from "./t-lib.ts";
+import { decidedCard } from "./t-lib10.ts";
+const p = project();
+decidedCard(p, "q", "Block one.\n\nBlock two.\n\nBlock three.");
+const before = p.show("q");
+const ops = JSON.stringify([{ tag: "kept", old: "Block one." }, { tag: "kept", old: "Block two." }]);
+const r = p.werk("propose", "q", "--ops", ops);
+check(r.code === 1, `propose exits with code 1: ${r.code}`);
+check((r.out + r.err).includes("Block three."), `the output prints the third block as at risk:\n${r.out}${r.err}`);
+const after = p.show("q");
+check(!/pending change/.test(after), `q shows no pending change:\n${after}`);
+check(after === before, `q is unchanged:\n${before}\n---\n${after}`);
+need(true, "");
+finish();

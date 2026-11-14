@@ -1,0 +1,11 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, need, project, repo, tmp } from "./bind-lib.ts";
+const p = project();
+const r = repo(tmp(), "target-repo");
+mkdirSync(join(r, "sub"));
+need(p.werk("target", r).code === 0, "set the first target");
+const bad = p.werk("target", join(r, "sub"));
+check(bad.code === 1 && /not the top/.test(bad.err), `sub folder refused as not the top folder: ${bad.code} ${bad.err}`);
+check(p.werk("target").out.trim() === r, "the earlier target is still printed");
+finish();

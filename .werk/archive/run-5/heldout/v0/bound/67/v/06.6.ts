@@ -1,0 +1,10 @@
+import { done, ok, project, real, run, show, werk, logLines } from "./lib-g3.ts";
+const p = project();
+real(p, "a"); real(p, "a1", "a"); real(p, "b1", "what");
+run(p, ["link", "a1", "b1", "--type", "depends_on", "--why", "A1 uses the grid of B1."]);
+ok(/depends_on -> b1/.test(show(p, "a1").out), "setup: link shown");
+const r = werk(p, ["unlink", "a1", "b1", "--type", "depends_on"]);
+ok(r.code === 0, `unlink succeeds: ${r.all}`);
+ok(!/depends_on/.test(show(p, "a1").out) && !/ b1/.test(show(p, "a1").out), `a1 still lists b1: ${show(p, "a1").out}`);
+ok(logLines(p).some((l) => { const e = JSON.parse(l); return e.type === "linked" && e.to === "b1"; }), "log lost the earlier link event");
+done();

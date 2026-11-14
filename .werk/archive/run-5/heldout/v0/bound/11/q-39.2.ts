@@ -1,0 +1,12 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { done, ok, project, repo, werk } from "./q-lib.ts";
+const p = project();
+const r0 = repo();
+ok(werk(p, ["target", r0]).code === 0, "setup: target set");
+mkdirSync(join(r0, "sub"));
+let r = werk(p, ["target", join(r0, "sub")]);
+ok(r.code !== 0 && /not the top/.test(r.all), "sub folder refused as not the top: " + r.code + " " + r.all);
+r = werk(p, ["target"]);
+ok(r.out.trim() === r0, "the earlier target is printed: " + r.all);
+done();

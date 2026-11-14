@@ -1,0 +1,16 @@
+import { check, must, plan, project, werk } from "./w-lib.ts";
+const p = project();
+plan(p, [{ id: "v0/01", column: "ready" }, { id: "v0/02", column: "ready" }]);
+const m = must(p, ["ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key"]);
+check(m.trim().split("\n").length === 1 && /v0\/01/.test(m) && /blocked/.test(m), "one line: " + m);
+let l = must(p, ["ticket", "list"]).split("\n");
+const bi = l.findIndex((x) => /^blocked/.test(x)), ri = l.findIndex((x) => /^ready/.test(x));
+const row1 = l.findIndex((x) => x.includes("v0/01")), row2 = l.findIndex((x) => x.includes("v0/02"));
+check(row1 > bi && row1 < ri && l[row1].includes("waits for the API key"), "v0/01 under blocked with reason: " + l.join("\n"));
+check(row2 > ri, "v0/02 under ready: " + l.join("\n"));
+const r = werk(p, ["ticket", "move", "v0/01", "ready", "--reason", ""]);
+check(r.code !== 0 && r.out.trim() !== "", "empty reason refused: " + r.code + r.out);
+l = must(p, ["ticket", "list"]).split("\n");
+const b2 = l.findIndex((x) => /^blocked/.test(x)), r2 = l.findIndex((x) => /^ready/.test(x));
+const x1 = l.findIndex((x) => x.includes("v0/01"));
+check(x1 > b2 && x1 < r2, "v0/01 still blocked: " + l.join("\n"));

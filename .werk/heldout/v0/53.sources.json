@@ -1,0 +1,18 @@
+{
+  "agents-instructions": "06fbfa911115",
+  "agents-instructions-detect": "2d987bc585bb",
+  "agents-subagents": "ff4097a9a18b",
+  "agents-build-rule-titles": "68d4cd7392d0",
+  "map-review-model": "0f1dea26b7e7",
+  "map-review-start": "a6418223e2ef",
+  "how-agent-role": "598afd247f54",
+  "how-env-prefix": "69edf27a4f12",
+  "how-test-env": "8e159ce1b615",
+  "chat-agent-process": "104fcf645b80",
+  "agents-cli-name": "2f4f26a88a25",
+  "prin-logic": "9c8828bfae60",
+  "map-proposal": "8aa38e754497",
+  "how-test-runner": "246c393640c7",
+  "how-stack-react": "ba5a726d4543",
+  "how-runtime": "df73a696e532"
+}

@@ -1,0 +1,10 @@
+import { check, finish, plannedTicket, project, sections } from "./bind-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+const m = p.werk("ticket", "move", "v0/01", "done", "--reason", "finished");
+check(m.code === 1 || m.code === 2, `exit code is 1 or 2, got ${m.code}`);
+check(/not allowed|blocked or ready|refused|cannot/i.test(m.err), `a message says the move is not allowed: ${m.err}`);
+const l = p.werk("ticket", "list").out;
+check((sections(l).ready ?? []).some((r) => r.startsWith("v0/01")), "v0/01 is still under ready");
+check(!/set aside/.test(l), "the list shows no set-aside lines");
+finish();

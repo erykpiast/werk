@@ -1,0 +1,12 @@
+{
+  "agents-cli-serve": "416dc3881b45",
+  "how-runtime": "5389a93d2e9c",
+  "how-runtime-swap": "a715d7a32886",
+  "how-runtime-serve-child": "f04ac084306a",
+  "proj-serve-trust": "ec557357118d",
+  "proj-server-survives": "40c72a7dd099",
+  "map-views-read": "07e4606bff42",
+  "proj-locks": "93dcbd857c41",
+  "chat-resume": "8d08a79b26eb",
+  "chat-permissions": "87a03e0e5fb3"
+}

@@ -1,0 +1,24 @@
+import { addVerb, copyOfCheckout, onlyVerbs, project, run } from "./hd-lib-C.ts";
+import { check, finish, need } from "./hd-lib.ts";
+const co = copyOfCheckout();
+const p = project(co); // a map
+onlyVerbs(co, ["show.ts"]);
+addVerb(co, "note.ts", `registerVerb({ name: "note", summary: "Note", positionals: [{ name: "id", kind: "id" }], flags: { first: { kind: "text" } }, run() { return 0; } });`);
+const a = run(co, p, []);
+check(a.code === 0, "no verb exit 0: " + a.code + a.all);
+const line = (o: string, n: string) => o.split("\n").filter((l) => /^\s*werk /.test(l) && l.includes(` ${n} `) || l.trim() === `werk ${n}`);
+const showL = line(a.all, "show"), noteL = line(a.all, "note");
+check(showL.length === 1 && /\[--actor/.test(showL[0] ?? ""), "show with its flags: " + a.all);
+check(noteL.length === 1 && /--first/.test(noteL[0] ?? ""), "note with its flag: " + a.all);
+const h = run(co, p, ["--help"]);
+check(h.code === 0 && h.all === a.all, "help flag gives same list: " + h.all);
+addVerb(co, "tally.ts", `registerVerb({ name: "tally", summary: "Tally", flags: { count: { kind: "text" } }, run() { return 0; } });`);
+const t = run(co, p, []);
+const tl = line(t.all, "tally");
+check(tl.length === 1 && /--count/.test(tl[0] ?? ""), "tally with flags: " + t.all);
+addVerb(co, "note2.ts", `registerVerb({ name: "note", summary: "Note two", flags: { second: { kind: "text" } }, run() { return 0; } });`);
+const n = run(co, p, []);
+const nl = line(n.all, "note");
+check(nl.length === 1, "note once: " + n.all);
+check(/--second/.test(nl[0] ?? "") && !/--first/.test(nl[0] ?? ""), "second registration's flag: " + n.all);
+finish();

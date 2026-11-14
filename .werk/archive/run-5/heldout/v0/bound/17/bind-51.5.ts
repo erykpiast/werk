@@ -1,0 +1,13 @@
+import { check, doneTicket, finish, need, project } from "./bind-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+doneTicket(p, "app/03");
+need(p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--catchable", "no", "--why", "the export drops the last row").code === 0, "record on app/01");
+const r = p.werk("change-request", "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete");
+check(r.code === 0, `the command succeeds: ${r.err}`);
+const l3 = p.werk("change-request", "app/03", "--list").out.split("\n").filter(Boolean);
+check(l3.length === 1 && /^1 plan miss/.test(l3[0] ?? ""), `record 1 for app/03 is a plan miss, and only that: ${l3.join(" | ")}`);
+check(!l3.join("\n").includes("export drops"), "the record of app/01 is not shown");
+const l1 = p.werk("change-request", "app/01", "--list").out.split("\n").filter(Boolean);
+check(l1.length === 1 && /build miss/.test(l1[0] ?? ""), `app/01 shows only its build miss: ${l1.join(" | ")}`);
+finish();

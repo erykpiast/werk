@@ -1,0 +1,14 @@
+{
+  "04.1": "bash .werk-heldout/run-bound.sh h-04.test.ts '04.1 '",
+  "04.2": "bash .werk-heldout/run-bound.sh h-04.test.ts '04.2 '",
+  "04.3": "bash .werk-heldout/run-bound.sh h-04.test.ts '04.3 '",
+  "04.5": "bash .werk-heldout/run-bound.sh h-04.test.ts '04.5 '",
+  "04.6": "bash .werk-heldout/run-bound.sh h-04.test.ts '04.6 '",
+  "12.1": "bash .werk-heldout/run-bound.sh h-12.test.ts '12.1 '",
+  "12.2": "bash .werk-heldout/run-bound.sh h-12.test.ts '12.2 '",
+  "12.3": "bash .werk-heldout/run-bound.sh h-12.test.ts '12.3 '",
+  "12.4": "bash .werk-heldout/run-bound.sh h-12.test.ts '12.4 '",
+  "14.2": "bash .werk-heldout/run-bound.sh h-14.test.ts '14.2 '",
+  "14.3": "bash .werk-heldout/run-bound.sh h-14.test.ts '14.3 '",
+  "14.5": "bash .werk-heldout/run-bound.sh h-14.test.ts '14.5 '"
+}

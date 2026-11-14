@@ -1,0 +1,8 @@
+{
+  "36.1": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.1 '",
+  "36.2": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.2 '",
+  "36.3": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.3 '",
+  "36.4": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.4 '",
+  "36.5": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.5 '",
+  "36.6": "bunx playwright test -c .werk-heldout/playwright.config.ts bind36 -g '36\\.6 '"
+}

@@ -1,0 +1,10 @@
+import { check, checkFolder, ticket, failureLines, lines, finish } from "./lib-G.ts";
+const r = checkFolder({ "01-login": ticket(), "02-logout": ticket({ build: "Edit src/logout.ts to end the session." }) });
+const f = failureLines(r.out);
+check(f.length === 1, "one failure line: " + r.all);
+check(/02-logout/.test(f[0] ?? "") && /no-file-paths/.test(f[0] ?? ""), "names 02-logout + no-file-paths: " + f[0]);
+check(/src\/logout\.ts/.test(f[0] ?? "") && /line \d+|:\d+/.test(f[0] ?? ""), "shows path and line: " + f[0]);
+check(!/01-login/.test(r.all), "01-login named: " + r.all);
+check(/^1 failure$/m.test(r.out), "count line 1 failure: " + r.all);
+check(r.code === 1, "exit 1, got " + r.code);
+finish();

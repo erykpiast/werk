@@ -1,0 +1,15 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, need, project, repo, tmp } from "./hd-lib.ts";
+const p = project();
+const r = repo(tmp(), "target-repo");
+need(p.werk("target", r).code === 0, "set earlier target");
+const sub = join(r, "sub");
+mkdirSync(sub);
+writeFileSync(join(sub, "g.txt"), "y\n");
+const a = p.werk("target", sub);
+check(a.code !== 0, `sub folder refused: code ${a.code} ${a.all}`);
+check(/not the top/i.test(a.all) && /repositor/i.test(a.all), `message says not the top folder of a repository: ${a.all}`);
+const b = p.werk("target");
+check(b.code === 0 && b.out.trim() === r, `still prints earlier target ${r}: ${b.all}`);
+finish();

@@ -1,0 +1,8 @@
+{
+ "04.1": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.1$'",
+ "04.2": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.2$'",
+ "04.3": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.3$'",
+ "04.4": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.4$'",
+ "04.5": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.5$'",
+ "04.6": "cd .werk-heldout && bun test ./ticket-board.test.ts -t '^04 04\\.6$'"
+}

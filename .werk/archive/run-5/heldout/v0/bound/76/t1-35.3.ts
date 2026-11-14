@@ -1,0 +1,21 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish } from "./t1-lib.ts";
+import { built, pipelineEvents } from "./t1-lib35.ts";
+
+const p = built();
+const ev = pipelineEvents(p);
+const kind = (step: unknown) => ev.find((e) => e.type === "started" && e.step === step)?.kind;
+const ended = ev.filter((e) => e.type === "ended");
+const session = ended.find((e) => kind(e.step) === "session");
+check(session !== undefined, "an ended event of an agent session exists");
+const sfile = typeof session?.file === "string" ? join(p.dir, ".werk", session.file) : "";
+check(!!sfile && existsSync(sfile) && readFileSync(sfile, "utf8").length > 0, "the session event names a transcript file that holds the full transcript");
+const chk = ended.find((e) => kind(e.step) === "check");
+check(chk !== undefined, "an ended event of a check exists");
+check(typeof chk?.file === "string" && existsSync(join(p.dir, ".werk", chk.file)), "the check event names the check output file");
+check(chk !== undefined && typeof chk.exitCode === "number" && typeof chk.wallMs === "number" && !("output" in chk), "the check event shows only the exit code and the time");
+const log = existsSync(join(p.dir, ".werk", "pipeline.jsonl")) ? readFileSync(join(p.dir, ".werk", "pipeline.jsonl"), "utf8") : "";
+const out = typeof chk?.file === "string" && existsSync(join(p.dir, ".werk", chk.file)) ? readFileSync(join(p.dir, ".werk", chk.file), "utf8").trim() : "";
+check(out !== "" && !log.includes(out), "the full check output is in the file and not in the pipeline log");
+finish();

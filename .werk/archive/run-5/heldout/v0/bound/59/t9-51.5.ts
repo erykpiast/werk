@@ -1,0 +1,12 @@
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { doneTicket, seedBoard } from "./t9-f-lib.ts";
+const p = project();
+seedBoard(p, [...doneTicket("app/01"), ...doneTicket("app/03")]);
+ok(werk(p, ["change-request", "app/01", "--class", "build", "--found", "review", "--catchable", "yes", "--why", "build thing"]).code === 0, "setup app/01 record");
+let r = werk(p, ["change-request", "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete"]);
+ok(r.code === 0, `app/03 record: ${r.all}`);
+r = werk(p, ["change-request", "app/03", "--list"]);
+ok(/^1 .*plan miss/im.test(r.out) && !/build thing|build miss/i.test(r.out), `app/03 list: ${r.out}`);
+r = werk(p, ["change-request", "app/01", "--list"]);
+ok(/build/i.test(r.out) && !/who can delete|plan miss/i.test(r.out), `app/01 list: ${r.out}`);
+done();

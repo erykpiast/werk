@@ -1,0 +1,10 @@
+import { accept, add, check, logLines, project, show, must } from "./z-lib.ts";
+const d = project();
+add(d, "a");
+add(d, "a1", [], "a");
+add(d, "b");
+for (const id of ["a", "a1", "b"]) accept(d, id);
+must(d, ["link", "a1", "b", "--type", "depends_on", "--why", "A1 needs B1."]);
+must(d, ["unlink", "a1", "b", "--type", "depends_on"]);
+check(!show(d, "a1").includes("-> b"), "link to b still listed: " + show(d, "a1"));
+check(logLines(d).some((l) => JSON.parse(l).type === "linked"), "earlier link event gone");

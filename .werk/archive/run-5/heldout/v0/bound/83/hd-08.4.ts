@@ -1,0 +1,20 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+const p = project();
+p.decided("root");
+p.card("c", ["--parent", "root", "--who", "me"]);
+const metric = ["--form", "metric", "--source", "billing db", "--metric", "paid seats", "--window", "30d", "--min-sample", "50"];
+const bad = p.werk("kill", "c", ...metric);
+check(bad.code !== 0, `metric without threshold refused, saw ${bad.code}: ${bad.all}`);
+check(/threshold/i.test(bad.all), `refusal names threshold: ${bad.all}`);
+check(!/kill criteria/.test(p.show("c")), `show lists no kill criterion: ${p.show("c")}`);
+const m = p.werk("kill", "c", "--form", "manual", "--text", "Author runs a pricing test with ten customers");
+need(m.code === 0, `manual criterion: ${m.all}`);
+const m2 = p.werk("kill", "c", ...metric, "--threshold", "below 5");
+need(m2.code === 0, `metric criterion: ${m2.all}`);
+// record the state of the second criterion as fired
+const ks = p.werk("kill-state", "c", "2", "fired");
+check(ks.code === 0, `werk kill-state c 2 fired exits 0, saw ${ks.code}: ${ks.all}`);
+const sh = p.show("c");
+check(/1\.\s*\[[^\]]*\]\s*manual/.test(sh) && /2\.\s*\[[^\]]*\]\s*metric/.test(sh), `manual is 1, metric is 2: ${sh}`);
+check(/2\.\s*\[fired\]/.test(sh), `criterion 2 shows fired: ${sh}`);
+finish();

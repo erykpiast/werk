@@ -1,0 +1,12 @@
+import { done, ok, project, werk, ticketFolder, ticketText } from "./lib-g5.ts";
+const p = project();
+const t = ticketFolder({ "01-login": ticketText({ blocked_by: "2" }), "02-logout": ticketText({ blocked_by: "1" }), "03-profile": ticketText() });
+const r = werk(p, ["ticket", "check", t.folder]);
+const lines = r.out.trim().split("\n");
+const fails = lines.filter((l) => !/^\d+ failures?$/.test(l));
+ok(fails.length === 1 && /blocked_by/.test(fails[0]), "one blocked_by line: " + r.all);
+ok(/01-login/.test(fails[0] ?? "") && /02-logout/.test(fails[0] ?? ""), "names both tickets: " + (fails[0] ?? ""));
+ok(!/03-profile/.test(r.out), "03-profile is named: " + r.all);
+ok(lines.at(-1) === "1 failure", "count line reports one failure: " + r.all);
+ok(r.code === 1, "exit 1, got " + r.code);
+done();

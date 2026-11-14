@@ -1,0 +1,10 @@
+import { all, check, finish, project, run } from "./bb-C-lib.ts";
+const p = project();
+run(p, "add", "c", "--title", "T", "--why", "w", "--body", "b", "--parent", "what", "--who", "me");
+run(p, "accept", "c", "--actor", "you");
+run(p, "kill", "c", "--form", "revisit");
+check(!/alternative_to/.test(p.show("c")), "the card has no option");
+const r = p.werk("status", "c", "decided");
+check(r.code === 0, `status decided exits 0: ${all(r)}`);
+check(/card c\s+\[decided\]/.test(p.show("c")), `show shows decided: ${p.show("c")}`);
+finish();

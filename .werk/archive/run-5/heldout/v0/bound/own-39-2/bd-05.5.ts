@@ -1,0 +1,14 @@
+import { readFileSync } from "node:fs";
+import { check, project, werk } from "./bd-lib.ts";
+const d = project();
+check(werk(d, ["add", "billing", "--title", "Billing"]).code === 0, "add billing");
+check(werk(d, ["add", "invoices", "--title", "Invoices", "--parent", "billing"]).code === 0, "add invoices");
+const log = d + "/.werk/log.jsonl";
+const before = readFileSync(log, "utf8");
+const m = werk(d, ["move", "billing", "--parent", "invoices"]);
+check(m.code === 1 && /loop/.test(m.out), "move not refused as loop: " + m.code + m.out);
+check(werk(d, ["show", "billing"]).out.includes("invoices"), "billing lost invoices");
+check(werk(d, ["show", "what"]).out.includes("billing"), "what lost billing");
+check(readFileSync(log, "utf8") === before, "log changed by refused move");
+const e = werk(d, ["events"]);
+check(e.code === 0, "`werk events` fails (exit " + e.code + "): " + e.out);

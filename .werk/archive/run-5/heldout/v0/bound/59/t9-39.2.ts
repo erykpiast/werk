@@ -1,0 +1,13 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { repo } from "./t9-f-lib.ts";
+const p = project();
+const r0 = repo("main");
+ok(werk(p, ["target", r0]).code === 0, "setup: target set");
+mkdirSync(join(r0, "sub"));
+let r = werk(p, ["target", join(r0, "sub")]);
+ok(r.code !== 0 && /not the top/i.test(r.all), `refused as not the top folder: ${r.code} ${r.all}`);
+r = werk(p, ["target"]);
+ok(r.code === 0 && r.out.trim() === r0, `earlier target stays: ${r.all}`);
+done();

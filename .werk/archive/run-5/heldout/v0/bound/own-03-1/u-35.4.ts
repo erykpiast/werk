@@ -1,0 +1,22 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { build, events, plan, project, target } from "./u-lib35.ts";
+import { check, finish, join } from "./u-lib.ts";
+const p = project();
+plan(p);
+const repoDir = target(p);
+// The ticket's one check runs a tool that is not installed.
+mkdirSync(join(repoDir, "tickets"), { recursive: true });
+writeFileSync(join(repoDir, "tickets", "app-01.md"), "title: Title app/01\ncites: what\nblocked_by:\nstories: 1\ntouches: app\n\n## What to build\n\nSomething.\n\n## Acceptance criteria\n\n- [ ] It works.\n\n## Checks\n\n- `werk-heldout-no-such-tool --run`\n");
+build(p);
+const ev = events(p);
+const kindOf = (step: string) => ev.find((e) => e.type === "started" && e.step === step)?.kind;
+const ended = ev.filter((e) => e.type === "ended");
+const checks = ended.filter((e) => kindOf(e.step) === "check");
+check(checks.length === 1, `the check runs once: ${checks.length}`);
+const c = checks[0];
+check(c?.gate?.kind === "check", `the ended event names the check as the gate: ${JSON.stringify(c?.gate)}`);
+check(c?.cause === "check_infrastructure", `the cause is check infrastructure: ${c?.cause}`);
+check(c?.result === "red", `the check is red: ${c?.result}`);
+check(ended.some((e) => kindOf(e.step) === "pass" && e.result === "red"), "the pass is red");
+check(!ev.some((e) => e.type === "started" && e.kind === "session"), "the check fails before the code runs: no agent session started");
+finish();

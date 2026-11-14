@@ -1,0 +1,14 @@
+import { check, finish, project, realCard } from "./bind-lib.ts";
+const p = project();
+realCard(p, "a");
+realCard(p, "a1", ["--parent", "a"]);
+const up = p.werk("link", "a1", "a", "--type", "depends_on", "--why", "because");
+check(up.code === 1 && /ancestor/.test(up.err), `link to ancestor refused with "ancestor": ${up.code} ${up.err}`);
+check(/refines|tree already says/.test(up.err), `message says the tree/refines link already states it: ${up.err}`);
+const down = p.werk("link", "a", "a1", "--type", "depends_on", "--why", "because");
+check(down.code === 1 && /descendant/.test(down.err), `link to descendant refused with "descendant": ${down.code} ${down.err}`);
+const self = p.werk("link", "a1", "a1", "--type", "depends_on", "--why", "because");
+check(self.code === 1 && /cannot depend on itself/.test(self.err), `self link refused: ${self.code} ${self.err}`);
+check(!/depends_on/.test(p.show("a")), "show a lists no depends_on link");
+check(!/depends_on/.test(p.show("a1")), "show a1 lists no depends_on link");
+finish();

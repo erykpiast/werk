@@ -1,0 +1,7 @@
+{
+  "21.1": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-1.e2e.ts",
+  "21.2": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-2.e2e.ts",
+  "21.3": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-3.e2e.ts",
+  "21.4": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-4.e2e.ts",
+  "21.5": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-5.e2e.ts"
+}

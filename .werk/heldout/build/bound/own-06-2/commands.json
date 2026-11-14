@@ -1,0 +1,7 @@
+{
+ "06.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-watch.test.ts -t \"06.1\"",
+ "06.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-watch.test.ts -t \"06.2\"",
+ "06.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-watch.test.ts -t \"06.3\"",
+ "06.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-watch.test.ts -t \"06.4\"",
+ "06.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-watch.test.ts -t \"06.5\""
+}

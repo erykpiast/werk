@@ -1,0 +1,8 @@
+{
+ "04.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.1$'",
+ "04.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.2$'",
+ "04.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.3$'",
+ "04.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.4$'",
+ "04.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.5$'",
+ "04.6": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-board.test.ts -t '04.6$'"
+}

@@ -1,0 +1,9 @@
+{
+"01.1": "bun .werk-heldout/s-01.1.ts",
+"03.1": "bun test ./.werk-heldout/s-03.test.ts -t '03.1 '",
+"03.2": "bun test ./.werk-heldout/s-03.test.ts -t '03.2 '",
+"03.3": "bun test ./.werk-heldout/s-03.test.ts -t '03.3 '",
+"03.4": "bun test ./.werk-heldout/s-03.test.ts -t '03.4 '",
+"03.5": "bun test ./.werk-heldout/s-03.test.ts -t '03.5 '",
+"03.6": "bun .werk-heldout/s-03.6.ts"
+}

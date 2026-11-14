@@ -1,0 +1,17 @@
+import { board, check, finish, planned, project, sections } from "./lib-G.ts";
+const p = project();
+p.seedBoard(planned("v0/03"), { type: "moved", id: "v0/03", to: "blocked", reason: "waits for v0/01", actor: "agent" });
+let r = p.werk("ticket", "archive", "v0/03");
+check(r.code === 0 && r.out.trim().split("\n").length === 1 && /v0\/03 archived from blocked/.test(r.out), "archive line: " + r.out + r.err);
+let l = board(p).out;
+const rows = l.split("\n").filter((x) => x.trim() !== "");
+check(/v0\/03/.test(rows.at(-1) ?? "") && (sections(l).archived ?? []).some((x) => x.includes("v0/03")), "v0/03 last in archived part: " + l);
+r = p.werk("ticket", "restore", "v0/03");
+check(r.code === 0 && r.out.trim().split("\n").length === 1 && /v0\/03 is in blocked/.test(r.out), "restore line: " + r.out + r.err);
+l = board(p).out;
+check((sections(l).blocked ?? []).some((x) => x.includes("v0/03") && x.includes("waits for v0/01")), "under blocked with reason: " + l);
+const before = l;
+r = p.werk("ticket", "restore", "v0/03");
+check(r.code !== 0 && /not archived|archived/i.test(r.err + r.out), "second restore refused: " + r.code + r.out + r.err);
+check(board(p).out === before, "list unchanged");
+finish();

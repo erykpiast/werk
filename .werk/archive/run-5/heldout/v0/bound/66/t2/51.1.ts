@@ -1,0 +1,12 @@
+import { check, doneTicket, finish, project } from "./lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const why = "the link expires after 1 minute, the card says 15";
+const a = p.werk("change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why);
+check(a.code === 0, `exit ${a.code} ${a.err}`);
+check(/record 1/.test(a.out) && /app\/01/.test(a.out), `added: ${a.out}`);
+const l = p.werk("change-request", "app/01", "--list");
+const lines = l.out.trim().split("\n");
+check(l.code === 0 && lines.length === 1, `one line: ${l.out}`);
+check(/^1 /.test(lines[0] ?? "") && /build miss/.test(l.out) && /found after-merge/.test(l.out) && /catchable yes/.test(l.out) && l.out.includes(why), `record: ${l.out}`);
+finish();

@@ -1,0 +1,32 @@
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { ok, done, project, checkoutCopy } from "./lib.ts";
+import { postJson, serve, tokenOf } from "./lib-g6.ts";
+const app = checkoutCopy();
+const alpha = project();
+// The stored list holds only alpha: a first start in alpha stores it.
+const first = await serve(app, alpha.dir, alpha.u);
+first.cleanup();
+await Bun.sleep(300);
+const listFile = join(alpha.u, "projects.json");
+const stored = readFileSync(listFile, "utf8");
+ok(JSON.parse(stored).length === 1, `setup: stored list ${stored}`);
+// Dev mode, started from the werk checkout (a copy of it).
+const dev = await serve(app, app, alpha.u, { WERK_DEV: "1" });
+const list = (await (await fetch(`${dev.url}/projects`)).json()) as { name: string; path: string; dev: boolean }[];
+ok(list[0]?.name === basename(app) && list[0]?.dev === true, `checkout first with its plain name: ${JSON.stringify(list)}`);
+ok(list[1]?.path.endsWith(basename(alpha.dir)), `alpha second: ${JSON.stringify(list)}`);
+ok(readFileSync(listFile, "utf8") === stored, "stored list file changed");
+const token = await tokenOf(dev.url);
+const rm = await postJson(`${dev.url}/projects/remove`, token, { path: app });
+const rm2 = await fetch(`${dev.url}/projects`, { method: "DELETE", headers: { "x-werk-token": token, "content-type": "application/json" }, body: JSON.stringify({ path: app }) });
+const rmOk = [rm, rm2].some((r) => r.status === 400 || r.status === 403);
+ok(rmOk, `no removal operation refused the checkout (statuses ${rm.status}, ${rm2.status})`);
+const after = (await (await fetch(`${dev.url}/projects`)).json()) as { name: string }[];
+ok(after[0]?.name === basename(app), "checkout is not first after the removal try");
+dev.cleanup();
+await Bun.sleep(300);
+const out = await serve(app, app, alpha.u);
+const list3 = (await (await fetch(`${out.url}/projects`)).json()) as { path: string; dev: boolean }[];
+ok(!list3.some((e) => e.dev), `dev checkout listed outside dev mode: ${JSON.stringify(list3)}`);
+done();

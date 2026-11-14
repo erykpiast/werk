@@ -1,0 +1,15 @@
+import { accept, add, check, logLines, must, project, show, werk } from "./w-lib.ts";
+const d = project();
+add(d, "a"); add(d, "a1", [], "a"); add(d, "b"); add(d, "b1", [], "b");
+for (const id of ["a", "a1", "b", "b1"]) accept(d, id);
+const before = logLines(d).length;
+const r = werk(d, ["link", "a1", "b1", "--type", "depends_on"]);
+check(r.code === 1 && /depends_on link needs a why/.test(r.out), "no why refused: " + r.code + r.out);
+check(logLines(d).length === before, "log grew");
+const w1 = "A1 places its labels on the grid that B1 defines.";
+const w2 = "A1 reuses the grid spacing that B1 defines.";
+must(d, ["link", "a1", "b1", "--type", "depends_on", "--why", w1]);
+must(d, ["link", "a1", "b1", "--type", "depends_on", "--why", w2]);
+const s = show(d, "a1");
+check(s.includes("depends_on -> b1") && s.includes(w2), "shows new reason: " + s);
+check(!s.includes(w1), "old reason shown: " + s);

@@ -1,0 +1,74 @@
+[
+ {
+  "id": "06.1",
+  "result": "pass",
+  "detail": "Two real cards in different subtrees; link without why exits 1 with 'needs a why' and log length unchanged; two links with different whys leave one depends_on line showing only the second reason.",
+  "command": "bun .werk-heldout/hd-06.1.ts"
+ },
+ {
+  "id": "06.2",
+  "result": "pass",
+  "detail": "Links a1->a, a->a1, a1->a1 all refused (ancestor, descendant, cannot depend on itself); no depends_on in show. Wording differs: product says 'the tree already says it' (the tree is the refines link) rather than naming refines.",
+  "command": "bun .werk-heldout/hd-06.2.ts"
+ },
+ {
+  "id": "06.3",
+  "result": "pass",
+  "detail": "Ghost link printed as held, show g lists it with [held] and reason; after accept the mark is gone; refines on option refused with 'exactly one link, alternative_to'; alternative_to accepted and show x lists 'alternative_to <- o'.",
+  "command": "bun .werk-heldout/hd-06.3.ts"
+ },
+ {
+  "id": "06.4",
+  "result": "pass",
+  "detail": "Ghost retitle refused (discard and propose again), decided retitle refused naming a proposal, open retitle works, body+who refused 'one call writes one event' with no event, body-only edit works.",
+  "command": "bun .werk-heldout/hd-06.4.ts"
+ },
+ {
+  "id": "06.5",
+  "result": "pass",
+  "detail": "Bare --unchallenged refused printing --unchallenged \"<why>\" with no new event; with a reason it succeeds and show prints it.",
+  "command": "bun .werk-heldout/hd-06.5.ts"
+ },
+ {
+  "id": "06.6",
+  "result": "pass",
+  "detail": "Unlink a1 b1 depends_on succeeds, show a1 lists no link to b1, log still holds the linked event.",
+  "command": "bun .werk-heldout/hd-06.6.ts"
+ },
+ {
+  "id": "06.7",
+  "result": "pass",
+  "detail": "Move a1 under b1 succeeds, show a1 has parent b1 and no depends_on link.",
+  "command": "bun .werk-heldout/hd-06.7.ts"
+ },
+ {
+  "id": "07.1",
+  "result": "pass",
+  "detail": "Accept cps --actor you commits bm, cps, cpo, ps; cps shows supported_by -> ps; ghost 'is' stays a ghost; pricing unchanged.",
+  "command": "bun .werk-heldout/hd-07.1.ts"
+ },
+ {
+  "id": "07.2",
+  "result": "pass",
+  "detail": "Quote on ghost c via chat file makes c:ex1; discard c removes c, excerpt and cs; s and d stay ghosts, d still cites s; accept d makes d and s real, d shows s as proof.",
+  "command": "bun .werk-heldout/hd-07.2.ts"
+ },
+ {
+  "id": "07.3",
+  "result": "pass",
+  "detail": "Discard of ghost cps removes it; pricing and market report stay real; pricing still shows the source as proof.",
+  "command": "bun .werk-heldout/hd-07.3.ts"
+ },
+ {
+  "id": "07.4",
+  "result": "pass",
+  "detail": "Accept without --actor you exits 1, card stays a ghost, no new log event.",
+  "command": "bun .werk-heldout/hd-07.4.ts"
+ },
+ {
+  "id": "07.5",
+  "result": "pass",
+  "detail": "Thread shows note, then marker after discard and re-add; inbox lists note with card and position and the earlier-words label; new note listed without the label and thread order is note, marker, new note.",
+  "command": "bun .werk-heldout/hd-07.5.ts"
+ }
+]

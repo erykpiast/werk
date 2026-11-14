@@ -1,0 +1,13 @@
+{
+  "05.3": "CI=true bun test --timeout=120000 ./.werk-heldout/v-05.3.test.ts",
+  "07.2": "CI=true bun test --timeout=120000 ./.werk-heldout/v-07.2.test.ts",
+  "07.3": "CI=true bun test --timeout=120000 ./.werk-heldout/v-07.3.test.ts",
+  "07.4": "CI=true bun test --timeout=120000 ./.werk-heldout/v-07.4.test.ts",
+  "12.1": "CI=true bun test --timeout=120000 ./.werk-heldout/v-12.1.test.ts",
+  "12.2": "CI=true bun test --timeout=120000 ./.werk-heldout/v-12.2.test.ts",
+  "12.3": "CI=true bun test --timeout=120000 ./.werk-heldout/v-12.3.test.ts",
+  "12.4": "CI=true bun test --timeout=120000 ./.werk-heldout/v-12.4.test.ts",
+  "14.2": "CI=true bun test --timeout=120000 ./.werk-heldout/v-14.2.test.ts",
+  "14.3": "CI=true bun test --timeout=120000 ./.werk-heldout/v-14.3.test.ts",
+  "14.5": "CI=true bun test --timeout=120000 ./.werk-heldout/v-14.5.test.ts"
+}

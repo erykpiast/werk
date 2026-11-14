@@ -1,0 +1,12 @@
+import { addSeat, check, project, werk } from "./y-lib.ts";
+const d = project();
+check(addSeat(d).code === 0, "first add");
+const before = werk(d, ["events"]);
+check(before.code === 0, "`werk events` does not work (exit " + before.code + "): " + before.out);
+const n = (s: string) => s.trim().split("\n").filter(Boolean).length;
+const dup = addSeat(d);
+check(dup.code === 1 && /already taken/.test(dup.out), "duplicate: " + dup.code + dup.out);
+const dec = werk(d, ["add", "seat-tax", "--title", "Tax", "--status", "decided"]);
+check(dec.code === 1 && /decide check/.test(dec.out), "decided: " + dec.code + dec.out);
+check(werk(d, ["show", "seat-tax"]).code !== 0, "seat-tax exists");
+check(n(werk(d, ["events"]).out) === n(before.out), "event count changed");

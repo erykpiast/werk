@@ -1,0 +1,11 @@
+import { check, finish, project, realCard } from "./bind-lib.ts";
+const p = project();
+realCard(p, "a1");
+realCard(p, "b1");
+check(p.werk("link", "a1", "b1", "--type", "depends_on", "--why", "A1 needs B1.").code === 0, "link works");
+const m = p.werk("move", "a1", "--parent", "b1");
+check(m.code === 0, `the move succeeds: ${m.code} ${m.err}`);
+const shown = p.show("a1");
+check(/parent: b1/.test(shown), `a1 sits under b1:\n${shown}`);
+check(!/depends_on/.test(shown), `a1 lists no depends_on link to b1:\n${shown}`);
+finish();

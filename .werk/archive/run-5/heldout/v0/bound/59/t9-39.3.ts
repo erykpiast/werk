@@ -1,0 +1,13 @@
+import { join } from "node:path";
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { repo } from "./t9-f-lib.ts";
+const p = project();
+const r0 = repo("main");
+ok(werk(p, ["target", r0]).code === 0, "setup: target set");
+let r = werk(p, ["target", repo("dev")]);
+ok(r.code !== 0 && /no main line/i.test(r.all), `no main line refused: ${r.code} ${r.all}`);
+r = werk(p, ["target", join(p.dir, ".werk")]);
+ok(r.code !== 0 && /overlaps werk's store/i.test(r.all), `store path refused: ${r.code} ${r.all}`);
+r = werk(p, ["target"]);
+ok(r.code === 0 && r.out.trim() === r0, `earlier target stays: ${r.all}`);
+done();

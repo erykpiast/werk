@@ -1,0 +1,13 @@
+import { eventCount, expectThat, finish, project } from "./y-lib.ts";
+const p = project();
+p.werk("init");
+p.werk("add", "billing", "--title", "Billing");
+p.werk("add", "invoices", "--title", "Invoices", "--parent", "billing");
+const before = eventCount(p);
+expectThat(before > 0, "werk events does not list events: " + p.events().all);
+const m = p.werk("move", "billing", "--parent", "invoices");
+expectThat(m.code === 1 && /loop/.test(m.err), "move not refused as a loop: " + m.all);
+expectThat(p.werk("show", "billing").out.includes("invoices"), "show billing lacks invoices below it");
+expectThat(p.werk("show", "what").out.includes("billing"), "show what lacks billing below it");
+expectThat(eventCount(p) === before && before > 0, "event count changed");
+finish();

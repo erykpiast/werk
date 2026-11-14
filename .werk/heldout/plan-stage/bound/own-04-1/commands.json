@@ -1,0 +1,7 @@
+{
+"04.1": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.1'",
+"04.2": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.2'",
+"04.3": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.3'",
+"04.4": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.4'",
+"04.5": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.5'"
+}

@@ -1,0 +1,44 @@
+[
+ {
+  "id": "04.1",
+  "result": "pass",
+  "detail": "Copy of checkout with only show and a note verb added; werk and werk --help list both with flags and match, adding tally.ts lists it, a second note module shows note once with only the second flag.",
+  "command": "bun .werk-heldout/hd-04.1.ts"
+ },
+ {
+  "id": "04.2",
+  "result": "pass",
+  "detail": "Copy with a close verb (subverb card); unknown flag, no id and unknown subverb each exit 2 with the 'Usage: werk close' line and an unchanged log; close on a card with an open child exits 1 with the rule; without one exits 0.",
+  "command": "bun .werk-heldout/hd-04.2.ts"
+ },
+ {
+  "id": "04.3",
+  "result": "pass",
+  "detail": "Copy with a put verb (id, parent id flag, text title); '#abc' and 'abc' give the same result on card abc, parent '#abc' becomes abc, and the real add stores title 'Fix #abc after review' unchanged.",
+  "command": "bun .werk-heldout/hd-04.3.ts"
+ },
+ {
+  "id": "04.4",
+  "result": "pass",
+  "detail": "Real show run from src/deep (no map) in a project copy shows the root map's card and what; no map is created in src/deep.",
+  "command": "bun .werk-heldout/hd-04.4.ts"
+ },
+ {
+  "id": "04.5",
+  "result": "pass",
+  "detail": "In a fresh temp folder with no map above, show and add exit non-zero with a 'no map' error and leave the folder empty.",
+  "command": "bun .werk-heldout/hd-04.5.ts"
+ },
+ {
+  "id": "04.6",
+  "result": "pass",
+  "detail": "Entry copied to other-name.ts in a checkout copy; accept without actor exits 1 with 'only the person may run' and a next step starting with werk; with --actor you exits 0; unknown flag usage starts with 'Usage: werk'.",
+  "command": "bun .werk-heldout/hd-04.6.ts"
+ },
+ {
+  "id": "05.1",
+  "result": "pass",
+  "detail": "Fresh git folder: werk init, show shows what decided, show how shows how decided, the log holds only the rooted events what and how.",
+  "command": "bun .werk-heldout/hd-05.1.ts"
+ }
+]

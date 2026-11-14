@@ -1,0 +1,21 @@
+import { check, finish, project, realCard } from "./lib-B.ts";
+
+const p = project();
+realCard(p, "abc");
+const s1 = p.werk("show", "#abc");
+const s2 = p.werk("show", "abc");
+check(s1.code === 0 && s1.out.startsWith("card abc "), `show #abc acts on abc: ${s1.out}${s1.err}`);
+check(s2.code === 0 && s1.out === s2.out, "show abc gives the same result");
+const title = "Fix #abc after review";
+const a = p.werk("add", "n1", "--parent", "#abc", "--title", title);
+const b = p.werk("add", "n2", "--parent", "abc", "--title", title);
+check(a.code === 0 && b.code === 0, `adds succeed: ${a.err} ${b.err}`);
+const ev = p.map().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const n1 = ev.find((e) => e.id === "n1");
+const n2 = ev.find((e) => e.id === "n2");
+check(n1?.parent === "abc" && n2?.parent === "abc", `parent flag #abc and abc both give parent abc: ${JSON.stringify([n1, n2])}`);
+check(n1?.title === title && n2?.title === title, `stored title keeps the hash: ${n1?.title}`);
+const t = p.werk("retitle", "#abc", title);
+check(t.code === 0, `retitle #abc: ${t.err}`);
+check(p.show("abc").includes(title), `shown title keeps hash: ${p.show("abc")}`);
+finish();

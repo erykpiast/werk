@@ -1,0 +1,17 @@
+import { check, finish, need, project, repo, tmp } from "./bb-H-lib.ts";
+import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+const p = project();
+const parent = tmp();
+const r = repo(parent, "target-repo");
+need(p.werk("target", r).code === 0, "set target");
+const dev = repo(parent, "dev-repo", "dev");
+const x = p.werk("target", dev);
+check(x.code !== 0 && /no main line/.test(x.err), `dev repo refused with no main line: ${x.code} ${x.err}`);
+const inStore = join(p.home, "inside");
+mkdirSync(inStore, { recursive: true });
+const y = p.werk("target", inStore);
+check(y.code !== 0 && /overlaps werk's store/.test(y.err), `store path refused, overlaps werk's store: ${y.code} ${y.err}`);
+const b = p.werk("target");
+check(b.code === 0 && b.out.trim() === r, `still prints earlier target: ${b.out}${b.err}`);
+finish();

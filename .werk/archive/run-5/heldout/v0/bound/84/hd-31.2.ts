@@ -1,0 +1,17 @@
+import { check, finish, project, tmp } from "./hd-lib.ts";
+import { lines, ticketFolder, ticketText } from "./hd-lib-I.ts";
+const build = "A person presses logout in src/logout.ts and the session ends.";
+const bad = ticketText({ title: "A person can log out", build });
+const p = project();
+const dir = ticketFolder({ "01-login.md": ticketText({ title: "A person can log in" }), "02-logout.md": bad });
+const lineNo = bad.split("\n").findIndex((l) => l.includes("src/logout.ts")) + 1;
+const r = p.werk("ticket", "check", dir);
+console.log(r.all);
+const ls = lines(r);
+const fl = ls.filter((l) => l.startsWith("02-logout") && l.includes("no-file-paths"));
+check(fl.length === 1, `one failure line for 02-logout with no-file-paths, saw ${fl.length}`);
+check(fl[0]?.includes("src/logout.ts") && fl[0]?.includes(String(lineNo)), `line shows path and line ${lineNo}: ${fl[0]}`);
+check(!ls.some((l) => l.includes("01-login")), "no failure line names 01-login");
+check(ls.some((l) => l.trim() === "1 failure"), "count line reports one failure");
+check(r.code === 1, `exit code is 1, saw ${r.code}`);
+finish();

@@ -1,0 +1,17 @@
+import { appendFileSync } from "node:fs";
+import { board, check, finish, planned, project, sections } from "./lib-G.ts";
+const p = project();
+p.seedBoard(planned("v0/01"));
+appendFileSync(p.boardLog, JSON.stringify({ type: "moved", id: "v0/01", from: "ready", to: "done", actor: "you" }) + "\n");
+let l = board(p).out;
+const set = l.split("\n").filter((x) => /set aside/.test(x));
+check((sections(l).ready ?? []).some((x) => x.includes("v0/01")), "v0/01 still ready: " + l);
+check(set.length === 1 && /line 2\b/.test(set[0] ?? ""), "one set-aside line naming line 2: " + l);
+let r = p.werk("ticket", "archive", "v0/01");
+check(r.code === 0, "archive: " + r.out + r.err);
+r = p.werk("ticket", "restore", "v0/01");
+check(r.code === 0 && /v0\/01 is in ready/.test(r.out), "restore: " + r.out + r.err);
+l = board(p).out;
+check((sections(l).ready ?? []).some((x) => x.includes("v0/01")), "back in ready: " + l);
+check(l.split("\n").filter((x) => /set aside/.test(x)).length === 1, "set-aside still reported: " + l);
+finish();

@@ -1,0 +1,198 @@
+{
+  "01.1": {
+    "print": "b5e8b3b5ca90d9734cd683f891566da1daeb8b62",
+    "run": "bash .werk-heldout/01.1.sh"
+  },
+  "01.2": {
+    "print": "86948390549d5dca4d969db47de9d2ce325b1503",
+    "run": "bash .werk-heldout/01.2.sh"
+  },
+  "01.3": {
+    "print": "7a9d904359533c005d26c20c7f227db39d5e3bdc",
+    "run": "bash .werk-heldout/01.3.sh"
+  },
+  "01.4": {
+    "print": "6c805619f8d33781569e9b47b6fc81c34bae7c26",
+    "run": "bash .werk-heldout/01.4.sh"
+  },
+  "01.5": {
+    "print": "8c7e6820fce0d1d34eb6a83cda5c93547acf4b3c",
+    "run": "bash .werk-heldout/01.5.sh"
+  },
+  "01.6": {
+    "print": "403c4b14b5bf2b79ddc19f19f9e764e1895a0b1b",
+    "run": "bash .werk-heldout/01.6.sh"
+  },
+  "02.1": {
+    "print": "6d8a7df74870e12d66d002584a47fc3c6b015de4",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.1.test.ts"
+  },
+  "02.2": {
+    "print": "c02c634fc12492441c22fd05ed4b6b7bb660e8f2",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.2.test.ts"
+  },
+  "02.3": {
+    "print": "43bae25d120ade47439e34b3fa3b6d0e368b2468",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.3.test.ts"
+  },
+  "02.5": {
+    "print": "2fe4640088da20fe562c6e9ee1eb07f1bbca602e",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.5.test.ts"
+  },
+  "14.1": {
+    "print": "67e42f23c9defde3e250bfa7ec666f210f40609e",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.1.test.ts"
+  },
+  "14.4": {
+    "print": "c94aef87799ae582df26d8546fd76017543fa076",
+    "run": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.4.test.ts"
+  },
+  "02.4": {
+    "print": "ef3a00d95be80adbb0be4f1b95b1b27a73e13bbc",
+    "run": "bash .werk-heldout/run-bound.sh 02.4.bound.test.ts 02.4"
+  },
+  "03.1": {
+    "print": "ea94e7bb33173e4be0abbf9a2dfc5320a6fe89b6",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.1"
+  },
+  "03.2": {
+    "print": "517dfc9c787d77ef2eaf2341884575dff4b27664",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.2"
+  },
+  "03.3": {
+    "print": "3a4a7e3e1a5b04d2e7aa65f42839a8c8ba86b13c",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.3"
+  },
+  "03.4": {
+    "print": "93137a1d9abe7ca4ba256d97caee30f1f28831c5",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.4"
+  },
+  "03.5": {
+    "print": "1029ff6310ed483a85e8cae4d3f22791d297f336",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.5"
+  },
+  "03.6": {
+    "print": "5d939a6f05ad8f17bf6a434db9c35b4f9d5513db",
+    "run": "bash .werk-heldout/run-bound.sh 03.bound.test.ts 03.6"
+  },
+  "04.4": {
+    "print": "45b182ab365a9b88b90fbd80fe6e4e309364d967",
+    "run": "bash .werk-heldout/run-bound.sh 04.4.held.test.ts"
+  },
+  "12.5": {
+    "print": "dea6e66a3e097647f0eb3a52f7fd15eca9176a90",
+    "run": "bash .werk-heldout/run-bound.sh 12.5.held.test.ts"
+  },
+  "28.1": {
+    "print": "d17c6a301060b8f8d012f2e1cf3eb3a65e4252ce",
+    "run": "bash .werk-heldout/run-bound.sh 28.1.held.test.ts"
+  },
+  "28.2": {
+    "print": "2828e547d42b60a004aa8af91814cdc7955013bd",
+    "run": "bash .werk-heldout/run-bound.sh 28.2.held.test.ts"
+  },
+  "28.3": {
+    "print": "ff66428a049296b5b9eff0799fa9a2bc775cc6a5",
+    "run": "bash .werk-heldout/run-bound.sh 28.3.held.test.ts"
+  },
+  "28.4": {
+    "print": "8f578cf103d6460f891418c35e5ae19f180c06d4",
+    "run": "bash .werk-heldout/run-bound.sh 28.4.held.test.ts"
+  },
+  "28.5": {
+    "print": "fb0a04223bae48e65c2e48099b16988dd5df2815",
+    "run": "bash .werk-heldout/run-bound.sh 28.5.held.test.ts"
+  },
+  "13.1": {
+    "print": "45a30feba5fb6915bda051220fd99fa80fc3f9c3",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.1 \""
+  },
+  "13.2": {
+    "print": "9344e57a543caf4623ab3d9a865a3a57a3c425ea",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.2 \""
+  },
+  "13.3": {
+    "print": "b8ffe33904e65d1580b41dde4a49f1d9953c6daa",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.3 \""
+  },
+  "13.4": {
+    "print": "ad74c07944c563723d288c14fa91e276b2054c24",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.4 \""
+  },
+  "13.5": {
+    "print": "7e36cf1128fee3bfd5fba6fb4dbefebb148bea5c",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.5 \""
+  },
+  "13.6": {
+    "print": "f030c1d440ff32ba1b36e0b381f6654cb09ced3e",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.6 \""
+  },
+  "04.1": {
+    "print": "19bb4a472dbe33ce8fb74511572e11a51ae17c9d",
+    "run": "bash .werk-heldout/run-bound.sh h-04.test.ts \"^04.1 \""
+  },
+  "04.2": {
+    "print": "263d3ea6b437873818797ecc6267dcd2a683b50e",
+    "run": "bash .werk-heldout/run-bound.sh h-04.test.ts \"^04.2 \""
+  },
+  "04.3": {
+    "print": "e67b8424cef14937952b763b43a28f443678d198",
+    "run": "bash .werk-heldout/run-bound.sh h-04.test.ts \"^04.3 \""
+  },
+  "04.6": {
+    "print": "ec17b4d344f01d9d74162b1e372fdb4e95b35c95",
+    "run": "bash .werk-heldout/run-bound.sh h-04.test.ts \"^04.6 \""
+  },
+  "05.1": {
+    "print": "4e9f75f1727f1eee877812d5e089f89916907ea3",
+    "run": "bash .werk-heldout/run-bound.sh h-05.test.ts \"^05.1 \""
+  },
+  "05.2": {
+    "print": "dc915b3d9e0772b3c412945101c848a80cb0123a",
+    "run": "bash .werk-heldout/run-bound.sh h-05.test.ts \"^05.2 \""
+  },
+  "05.4": {
+    "print": "43d1761bd454f8cfdd3d55f6bd00e988c8649e5f",
+    "run": "bash .werk-heldout/run-bound.sh h-05.test.ts \"^05.4 \""
+  },
+  "04.5": {
+    "print": "7b895e56721d24421e0639511dccdc8209e4e001",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"04.5 \""
+  },
+  "06.1": {
+    "print": "89d97656b0b4db63686081ca297d498e4a20ea4a",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"06.1 \""
+  },
+  "06.2": {
+    "print": "a7c441fbb172f928420ff169d8e35189d10d6546",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"06.2 \""
+  },
+  "06.3": {
+    "print": "c2ee31d6eb9ca2778d8ce3eb4a3ef164099b5418",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"06.3 \""
+  },
+  "06.4": {
+    "print": "24c0a9acd4b267a7f5f4e2f97faac05db9d66195",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"06.4 \""
+  },
+  "06.5": {
+    "print": "109cf2ec1edf5c175ba3d14e1f6cd7068d6d4002",
+    "run": "CI=true bash .werk-heldout/run-bound.sh t-cli.test.ts \"06.5 \""
+  },
+  "07.1": {
+    "print": "87399ea196a42f85affe7e477b2c4bcb50018972",
+    "run": "bash .werk-heldout/run-bound.sh step-07.test.ts \"07.1 \""
+  },
+  "07.5": {
+    "print": "157a0e19f99cb30bad0e2549bb94f53cd064abca",
+    "run": "bash .werk-heldout/run-bound.sh step-07.test.ts \"07.5 \""
+  },
+  "07.4": {
+    "print": "a5a640cb49e12e06471465a4c916ca942d03496e",
+    "run": "CI=true bun test --timeout=120000 ./.werk-heldout/v-07.4.test.ts"
+  },
+  "20.5": {
+    "print": "4b1a2e0d894b6c2d42ae4cedd1ceec9006fb9218",
+    "run": "bash .werk-heldout/run-bound.sh x-20.test.ts 20.5"
+  }
+}

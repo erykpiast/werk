@@ -1,0 +1,14 @@
+{
+  "agents-cli-write": "42096ef47809",
+  "map-links": "9208b76111d1",
+  "map-depends": "6f81bea49899",
+  "map-tree": "37c8851e8421",
+  "map-ghost": "d93296dd065e",
+  "map-frozen": "90f75c75af9a",
+  "map-contract": "b0f92c3d7db8",
+  "map-marks": "2444c5fecf0f",
+  "map-proposal": "8aa38e754497",
+  "prin-gate": "77c57616cfe0",
+  "prin-logic": "9c8828bfae60",
+  "map-kill": "423ecaadd396"
+}

@@ -1,0 +1,13 @@
+import { add, all, check, finish, project, real, run } from "./bb-C-lib.ts";
+const p = project();
+real(p, "pricing");
+real(p, "market", ["--kind", "source", "--url", "https://example.com/market"]);
+run(p, "link", "pricing", "market", "--type", "supported_by");
+add(p, "charge", ["--parent", "pricing"]);
+run(p, "link", "charge", "market", "--type", "supported_by");
+const r = p.werk("discard", "charge");
+check(r.code === 0, `discard exits 0: ${all(r)}`);
+check(p.werk("show", "charge").code !== 0, "charge left the map");
+for (const id of ["pricing", "market"]) check(!/ghost/.test(p.show(id).split("\n")[0] ?? "") && p.werk("show", id).code === 0, `${id} still real: ${p.show(id)}`);
+check(/supported_by -> market/.test(p.show("pricing")) && !/held/.test(p.show("pricing")), `pricing shows market as proof: ${p.show("pricing")}`);
+finish();

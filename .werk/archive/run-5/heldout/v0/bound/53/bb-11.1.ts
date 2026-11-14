@@ -1,0 +1,21 @@
+import { check, finish, need, project } from "./bb-D-lib.ts";
+
+const p = project();
+p.decided("s");
+p.card("s1", ["--parent", "s"]);
+p.decided("l", [{ to: "s", why: "L needs S." }]);
+const r = p.run("remove", "s", "--actor", "you");
+need(r.code === 0, `remove S: ${r.all}`);
+check(p.run("show", "s").code !== 0 && p.run("show", "s1").code !== 0, "S and S1 leave the map");
+const removed = p.run("removed").out;
+check(/^s /m.test(removed) && /s1/.test(removed), `removed lists S and S1:\n${removed}`);
+const l = p.show("l");
+check(/card l /.test(l), `L stays in map:\n${l}`);
+check(!/depends_on -> s(?! \[held\])/.test(l), `link L to S not live:\n${l}`);
+const back = p.run("restore", "s");
+need(back.code === 0, `restore S: ${back.all}`);
+check(/parent: what/.test(p.show("s")), `S under old parent:\n${p.show("s")}`);
+check(/parent: s\b/.test(p.show("s1")), `S1 under S:\n${p.show("s1")}`);
+check(/depends_on -> s(?! \[held\])/.test(p.show("l")), `link L to S live again:\n${p.show("l")}`);
+check(/nothing is removed/.test(p.run("removed").out), `removed lists nothing:\n${p.run("removed").out}`);
+finish();

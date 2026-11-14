@@ -1,0 +1,17 @@
+import { expectThat, finish, project } from "./y-lib.ts";
+const p = project();
+p.werk("init");
+p.werk("add", "seat-billing", "--title", "Seat billing");
+p.append('{"type":"added","id":"orphan","kind":"card","title":"O","status":"open","parent":"nowhere"}');
+const badLine = p.raw().split("\n").filter(Boolean).length;
+p.append('{"type":"added","id":"seat-tax","kind":"card","title":"Tax","status":"open","parent":"what"}');
+const before = p.raw();
+const w = p.werk("show", "what");
+const first = w.err.split("\n")[0] ?? "";
+expectThat(new RegExp(`line ${badLine}\\b`).test(first) && /unknown|not in the map/.test(first), "first line is not the warning: " + w.all);
+expectThat(w.all.includes("seat-billing") && w.all.includes("seat-tax"), "show what does not list seat-billing and seat-tax: " + w.all);
+expectThat(!w.out.includes("orphan"), "orphan is listed");
+const t = p.werk("show", "seat-tax");
+expectThat(t.err.split("\n")[0] === first, "same warning not printed before the card: " + t.all);
+expectThat(p.raw() === before, "log changed");
+finish();

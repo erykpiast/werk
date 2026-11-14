@@ -1,0 +1,17 @@
+import { accept, add, all, check, decided, finish, project, real, run } from "./bb-C-lib.ts";
+const p = project();
+add(p, "g");
+decided(p, "dd");
+real(p, "pp");
+let r = p.werk("retitle", "g", "New title");
+check(r.code !== 0 && /discard it and propose it again/.test(all(r)), `ghost retitle refused: ${all(r)}`);
+r = p.werk("retitle", "dd", "New title");
+check(r.code !== 0 && /propos/.test(all(r)), `decided retitle refused naming proposal: ${all(r)}`);
+run(p, "retitle", "pp", "Seats are counted each month");
+check(p.show("pp").includes("Seats are counted each month"), `new title shown: ${p.show("pp")}`);
+r = p.werk("edit", "pp", "--body", "New body", "--who", "you");
+check(r.code !== 0 && /one call writes one event/.test(all(r)), `mixed edit refused: ${all(r)}`);
+check(p.show("pp").includes("Body of pp"), "old body still shown");
+run(p, "edit", "pp", "--body", "New body");
+check(p.show("pp").includes("New body"), `new body shown: ${p.show("pp")}`);
+finish();

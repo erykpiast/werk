@@ -1,0 +1,14 @@
+import { board, check, finish, planned, project, sections } from "./lib-G.ts";
+const p = project();
+p.seedBoard(planned("v0/01"), planned("v0/02"));
+let r = p.werk("ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key");
+check(r.code === 0 && r.out.trim().split("\n").length === 1 && /v0\/01 is in blocked/.test(r.out), "move line: " + r.out + r.err);
+let l = board(p).out;
+let s = sections(l);
+check((s.blocked ?? []).some((x) => x.includes("v0/01") && x.includes("waits for the API key")), "v0/01 under blocked with reason: " + l);
+check((s.ready ?? []).some((x) => x.includes("v0/02")), "v0/02 under ready: " + l);
+r = p.werk("ticket", "move", "v0/01", "ready", "--reason", "");
+check(r.code !== 0 && /reason/i.test(r.err + r.out), "empty reason refused: " + r.code + r.out + r.err);
+const l2 = board(p).out;
+check((sections(l2).blocked ?? []).some((x) => x.includes("v0/01")), "still blocked: " + l2);
+finish();

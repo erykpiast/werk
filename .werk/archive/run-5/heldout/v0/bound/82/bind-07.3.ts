@@ -1,0 +1,15 @@
+import { check, finish, need, project, realCard } from "./bind-lib.ts";
+const p = project();
+realCard(p, "pricing");
+realCard(p, "market-report", ["--kind", "source"]);
+need(p.werk("link", "pricing", "market-report", "--type", "supported_by").code === 0, "pricing cites the report");
+need(p.werk("add", "charge-per-seat", "--title", "Charge per seat", "--parent", "pricing").code === 0, "propose the ghost");
+need(p.werk("link", "charge-per-seat", "market-report", "--type", "supported_by").code === 0, "the ghost cites the report");
+const d = p.werk("discard", "charge-per-seat");
+check(d.code === 0, `discard works: ${d.err}`);
+check(p.werk("show", "charge-per-seat").code === 1, "charge-per-seat leaves the map");
+const pr = p.show("pricing");
+check(/\[open\]/.test(pr), "pricing is still real");
+check(/supported_by -> market-report/.test(pr), `pricing still shows market-report as proof:\n${pr}`);
+check(/\[open\]/.test(p.show("market-report")), "market-report is still real");
+finish();

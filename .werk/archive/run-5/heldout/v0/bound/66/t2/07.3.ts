@@ -1,0 +1,14 @@
+import { check, finish, ghostCard, inMap, isReal, project, realCardOf, run } from "./lib-C.ts";
+const p = project();
+realCardOf(p, "pricing", "Pricing", "what");
+run(p, "add", "market", "--kind", "source", "--title", "Market report", "--url", "https://example.com/m");
+run(p, "link", "pricing", "market", "--type", "supported_by");
+run(p, "accept", "market", "--actor", "you");
+ghostCard(p, "seat", "Charge per seat", "pricing");
+run(p, "link", "seat", "market", "--type", "supported_by");
+const r = p.werk("discard", "seat");
+check(r.code === 0, `discard succeeds: ${r.err}${r.out}`);
+check(!inMap(p, "seat"), "seat left the map");
+check(isReal(p, "pricing") && isReal(p, "market"), `pricing and market are real:\n${p.show("pricing")}\n${p.show("market")}`);
+check(/supported_by -> market(?! \[held\])/.test(p.show("pricing")), `pricing shows market as proof:\n${p.show("pricing")}`);
+finish();

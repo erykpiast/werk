@@ -1,0 +1,13 @@
+import { eventCount, expectThat, finish, project } from "./y-lib.ts";
+const p = project();
+p.werk("init");
+p.werk("add", "seat-billing", "--title", "Seat billing");
+const before = eventCount(p);
+expectThat(before > 0, "werk events does not list events (exit nonzero): " + p.events().all);
+const dup = p.werk("add", "seat-billing", "--title", "Again");
+expectThat(dup.code === 1 && /taken|already/.test(dup.err), "duplicate not refused with code 1: " + dup.all);
+const dec = p.werk("add", "seat-tax", "--title", "Tax", "--status", "decided");
+expectThat(dec.code === 1 && /decide check/.test(dec.err), "decided not refused: " + dec.all);
+expectThat(p.werk("show", "seat-tax").code !== 0, "seat-tax exists");
+expectThat(eventCount(p) === before && before > 0, `event count changed: ${before} -> ${eventCount(p)}`);
+finish();

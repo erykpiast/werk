@@ -1,0 +1,17 @@
+{
+  "07.2": "bun .werk-heldout/m-07.2.ts",
+  "09.3": "bun .werk-heldout/m-09.3.ts",
+  "09.4": "bun .werk-heldout/m-09.4.ts",
+  "15.1": "bun .werk-heldout/m-15.1.ts",
+  "15.5": "bun .werk-heldout/m-15.5.ts",
+  "18.1": "bunx playwright test .werk-heldout/m-18.1.e2e.ts --output .werk-heldout/test-results-m",
+  "18.2": "bunx playwright test .werk-heldout/m-18.2.e2e.ts --output .werk-heldout/test-results-m",
+  "18.3": "bunx playwright test .werk-heldout/m-18.3.e2e.ts --output .werk-heldout/test-results-m",
+  "18.4": "bunx playwright test .werk-heldout/m-18.4.e2e.ts --output .werk-heldout/test-results-m",
+  "18.5": "bunx playwright test .werk-heldout/m-18.5.e2e.ts --output .werk-heldout/test-results-m",
+  "35.1": "bun .werk-heldout/m-35.1.ts",
+  "35.2": "bun .werk-heldout/m-35.2.ts",
+  "35.3": "bun .werk-heldout/m-35.3.ts",
+  "35.4": "bun .werk-heldout/m-35.4.ts",
+  "39.5": "bun .werk-heldout/m-39.5.ts"
+}

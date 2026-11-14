@@ -1,0 +1,23 @@
+import { copyFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { done, ok, project, run } from "./lib.ts";
+import { copyWithVerbs, werkIn } from "./lib-g2.ts";
+
+const app = copyWithVerbs({});
+copyFileSync(join(app, "src/cli/werk.ts"), join(app, "src/cli/other-name.ts"));
+const p = project();
+run(p, ["add", "g", "--title", "G", "--why", "w"]);
+const x = (args: string[]) => werkIn(app, p, args, "other-name.ts");
+const before = readFileSync(p.log, "utf8");
+const a = x(["accept", "g"]);
+ok(a.code === 1, `accept without actor exits 1: ${a.code} ${a.all}`);
+ok(/only the person may run/.test(a.err), `says only the person: ${a.err}`);
+ok(/(^|[\s:])werk accept /.test(a.err) && !/other-name/.test(a.all), `next step starts with werk: ${a.err}`);
+ok(readFileSync(p.log, "utf8") === before, "map unchanged");
+const b = x(["accept", "g", "--actor", "you"]);
+ok(b.code === 0, `accept as the person exits 0: ${b.all}`);
+const c = x(["--bogus"]);
+ok(/^Usage: werk /m.test(c.all) && !/other-name/.test(c.all), `usage starts with werk: ${c.all}`);
+const d = x(["accept", "g", "--bogus"]);
+ok(d.code === 2 && /^Usage: werk accept/m.test(d.all) || /Usage: werk accept/.test(d.all), `verb usage starts with werk: ${d.all}`);
+done();

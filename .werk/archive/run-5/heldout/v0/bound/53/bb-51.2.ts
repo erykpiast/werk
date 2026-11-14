@@ -1,0 +1,12 @@
+import { check, cr, doneTicket, finish, project } from "./bb-H-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const a = cr(p, "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row");
+check(a.code === 2, `exit code 2: ${a.code}`);
+check(/build miss needs.*--catchable/.test(a.err), `message: build miss needs --catchable: ${a.err}`);
+const b = cr(p, "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show");
+check(b.code !== 0, `plan with catchable refused: ${b.code}`);
+check(/plan miss takes no.*catchable/.test(b.err), `message: a plan miss takes no --catchable: ${b.err}`);
+const l = cr(p, "app/01", "--list");
+check(l.code === 0 && /no change requests/.test(l.out), `no record for app/01: ${l.out}${l.err}`);
+finish();

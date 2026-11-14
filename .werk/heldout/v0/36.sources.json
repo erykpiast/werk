@@ -1,0 +1,23 @@
+{
+  "chat-composer-menus": "838ecdf9f45c",
+  "chat-command-source": "e190af50b757",
+  "ui-search": "9071bfaadf6b",
+  "chat-agent-process": "104fcf645b80",
+  "ui-routes": "fa46f86e4a95",
+  "ui-reflink": "ae01466864c4",
+  "ui-marks": "9cf09398ea99",
+  "ui-card-page": "ca88985dcbc0",
+  "map-remove": "3119cf4391d1",
+  "map-ghost": "d93296dd065e",
+  "map-contract": "b0f92c3d7db8",
+  "map-paused": "cdb43d1b14fa",
+  "map-kinds": "ca4f156da3c9",
+  "map-log": "aca08c578017",
+  "map-proposal": "8aa38e754497",
+  "prin-gate": "77c57616cfe0",
+  "prin-logic": "9c8828bfae60",
+  "map-kill": "14f572850a3a",
+  "map-reopen": "0bbc6f97a879",
+  "map-links": "9208b76111d1",
+  "map-marks": "2444c5fecf0f"
+}

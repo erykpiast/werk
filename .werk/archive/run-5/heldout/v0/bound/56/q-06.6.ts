@@ -1,0 +1,10 @@
+import { done, ok, logLines, project, real, run, werk, show } from "./q-lib.ts";
+const p = project();
+real(p, "a"); real(p, "a1", "a"); real(p, "b1", "what");
+run(p, ["link", "a1", "b1", "--type", "depends_on", "--why", "A1 uses the grid of B1."]);
+ok(/depends_on -> b1/.test(show(p, "a1").out), "setup: link is shown");
+const r = werk(p, ["unlink", "a1", "b1", "--type", "depends_on"]);
+ok(r.code === 0, "unlink succeeds: " + r.all);
+ok(!/b1/.test(show(p, "a1").out.replace(/^.*parent:.*$/m, "")), "show a1 still lists b1: " + show(p, "a1").out);
+ok(logLines(p).some((l) => JSON.parse(l).type === "linked" && JSON.parse(l).to === "b1"), "the log lost the earlier link event");
+done();

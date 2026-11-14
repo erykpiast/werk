@@ -1,0 +1,14 @@
+import { accept, add, check, project, show, werk } from "./w-lib.ts";
+const d = project();
+add(d, "a");
+add(d, "a1", [], "a");
+accept(d, "a");
+accept(d, "a1");
+const why = "because";
+let r = werk(d, ["link", "a1", "a", "--type", "depends_on", "--why", why]);
+check(r.code !== 0 && /ancestor/.test(r.out) && /refines|tree/.test(r.out), "ancestor refused: " + r.out);
+r = werk(d, ["link", "a", "a1", "--type", "depends_on", "--why", why]);
+check(r.code !== 0 && /descendant/.test(r.out), "descendant refused: " + r.out);
+r = werk(d, ["link", "a1", "a1", "--type", "depends_on", "--why", why]);
+check(r.code !== 0 && /cannot depend on itself/.test(r.out), "self refused: " + r.out);
+for (const id of ["a", "a1"]) check(!show(d, id).includes("depends_on"), `${id} lists a depends_on link`);

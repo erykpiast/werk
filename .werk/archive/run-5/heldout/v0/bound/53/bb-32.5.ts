@@ -1,0 +1,16 @@
+import { appendFileSync } from "node:fs";
+import { check, finish, plannedTicket, project, sections } from "./bb-G-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+appendFileSync(p.boardLog, `${JSON.stringify({ type: "moved", id: "v0/01", to: "done", actor: "person" })}\n`);
+let l = p.werk("ticket", "list").out;
+const setAside = l.split("\n").filter((x) => x.startsWith("set aside"));
+check((sections(l).ready ?? []).some((x) => x.startsWith("v0/01")), `v0/01 still under ready: ${l}`);
+check(setAside.length === 1 && /line 2\b/.test(setAside[0] ?? ""), `one set-aside line naming line 2: ${setAside}`);
+check(p.werk("ticket", "archive", "v0/01").code === 0, "archive v0/01");
+const r = p.werk("ticket", "restore", "v0/01");
+check(r.code === 0 && /v0\/01 is in ready/.test(r.out), `v0/01 back in ready: ${r.out}${r.err}`);
+l = p.werk("ticket", "list").out;
+check((sections(l).ready ?? []).some((x) => x.startsWith("v0/01")), "v0/01 under ready");
+check(l.split("\n").filter((x) => x.startsWith("set aside")).length === 1, `set-aside line still reported: ${l}`);
+finish();

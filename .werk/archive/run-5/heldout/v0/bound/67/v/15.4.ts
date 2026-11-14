@@ -1,0 +1,17 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ok, done, project, checkoutCopy } from "./lib.ts";
+import { serveOnce } from "./lib-g6.ts";
+const app = checkoutCopy();
+const p = project();
+mkdirSync(p.u, { recursive: true });
+const file = join(p.u, "projects.json");
+const content = "this is { not a valid list\n";
+writeFileSync(file, content);
+const r = serveOnce(app, p.dir, p.u);
+ok(!r.timedOut, `start did not end: ${r.out}`);
+ok(r.code !== 0 && r.code !== null, `start exit code ${r.code}: ${r.out}`);
+ok(r.out.includes(file), `error does not name the list file ${file}: ${r.out}`);
+ok(!/serves on/.test(r.out), `a server started: ${r.out}`);
+ok(readFileSync(file, "utf8") === content, "list file content changed");
+done();

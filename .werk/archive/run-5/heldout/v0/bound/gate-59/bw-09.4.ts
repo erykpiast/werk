@@ -1,0 +1,26 @@
+import { check, decided, finish, need, ok, project } from "./bw-lib.ts";
+
+const p = project();
+decided(p, "a");
+decided(p, "b", "a");
+decided(p, "c", "b");
+ok(p, "reopen", "a", "--reason", "rejected", "--why", "the survey was wrong");
+const amend = p.werk("amend", "b", "--body", "B says something new");
+need(amend.code === 0, `B is amended (the amend operation): ${amend.err}${amend.out}`);
+ok(p, "accept", "b", "--actor", "you");
+const list = p.werk("stale").out;
+const lines = list.split("\n");
+const ib = lines.findIndex((l) => /^stale b\b/.test(l));
+const ic = lines.findIndex((l) => /^stale c\b/.test(l));
+check(ib >= 0 && ic >= 0 && ib < ic, `B is listed before C:\n${list}`);
+check(/^stale b {2}Title of b/m.test(list) && /from #\w+, .+, \d{4}-\d\d-\d\d/.test(list), `each entry shows kind, id, title, origin, reason, date:\n${list}`);
+const r = p.werk("rederive", "c", "--confirm", "b");
+check(r.code !== 0, "the confirm of C fails while B is still stale");
+check(/stale/.test(p.werk("stale").out) && /^stale c\b/m.test(p.werk("stale").out), "C keeps its stale mark");
+ok(p, "kill", "a", "--form", "revisit");
+ok(p, "status", "a", "decided");
+ok(p, "rederive", "b", "--confirm", "a");
+ok(p, "rederive", "c", "--confirm", "b");
+const end = p.werk("stale").out;
+check(/nothing is marked/.test(end), `stale says nothing is marked:\n${end}`);
+finish();

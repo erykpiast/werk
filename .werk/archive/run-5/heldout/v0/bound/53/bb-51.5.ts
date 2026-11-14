@@ -1,0 +1,13 @@
+import { check, cr, doneTicket, finish, need, project } from "./bb-H-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+doneTicket(p, "app/03");
+need(cr(p, "app/01", "--class", "build", "--found", "review", "--catchable", "yes", "--why", "export drops a row").code === 0, "app/01 record");
+const a = cr(p, "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete");
+check(a.code === 0, `succeeds: ${a.code} ${a.err}`);
+const l3 = cr(p, "app/03", "--list").out;
+check(l3.split("\n").filter(Boolean).length === 1 && /^1\b/.test(l3) && /plan miss/.test(l3), `app/03 record 1 plan miss:\n${l3}`);
+check(!/export drops/.test(l3) && !/build miss/.test(l3), `no app/01 record in app/03 list:\n${l3}`);
+const l1 = cr(p, "app/01", "--list").out;
+check(l1.split("\n").filter(Boolean).length === 1 && /build miss/.test(l1) && !/plan miss/.test(l1), `app/01 shows only build miss:\n${l1}`);
+finish();

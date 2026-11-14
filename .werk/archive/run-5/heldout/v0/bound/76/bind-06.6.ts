@@ -1,0 +1,12 @@
+import { check, finish, project, realCard } from "./bind-lib.ts";
+const p = project();
+realCard(p, "a");
+realCard(p, "a1");
+realCard(p, "b1");
+check(p.werk("link", "a1", "b1", "--type", "depends_on", "--why", "A1 needs B1.").code === 0, "link works");
+const u = p.werk("unlink", "a1", "b1", "--type", "depends_on");
+check(u.code === 0, `unlink works: ${u.err}`);
+const shown = p.show("a1");
+check(!/b1/.test(shown) && !/depends_on/.test(shown), `show a1 lists no link to b1:\n${shown}`);
+check(p.map().split("\n").some((l) => l.includes('"type":"linked"') && l.includes('"to":"b1"')), "the log still holds the earlier link event");
+finish();

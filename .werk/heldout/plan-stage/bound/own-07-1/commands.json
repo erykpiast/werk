@@ -1,0 +1,7 @@
+{
+  "07.1": "cd .werk-heldout && CI=true bun test writer-runner.test.ts -t \"07.1 \"",
+  "07.2": "cd .werk-heldout && CI=true bun test writer-runner.test.ts -t \"07.2 \"",
+  "07.3": "cd .werk-heldout && CI=true bun test writer-runner.test.ts -t \"07.3 \"",
+  "07.4": "cd .werk-heldout && CI=true bun test writer-runner.test.ts -t \"07.4 \"",
+  "07.5": "cd .werk-heldout && CI=true bun test writer-runner.test.ts -t \"07.5 \""
+}

@@ -1,0 +1,21 @@
+{
+  "map-ghost": "d93296dd065e",
+  "map-ghost-carry": "d6a607926230",
+  "map-ghost-thread": "0eec09c8940e",
+  "map-log-refuse": "d54518c0ee0a",
+  "agents-cli-propose": "674adf65563a",
+  "agents-cli-args": "164045f4a40b",
+  "map-kinds": "ca4f156da3c9",
+  "map-links": "9208b76111d1",
+  "map-remove": "3119cf4391d1",
+  "map-proposal-reason": "c57bd5c14faf",
+  "ui-reflink": "ae01466864c4",
+  "map-log": "aca08c578017",
+  "map-proposal": "8aa38e754497",
+  "map-depends": "6f81bea49899",
+  "map-contract": "b0f92c3d7db8",
+  "map-marks": "2444c5fecf0f",
+  "prin-gate": "77c57616cfe0",
+  "prin-logic": "9c8828bfae60",
+  "map-kill": "14f572850a3a"
+}

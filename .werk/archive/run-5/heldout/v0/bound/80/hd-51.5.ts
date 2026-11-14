@@ -1,0 +1,14 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { done, seed } from "./hd-lib-J.ts";
+const p = project();
+seed(p, [...done("app/01"), ...done("app/03")]);
+need(p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--catchable", "yes", "--why", "build slip in one").code === 0, "seed app/01 record");
+const a = p.werk("change-request", "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete");
+check(a.code === 0, `succeeds: ${a.all}`);
+const l3 = p.werk("change-request", "app/03", "--list");
+check(/^1 original plan miss/m.test(l3.out), `app/03 record 1 is a plan miss: ${l3.out}`);
+check(!/build slip in one/.test(l3.out) && !/build miss/.test(l3.out), `app/03 list lacks app/01 record: ${l3.out}`);
+const l1 = p.werk("change-request", "app/01", "--list");
+const recs = l1.out.trim().split("\n").filter((x) => /^\d+ /.test(x));
+check(recs.length === 1 && /build miss/.test(l1.out) && !/plan miss/.test(l1.out), `app/01 list only its build miss: ${l1.out}`);
+finish();

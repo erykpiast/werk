@@ -1,0 +1,15 @@
+import { done, ok, project, ghost, run, werk, show } from "./q-lib.ts";
+const p = project();
+ghost(p, "pricing", "what");
+run(p, ["add", "market", "--kind", "source", "--title", "Market report", "--url", "https://example.com/m"]);
+run(p, ["link", "pricing", "market", "--type", "supported_by"]);
+run(p, ["accept", "pricing", "--actor", "you"]);
+ghost(p, "seat", "pricing");
+run(p, ["link", "seat", "market", "--type", "supported_by"]);
+const r = werk(p, ["discard", "seat"]);
+ok(r.code === 0, "discard succeeds: " + r.all);
+ok(werk(p, ["show", "seat"]).code === 1, "seat left the map");
+const real_ = (id: string) => !/ghost/.test(show(p, id).out.split("\n")[0]) && show(p, id).code === 0;
+ok(real_("pricing") && real_("market"), "pricing and market are real");
+ok(/supported_by -> market/.test(show(p, "pricing").out), "pricing still shows market as proof: " + show(p, "pricing").out);
+done();

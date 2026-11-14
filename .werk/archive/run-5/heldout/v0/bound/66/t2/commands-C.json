@@ -1,0 +1,15 @@
+{
+ "07.1": "bun .werk-heldout/t2/07.1.ts",
+ "07.2": "bun .werk-heldout/t2/07.2.ts",
+ "07.3": "bun .werk-heldout/t2/07.3.ts",
+ "07.4": "bun .werk-heldout/t2/07.4.ts",
+ "07.5": "bun .werk-heldout/t2/07.5.ts",
+ "08.1": "bun .werk-heldout/t2/08.1.ts",
+ "08.2": "bun .werk-heldout/t2/08.2.ts",
+ "08.3": "bun .werk-heldout/t2/08.3.ts",
+ "08.4": "bun .werk-heldout/t2/08.4.ts",
+ "08.5": "bun .werk-heldout/t2/08.5.ts",
+ "09.1": "bun .werk-heldout/t2/09.1.ts",
+ "09.3": "bun .werk-heldout/t2/09.3.ts",
+ "09.4": "bun .werk-heldout/t2/09.4.ts"
+}

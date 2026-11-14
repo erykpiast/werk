@@ -1,0 +1,34 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { dateToday } from "./hd-lib-E.ts";
+const p = project();
+p.decided("A");
+p.decided("B", [{ to: "A", why: "B reads the charging rule of A" }]);
+p.decided("C", [{ to: "B", why: "C needs B" }]);
+p.decided("K");
+need(p.werk("link", "K", "B", "--type", "refines", "--why", "K refines B").code === 0, "link K refines B");
+for (const id of ["A", "B", "C", "K"]) need(/\[decided\]/.test(p.show(id)), `${id} decided`);
+const re = p.werk("reopen", "A", "--why", "Charging moves to usage");
+need(re.code === 0, `reopen A: ${re.all}`);
+const b = p.show("B");
+check(/mark: stale/.test(b), `B reads stale: ${b}`);
+check(/STALE from #A, invalidated, /.test(b), `trace says from A, invalidated: ${b}`);
+check(b.includes(dateToday()), `trace has today's date ${dateToday()}`);
+check(b.includes("Charging moves to usage"), "trace has the text");
+check(b.includes("B reads the charging rule of A"), "trace has the reason on the link B to A");
+for (const id of ["C", "K"]) {
+	const s = p.show(id);
+	check(!/^mark:|STALE/m.test(s), `${id} carries no mark: ${s}`);
+}
+need(p.card("N", ["--who", "me"]) === undefined, "card N");
+const l = p.werk("link", "N", "A", "--type", "depends_on", "--why", "N needs A");
+check(l.code === 0, `link N to A: ${l.all}`);
+const n = p.show("N");
+check(!/STALE|mark: stale|mark: paused/.test(n), `N carries no stale mark: ${n}`);
+const st = p.werk("stale");
+check(/^stale B\b/m.test(st.out), `stale lists B as stale: ${st.out}`);
+check(/^waiting N\b/m.test(st.out) && /waits on A/.test(st.out), `stale lists N waiting on A: ${st.out}`);
+p.werk("kill", "N", "--form", "revisit");
+const d = p.werk("status", "N", "decided");
+check(d.code !== 0, `decide N fails, saw ${d.code}`);
+check(/waits on A/.test(d.all), `refusal names A as the basis N waits on: ${d.all}`);
+finish();

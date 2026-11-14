@@ -1,0 +1,14 @@
+import { done, first, ghost, ok, project, run, show, werk } from "./lib-g3.ts";
+const p = project();
+ghost(p, "pricing", "what");
+run(p, ["add", "market", "--kind", "source", "--title", "Market report", "--url", "https://example.com/m"]);
+run(p, ["link", "pricing", "market", "--type", "supported_by"]);
+run(p, ["accept", "pricing", "--actor", "you"]);
+ghost(p, "seat", "pricing");
+run(p, ["link", "seat", "market", "--type", "supported_by"]);
+const r = werk(p, ["discard", "seat"]);
+ok(r.code === 0, `discard: ${r.all}`);
+ok(werk(p, ["show", "seat"]).code !== 0, "seat left the map");
+for (const id of ["pricing", "market"]) ok(show(p, id).code === 0 && !/ghost/.test(first(show(p, id).out)), `${id} is real`);
+ok(/supported_by -> market/.test(show(p, "pricing").out), `pricing shows market: ${show(p, "pricing").out}`);
+done();

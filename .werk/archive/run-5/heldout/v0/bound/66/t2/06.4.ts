@@ -1,0 +1,25 @@
+import { check, decidedCard, finish, logLen, must, project, realCard } from "./lib-B.ts";
+
+const p = project();
+must(p, "add", "g", "--title", "Ghost title", "--parent", "what");
+decidedCard(p, "d");
+realCard(p, "p", ["--parent", "what", "--body", "Old body"]);
+let r = p.werk("retitle", "g", "New title");
+let t = r.out + r.err;
+check(r.code !== 0 && /discard/.test(t) && /propos/.test(t), `ghost retitle refused, says discard and propose again: ${t}`);
+r = p.werk("retitle", "d", "New title");
+t = r.out + r.err;
+check(r.code !== 0 && /proposal|propose/.test(t), `decided retitle refused and names the proposal: ${t}`);
+r = p.werk("retitle", "p", "Seats are counted each month");
+check(r.code === 0, `open retitle succeeds: ${r.out}${r.err}`);
+check(p.show("p").includes("Seats are counted each month"), `show prints new title: ${p.show("p")}`);
+const n = logLen(p);
+r = p.werk("edit", "p", "--body", "New body", "--who", "you");
+t = r.out + r.err;
+check(r.code !== 0 && /one event/.test(t), `edit with body and who refused (one call, one event): ${t}`);
+check(logLen(p) === n, "no event written");
+check(p.show("p").includes("Old body") && !p.show("p").includes("New body"), `show P prints old body: ${p.show("p")}`);
+r = p.werk("edit", "p", "--body", "New body");
+check(r.code === 0, `edit with only body succeeds: ${r.out}${r.err}`);
+check(p.show("p").includes("New body"), `show P prints new body: ${p.show("p")}`);
+finish();

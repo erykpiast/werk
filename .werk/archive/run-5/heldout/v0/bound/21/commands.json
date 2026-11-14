@@ -1,0 +1,13 @@
+{
+ "15.5": "bun .werk-heldout/fx-15.5.ts",
+ "21.1": "bunx playwright test --reporter=line --output \"$(mktemp -d)\" .werk-heldout/fx-21.1.e2e.ts",
+ "21.2": "bunx playwright test --reporter=line --output \"$(mktemp -d)\" .werk-heldout/fx-21.2.e2e.ts",
+ "21.3": "bunx playwright test --reporter=line --output \"$(mktemp -d)\" .werk-heldout/fx-21.3.e2e.ts",
+ "21.4": "bunx playwright test --reporter=line --output \"$(mktemp -d)\" .werk-heldout/fx-21.4.e2e.ts",
+ "21.5": "bunx playwright test --reporter=line --output \"$(mktemp -d)\" .werk-heldout/fx-21.5.e2e.ts",
+ "35.1": "bun .werk-heldout/fx-35.1.ts",
+ "35.2": "bun .werk-heldout/fx-35.2.ts",
+ "35.3": "bun .werk-heldout/fx-35.3.ts",
+ "35.4": "bun .werk-heldout/fx-35.4.ts",
+ "39.5": "bun .werk-heldout/fx-39.5.ts"
+}

@@ -1,0 +1,16 @@
+import { check, finish, plannedTicket, project, sections } from "./bb-G-lib.ts";
+const p = project();
+plannedTicket(p, "v0/03", { column: "blocked", reason: "waits for v0/01" });
+const a = p.werk("ticket", "archive", "v0/03");
+check(a.code === 0 && a.out.trim() === "v0/03 archived from blocked", `archive line: ${a.code} ${a.out}${a.err}`);
+let l = p.werk("ticket", "list").out;
+const lines = l.trim().split("\n").filter((x) => !x.startsWith("set aside"));
+check(/^archived \(1\)$/.test(lines[lines.length - 2] ?? "") && (lines[lines.length - 1] ?? "").trim().startsWith("v0/03"), `v0/03 appears last in the archived part: ${l}`);
+const r = p.werk("ticket", "restore", "v0/03");
+check(r.code === 0 && r.out.trim() === "v0/03 is in blocked", `restore line: ${r.code} ${r.out}${r.err}`);
+l = p.werk("ticket", "list").out;
+check((sections(l).blocked ?? []).some((x) => x.startsWith("v0/03") && x.includes("waits for v0/01")), `v0/03 under blocked with reason: ${l}`);
+const r2 = p.werk("ticket", "restore", "v0/03");
+check(r2.code !== 0 && /not archived/i.test(r2.err + r2.out), `second restore refused because not archived: ${r2.code} ${r2.out}${r2.err}`);
+check(p.werk("ticket", "list").out === l, "list unchanged");
+finish();

@@ -1,0 +1,15 @@
+import { check, finish, need, repo, tmp, ticketProject } from "./hh-lib35.ts";
+const p = ticketProject();
+const t = p.werk("target");
+check(t.code !== 0 && /no target/i.test(t.all), `no path reports no target: ${t.all}`);
+const names = (a: string) => !/unknown verb/.test(a) && /no target|needs a target/i.test(a) && /werk target/.test(a);
+const build = p.werk("build", "app/01");
+check(build.code !== 0 && names(build.all), `build refuses naming the target operation: code ${build.code} ${build.all}`);
+const run = p.werk("run", "app");
+check(run.code !== 0 && names(run.all), `run refuses naming the target operation: code ${run.code} ${run.all}`);
+const gate = p.werk("gate", "app");
+check(gate.code !== 0 && names(gate.all), `gate refuses naming the target operation: code ${gate.code} ${gate.all}`);
+need(p.werk("target", repo(tmp(), "target-repo")).code === 0, "target set");
+const b2 = p.werk("build", "app/01");
+check(b2.code === 0 && !/unknown verb/.test(b2.all), `build starts after target: code ${b2.code} ${b2.all}`);
+finish();

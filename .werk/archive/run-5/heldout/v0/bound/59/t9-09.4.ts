@@ -1,0 +1,26 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { amend, decidedWith } from "./t9c-lib.ts";
+const p = project();
+decidedWith(p, "a");
+decidedWith(p, "b", [["a", "depends_on", "B reads A"]]);
+decidedWith(p, "c", [["b", "depends_on", "C reads B"]]);
+// B is amended while A still holds (an amend of a card whose basis is open is refused), then A is reopened.
+amend(p, "b", "B also changes.");
+run(p, ["reopen", "a", "--reason", "rejected", "--why", "No longer true"]);
+const st = werk(p, ["stale"]).out;
+const lines = st.split("\n");
+const ib = lines.findIndex((l) => /^stale b\b/.test(l));
+const ic = lines.findIndex((l) => /^stale c\b/.test(l));
+ok(ib >= 0 && ic >= 0 && ib < ic, `b is listed before c: ${st}`);
+ok(/^stale b\s+Title b/.test(lines[ib] ?? ""), "entry has kind, id, title");
+ok(/from #a, rejected, \d{4}-\d{2}-\d{2}/.test(lines[ib + 1] ?? ""), `entry b has origin, reason, date: ${lines[ib + 1]}`);
+ok(/from #b, amended, \d{4}-\d{2}-\d{2}/.test(lines[ic + 1] ?? ""), `entry c has origin, reason, date: ${lines[ic + 1]}`);
+const r = werk(p, ["rederive", "c", "--confirm", "b"]);
+ok(r.code !== 0 && /stale/.test(r.all), `confirm c fails while b is stale: ${r.all}`);
+ok(/^stale c\b/m.test(werk(p, ["stale"]).out), "c keeps its mark");
+run(p, ["status", "a", "decided"]);
+run(p, ["rederive", "b", "--confirm", "a"]);
+run(p, ["rederive", "c", "--confirm", "b"]);
+const end = werk(p, ["stale"]);
+ok(/nothing is marked/.test(end.all), `nothing is marked: ${end.all}`);
+done();

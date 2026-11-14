@@ -1,0 +1,7 @@
+{
+  "34.1": "cd .werk-heldout && CI=true bun test ./build34.test.ts -t \"34.1 \"",
+  "34.2": "cd .werk-heldout && CI=true bun test ./build34.test.ts -t \"34.2 \"",
+  "34.3": "cd .werk-heldout && CI=true bun test ./build34.test.ts -t \"34.3 \"",
+  "34.4": "cd .werk-heldout && CI=true bun test ./build34.test.ts -t \"34.4 \"",
+  "34.5": "cd .werk-heldout && CI=true bun test ./build34.test.ts -t \"34.5 \""
+}

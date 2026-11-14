@@ -1,0 +1,17 @@
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { check, root } from "./lib.ts";
+const rd = (p: string) => readFileSync(join(root, p), "utf8");
+const readme = rd("README.md");
+check(/werk/i.test(readme) && /make dev/.test(readme), "readme: what + start");
+const a = rd("AGENTS.md");
+check(/make dev/.test(a), "agents: dev");
+for (const t of ["make check", "make fix"]) check(a.includes(t), "agents mentions " + t);
+check(/make/.test(a) && /Browser tests|\.e2e\.ts/.test(a), "agents says where things are");
+check(/werk show how/.test(a) && /follow every one/.test(a), "agents: list build-rule cards, follow every one, before code");
+check(!/\b[\w./-]+\.(ts|tsx)\b/.test(a.replace(/`?\*\.(e2e|test)\.ts`?|\.e2e\.ts|\.test\.ts/g, "")), "agents lists no source files");
+check(/^@\S*agent-instructions\.md\s*$/m.test(a), "agents imports shared instructions");
+check(rd("CLAUDE.md").trim().split("\n").length === 1 && rd("CLAUDE.md").trim() === "@AGENTS.md", "CLAUDE.md one import line");
+check(!existsSync(join(root, ".claude/skills")), "no project skills");
+check(!existsSync(join(root, ".mcp.json")), "no .mcp.json");
+check(!JSON.parse(rd(".claude/settings.json")).mcpServers, "no mcpServers");

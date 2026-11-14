@@ -1,0 +1,11 @@
+{
+ "04.5": "bash .werk-heldout/run-bound.sh step-04.5.test.ts",
+ "05.3": "bash .werk-heldout/run-bound.sh step-05.3.test.ts",
+ "12.1": "bash .werk-heldout/run-bound.sh step-12.1.test.ts",
+ "12.2": "bash .werk-heldout/run-bound.sh step-12.2.test.ts",
+ "12.3": "bash .werk-heldout/run-bound.sh step-12.3.test.ts",
+ "12.4": "bash .werk-heldout/run-bound.sh step-12.4.test.ts",
+ "14.2": "bash .werk-heldout/run-bound.sh step-14.2.test.ts",
+ "14.3": "bash .werk-heldout/run-bound.sh step-14.3.test.ts",
+ "14.5": "bash .werk-heldout/run-bound.sh step-14.5.test.ts"
+}

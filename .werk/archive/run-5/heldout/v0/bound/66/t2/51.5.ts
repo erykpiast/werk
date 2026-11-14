@@ -1,0 +1,12 @@
+import { check, doneTicket, finish, project } from "./lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+doneTicket(p, "app/03");
+check(p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--catchable", "no", "--why", "bug one").code === 0, "seed");
+const a = p.werk("change-request", "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete");
+check(a.code === 0, `exit ${a.code} ${a.err}`);
+const l3 = p.werk("change-request", "app/03", "--list").out;
+check(/^1 original plan miss/m.test(l3) && !l3.includes("bug one") && l3.trim().split("\n").length === 1, `l3: ${l3}`);
+const l1 = p.werk("change-request", "app/01", "--list").out;
+check(/^1 original build miss/m.test(l1) && !/plan miss/.test(l1) && l1.trim().split("\n").length === 1, `l1: ${l1}`);
+finish();

@@ -1,0 +1,11 @@
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { doneTicket, seedBoard } from "./t9-f-lib.ts";
+const p = project();
+seedBoard(p, doneTicket("app/01"));
+let r = werk(p, ["change-request", "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row"]);
+ok(r.code === 2 && /--catchable/.test(r.all), `build miss needs --catchable, exit 2: ${r.code} ${r.all}`);
+r = werk(p, ["change-request", "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show"]);
+ok(r.code !== 0 && /plan miss/.test(r.all) && /catchable/.test(r.all), `plan miss takes no --catchable: ${r.code} ${r.all}`);
+r = werk(p, ["change-request", "app/01", "--list"]);
+ok(!/record|\d/.test(r.out.replace(/app\/01/g, "")), `no record for app/01: ${r.out}`);
+done();

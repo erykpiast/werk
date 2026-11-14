@@ -1,0 +1,15 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, buildProject } from "./w-lib35.ts";
+import { check } from "./w-lib.ts";
+const d = buildProject("true");
+const r = build(d);
+check(r.code === 0 || r.code === 1, "the build runs: " + r.code + r.out);
+const status = Bun.spawnSync(["git", "status", "--porcelain", "-uall"], { cwd: d }).stdout.toString();
+check(/\.werk\/pipeline\.jsonl/.test(status), "pipeline log shows as new: " + status);
+check(!/transcripts\//.test(status) && !/checks\//.test(status), "detail files show in git status: " + status);
+const rules = readFileSync(join(d, ".werk/.gitignore"), "utf8").split("\n").map((l) => l.trim());
+check(rules.includes("transcripts/") && rules.includes("checks/"), "the ignore rules name both folders: " + rules.join("|"));
+build(d);
+const again = readFileSync(join(d, ".werk/.gitignore"), "utf8").split("\n").map((l) => l.trim());
+for (const f of ["transcripts/", "checks/"]) check(again.filter((l) => l === f).length === 1, `${f} named once after a second build`);

@@ -1,0 +1,23 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, need } from "./bw-lib.ts";
+import { build, events, planned } from "./bw-lib35.ts";
+
+const p = planned();
+build(p);
+const all = events(p);
+const kindOf = (step: string) => all.find((e) => e.type === "started" && e.step === step)?.kind;
+const ended = all.filter((e) => e.type === "ended");
+const session = ended.find((e) => kindOf(e.step) === "session");
+const chk = ended.find((e) => kindOf(e.step) === "check");
+need(session && chk, "a build ran an agent session and a check");
+const dir = join(p.dir, ".werk");
+check(typeof session?.file === "string" && existsSync(join(dir, session.file)) && readFileSync(join(dir, session.file), "utf8").length > 0, `the session names a transcript file that holds the transcript: ${session?.file}`);
+check(typeof chk?.file === "string" && existsSync(join(dir, chk.file)), `the check names its output file: ${chk?.file}`);
+check(typeof chk?.exitCode === "number" && typeof chk?.wallMs === "number", "the check shows its exit code and its time");
+const keys = Object.keys(chk ?? {}).filter((k) => !["type", "step", "at", "wallMs", "result", "exitCode", "file", "gate", "cause"].includes(k));
+check(keys.length === 0, `the ended event of the check keeps nothing else: ${keys.join(",")}`);
+const text = readFileSync(join(p.dir, ".werk", "pipeline.jsonl"), "utf8");
+const out = chk?.file ? readFileSync(join(dir, chk.file), "utf8").trim() : "";
+check(out === "" || !text.includes(out), "the full check output is in the named file and not in the pipeline log");
+finish();

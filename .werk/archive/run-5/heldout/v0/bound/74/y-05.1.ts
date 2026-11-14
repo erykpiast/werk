@@ -1,0 +1,11 @@
+import { check, tmp, werk } from "./y-lib.ts";
+const d = tmp();
+check(werk(d, ["init"]).code === 0, "init");
+const w = werk(d, ["show"]);
+check(w.code === 0 && /card what\s+\[decided\]/.test(w.out), "show what decided: " + w.out);
+const h = werk(d, ["show", "how"]);
+check(h.code === 0 && /card how\s+\[decided\]/.test(h.out), "show how decided: " + h.out);
+const log = await Bun.file(d + "/.werk/log.jsonl").text();
+const ids = log.trim().split("\n").map((l) => JSON.parse(l).id);
+check(ids.length === 2 && ids.includes("what") && ids.includes("how"), "only two cards: " + ids);
+check(!/card (?!what|how)/.test(w.out + h.out), "other card shown");

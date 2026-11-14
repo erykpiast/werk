@@ -1,0 +1,8 @@
+{
+  "03.1": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-1.test.ts",
+  "03.2": "WERK_HELD_A=1 CLAUDE_HELD_B=1 ANTHROPIC_HELD_C=1 GIT_HELD_D=1 HELD_UNRELATED=keep bun test ./.werk-heldout/h03-2.test.ts",
+  "03.3": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-3.test.ts",
+  "03.4": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-4.test.ts",
+  "03.5": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-5.test.ts",
+  "03.6": "HELDOUT_BASE=\"$WERK_BASE\" bun .werk-heldout/h03-6.check.ts"
+}

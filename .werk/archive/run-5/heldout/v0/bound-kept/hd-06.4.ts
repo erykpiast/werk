@@ -1,0 +1,22 @@
+import { accept, add, check, finish, lines, ok, project } from "./hd-lib-D.ts";
+const p = project();
+p.decided("d");
+add(p, "pp"); accept(p, "pp");
+// P: an open card
+add(p, "g", "--parent", "pp");
+let r = p.werk("retitle", "g", "New title");
+check(r.code !== 0 && /discard/.test(r.all) && /propose/.test(r.all), `ghost retitle refused with discard+propose again: ${r.code} ${r.all}`);
+r = p.werk("retitle", "d", "New title");
+check(r.code !== 0 && /proposal/.test(r.all), `decided retitle refused, names a proposal: ${r.code} ${r.all}`);
+r = p.werk("retitle", "pp", "Seats are counted each month");
+check(r.code === 0, `open retitle succeeds: ${r.all}`);
+check(p.show("pp").includes("Seats are counted each month"), `show pp prints the new title`);
+const before = lines(p).length;
+r = p.werk("edit", "pp", "--body", "Brand new body", "--who", "you");
+check(r.code !== 0 && /one call writes one event/.test(r.all), `body+who refused, one event: ${r.code} ${r.all}`);
+check(lines(p).length === before, "refused edit wrote an event");
+check(!p.show("pp").includes("Brand new body"), "show pp prints the new body after a refused edit");
+r = p.werk("edit", "pp", "--body", "Brand new body");
+check(r.code === 0, `body-only edit succeeds: ${r.all}`);
+check(p.show("pp").includes("Brand new body"), "show pp prints the new body");
+finish();

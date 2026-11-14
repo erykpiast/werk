@@ -1,0 +1,18 @@
+{
+  "21.1": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-21.1.e2e.ts",
+  "21.2": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-21.2.e2e.ts",
+  "21.3": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-21.3.e2e.ts",
+  "21.4": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-21.4.e2e.ts",
+  "21.5": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-21.5.e2e.ts",
+  "33.1": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-33.1.e2e.ts",
+  "33.2": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-33.2.e2e.ts",
+  "33.3": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-33.3.e2e.ts",
+  "33.4": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-33.4.e2e.ts",
+  "33.5": "sh .werk-heldout/v5-run-e2e.sh .werk-heldout/v5-33.5.e2e.ts",
+  "15.5": "bun .werk-heldout/v5-15.5.ts",
+  "35.1": "bun .werk-heldout/v5-35.1.ts",
+  "35.2": "bun .werk-heldout/v5-35.2.ts",
+  "35.3": "bun .werk-heldout/v5-35.3.ts",
+  "35.4": "bun .werk-heldout/v5-35.4.ts",
+  "39.5": "bun .werk-heldout/v5-39.5.ts"
+}

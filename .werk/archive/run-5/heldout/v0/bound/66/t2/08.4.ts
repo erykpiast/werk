@@ -1,0 +1,16 @@
+import { check, finish, project, run } from "./lib-C.ts";
+const p = project();
+run(p, "add", "c", "--title", "A card", "--body", "b", "--parent", "what");
+const m = ["--form", "metric", "--source", "analytics", "--metric", "signups", "--window", "30d", "--min-sample", "100"];
+const r = p.werk("kill", "c", ...m);
+check(r.code !== 0 && /threshold/.test(r.err + r.out), `metric without threshold refused, names threshold: ${r.code} ${r.err}${r.out}`);
+check(!/kill criteri/.test(p.show("c")), `show lists no kill criterion:\n${p.show("c")}`);
+run(p, "kill", "c", "--form", "manual", "--text", "Author runs a pricing test with ten customers");
+run(p, "kill", "c", ...m, "--threshold", "50");
+const k = p.werk("kill-state", "c", "2", "fired");
+check(k.code === 0, `kill-state records fired: exit ${k.code}: ${k.err}${k.out}`.slice(0, 300));
+const out = p.show("c");
+check(/1\..*manual.*Author runs a pricing test with ten customers/.test(out), `criterion 1 is the manual test:\n${out}`);
+check(/2\..*metric/.test(out), `criterion 2 is the metric:\n${out}`);
+check(/2\..*fired/.test(out), `criterion 2 shows state fired:\n${out}`);
+finish();

@@ -1,0 +1,12 @@
+[
+{"id":"39.1","result":"pass","detail":"Set a main-branch repo as target (exit 0), then `werk target` printed its path."},
+{"id":"39.2","result":"pass","detail":"Sub folder refused with 'not the top of a git repository'; later print still showed the earlier target."},
+{"id":"39.3","result":"pass","detail":"dev-only repo refused with 'no main line'; a folder in WERK_USER_DIR refused with 'overlaps werk's store'; earlier target still printed."},
+{"id":"39.4","result":"pass","detail":"Fresh repo with no commit and HEAD on main accepted and printed back."},
+{"id":"39.5","result":"unbuilt","owner":"v0/42","detail":"`werk target` with no target reports 'no target repository' (works). There is no build, run or gate operation (`werk ticket build|run|gate` gives 'unknown subverb'; no such verb exists), so those steps fail. missingTarget() exists in src/target/rules.ts but nothing calls it. Missing: build v0/42, run v0/45, gate v0/50."},
+{"id":"51.1","result":"pass","detail":"Build miss recorded as record 1; list shows one line: original build miss, found after-merge, catchable yes, with the reason."},
+{"id":"51.2","result":"pass","detail":"Build miss without --catchable exits 2 with 'a build miss needs --catchable'; plan miss with --catchable refused ('takes no catchable answer'); list shows no change requests."},
+{"id":"51.3","result":"pass","detail":"Correction added as record 2; list shows record 1 original, record 2 correction of record 1, class in force plan miss; correction of a correction refused; list unchanged."},
+{"id":"51.4","result":"pass","detail":"Request on ready ticket refused with 'app/02 is ready: a change request needs a finished build' (conveys not done, wording differs from literal 'not done'); list shows no records."},
+{"id":"51.5","result":"pass","detail":"app/03 got its own record 1 (plan miss); app/03 list shows only that; app/01 list shows only its build miss."}
+]

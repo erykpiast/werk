@@ -1,0 +1,17 @@
+{
+  "chat": "14ff687dedd8",
+  "v0-onechat": "bc4c5c19360a",
+  "chat-agent-process": "104fcf645b80",
+  "chat-permissions": "87a03e0e5fb3",
+  "chat-stream": "7c2dd1cd3009",
+  "chat-log": "571ef83693fa",
+  "chat-resume": "8d08a79b26eb",
+  "chat-pane-layout": "cb64c2384201",
+  "ui-render": "a8d414d70956",
+  "agents-cli-serve": "416dc3881b45",
+  "ui-layout": "123784f5eec7",
+  "chat-dead-agent": "80638b3915f4",
+  "map-log": "aca08c578017",
+  "proj-locks": "24e8d2181814",
+  "chat-crash-retry": "86070b7565b0"
+}

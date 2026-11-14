@@ -1,0 +1,8 @@
+{
+  "01.1": "bash .werk-heldout/01.1.sh",
+  "01.2": "bash .werk-heldout/01.2.sh",
+  "01.3": "bash .werk-heldout/01.3.sh",
+  "01.4": "bash .werk-heldout/01.4.sh",
+  "01.5": "bash .werk-heldout/01.5.sh",
+  "01.6": "bash .werk-heldout/01.6.sh"
+}

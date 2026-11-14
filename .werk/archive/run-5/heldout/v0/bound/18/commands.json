@@ -1,0 +1,14 @@
+{
+	"01.1": "bun test ./.werk-heldout/x-01.1.test.ts",
+	"03.1": "CI=true bun test ./.werk-heldout/x-03.1.test.ts",
+	"03.2": "WERK_HELDOUT=1 CLAUDE_HELDOUT=1 GIT_HELDOUT=1 HELDOUT_UNRELATED=keep CI=true bun test ./.werk-heldout/x-03.2.test.ts",
+	"03.3": "CI=true bun test ./.werk-heldout/x-03.3.test.ts",
+	"03.4": "CI=true bun test ./.werk-heldout/x-03.4.test.ts",
+	"03.5": "CI=true bun test ./.werk-heldout/x-03.5.test.ts",
+	"03.6": "CI=true bun test ./.werk-heldout/x-03.6.test.ts",
+	"18.1": "bunx playwright test ./.werk-heldout/x-18.1.e2e.ts --output=.werk-heldout/.pw-out",
+	"18.2": "bunx playwright test ./.werk-heldout/x-18.2.e2e.ts --output=.werk-heldout/.pw-out",
+	"18.3": "bunx playwright test ./.werk-heldout/x-18.3.e2e.ts --output=.werk-heldout/.pw-out",
+	"18.4": "bunx playwright test ./.werk-heldout/x-18.4.e2e.ts --output=.werk-heldout/.pw-out",
+	"18.5": "bunx playwright test ./.werk-heldout/x-18.5.e2e.ts --output=.werk-heldout/.pw-out"
+}

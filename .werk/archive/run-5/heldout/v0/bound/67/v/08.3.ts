@@ -1,0 +1,14 @@
+import { done, ok, project, run, show, werk } from "./lib-g3.ts";
+const p = project();
+run(p, ["add", "c", "--title", "T", "--body", "b", "--parent", "what", "--who", "you"]);
+run(p, ["kill", "c", "--form", "revisit"]);
+const r = werk(p, ["status", "c", "decided"]);
+ok(r.code === 1 && /option MISSING/.test(r.all) && /fix: werk /.test(r.all), `option missing with fix: ${r.all}`);
+const no = werk(p, ["edit", "c", "--unchallenged", ""]);
+ok(no.code !== 0, `no reason refused: ${no.all}`);
+ok(!/unchallenged/.test(show(p, "c").out), `card has a waiver: ${show(p, "c").out}`);
+const w = werk(p, ["edit", "c", "--unchallenged", "Only one vendor supports this region"]);
+ok(w.code === 0, `waiver accepted: ${w.all}`);
+ok(werk(p, ["status", "c", "decided"]).code === 0, "status exits 0");
+ok(show(p, "c").out.includes("Only one vendor supports this region"), `reason shown: ${show(p, "c").out}`);
+done();

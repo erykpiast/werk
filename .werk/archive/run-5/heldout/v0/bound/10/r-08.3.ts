@@ -1,0 +1,15 @@
+import { done, ok, project, run, show, werk } from "./r-lib.ts";
+const p = project();
+run(p, ["add", "c", "--title", "T", "--body", "b", "--parent", "what", "--who", "you"]);
+run(p, ["kill", "c", "--form", "revisit"]);
+const r = werk(p, ["status", "c", "decided"]);
+ok(r.code === 1 && /option MISSING/.test(r.all) && /fix: werk /.test(r.all), "option missing with fix: " + r.all);
+const noReason = werk(p, ["edit", "c", "--unchallenged", ""]);
+ok(noReason.code !== 0, "no reason is refused: " + noReason.all);
+ok(!/unchallenged/.test(show(p, "c").out), "card has no waiver: " + show(p, "c").out);
+const w = werk(p, ["edit", "c", "--unchallenged", "Only one vendor supports this region"]);
+ok(w.code === 0, "waiver with reason accepted: " + w.all);
+const r2 = werk(p, ["status", "c", "decided"]);
+ok(r2.code === 0, "status exits 0: " + r2.all);
+ok(show(p, "c").out.includes("Only one vendor supports this region"), "show prints the reason: " + show(p, "c").out);
+done();

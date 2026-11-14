@@ -1,0 +1,21 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { lines, planned, writeBoard } from "./hd-lib-I.ts";
+const p = project();
+writeBoard(p, [planned("v0/02"), planned("werk/02")]);
+need(p.werk("ticket", "archive", "v0/02").code === 0, "archive v0/02");
+need(p.werk("ticket", "archive", "werk/02").code === 0, "archive werk/02");
+const r = p.werk("ticket", "restore", "02");
+console.log(r.all);
+check(r.code !== 0 && /more than one|fits 2/i.test(r.all), `refused with a message that the number fits more than one: ${r.all}`);
+const arch = (out: string) => {
+	const ls = out.split("\n");
+	return ls.slice(ls.findIndex((x) => x.startsWith("archived (")) + 1);
+};
+let a = arch(p.werk("ticket", "list").out);
+check(a.some((x) => x.includes("v0/02")) && a.some((x) => x.includes("werk/02")), "both still archived");
+const r2 = p.werk("ticket", "restore", "werk/02");
+console.log(r2.all);
+check(r2.code === 0 && lines(r2).length === 1 && /werk\/02 is in ready/.test(r2.out), `one line werk/02 is in ready: ${r2.out}`);
+a = arch(p.werk("ticket", "list").out);
+check(a.some((x) => x.includes("v0/02")) && !a.some((x) => x.includes("werk/02")), "v0/02 still archived");
+finish();

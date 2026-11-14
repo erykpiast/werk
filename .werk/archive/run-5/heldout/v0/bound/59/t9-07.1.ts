@@ -1,0 +1,24 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { ghost, real, show } from "./t9-libB.ts";
+
+const p = project();
+real(p, "pricing");
+const head = (s: string) => s.split("\n").filter((l) => /^card |^Title|^why:|^Body|^status/.test(l)).join("\n");
+const before = head(show(p, "pricing"));
+ghost(p, "billing-model", "pricing");
+ghost(p, "charge-per-seat", "billing-model");
+run(p, ["add", "charge-per-order", "--kind", "option", "--title", "Charge per order", "--why_not", "slow"]);
+run(p, ["link", "charge-per-order", "charge-per-seat", "--type", "alternative_to"]);
+run(p, ["add", "pricing-survey", "--kind", "source", "--title", "Pricing survey", "--url", "https://example.com/s"]);
+run(p, ["link", "charge-per-seat", "pricing-survey", "--type", "supported_by"]);
+ghost(p, "invoice-seats", "pricing");
+run(p, ["link", "charge-per-seat", "invoice-seats", "--type", "depends_on", "--why", "The invoice must show the seat count."]);
+const isGhost = (id: string) => /ghost/.test(show(p, id).split("\n")[0] ?? "");
+for (const id of ["billing-model", "charge-per-seat", "charge-per-order", "pricing-survey", "invoice-seats"]) ok(isGhost(id), `${id} is a ghost before the accept`);
+const a = werk(p, ["accept", "charge-per-seat", "--actor", "you"]);
+ok(a.code === 0, `accept succeeds: ${a.all}`);
+for (const id of ["billing-model", "charge-per-seat", "charge-per-order", "pricing-survey"]) ok(!isGhost(id), `${id} is real after the accept:\n${show(p, id)}`);
+ok(/supported_by -> pricing-survey(?! \[held\])/.test(show(p, "charge-per-seat")), `charge-per-seat shows pricing-survey as its proof:\n${show(p, "charge-per-seat")}`);
+ok(isGhost("invoice-seats"), "invoice-seats is still a ghost");
+ok(head(show(p, "pricing")) === before, "pricing is unchanged");
+done();

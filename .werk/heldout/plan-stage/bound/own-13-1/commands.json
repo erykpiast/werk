@@ -1,0 +1,7 @@
+{
+  "13.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.1 '",
+  "13.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.2 '",
+  "13.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.3 '",
+  "13.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.4 '",
+  "13.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.5 '"
+}

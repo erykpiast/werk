@@ -1,0 +1,11 @@
+import { done, ghost, logLines, ok, project, show, werk } from "./lib-g3.ts";
+const p = project();
+ghost(p, "p", "what");
+const before = logLines(p).length;
+let r = werk(p, ["edit", "p", "--unchallenged"]);
+ok(r.code !== 0 && /--unchallenged "<why>"/.test(r.all), `bare flag refused with the form: ${r.code} ${r.all}`);
+ok(logLines(p).length === before, "the log grew after the refused edit");
+r = werk(p, ["edit", "p", "--unchallenged", "No other option was weighed."]);
+ok(r.code === 0, `with reason succeeds: ${r.all}`);
+ok(show(p, "p").out.includes("No other option was weighed."), `reason shown: ${show(p, "p").out}`);
+done();

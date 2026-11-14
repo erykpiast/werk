@@ -1,0 +1,14 @@
+{
+  "build-run-review": "45fb571eccbb",
+  "map-ghost": "d93296dd065e",
+  "build-agent-decisions": "b53a79d02f1c",
+  "plan-answers": "9da34c99eb29",
+  "agents-cli-args": "eb4e16ab16c8",
+  "pipe-board-log": "7ea72312bd18",
+  "prin-logic": "9c8828bfae60",
+  "ui-reflink": "ae01466864c4",
+  "map-log": "aca08c578017",
+  "map-fold-replay": "037f63986530",
+  "map-remove": "3119cf4391d1",
+  "map-proposal": "8aa38e754497"
+}

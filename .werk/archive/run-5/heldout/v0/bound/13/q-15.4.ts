@@ -1,0 +1,16 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { appCopy, done, ok, tmp } from "./q-lib.ts";
+import { cleanup, startAgain } from "./q-lib15.ts";
+const u = tmp();
+const file = join(u, "projects.json");
+const content = '["/work/a", {"oops": ]\n';
+writeFileSync(file, content);
+const app = appCopy();
+const r = await startAgain(app, u);
+ok(r.code !== 0 && r.code !== -1, "the start fails: " + r.code);
+ok(r.out.includes(file) || /projects\.json/.test(r.out), "the error names the list file: " + r.out);
+ok(!/serves on/.test(r.out), "a server started: " + r.out);
+ok(readFileSync(file, "utf8") === content, "the list file changed");
+cleanup();
+done();

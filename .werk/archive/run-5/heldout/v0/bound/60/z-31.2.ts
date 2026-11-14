@@ -1,0 +1,10 @@
+import { check, ticketDir, ticketText, werk } from "./z-lib.ts";
+const d = ticketDir({ "01-login.md": ticketText(), "02-logout.md": ticketText({ build: "Edit src/logout.ts to end the session." }) });
+const r = werk(d, ["ticket", "check", "tickets"]);
+const lines = r.out.trim().split("\n");
+const fails = lines.filter((l) => /^\S.*: .*: /.test(l) && !/failures?$/.test(l));
+check(fails.length === 1, "one failure line: " + r.out);
+check(/02-logout/.test(fails[0]) && /no-file-paths/.test(fails[0]) && /src\/logout\.ts/.test(fails[0]) && /line \d+/.test(fails[0]), "line shape: " + fails[0]);
+check(!/01-login/.test(r.out), "01-login named: " + r.out);
+check(lines.at(-1) === "1 failure", "count line: " + r.out);
+check(r.code === 1, "exit 1 got " + r.code);

@@ -1,0 +1,17 @@
+{
+  "05.3": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-05.3.test.ts",
+  "07.2": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-07.2.test.ts",
+  "07.3": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-07.3.test.ts",
+  "12.1": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-12.1.test.ts",
+  "12.2": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-12.2.test.ts",
+  "12.3": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-12.3.test.ts",
+  "12.4": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-12.4.test.ts",
+  "14.2": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-14.2.test.ts",
+  "14.3": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-14.3.test.ts",
+  "14.5": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-14.5.test.ts",
+  "20.1": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-20.1.test.ts",
+  "20.2": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-20.2.test.ts",
+  "20.3": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-20.3.test.ts",
+  "20.4": "CI=true bun test --timeout=120000 ./.werk-heldout/bind2-20.4.test.ts",
+  "20.5": "CI=true bun test --timeout=240000 ./.werk-heldout/bind2-20.5.test.ts"
+}

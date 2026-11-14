@@ -1,0 +1,12 @@
+{
+  "02.1": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.1.test.ts",
+  "02.2": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.2.test.ts",
+  "02.3": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.3.test.ts",
+  "02.4": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.4.test.ts",
+  "02.5": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/02.5.test.ts",
+  "14.1": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.1.test.ts",
+  "14.2": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.2.test.ts",
+  "14.3": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.3.test.ts",
+  "14.4": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.4.test.ts",
+  "14.5": "bun install --frozen-lockfile >/dev/null 2>&1 && CI=true bun test ./.werk-heldout/14.5.test.ts"
+}

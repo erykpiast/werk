@@ -1,0 +1,16 @@
+import { appendFileSync } from "node:fs";
+import { boardPath, done, ok, planned, project, seedBoard, section, werk } from "./lib-g5.ts";
+const p = project();
+seedBoard(p, [planned("v0/01")]);
+appendFileSync(boardPath(p), JSON.stringify({ type: "moved", id: "v0/01", to: "done", actor: "you" }) + "\n");
+let l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "ready").some((x) => x.includes("v0/01")), "v0/01 still under ready: " + l);
+const set = l.split("\n").filter((x) => /set aside/.test(x));
+ok(set.length === 1 && /line 2\b/.test(set[0]), "one set-aside line naming line 2: " + l);
+let r = werk(p, ["ticket", "archive", "v0/01"]);
+ok(r.code === 0, "archive: " + r.all);
+r = werk(p, ["ticket", "restore", "v0/01"]);
+ok(r.code === 0 && /v0\/01 is in ready/.test(r.out), "back in ready: " + r.all);
+l = werk(p, ["ticket", "list"]).out;
+ok(l.split("\n").filter((x) => /set aside/.test(x)).length === 1, "set-aside line still reported: " + l);
+done();

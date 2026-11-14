@@ -1,0 +1,17 @@
+import { check, planTicket, project, werk } from "./w-lib.ts";
+const d = project();
+planTicket(d, "v0/03", { column: "blocked", reason: "waits for v0/01" });
+let r = werk(d, ["ticket", "archive", "v0/03"]);
+check(r.code === 0 && /v0\/03 archived from blocked/.test(r.out) && r.out.trim().split("\n").length === 1, "archive line: " + r.out);
+let l = werk(d, ["ticket", "list"]).out.split("\n");
+const arch = l.findIndex((x) => /^archived/.test(x));
+check(arch >= 0 && l.findIndex((x) => x.includes("v0/03")) > arch && l.filter((x) => /^\S/.test(x)).pop()!.startsWith("archived"), "v0/03 last, archived: " + l.join("\n"));
+r = werk(d, ["ticket", "restore", "v0/03"]);
+check(r.code === 0 && /v0\/03 is in blocked/.test(r.out) && r.out.trim().split("\n").length === 1, "restore line: " + r.out);
+const listed = werk(d, ["ticket", "list"]).out;
+l = listed.split("\n");
+const b = l.findIndex((x) => /^blocked/.test(x));
+check(l[b + 1]?.includes("v0/03") && l[b + 1].includes("waits for v0/01"), "v0/03 under blocked with reason: " + listed);
+r = werk(d, ["ticket", "restore", "v0/03"]);
+check(r.code !== 0 && /not archived/.test(r.out), "second restore refused: " + r.out);
+check(werk(d, ["ticket", "list"]).out === listed, "list changed");

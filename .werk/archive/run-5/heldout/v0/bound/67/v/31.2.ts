@@ -1,0 +1,14 @@
+import { done, ok, project, werk, ticketFolder, ticketText } from "./lib-g5.ts";
+const p = project();
+const t = ticketFolder({ "01-login": ticketText(), "02-logout": ticketText({ build: "Edit src/logout.ts to end the session." }) });
+const r = werk(p, ["ticket", "check", t.folder]);
+const lines = r.out.trim().split("\n");
+const fails = lines.filter((l) => !/^\d+ failures?$/.test(l));
+ok(fails.length === 1, "one failure line: " + r.all);
+const f = fails[0] ?? "";
+ok(/02-logout/.test(f) && /no-file-paths/.test(f), "the line names 02-logout and no-file-paths: " + f);
+ok(/src\/logout\.ts/.test(f) && /line \d+/.test(f), "the line shows the path and its line: " + f);
+ok(!/01-login/.test(r.out), "01-login is named: " + r.all);
+ok(lines.at(-1) === "1 failure", "count line reports one failure: " + r.all);
+ok(r.code === 1, "exit 1, got " + r.code);
+done();

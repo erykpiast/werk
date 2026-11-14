@@ -1,0 +1,25 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ok, done, project, git } from "./lib.ts";
+import { cost, writerOf } from "./lib-g6b.ts";
+const p = project();
+const ignore = join(p.dir, ".werk", ".gitignore");
+ok(!existsSync(ignore) || !/transcripts|checks/.test(readFileSync(ignore, "utf8")), "setup: ignore rules already name the folders");
+const build = (run: string) => {
+	const w = writerOf(p);
+	const b = w.start({ run, kind: "build" });
+	const s = w.start({ run, kind: "session", label: "builder" });
+	s.end({ result: "green", cost: cost(1), file: w.writeTranscript(s.id, "full transcript") });
+	const c = w.start({ run, kind: "check", label: "unit" });
+	c.end({ result: "green", exitCode: 0, file: w.writeCheckOutput(c.id, "full check output") });
+	b.end({ result: "green" });
+};
+build("run1");
+const status = git(p.dir, ["status", "--porcelain", "-uall"]).out;
+ok(/\?\? \.werk\/pipeline\.jsonl/.test(status), `pipeline log not a new trackable file:\n${status}`);
+ok(!/transcripts\//.test(status) && !/checks\//.test(status), `detail files show in git status:\n${status}`);
+const rules = () => readFileSync(ignore, "utf8").split("\n").map((l) => l.trim());
+ok(rules().includes("transcripts/") && rules().includes("checks/"), `ignore rules: ${rules()}`);
+build("run2");
+ok(rules().filter((l) => l === "transcripts/").length === 1 && rules().filter((l) => l === "checks/").length === 1, `a rule is named more than once: ${rules()}`);
+done();

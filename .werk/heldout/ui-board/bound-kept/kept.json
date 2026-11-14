@@ -1,0 +1,226 @@
+{
+  "01.1": {
+    "print": "4d89f6ab6386eb1bf14eb3ee4b312ab1dfebaa1f",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.1 \""
+  },
+  "01.2": {
+    "print": "30b7d758829f9cb612d51baa55d3abdb9fb0f89e",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.2 \""
+  },
+  "01.3": {
+    "print": "793b2f7a0d207348b448dbb60c6f1d3c5fb36337",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.3 \""
+  },
+  "01.4": {
+    "print": "a235e7bed26c25e16db7073500f43955a719c768",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.4 \""
+  },
+  "01.5": {
+    "print": "b3f16612f7ba3fa429b48214348dd8adaa606ab8",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.5 \""
+  },
+  "01.6": {
+    "print": "5732fa9cd445f7640c9ddec3a42037b11d0e666a",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.6 \""
+  },
+  "01.7": {
+    "print": "ced9857015963f844fab8982519528bcf745d233",
+    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.7 \""
+  },
+  "02.1": {
+    "print": "861e87ac0c432e0958b5ac6c15c758f56d60c0d6",
+    "run": "bun .werk-heldout/02.1.ts"
+  },
+  "02.2": {
+    "print": "c191422dc2460b5f52ee0b4c670f7742692c58c7",
+    "run": "bun .werk-heldout/02.2.ts"
+  },
+  "02.3": {
+    "print": "4214b722ba66f3ebbae17aeaf39de7bafd747711",
+    "run": "bun .werk-heldout/02.3.ts"
+  },
+  "02.4": {
+    "print": "6a6b4a41692f15ec67264c210cd756317fc1ca2c",
+    "run": "bun .werk-heldout/02.4.ts"
+  },
+  "02.5": {
+    "print": "577ed3f6cce5682f6427678b322b8d43207e2acc",
+    "run": "bun .werk-heldout/02.5.ts"
+  },
+  "10.1": {
+    "print": "088412dbe810ee7ae9ce2ad0b3b7ff1d231bb48b",
+    "run": "bun .werk-heldout/10.1.ts"
+  },
+  "10.2": {
+    "print": "8e62eea9c90e1194d2015ac6fafb8d2210201926",
+    "run": "bun .werk-heldout/10.2.ts"
+  },
+  "10.3": {
+    "print": "8732aec8c207521dd3843cb3dd405315be2cceb6",
+    "run": "bun .werk-heldout/10.3.ts"
+  },
+  "10.4": {
+    "print": "09238da9f3fcd33307e12d2a58ae3422d6e9c9fa",
+    "run": "bun .werk-heldout/10.4.ts"
+  },
+  "10.5": {
+    "print": "74ae094ef1f85b4042002965d04f199276b56c2e",
+    "run": "bun .werk-heldout/10.5.ts"
+  },
+  "03.1": {
+    "print": "b663e93e1e095c052c509171a4bb74c6ad1eabc8",
+    "run": "bun .werk-heldout/03.1.ts"
+  },
+  "03.2": {
+    "print": "98e72a06d8d2d4626a08c98d6ed1287a6855204b",
+    "run": "bun .werk-heldout/03.2.ts"
+  },
+  "03.3": {
+    "print": "2a24f03e6660944d862b9b354f9dcaa890cb6dd6",
+    "run": "bun .werk-heldout/03.3.ts"
+  },
+  "03.4": {
+    "print": "57ad538e982e46f5f6b0683a7a808e9e110ed0ae",
+    "run": "bun .werk-heldout/03.4.ts"
+  },
+  "03.5": {
+    "print": "3cf835ef0c436850a4bc319024d9ea3f3fcea55e",
+    "run": "bun .werk-heldout/03.5.ts"
+  },
+  "12.1": {
+    "print": "cadaf737f432b945826f5909c6189302003339b1",
+    "run": "bun .werk-heldout/12.1.ts"
+  },
+  "12.2": {
+    "print": "42851bc526bb35ee8f7dc2880c975e7c06d44cf0",
+    "run": "bun .werk-heldout/12.2.ts"
+  },
+  "12.3": {
+    "print": "b4a8465c035ee6591832ade0ab85e76db2cd413d",
+    "run": "bun .werk-heldout/12.3.ts"
+  },
+  "12.4": {
+    "print": "dcae8a0a0d69ee4781fa804d31d4df53d98a1a77",
+    "run": "bun .werk-heldout/12.4.ts"
+  },
+  "12.5": {
+    "print": "8bf1456580bcbd566570bc9201320dbc4757cc76",
+    "run": "bun .werk-heldout/12.5.ts"
+  },
+  "08.1": {
+    "print": "01eb8b637b1e9f4b06e54a540da039ad4a13a14c",
+    "run": "bun .werk-heldout/08.1.ts"
+  },
+  "08.2": {
+    "print": "e390ab00de7e46ec2b879c9819481e1589042ad6",
+    "run": "bun .werk-heldout/08.2.ts"
+  },
+  "08.3": {
+    "print": "47ad9217d88725f1f87b4047d1e3731fd2f8116e",
+    "run": "bun .werk-heldout/08.3.ts"
+  },
+  "08.4": {
+    "print": "de9663aefd8fc8df07f046e3c33704cb1a16d164",
+    "run": "bun .werk-heldout/08.4.ts"
+  },
+  "08.5": {
+    "print": "e6aeabba70ebcec47ae90918b3cace8a3beef213",
+    "run": "bun .werk-heldout/08.5.ts"
+  },
+  "04.1": {
+    "print": "50851213a461bb4641d51ddcc730b506237c8baa",
+    "run": "bun .werk-heldout/04.1.ts"
+  },
+  "04.2": {
+    "print": "37f8c9a828ec3f8937b13489408cb9b9f62c6a94",
+    "run": "bun .werk-heldout/04.2.ts"
+  },
+  "04.3": {
+    "print": "37022ce471fba06a5a5cd9b7f8abee7630f1bfd1",
+    "run": "bun .werk-heldout/04.3.ts"
+  },
+  "04.4": {
+    "print": "cb9585627d72acd3f16f0428eb4da5f0edfdcac0",
+    "run": "bun .werk-heldout/04.4.ts"
+  },
+  "04.5": {
+    "print": "c5218ce84f8df85bf976ea9f65c80096682cac8d",
+    "run": "bun .werk-heldout/04.5.ts"
+  },
+  "11.1": {
+    "print": "75a4f15a4c4e60078b62e3e6ee00bf988c882a16",
+    "run": "bun .werk-heldout/11.1.ts"
+  },
+  "11.2": {
+    "print": "3dfa85d0acd1d8f50e636338eff7c8c010017425",
+    "run": "bun .werk-heldout/11.2.ts"
+  },
+  "11.3": {
+    "print": "63177518c56c526d0664dfd338b10a83cfbcfae4",
+    "run": "bun .werk-heldout/11.3.ts"
+  },
+  "11.4": {
+    "print": "3ff5ce4441e6dde956b7c85d4ca0d126615c63da",
+    "run": "bun .werk-heldout/11.4.ts"
+  },
+  "11.5": {
+    "print": "0c4e0d56b2996bb10b06e49875a656a904861b10",
+    "run": "bun .werk-heldout/11.5.ts"
+  },
+  "14.1": {
+    "print": "2d47fd36cbdeea3c4e0048e72ffbc9f0a95769df",
+    "run": "bun .werk-heldout/14.1.ts"
+  },
+  "14.2": {
+    "print": "fd9b8b50e1f5aca2e4343547457847aa8f08a8ad",
+    "run": "bun .werk-heldout/14.2.ts"
+  },
+  "14.3": {
+    "print": "db87a25becf3c94235fc4a97ace5a6d6be0cd1d2",
+    "run": "bun .werk-heldout/14.3.ts"
+  },
+  "14.4": {
+    "print": "9257ec38fd7a09f86bc7fec0e5ee3d752b8b9499",
+    "run": "bun .werk-heldout/14.4.ts"
+  },
+  "13.1": {
+    "print": "3fba024d85c204621d084c10b8c0e7d4bbb0b7e8",
+    "run": "bun .werk-heldout/13.1.ts"
+  },
+  "13.2": {
+    "print": "8948668d0d97b1253e27127f608a5d74be603415",
+    "run": "bun .werk-heldout/13.2.ts"
+  },
+  "13.3": {
+    "print": "1b8030220e69e17659d88bfa60004a35ead8de8a",
+    "run": "bun .werk-heldout/13.3.ts"
+  },
+  "13.4": {
+    "print": "57478d23d8eeacd0db452a3adf1ce3389dd634e4",
+    "run": "bun .werk-heldout/13.4.ts"
+  },
+  "13.5": {
+    "print": "61bf2dc96f628954099a0fac3e2bd3c563ebd0f7",
+    "run": "bun .werk-heldout/13.5.ts"
+  },
+  "05.1": {
+    "print": "54cbd49f25965440ad81f0ac4c7220d5b42a2fd2",
+    "run": "bun .werk-heldout/05.1.ts"
+  },
+  "05.2": {
+    "print": "dddd51342f9b880aaa0490d460f63f690fa16174",
+    "run": "bun .werk-heldout/05.2.ts"
+  },
+  "05.3": {
+    "print": "b1601c76838a1b97954e94c9c0e5d4ccf7bae44f",
+    "run": "bun .werk-heldout/05.3.ts"
+  },
+  "05.4": {
+    "print": "1ec95f0af6d6ffa412247a6f5d3f3526bee6ebaf",
+    "run": "bun .werk-heldout/05.4.ts"
+  },
+  "05.5": {
+    "print": "432d28e701b27283f1a9d0c2e144db11fbdabdd6",
+    "run": "bun .werk-heldout/05.5.ts"
+  }
+}

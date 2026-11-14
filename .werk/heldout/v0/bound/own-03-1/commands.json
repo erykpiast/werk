@@ -1,0 +1,8 @@
+{
+  "03.1": "sh .werk-heldout/t03_1.sh",
+  "03.2": "sh .werk-heldout/t03_2.sh",
+  "03.3": "sh .werk-heldout/t03_3.sh",
+  "03.4": "sh .werk-heldout/t03_4.sh",
+  "03.5": "sh .werk-heldout/t03_5.sh",
+  "03.6": "sh .werk-heldout/t03_6.sh"
+}

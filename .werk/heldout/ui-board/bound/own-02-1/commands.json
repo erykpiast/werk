@@ -1,0 +1,7 @@
+{
+  "02.1": "bun .werk-heldout/02.1.ts",
+  "02.2": "bun .werk-heldout/02.2.ts",
+  "02.3": "bun .werk-heldout/02.3.ts",
+  "02.4": "bun .werk-heldout/02.4.ts",
+  "02.5": "bun .werk-heldout/02.5.ts"
+}

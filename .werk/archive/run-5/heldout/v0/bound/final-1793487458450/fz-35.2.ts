@@ -1,0 +1,18 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, check, events, finish, git, ticketProject } from "./fz-b35.ts";
+const p = ticketProject();
+build(p);
+const status = git(p.dir, "status", "--porcelain", "-uall");
+check(/\.werk\/pipeline\.jsonl/.test(status), `the pipeline log shows as a new file: ${status}`);
+check(!/transcripts\/|checks\//.test(status), `the detail files are hidden from git status: ${status}`);
+const ev = events(p);
+check(ev.some((e) => typeof e.file === "string" && e.file.startsWith("transcripts/")), "a transcript file was written");
+check(ev.some((e) => typeof e.file === "string" && e.file.startsWith("checks/")), "a check output file was written");
+const rules = () => readFileSync(join(p.dir, ".werk", ".gitignore"), "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+const first = rules();
+check(first.some((l) => /transcripts/.test(l)) && first.some((l) => /checks/.test(l)), `the ignore rules name both detail folders: ${first}`);
+build(p);
+const second = rules();
+check(second.filter((l) => /transcripts/.test(l)).length === 1 && second.filter((l) => /checks/.test(l)).length === 1, `each detail folder is named once after a second build: ${second}`);
+finish();

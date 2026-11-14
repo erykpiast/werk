@@ -1,0 +1,12 @@
+import { mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { check, cli, project, verb, werk } from "./lib04.ts";
+const d = cli();
+verb(d, "cards.ts", `registerVerb({ name: "cards", summary: "Print the map", run(call) { console.log("MAP " + readFileSync(call.map, "utf8").trim() + " @" + call.map); return 0; } });`);
+const p = project('{"id":"rootcard"}\n');
+const deep = join(p, "src/deep");
+mkdirSync(deep, { recursive: true });
+const r = werk(d, deep, ["cards"]);
+check(r.code === 0, "exit 0: " + r.out);
+check(r.out.includes('MAP {"id":"rootcard"}'), "shows root cards: " + r.out);
+check(r.out.includes(realpathSync(p)), "map is the root one: " + r.out);

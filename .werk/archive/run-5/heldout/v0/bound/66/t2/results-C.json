@@ -1,0 +1,67 @@
+[
+ {
+  "id": "07.1",
+  "result": "pass",
+  "detail": "Built the ghost chain with an option, a source and a ghost depends_on card; accept --actor you exited 0. billing, seat, order, survey are real, seat shows survey as proof, invoice stays a ghost, pricing's own card lines and log events are unchanged."
+ },
+ {
+  "id": "07.2",
+  "result": "pass",
+  "detail": "Made a chat log, quoted an excerpt for C, built the sources and D; discard C removed C, its excerpt and Churn study, kept S and D as ghosts with the link. Accept D made D and S real with S as proof."
+ },
+ {
+  "id": "07.3",
+  "result": "pass",
+  "detail": "discard of the ghost removed it; pricing and market stay real and pricing still shows market as proof."
+ },
+ {
+  "id": "07.4",
+  "result": "pass",
+  "detail": "accept without --actor you exits 1, the card stays a ghost, and the log has no new lines."
+ },
+ {
+  "id": "07.5",
+  "result": "pass",
+  "detail": "The thread keeps the note, shows a 'proposed again' marker after the re-add; inbox lists '#x ... (about earlier words)'. After the new say, order is note, marker, new note and the new inbox line has no label."
+ },
+ {
+  "id": "08.1",
+  "result": "pass",
+  "detail": "Refusal exit 1 listed who, option, kill (no basis) with fixes that name c; after the three fixes status exits 0 and show reads decided."
+ },
+ {
+  "id": "08.2",
+  "result": "pass",
+  "detail": "who=me with a revisit kill criterion and no option: status exits 0, show reads decided."
+ },
+ {
+  "id": "08.3",
+  "result": "pass",
+  "detail": "Option missing with a fix is listed; edit --unchallenged with empty or no reason is refused and no waiver appears; with the reason status exits 0 and show prints the reason."
+ },
+ {
+  "id": "08.4",
+  "result": "fail",
+  "detail": "The metric kill without threshold is refused naming threshold, show lists none; manual and metric are listed as criteria 1 and 2 in order. But `werk kill-state c 2 fired` exits 2 with 'unknown verb kill-state': the verb does not exist, so criterion 2 cannot show state fired (it shows [unmonitored]). No listed ticket owns it."
+ },
+ {
+  "id": "08.5",
+  "result": "pass",
+  "detail": "Ghost g with a held depends_on to a decided card, held option link, who you and kill criterion: status exits 0 and show reads decided."
+ },
+ {
+  "id": "09.1",
+  "result": "pass",
+  "detail": "reopen a --why: b is stale with trace 'STALE from #a, invalidated, <today>', the text and the link reason; c and k carry no mark; n has no mark; stale lists b stale and n waiting on a; deciding n fails naming a."
+ },
+ {
+  "id": "09.3",
+  "result": "pass",
+  "detail": "Amend via propose --ops plus accept: c is stale with 'amended' and the sentence. rederive c --confirm b is refused, naming c -> d with its reason and printing the full command with b and d; running it clears the mark and stale says nothing is marked."
+ },
+ {
+  "id": "09.4",
+  "result": "fail",
+  "detail": "Given step cannot be set up in the stated order: after `reopen a --reason rejected`, the amend of b (propose, then accept --actor you) is refused: 'b cannot be amended: 1 missing, basis MISSING: waits on a, which is open'. Expected the amend to succeed and mark c stale. (With the amend before the reopen, the rest of the scenario behaves as the step says.)"
+ }
+]

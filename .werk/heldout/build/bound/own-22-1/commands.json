@@ -1,0 +1,7 @@
+{
+  "22.1": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build22.test.ts -t '22.1 '",
+  "22.2": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build22.test.ts -t '22.2 '",
+  "22.3": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build22.test.ts -t '22.3 '",
+  "22.4": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build22.test.ts -t '22.4 '",
+  "22.5": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build22.test.ts -t '22.5 '"
+}

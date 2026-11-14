@@ -1,0 +1,14 @@
+import { done, ok } from "./q-lib.ts";
+import { build, buildProject, folded } from "./q-lib35.ts";
+const p = buildProject();
+const r = build(p);
+ok(r.code === 0, "the build of the ticket runs and ends: " + r.code + " " + r.all.slice(0, 300));
+const { steps } = folded(p);
+ok(steps.length > 0, "the pipeline log has steps");
+ok(steps.every((s) => s.ended !== undefined), "each step has a started and an ended event");
+ok(new Set(steps.map((s) => s.run)).size === 1, "all events of the build show the same run id");
+ok(steps.every((s) => s.ended && typeof s.ended.wallMs === "number" && s.ended.result), "each ended event has wall time and result");
+ok(steps.filter((s) => ["session", "grader", "reviewer"].includes(s.kind)).every((s) => s.cost && s.cost.tokens), "each agent step shows a cost with tokens");
+const at = steps.map((s) => s.startedAt);
+ok(JSON.stringify(at) === JSON.stringify([...at].sort()), "steps are listed in the order they ran");
+done();

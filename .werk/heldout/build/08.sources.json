@@ -1,0 +1,14 @@
+{
+  "pipe-agent-board-env": "74229019255b",
+  "pipe-judge-read-only": "1271d8afcf87",
+  "pipe-builder-running": "99e93f87cb9c",
+  "agents-cli-args": "eb4e16ab16c8",
+  "proj-many": "c402a49c842d",
+  "build-overseer-asks": "13923c433e38",
+  "ui-reflink": "ae01466864c4",
+  "how-runtime": "df73a696e532",
+  "map-remove": "3119cf4391d1",
+  "map-ghost": "d93296dd065e",
+  "map-log": "aca08c578017",
+  "map-proposal": "8aa38e754497"
+}

@@ -1,0 +1,15 @@
+import { appendFileSync } from "node:fs";
+import { check, must, plan, project } from "./w-lib.ts";
+const p = project();
+const path = plan(p, [{ id: "v0/01", column: "ready" }]);
+appendFileSync(path, JSON.stringify({ type: "moved", id: "v0/01", to: "done", actor: "you" }) + "\n");
+let l = must(p, ["ticket", "list"]);
+let lines = l.split("\n");
+check(lines.findIndex((x) => x.includes("v0/01")) > lines.findIndex((x) => /^ready/.test(x)) && lines.findIndex((x) => x.includes("v0/01")) < lines.findIndex((x) => /^building/.test(x)), "still ready: " + l);
+const aside = lines.filter((x) => /set aside/i.test(x));
+check(aside.length === 1 && /line 2\b/.test(aside[0]), "one set-aside line naming line 2: " + l);
+must(p, ["ticket", "archive", "v0/01"]);
+const r = must(p, ["ticket", "restore", "v0/01"]);
+check(/v0\/01 is in ready/.test(r), "back in ready: " + r);
+l = must(p, ["ticket", "list"]);
+check(l.split("\n").filter((x) => /set aside/i.test(x)).length === 1, "set-aside still reported: " + l);

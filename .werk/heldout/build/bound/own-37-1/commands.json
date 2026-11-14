@@ -1,0 +1,7 @@
+{
+ "37.1": "CI=true bunx playwright test -c .werk-heldout/playwright.config.ts .werk-heldout/bind37.pw.ts -g \"^.*37\\.1 \"",
+ "37.2": "CI=true bunx playwright test -c .werk-heldout/playwright.config.ts .werk-heldout/bind37.pw.ts -g \"^.*37\\.2 \"",
+ "37.3": "CI=true bunx playwright test -c .werk-heldout/playwright.config.ts .werk-heldout/bind37.pw.ts -g \"^.*37\\.3 \"",
+ "37.4": "CI=true bunx playwright test -c .werk-heldout/playwright.config.ts .werk-heldout/bind37.pw.ts -g \"^.*37\\.4 \"",
+ "37.5": "CI=true bunx playwright test -c .werk-heldout/playwright.config.ts .werk-heldout/bind37.pw.ts -g \"^.*37\\.5 \""
+}

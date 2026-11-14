@@ -1,0 +1,15 @@
+import { check, must, plan, project, werk } from "./w-lib.ts";
+const p = project();
+plan(p, [{ id: "v0/02", column: "ready" }, { id: "werk/02", column: "ready" }]);
+must(p, ["ticket", "archive", "v0/02"]);
+must(p, ["ticket", "archive", "werk/02"]);
+const r = werk(p, ["ticket", "restore", "02"]);
+check(r.code !== 0 && /fits 2 archived tickets|more than one archived/.test(r.out), "ambiguous refused: " + r.code + r.out);
+let lines = must(p, ["ticket", "list"]).trim().split("\n");
+const ai = lines.findIndex((x) => /^archived/.test(x));
+check(lines.findIndex((x) => x.includes("v0/02")) > ai && lines.findIndex((x) => x.includes("werk/02")) > ai, "both archived: " + lines.join("\n"));
+const o = must(p, ["ticket", "restore", "werk/02"]);
+check(o.trim().split("\n").length === 1 && /werk\/02 is in ready/.test(o), "restore line: " + o);
+lines = must(p, ["ticket", "list"]).trim().split("\n");
+const ai2 = lines.findIndex((x) => /^archived/.test(x));
+check(lines.findIndex((x) => x.includes("v0/02")) > ai2, "v0/02 still archived: " + lines.join("\n"));

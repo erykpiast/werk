@@ -1,0 +1,17 @@
+import { check, must, plan, project, werk } from "./w-lib.ts";
+const p = project();
+plan(p, [{ id: "v0/03", column: "blocked", reason: "waits for v0/01" }]);
+const a = must(p, ["ticket", "archive", "v0/03"]);
+check(a.trim().split("\n").length === 1 && /v0\/03 archived from blocked/.test(a), "archive line: " + a);
+let lines = must(p, ["ticket", "list"]).trim().split("\n");
+const ai = lines.findIndex((x) => /^archived/.test(x));
+check(ai >= 0 && lines.findIndex((x) => x.includes("v0/03")) > ai && lines.at(-1)!.includes("v0/03"), "last in archived part: " + lines.join("\n"));
+const r = must(p, ["ticket", "restore", "v0/03"]);
+check(r.trim().split("\n").length === 1 && /v0\/03 is in blocked/.test(r), "restore line: " + r);
+lines = must(p, ["ticket", "list"]).trim().split("\n");
+const bi = lines.findIndex((x) => /^blocked/.test(x)), ri = lines.findIndex((x) => /^ready/.test(x)), vi = lines.findIndex((x) => x.includes("v0/03"));
+check(vi > bi && vi < ri && lines[vi].includes("waits for v0/01"), "under blocked with reason: " + lines.join("\n"));
+const before = must(p, ["ticket", "list"]);
+const r2 = werk(p, ["ticket", "restore", "v0/03"]);
+check(r2.code !== 0 && /not archived/.test(r2.out), "second restore refused: " + r2.code + r2.out);
+check(must(p, ["ticket", "list"]) === before, "list changed");

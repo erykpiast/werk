@@ -1,0 +1,17 @@
+import { check, doneTicket, finish, need, project } from "./bind-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+need(p.werk("change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", "the link expires").code === 0, "record 1");
+const c = p.werk("change-request", "app/01", "--class", "plan", "--found", "after-merge", "--why", "the card never said 15", "--of", "1");
+check(c.code === 0 && /correct/.test(c.out), `a correction was added: ${c.code} ${c.out}${c.err}`);
+check(/\b2\b/.test(c.out), `the agent sees the number 2 of the correction: ${c.out}`);
+const l = p.werk("change-request", "app/01", "--list").out;
+const lines = l.split("\n").filter(Boolean);
+check(lines.some((x) => /^1\b/.test(x) && /build miss/.test(x)), `record 1 shows as the original build miss:\n${l}`);
+check(lines.some((x) => /^2\b/.test(x) && /correct/i.test(x) && /\b1\b/.test(x)), `record 2 shows as a correction of record 1:\n${l}`);
+check(/plan miss/.test(l), `the class in force for record 1 is a plan miss:\n${l}`);
+const bad = p.werk("change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "no", "--why", "second thoughts", "--of", "2");
+check(bad.code !== 0 && /correction of a correction/i.test(bad.err + bad.out) && /not allowed/i.test(bad.err + bad.out), `a correction of a correction is refused: ${bad.code} ${bad.err}`);
+const l2 = p.werk("change-request", "app/01", "--list").out;
+check(l2 === l && /plan miss/.test(l2), `the list is unchanged and the class in force is still a plan miss:\n${l2}`);
+finish();

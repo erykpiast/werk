@@ -1,0 +1,33 @@
+import { check, cli, finish, project, run, verb } from "./lib-B.ts";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const d = cli();
+const p = project();
+const folder = readdirSync(join(d, "src/cli/verbs"));
+check(folder.includes("show.ts"), "the verbs folder holds show");
+// "note" is not a verb of the product (the nearest is "say"): a stand-in module is the fixture for the Given.
+const hadNote = folder.includes("note.ts");
+console.log(`product has a note verb: ${hadNote}; stand-in added`);
+if (!hadNote) verb(d, "note.ts", `registerVerb({ name: "note", summary: "Note", flags: { first: { kind: "bool" } }, run: () => 0 });`);
+const a = run(d, p.dir, [], p.home);
+check(a.code === 0, `no verb exits 0, got ${a.code}: ${a.all}`);
+const show = a.out.split("\n").find((l) => /^werk show\b/.test(l)) ?? "";
+const note = a.out.split("\n").find((l) => /^werk note\b/.test(l)) ?? "";
+check(show !== "", `show listed: ${a.out}`);
+check(/--[a-z]/.test(show) || /<id>/.test(show), `show listed with its usage/flags: ${show}`);
+check(/--first/.test(note), `note listed with --first: ${note}`);
+const b = run(d, p.dir, ["--help"], p.home);
+check(b.code === 0 && b.out === a.out, `help flag gives the same list: ${b.all}`);
+const b2 = run(d, p.dir, ["-h"], p.home);
+check(b2.out === a.out, "-h gives the same list");
+verb(d, "tally.ts", `registerVerb({ name: "tally", summary: "Tally", flags: { sum: { kind: "bool" } }, run: () => 0 });`);
+const c = run(d, p.dir, [], p.home);
+const tally = c.out.split("\n").find((l) => /^werk tally\b/.test(l)) ?? "";
+check(/--sum/.test(tally), `tally listed with --sum: ${c.out}`);
+verb(d, "note2.ts", `registerVerb({ name: "note", summary: "Note again", flags: { second: { kind: "bool" } }, run: () => 0 });`);
+const e = run(d, p.dir, [], p.home);
+const notes = e.out.split("\n").filter((l) => /^werk note\b/.test(l));
+check(notes.length === 1, `note listed once, got ${notes.length}: ${e.out}`);
+check(/--second/.test(notes[0] ?? "") && !/--first/.test(notes[0] ?? ""), `note has second flag only: ${notes[0]}`);
+finish();

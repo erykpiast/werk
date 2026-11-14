@@ -1,0 +1,72 @@
+[
+ {
+  "id": "04.1",
+  "result": "pass",
+  "detail": "Scratch source copy; 'note' is not a product verb (nearest is 'say'), so a stand-in note.ts was added as fixture. Bare werk and --help give the same list with show/note flags; tally added alone appears with --sum; a second 'note' module replaces the first (listed once with --second only)."
+ },
+ {
+  "id": "04.2",
+  "result": "pass",
+  "detail": "Fixture verb 'close' (subverb 'card') in scratch copy. Unknown flag, no id, unknown subverb all exit 2 with the 'werk close <card> <id>' usage line, verb not run, map unchanged; open child exits 1 stating the rule, map unchanged; leaf exits 0."
+ },
+ {
+  "id": "04.3",
+  "result": "pass",
+  "detail": "Real show/add/retitle: '#abc' and 'abc' give identical show; --parent '#abc' and 'abc' both store parent abc; title 'Fix #abc after review' is stored and shown with the hash unchanged."
+ },
+ {
+  "id": "04.4",
+  "result": "pass",
+  "detail": "Ran show/add from project/src/deep (no map): it shows root-map cards, writes into the root map, creates no .werk in the subfolder."
+ },
+ {
+  "id": "04.5",
+  "result": "pass",
+  "detail": "Git repo with no .werk in it or above: show, add and a probe fixture verb all exit non-zero with 'no map in ... or any folder above it'; probe did not run; no map created."
+ },
+ {
+  "id": "04.6",
+  "result": "pass",
+  "detail": "Ran a copy of werk.ts as tool-x.ts: accept without actor exits 1 'only the person may run accept' with next step 'werk accept ...' (no file name); with --actor you exits 0; unknown flag usage lines start 'Usage: werk'."
+ },
+ {
+  "id": "05.1",
+  "result": "pass",
+  "detail": "git repo, werk init, show gives 'card what [decided]', show how gives 'card how [decided]'; log holds exactly the two rooted events and no other card."
+ },
+ {
+  "id": "06.1",
+  "result": "pass",
+  "detail": "link without why exits 1 saying depends_on needs a why, log unchanged; a second link with a new why replaces the first: show lists b1 once with only the new reason."
+ },
+ {
+  "id": "06.2",
+  "result": "pass",
+  "detail": "Ancestor, descendant and self links refused, no event written, no depends_on shown. Note: the ancestor message says 'the tree already says it' instead of literally naming the refines link; judged equivalent."
+ },
+ {
+  "id": "06.3",
+  "result": "pass",
+  "detail": "Ghost link printed as held, show lists it with reason and [held]; after accept no held mark; option refines refused ('exactly one link, alternative_to'); alternative_to works and X lists 'alternative_to <- o'."
+ },
+ {
+  "id": "06.4",
+  "result": "pass",
+  "detail": "Ghost retitle refused (discard and propose again); decided retitle refused ('stage the change with a proposal', does not literally name the verb propose; judged ok); open retitle works; edit body+who refused (one event); body-only edit works."
+ },
+ {
+  "id": "06.5",
+  "result": "pass",
+  "detail": "Bare --unchallenged refused printing --unchallenged \"<why>\", log unchanged; with a reason succeeds and show prints it."
+ },
+ {
+  "id": "06.6",
+  "result": "pass",
+  "detail": "unlink removes the depends_on link from show A1; the log still holds the linked event."
+ },
+ {
+  "id": "06.7",
+  "result": "pass",
+  "detail": "move a1 --parent b1 succeeds, show a1 has parent b1 and no depends_on link."
+ }
+]

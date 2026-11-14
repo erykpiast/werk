@@ -1,0 +1,7 @@
+{
+ "39.1": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.1\\.e2e",
+ "39.2": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.2\\.e2e",
+ "39.3": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.3\\.e2e",
+ "39.4": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.4\\.e2e",
+ "39.5": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.5\\.e2e"
+}

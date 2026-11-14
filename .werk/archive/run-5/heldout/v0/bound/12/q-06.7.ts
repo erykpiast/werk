@@ -1,0 +1,11 @@
+import { done, ok, project, real, run, werk, show } from "./q-lib.ts";
+const p = project();
+real(p, "a"); real(p, "a1", "a"); real(p, "b1", "what");
+run(p, ["link", "a1", "b1", "--type", "depends_on", "--why", "A1 uses the grid of B1."]);
+ok(/depends_on -> b1/.test(show(p, "a1").out), "setup: A1 depends on B1");
+const r = werk(p, ["move", "a1", "--parent", "b1"]);
+ok(r.code === 0, "move succeeds: " + r.all);
+const s = show(p, "a1").out;
+ok(/parent: b1/.test(s), "a1 sits under b1: " + s);
+ok(!/depends_on/.test(s), "a1 still lists a depends_on link: " + s);
+done();

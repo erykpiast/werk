@@ -1,0 +1,14 @@
+import { all, check, finish, project } from "./bb-C-lib.ts";
+const p = project({ init: false });
+const i = p.werk("init");
+check(i.code === 0, `werk init exits 0: ${all(i)}`);
+const s = p.werk("show");
+check(s.code === 0 && /card what\s+\[decided\]/.test(s.out), `show prints what decided: ${s.out}`);
+const h = p.werk("show", "how");
+check(h.code === 0 && /card how\s+\[decided\]/.test(h.out), `show how prints how decided: ${h.out}`);
+const ids = p.map().split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((e) => e.id);
+check(ids.length === 2 && ids.includes("what") && ids.includes("how"), `log holds only what and how: ${ids}`);
+check(!/\bcard (?!what|how)\w+/.test(s.out + h.out), "no other card is shown");
+const x = p.werk("show", "other");
+check(x.code !== 0, "no other card exists in the map");
+finish();

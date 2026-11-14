@@ -1,0 +1,26 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { show } from "./t9-libB.ts";
+
+const p = project();
+run(p, ["add", "x", "--title", "Export is its own command", "--why", "w", "--body", "b"]);
+run(p, ["say", "x", "Say what the export writes.", "--actor", "you"]);
+const t1 = show(p, "x");
+ok(t1.includes("Say what the export writes."), `thread shows the note:\n${t1}`);
+run(p, ["discard", "x"]);
+run(p, ["add", "x", "--title", "Export writes every order as one file", "--why", "w", "--body", "b"]);
+const t2 = show(p, "x");
+const iNote = t2.indexOf("Say what the export writes.");
+ok(iNote >= 0, `thread of x still shows the note:\n${t2}`);
+const marker = /earlier|new words|proposed again|discard|reproposed|rewrit/i.exec(t2.slice(iNote + 5));
+ok(!!marker, `a marker follows the note where the new words begin:\n${t2}`);
+const inbox = werk(p, ["inbox"]);
+ok(inbox.code === 0 && inbox.out.includes("Say what the export writes.") && /\bx\b/.test(inbox.out) && /\d/.test(inbox.out), `inbox lists the note with card and position:\n${inbox.all}`);
+ok(/earlier/i.test(inbox.out), `inbox labels the note as about earlier words:\n${inbox.all}`);
+run(p, ["say", "x", "Good, name the file.", "--actor", "you"]);
+const t3 = show(p, "x");
+const a = t3.indexOf("Say what the export writes."), b = t3.indexOf("Good, name the file.");
+ok(a >= 0 && b > a, `thread shows first note then new note:\n${t3}`);
+const inbox2 = werk(p, ["inbox"]).out;
+const newLine = inbox2.split("\n").find((l) => l.includes("Good, name the file.")) ?? "";
+ok(newLine !== "" && !/earlier/i.test(newLine), `inbox lists the new note without the label:\n${inbox2}`);
+done();

@@ -1,0 +1,18 @@
+import { done, ok, planned, project, seedBoard, section, werk } from "./q-lib.ts";
+const p = project();
+seedBoard(p, [planned("v0/03", "blocked", "waits for v0/01")]);
+let r = werk(p, ["ticket", "archive", "v0/03"]);
+ok(r.code === 0 && /v0\/03 archived from blocked/.test(r.out) && r.out.trim().split("\n").length === 1, "one line says v0/03 archived from blocked: " + r.all);
+let l = werk(p, ["ticket", "list"]).out;
+const lines = l.split("\n").filter(Boolean);
+const at = lines.findIndex((x) => x.startsWith("archived ("));
+ok(at !== -1 && lines.slice(at).some((x) => x.includes("v0/03")) && lines.findIndex((x) => x.includes("v0/03")) > at, "v0/03 in the archived part, last: " + l);
+r = werk(p, ["ticket", "restore", "v0/03"]);
+ok(r.code === 0 && /v0\/03 is in blocked/.test(r.out), "one line says v0/03 is in blocked: " + r.all);
+l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "blocked").some((x) => x.includes("v0/03") && x.includes("waits for v0/01")), "v0/03 under blocked with reason: " + l);
+const before = l;
+r = werk(p, ["ticket", "restore", "v0/03"]);
+ok(r.code !== 0 && /not archived/.test(r.all), "second restore refused as not archived: " + r.code + " " + r.all);
+ok(werk(p, ["ticket", "list"]).out === before, "the list changed");
+done();

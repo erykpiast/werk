@@ -1,0 +1,4 @@
+{
+  "01.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/git-runner.test.ts -t '01.2'",
+  "01.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/git-runner.test.ts -t '01.4'"
+}

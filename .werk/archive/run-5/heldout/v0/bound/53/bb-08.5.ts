@@ -1,0 +1,14 @@
+import { add, all, check, decided, finish, project, run } from "./bb-C-lib.ts";
+const p = project();
+decided(p, "base");
+add(p, "g", ["--parent", "what", "--who", "you"]);
+run(p, "link", "g", "base", "--type", "depends_on", "--why", "G needs the base.");
+add(p, "g:opt0", ["--kind", "option", "--why_not", "worse"]);
+run(p, "link", "g:opt0", "g", "--type", "alternative_to");
+run(p, "kill", "g", "--form", "revisit");
+const s0 = p.show("g");
+check(/ghost/.test(s0.split("\n")[0] ?? "") && /held/.test(s0), `g is a ghost with held links: ${s0}`);
+const r = p.werk("status", "g", "decided");
+check(r.code === 0, `status decided exits 0: ${all(r)}`);
+check(/\bdecided\b/.test(p.show("g").split("\n")[0] ?? ""), `show shows decided: ${p.show("g")}`);
+finish();

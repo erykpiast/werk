@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import { check, finish, need, project } from "./bb-D-lib.ts";
+
+const p = project();
+p.card("session", ["--body", "A session is one login.", "--why", "People log in."]);
+p.card("other");
+const original = p.show("session");
+need(p.run("remove", "session", "--actor", "you").code === 0, "remove session");
+const log = () => readFileSync(p.mapLog, "utf8");
+const before = log();
+const add = p.run("add", "session", "--title", "New session card");
+check(add.code !== 0 && add.all.includes("werk restore session"), `add refused, names restore:\n${add.all}`);
+const link = p.run("link", "other", "session", "--type", "depends_on", "--why", "Needs it.");
+check(link.code !== 0 && link.all.includes("werk restore session"), `link refused, names restore:\n${link.all}`);
+const show = p.run("show", "session");
+check(show.code !== 0 && show.all.includes("werk restore session"), `show fails, names restore:\n${show.all}`);
+check(log() === before, "no new event from refused actions");
+need(p.run("restore", "session").code === 0, "restore session");
+check(p.show("session") === original, `show prints original words:\n${original}\n---\n${p.show("session")}`);
+finish();

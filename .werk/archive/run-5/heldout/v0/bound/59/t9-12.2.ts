@@ -1,0 +1,20 @@
+import { decided, show } from "./t9-d-lib.ts";
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+
+const p = project();
+decided(p, "pricing");
+run(p, ["add", "first", "--title", "First", "--parent", "pricing", "--who", "you"]);
+run(p, ["accept", "first", "--actor", "you"]);
+run(p, ["edit", "first", "--unchallenged", "Nobody argued against it"]);
+run(p, ["kill", "first", "--form", "revisit"]);
+run(p, ["status", "first", "decided"]);
+decided(p, "second", ["--parent", "pricing"]);
+const line = (t: string) => t.split("\n").find((l) => l.startsWith("rollup:")) ?? "";
+const a = line(show(p, "pricing"));
+ok(/; 1 unchallenged$/.test(a), `unchallenged count of 1: ${a}`);
+ok(/^rollup: 3 cards, 3 decided;/.test(a), `unchallenged not in the status sum: ${a}`);
+run(p, ["propose", "second", "--who", "you", "--unchallenged", "Nobody argued against it either", "--sentence", "second is decided by you"]);
+run(p, ["accept", "second", "--actor", "you"]);
+const b = line(show(p, "pricing"));
+ok(/; 2 unchallenged$/.test(b), `unchallenged count of 2: ${b}`);
+done();

@@ -1,0 +1,18 @@
+{
+ "01.1": "bun .werk-heldout/t9-01.1.ts",
+ "01.2": "bun .werk-heldout/t9-01.2.ts",
+ "01.3": "bun .werk-heldout/t9-01.3.ts",
+ "01.4": "bun .werk-heldout/t9-01.4.ts",
+ "01.5": "bun .werk-heldout/t9-01.5.ts",
+ "02.1": "bun .werk-heldout/t9-02.1.ts",
+ "02.2": "bun .werk-heldout/t9-02.2.ts",
+ "02.3": "bun .werk-heldout/t9-02.3.ts",
+ "02.4": "bun .werk-heldout/t9-02.4.ts",
+ "02.5": "bun .werk-heldout/t9-02.5.ts",
+ "03.1": "CI=true bun test .werk-heldout/t9-03.1.test.ts",
+ "03.3": "CI=true bun test .werk-heldout/t9-03.3.test.ts",
+ "03.4": "CI=true bun test .werk-heldout/t9-03.4.test.ts",
+ "03.5": "CI=true bun test .werk-heldout/t9-03.5.test.ts",
+ "03.6": "bun .werk-heldout/t9-03.6.ts",
+ "03.2": "T9_REAL_HOME=\"$HOME\" WERK_T9=1 CLAUDE_T9=1 ANTHROPIC_T9=1 GIT_T9=1 T9_UNRELATED=keep CI=true bun test .werk-heldout/t9-03.2.test.ts"
+}

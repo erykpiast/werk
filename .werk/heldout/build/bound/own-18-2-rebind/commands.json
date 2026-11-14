@@ -1,0 +1,2 @@
+{
+"18.1": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build18.test.ts -t \"18.1 \"","18.2": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build18.test.ts -t \"18.2 \"","18.3": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build18.test.ts -t \"18.3 \"","18.4": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/build18.test.ts -t \"18.4 \""}

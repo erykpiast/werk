@@ -1,0 +1,7 @@
+{
+  "50.1": "sh .werk-heldout/t50_1.sh",
+  "50.2": "sh .werk-heldout/t50_2.sh",
+  "50.3": "sh .werk-heldout/t50_3.sh",
+  "50.4": "sh .werk-heldout/t50_4.sh",
+  "50.5": "sh .werk-heldout/t50_5.sh"
+}

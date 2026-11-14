@@ -1,0 +1,16 @@
+import { appendFileSync } from "node:fs";
+import { check, finish, plannedTicket, project, sections } from "./bind-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+appendFileSync(p.boardLog, `${JSON.stringify({ type: "moved", id: "v0/01", to: "done", actor: "you", reason: "by hand" })}\n`);
+let out = p.werk("ticket", "list").out;
+const aside = () => out.split("\n").filter((l) => /set aside/.test(l));
+check((sections(out).ready ?? []).some((r) => r.startsWith("v0/01")), `v0/01 still under ready:\n${out}`);
+check(aside().length === 1 && /line 2\b/.test(aside()[0] ?? ""), `one set-aside line names line 2: ${aside().join(" | ")}`);
+check(p.werk("ticket", "archive", "v0/01").code === 0, "archive works");
+const r = p.werk("ticket", "restore", "v0/01");
+check(r.code === 0 && /v0\/01 is in ready/.test(r.out), `restore: ${r.out}${r.err}`);
+out = p.werk("ticket", "list").out;
+check((sections(out).ready ?? []).some((x) => x.startsWith("v0/01")), "v0/01 is back in ready");
+check(aside().length === 1 && /line 2\b/.test(aside()[0] ?? ""), `the set-aside line is still reported: ${aside().join(" | ")}`);
+finish();

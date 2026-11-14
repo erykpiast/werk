@@ -1,0 +1,12 @@
+import { done, ok, project, real, show, werk } from "./lib-g3.ts";
+const p = project();
+real(p, "a"); real(p, "a1", "a");
+const w = "because";
+let r = werk(p, ["link", "a1", "a", "--type", "depends_on", "--why", w]);
+ok(r.code !== 0 && /ancestor/.test(r.all) && /refines|tree/.test(r.all), `a1 -> a refused as ancestor: ${r.code} ${r.all}`);
+r = werk(p, ["link", "a", "a1", "--type", "depends_on", "--why", w]);
+ok(r.code !== 0 && /descendant/.test(r.all), `a -> a1 refused as descendant: ${r.code} ${r.all}`);
+r = werk(p, ["link", "a1", "a1", "--type", "depends_on", "--why", w]);
+ok(r.code !== 0 && /itself/.test(r.all), `a1 -> a1 refused as itself: ${r.code} ${r.all}`);
+for (const id of ["a", "a1"]) ok(!/depends_on/.test(show(p, id).out), `${id} lists a depends_on link: ${show(p, id).out}`);
+done();

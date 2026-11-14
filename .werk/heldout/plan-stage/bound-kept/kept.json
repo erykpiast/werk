@@ -1,0 +1,270 @@
+{
+  "01.1": {
+    "print": "5112d29408cf0d474f2fc935eff342088540f242",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.1 '"
+  },
+  "01.2": {
+    "print": "8cd2d8047458ed1e373af57e56d62251ea22cfcc",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.2 '"
+  },
+  "01.3": {
+    "print": "c5c7721f9161aef84149b71310a22dd2bf60dd3e",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.3 '"
+  },
+  "01.4": {
+    "print": "e57d332e345d2be0ef4d86f271d8d834004c756a",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.4 '"
+  },
+  "01.5": {
+    "print": "98fe81ce271f077f66c0dadda0ab3cd91a06f7b1",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.5 '"
+  },
+  "03.1": {
+    "print": "111445b2b31818d5cd96a47e5d772750f68902aa",
+    "run": "cd .werk-heldout && CI=true bun test ./board-archive.test.ts -t '03[.]1 ' --timeout 90000"
+  },
+  "03.2": {
+    "print": "faf95eaae422a457472774fd5d6eed33f6980832",
+    "run": "cd .werk-heldout && CI=true bun test ./board-archive.test.ts -t '03[.]2 ' --timeout 90000"
+  },
+  "03.3": {
+    "print": "bdf92f32e8db33cb57004fe8a6afd2f35cf32a67",
+    "run": "bun .werk-heldout/drawer.pw.ts"
+  },
+  "03.4": {
+    "print": "fc941d5b149ddeb07d450b8b0066fd58a47e678f",
+    "run": "cd .werk-heldout && CI=true bun test ./board-archive.test.ts -t '03[.]4 ' --timeout 90000"
+  },
+  "03.5": {
+    "print": "f4445c394e23a383c1d1ec00e58c45d2b5b955d6",
+    "run": "cd .werk-heldout && CI=true bun test ./board-archive.test.ts -t '03[.]5 ' --timeout 90000"
+  },
+  "04.1": {
+    "print": "6a9ef56f11fc814dd24ba5389c57bfc3ad4f9e86",
+    "run": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.1'"
+  },
+  "04.2": {
+    "print": "1ac621a1d2607bec644209e02fcad613072f0f93",
+    "run": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.2'"
+  },
+  "04.3": {
+    "print": "c7661c14d2bc3342a61ea42cef1546f24fdff499",
+    "run": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.3'"
+  },
+  "04.4": {
+    "print": "e590803e9bdbca15da1ea053f0e930b6db35851b",
+    "run": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.4'"
+  },
+  "04.5": {
+    "print": "b8d17e9b6a24a27f106fcd89847b9b7c789b6c77",
+    "run": "CI=true bun test ./.werk-heldout/plan-scope.test.ts -t '04.5'"
+  },
+  "05.1": {
+    "print": "4eceb3f586689ecca4f5374b6091d31fe4b636cf",
+    "run": "bun test ./.werk-heldout/shape.test.ts -t '05.1 '"
+  },
+  "05.2": {
+    "print": "769e112c1b94eab4f7d54ca8e5818c16e5de5de9",
+    "run": "bun test ./.werk-heldout/shape.test.ts -t '05.2 '"
+  },
+  "05.3": {
+    "print": "18b28a47feb4b7c9d4e0c193f17e17ca0ea0ac65",
+    "run": "bun test ./.werk-heldout/shape.test.ts -t '05.3 '"
+  },
+  "05.4": {
+    "print": "7ec3042adfeb02e10570627fbc02e8ff46f9f9cc",
+    "run": "bun test ./.werk-heldout/shape.test.ts -t '05.4 '"
+  },
+  "06.1": {
+    "print": "015b706ed52297dd14b4275e92111b96b6dfec3c",
+    "run": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.1"
+  },
+  "06.2": {
+    "print": "4c10a891642b109f140fe3cb414525fd12c3026e",
+    "run": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.2"
+  },
+  "06.3": {
+    "print": "a392802f4aafbfda62877f9492685b2195eb4e02",
+    "run": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.3"
+  },
+  "06.4": {
+    "print": "652a766f3f120a48938f0fae281984b1bafac3ee",
+    "run": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.4"
+  },
+  "02.1": {
+    "print": "a6f324d6859e0dd3fad859be7bf34793b145e45d",
+    "run": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.1'"
+  },
+  "02.2": {
+    "print": "4a090d144647af6245169b3308523c25507c1643",
+    "run": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.2'"
+  },
+  "02.3": {
+    "print": "e4a1fdb1338580d59da52c2869cce372a747de08",
+    "run": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.3'"
+  },
+  "02.4": {
+    "print": "536e5bcd8369cda32e5d1267612b8bd0d0b058d7",
+    "run": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.4'"
+  },
+  "02.5": {
+    "print": "8eb608522020a6e896b7c5ad05eca9fa088bdb52",
+    "run": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.5'"
+  },
+  "07.1": {
+    "print": "1cddfe6ef081d7c90ec183db78b4a6b525e5d01f",
+    "run": "cd .werk-heldout && CI=true bun test ./writer-runner.test.ts -t '07[.]1 ' --timeout 90000"
+  },
+  "07.2": {
+    "print": "0f8fc41e4407ec5c48eca97aa0b16ca00d8e8e15",
+    "run": "cd .werk-heldout && CI=true bun test ./writer-runner.test.ts -t '07[.]2 ' --timeout 90000"
+  },
+  "07.3": {
+    "print": "7dbe20eeaad98dd48b9fc7a0675dc43c1d00720e",
+    "run": "cd .werk-heldout && CI=true bun test ./writer-runner.test.ts -t '07[.]3 ' --timeout 90000"
+  },
+  "07.4": {
+    "print": "c18b8ebc283fdebbc4e66074eeaee4d105855a97",
+    "run": "cd .werk-heldout && CI=true bun test ./writer-runner.test.ts -t '07[.]4 ' --timeout 90000"
+  },
+  "07.5": {
+    "print": "e5be7274823ec1e3133cf37e759580bc11701c48",
+    "run": "cd .werk-heldout && CI=true bun test ./writer-runner.test.ts -t '07[.]5 ' --timeout 90000"
+  },
+  "09.1": {
+    "print": "47240eb2629115d9101743db5f5ac0971b387c04",
+    "run": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.1"
+  },
+  "09.2": {
+    "print": "7d2f1d5e67010d0a93a806799c8afab48ccc17a9",
+    "run": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.2"
+  },
+  "09.3": {
+    "print": "a76789de2e296514977b747b4485b1b1c50d8d0d",
+    "run": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.3"
+  },
+  "09.4": {
+    "print": "67557702749c08cf0dd9da2f429c36e43b589d99",
+    "run": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.4"
+  },
+  "09.5": {
+    "print": "92801471114bcc5aa87c89c207c9138a1fb31515",
+    "run": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.5"
+  },
+  "14.1": {
+    "print": "6a86ea8f54faa03272eae031a4c0b1a209cc767c",
+    "run": "cd .werk-heldout && CI=true bun test ./watch.test.ts -t '14[.]1 ' --timeout 90000"
+  },
+  "14.2": {
+    "print": "c2337c685ebfabb3bb8444775f29514da5061bdb",
+    "run": "cd .werk-heldout && bun test ./watch.test.ts -t '14.2'"
+  },
+  "14.3": {
+    "print": "f12282d5310a5f31e7c994980676a0e070d42228",
+    "run": "cd .werk-heldout && CI=true bun test ./watch.test.ts -t '14[.]3 ' --timeout 90000"
+  },
+  "14.4": {
+    "print": "b59930c6e88e8e6b0956e7abcf39d3e8a4f7d7df",
+    "run": "cd .werk-heldout && CI=true bun test ./watch.test.ts -t '14[.]4 ' --timeout 90000"
+  },
+  "10.1": {
+    "print": "0c966bf070d378620cfe7a7627748fc9d5c4d27c",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-spec-stage.test.ts -t '10[.]1 ' --timeout 90000"
+  },
+  "10.2": {
+    "print": "e19edfbdc61a880b2068bdc5d5bc3fdd12c01425",
+    "run": "cd .werk-heldout && CI=true bun test ./bind-plan.test.ts -t '10[.]2 ' --timeout 90000"
+  },
+  "10.3": {
+    "print": "95037a93eff31bd66f6e411c183ea4afe37088ab",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-spec-stage.test.ts -t '10[.]3 ' --timeout 90000"
+  },
+  "10.4": {
+    "print": "46e04432f7eb25a562ee3e1289ba0cb8f0b4f8fc",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-spec-stage.test.ts -t '10[.]4 ' --timeout 90000"
+  },
+  "10.5": {
+    "print": "b125ac33c48ee25c94019592950bad2fedc3042d",
+    "run": "cd .werk-heldout && CI=true bun test ./bind-plan.test.ts -t '10[.]5 ' --timeout 90000"
+  },
+  "10.6": {
+    "print": "75b7b7cb879cda9690aed2c8de878b9ae337bd1a",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-spec-stage.test.ts -t '10[.]6 ' --timeout 90000"
+  },
+  "11.1": {
+    "print": "ef108ca346e98da6cef33f09161a77b283b68b43",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-tickets.test.ts -t \"11\\\\.1 \""
+  },
+  "11.2": {
+    "print": "9dd18b6fd6ba47959ecaaa03267e15a3c61c2e01",
+    "run": "cd .werk-heldout && CI=true bun test ./bind-plan.test.ts -t '11[.]2 ' --timeout 90000"
+  },
+  "11.3": {
+    "print": "f309fcc3d09eef78f352bb99d0b9f74575774945",
+    "run": "cd .werk-heldout && CI=true bun test ./bind-plan.test.ts -t '11[.]3 ' --timeout 90000"
+  },
+  "11.4": {
+    "print": "ba483ccc8e6ba7d17746dc336ed416a9d52a43e6",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-tickets.test.ts -t \"11\\\\.4 \""
+  },
+  "11.5": {
+    "print": "2164ca4e3ee5fb26165c4737ba8a1d3dcaccdca0",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-tickets.test.ts -t \"11\\\\.5 \""
+  },
+  "12.1": {
+    "print": "aebfc5e01079a1f0f8236740aeea89ca01c58a35",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-rewrite.test.ts -t '12[.]1 ' --timeout 90000"
+  },
+  "12.2": {
+    "print": "961ea0862b55762b04cf4810820a5a171011f19f",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-rewrite.test.ts -t '12[.]2 ' --timeout 90000"
+  },
+  "12.3": {
+    "print": "affc911b8024b7410e4c01927370fe49925a5867",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-rewrite.test.ts -t '12[.]3 ' --timeout 90000"
+  },
+  "12.4": {
+    "print": "8ab6f5b4ee3ed67ea82037dc3edcedda2c41b172",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-rewrite.test.ts -t '12[.]4 ' --timeout 90000"
+  },
+  "12.5": {
+    "print": "76252fb04847c08f846e487e9ec7026564e506a2",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-rewrite.test.ts -t '12[.]5 ' --timeout 90000"
+  },
+  "13.1": {
+    "print": "78f05080c90a0d752d0d455b3b53d1d18c446a34",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.1 '"
+  },
+  "13.2": {
+    "print": "d973986c3703d5569ca9168d72ab76a9ff6abc3e",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.2 '"
+  },
+  "13.3": {
+    "print": "7044f8553f651117e2c0b1edbffa9aa789ef0069",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.3 '"
+  },
+  "13.4": {
+    "print": "e576e9d8c7c3f378caacb4dce585768b8130941a",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.4 '"
+  },
+  "13.5": {
+    "print": "bbdd416cafa77d3c5835b068c27b3430b4c9c20d",
+    "run": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/plan-extend.test.ts -t '13\\.5 '"
+  },
+  "08.1": {
+    "print": "12e2a5eb0a94564c4261fc97d5378198a194be62",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.1 \""
+  },
+  "08.2": {
+    "print": "bde17dc48f65347be0eb47e812c1f744411f1641",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.2 \""
+  },
+  "08.3": {
+    "print": "71f2cdf4433963d79172f385a04e4b4c4b03c9ed",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.3 \""
+  },
+  "08.4": {
+    "print": "32c06afda307763a6f60f21384b64401b51cdbde",
+    "run": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.4 \""
+  }
+}

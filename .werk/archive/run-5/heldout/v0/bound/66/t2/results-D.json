@@ -1,0 +1,72 @@
+[
+ {
+  "id": "10.1",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "10.2",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "10.3",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "10.4",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "10.5",
+  "result": "fail",
+  "detail": "Unlink of O from Q is refused (no option) and the accept on 'how' (decided, no kill criterion) is refused naming kill; but `werk remove o --actor you` succeeds (exit 0) and Q loses O, expected refusal saying Q would have no option."
+ },
+ {
+  "id": "11.1",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "11.2",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "11.3",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "11.4",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "11.5",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "12.1",
+  "result": "fail",
+  "detail": "Rollup line 'rollup: 4 cards, 2 open, 2 decided; 1 stale' on Product and no ghost count and no rollup on ghost pass; but `werk show login` prints only its own rollup before links, no rollup line for Product after the 'refines -> product' row."
+ },
+ {
+  "id": "12.2",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "12.3",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ },
+ {
+  "id": "12.4",
+  "result": "pass",
+  "detail": "Ran the steps through the werk command line in a scratch copy of the base project; every check held."
+ }
+]

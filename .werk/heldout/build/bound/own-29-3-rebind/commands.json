@@ -1,0 +1,7 @@
+{
+ "29.1": "cd .werk-heldout && bun test ./build29.test.ts -t \"29\\.1 \" --timeout=240000",
+ "29.2": "cd .werk-heldout && bun test ./build29.test.ts -t \"29\\.2 \" --timeout=240000",
+ "29.3": "cd .werk-heldout && bun test ./build29.test.ts -t \"29\\.3 \" --timeout=240000",
+ "29.4": "cd .werk-heldout && bun test ./build29.test.ts -t \"29\\.4 \" --timeout=240000",
+ "29.5": "cd .werk-heldout && bun test ./build29.test.ts -t \"29\\.5 \" --timeout=240000"
+}

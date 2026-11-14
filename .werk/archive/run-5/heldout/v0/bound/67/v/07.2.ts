@@ -1,0 +1,28 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { done, first, ghost, ok, project, run, show, werk } from "./lib-g3.ts";
+const p = project();
+ghost(p, "c", "what");
+// An excerpt is made only by a quote of the chat log.
+mkdirSync(join(p.dir, ".werk", "chats"), { recursive: true });
+const row = { speaker: "person", time: "2026-01-01T00:00:00Z", session: "6ae61be7", kind: "spoken", text: "We should charge per seat" };
+writeFileSync(join(p.dir, ".werk", "chats", "pricing.jsonl"), `${JSON.stringify(row)}\n`);
+const ex = werk(p, ["quote", "c", "pricing", "charge per seat"]);
+ok(ex.code === 0, `a ghost excerpt for c: ${ex.all}`);
+const exId = /(c:ex\d+)/.exec(ex.out)?.[1] ?? "c:ex1";
+run(p, ["add", "churn", "--kind", "source", "--title", "Churn study", "--url", "https://example.com/c"]);
+run(p, ["add", "s", "--kind", "source", "--title", "Pricing survey", "--url", "https://example.com/s"]);
+ghost(p, "d", "what");
+run(p, ["link", "c", "churn", "--type", "supported_by"]);
+run(p, ["link", "c", "s", "--type", "supported_by"]);
+run(p, ["link", "d", "s", "--type", "supported_by"]);
+const r = werk(p, ["discard", "c"]);
+ok(r.code === 0, `discard c: ${r.all}`);
+for (const id of ["c", "churn", exId]) ok(werk(p, ["show", id]).code !== 0, `${id} left the map`);
+ok(/ghost/.test(first(show(p, "s").out)), `s still a ghost: ${show(p, "s").all}`);
+ok(/ghost/.test(first(show(p, "d").out)) && /supported_by -> s/.test(show(p, "d").out), `d ghost and cites s: ${show(p, "d").out}`);
+run(p, ["accept", "d", "--actor", "you"]);
+const s = show(p, "d").out, t = show(p, "s").out;
+ok(!/ghost/.test(first(s)) && !/ghost/.test(first(t)), "d and s are real");
+ok(/supported_by -> s\b(?! \[held\])/.test(s), `d shows s as proof: ${s}`);
+done();

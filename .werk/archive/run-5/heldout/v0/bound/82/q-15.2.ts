@@ -1,0 +1,24 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { appCopy, done, ok, tmp } from "./q-lib.ts";
+import { cleanup, projectList, serve } from "./q-lib15.ts";
+const gamma = appCopy();
+const alpha = appCopy();
+// A different live werk server, with its own per-user folder, holds the project lock of gamma.
+const other = await serve(gamma, tmp());
+const u = tmp();
+writeFileSync(join(u, "projects.json"), JSON.stringify([gamma.dir]));
+const s = await serve(alpha, u);
+const list = await projectList(s.url);
+const a = list.find((p) => p.path === alpha.dir), g = list.find((p) => p.path === gamma.dir);
+ok(a?.status === "open", "alpha is open: " + JSON.stringify(list));
+ok(g?.status === "locked", "gamma is locked: " + JSON.stringify(g));
+ok(g?.holder?.port === other.port, "the list gives the port of the holder: " + JSON.stringify(g?.holder) + " vs " + other.port);
+ok(typeof g?.holder?.pid === "number", "the list gives the process id of the holder");
+const page = await fetch(`${s.url}${g?.address}`);
+const body = await page.text();
+ok(page.status !== 200 || (body.includes(String(g?.holder?.port)) && body.includes(String(g?.holder?.pid))), `gamma does not open, and the answer shows the holder's port and pid: ${page.status} ${body.slice(0, 200)}`);
+ok(page.status === 200 ? body.includes(String(g?.holder?.pid)) : body.includes(String(g?.holder?.pid)) && body.includes(String(g?.holder?.port)), "the answer for gamma names the port and process id of the server that holds it: " + body.slice(0, 200));
+await s.stop(); await other.stop();
+cleanup();
+done();

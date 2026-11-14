@@ -1,0 +1,23 @@
+{
+	"15.5": "bun .werk-heldout/p3-15.5.ts",
+	"21.1": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-21.1.e2e.ts",
+	"21.2": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-21.2.e2e.ts",
+	"21.3": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-21.3.e2e.ts",
+	"21.4": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-21.4.e2e.ts",
+	"21.5": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-21.5.e2e.ts",
+	"22.1": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-22.1.e2e.ts",
+	"22.2": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-22.2.e2e.ts",
+	"22.3": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-22.3.e2e.ts",
+	"22.4": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-22.4.e2e.ts",
+	"22.5": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-22.5.e2e.ts",
+	"33.1": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-33.1.e2e.ts",
+	"33.2": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-33.2.e2e.ts",
+	"33.3": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-33.3.e2e.ts",
+	"33.4": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-33.4.e2e.ts",
+	"33.5": "sh .werk-heldout/p3-e2e.sh .werk-heldout/p3-33.5.e2e.ts",
+	"35.1": "bun .werk-heldout/p3-35.1.ts",
+	"35.2": "bun .werk-heldout/p3-35.2.ts",
+	"35.3": "bun .werk-heldout/p3-35.3.ts",
+	"35.4": "bun .werk-heldout/p3-35.4.ts",
+	"39.5": "bun .werk-heldout/p3-39.5.ts"
+}

@@ -1,0 +1,17 @@
+import { add, check, decide, must, project, real, show, werk } from "./w-lib.ts";
+const d = project();
+add(d, "g");
+real(d, "dd");
+decide(d, "dd");
+real(d, "p");
+let r = werk(d, ["retitle", "g", "New title"]);
+check(r.code === 1 && /discard/.test(r.out) && /propose/.test(r.out), "ghost retitle refused: " + r.out);
+r = werk(d, ["retitle", "dd", "New title"]);
+check(r.code === 1 && /proposal/.test(r.out), "decided retitle refused naming proposal: " + r.out);
+must(d, ["retitle", "p", "Seats are counted each month"]);
+check(show(d, "p").includes("Seats are counted each month"), "p prints new title");
+r = werk(d, ["edit", "p", "--body", "New body", "--who", "you"]);
+check(r.code === 1 && /one call writes one event/.test(r.out), "edit with both refused: " + r.out);
+check(show(d, "p").includes("Body of p") && !show(d, "p").includes("New body"), "old body still printed");
+must(d, ["edit", "p", "--body", "New body"]);
+check(show(d, "p").includes("New body"), "new body printed");

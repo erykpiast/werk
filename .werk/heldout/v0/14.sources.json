@@ -1,0 +1,23 @@
+{
+  "how-devex": "a2c2bb9c3c3a",
+  "how-devex-agents": "43db4283f9ca",
+  "how-devex-docs": "9701e6ea89ce",
+  "how-cc": "08652f439454",
+  "how-cc-hooks": "3b9eacacd95e",
+  "how-cc-perms": "d7980e438e4d",
+  "how-cc-skills": "3d6208973ce7",
+  "how-cc-subagents": "4b593d83c858",
+  "how-ci": "8db7ab3d08e2",
+  "how-checks": "f28432164f39",
+  "agents-build-rules": "27b2e41bb83d",
+  "how-lint": "9909ce3a149e",
+  "how-devex-tasks": "7d8e24c1c6e7",
+  "prin-logic": "9c8828bfae60",
+  "agents-subagents": "ff4097a9a18b",
+  "how-toolver": "e9a92d923d2a",
+  "agents-instructions": "06fbfa911115",
+  "how-stack-react": "ba5a726d4543",
+  "agents-cli-name": "2f4f26a88a25",
+  "chat-agent-process": "104fcf645b80",
+  "how-runtime": "df73a696e532"
+}

@@ -1,0 +1,10 @@
+import { check, finish, need, project, repo, subfolder, tmp } from "./bb-H-lib.ts";
+const p = project();
+const r = repo(tmp(), "target-repo");
+need(p.werk("target", r).code === 0, "set target");
+const sub = subfolder(r, "sub");
+const x = p.werk("target", sub);
+check(x.code !== 0 && /not the top/.test(x.err), `refuses sub folder, says not the top folder: ${x.code} ${x.err}`);
+const b = p.werk("target");
+check(b.code === 0 && b.out.trim() === r, `still prints earlier target: ${b.out}${b.err}`);
+finish();

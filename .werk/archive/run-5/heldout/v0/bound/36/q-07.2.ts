@@ -1,0 +1,22 @@
+import { done, ok, project, ghost, run, werk, show } from "./q-lib.ts";
+const p = project();
+ghost(p, "c", "what", []);
+// An excerpt is a quote of the chat log that cites a card (v0/13).
+const ex = werk(p, ["add", "ex1", "--kind", "excerpt", "--title", "We should charge per seat", "--parent", "c"]);
+ok(ex.code === 0, "a ghost excerpt can be proposed for c: " + ex.all);
+run(p, ["add", "churn", "--kind", "source", "--title", "Churn study", "--url", "https://example.com/c"]);
+run(p, ["add", "s", "--kind", "source", "--title", "Pricing survey", "--url", "https://example.com/s"]);
+ghost(p, "d", "what");
+run(p, ["link", "c", "churn", "--type", "supported_by"]);
+run(p, ["link", "c", "s", "--type", "supported_by"]);
+run(p, ["link", "d", "s", "--type", "supported_by"]);
+const r = werk(p, ["discard", "c"]);
+ok(r.code === 0, "discard c succeeds: " + r.all);
+for (const id of ["c", "churn", ...(ex.code === 0 ? ["ex1"] : [])]) ok(werk(p, ["show", id]).code === 1, `${id} left the map`);
+ok(/ghost/.test(show(p, "s").out.split("\n")[0]), "s is still a ghost: " + show(p, "s").all);
+ok(/ghost/.test(show(p, "d").out.split("\n")[0]) && /supported_by -> s/.test(show(p, "d").out), "d is a ghost and cites s: " + show(p, "d").out);
+run(p, ["accept", "d", "--actor", "you"]);
+const s = show(p, "d").out, t = show(p, "s").out;
+ok(!/ghost/.test(s.split("\n")[0]) && !/ghost/.test(t.split("\n")[0]), "d and s are real");
+ok(/supported_by -> s\b(?! \[held\])/.test(s), "d shows s as its proof: " + s);
+done();

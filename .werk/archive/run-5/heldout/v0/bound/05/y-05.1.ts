@@ -1,0 +1,10 @@
+import { expectThat, finish, project } from "./y-lib.ts";
+const p = project();
+expectThat(p.werk("init").code === 0, "init exits 0");
+const what = p.werk("show");
+expectThat(what.code === 0 && /card what\s+\[decided\]/.test(what.out), "show lacks decided what: " + what.all);
+const how = p.werk("show", "how");
+expectThat(how.code === 0 && /card how\s+\[decided\]/.test(how.out), "show how lacks decided how: " + how.all);
+expectThat(!/card (?!what|how)\S+/.test(what.out + how.out), "another card is shown");
+expectThat(p.raw().split("\n").filter(Boolean).length === 2, "log holds other than two events");
+finish();

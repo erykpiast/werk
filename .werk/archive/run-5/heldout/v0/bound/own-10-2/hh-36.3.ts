@@ -1,0 +1,16 @@
+import { build, check, events, finish, need, records, script, ticketProject, withTarget } from "./hh-lib35.ts";
+const p = ticketProject();
+withTarget(p);
+const sc = script(p, { builder: [[]] });
+const settings = { WERK_LOG: p.mapLog, WERK_USER_DIR: p.home, WERK_FAKE_SCRIPT: sc };
+build(p, settings);
+const l = records(sc).find((r) => r.role === "builder" && r.kind === "launch");
+need(l, `the build starts the builder: ${JSON.stringify(records(sc))}`);
+const args = (l?.args as string[]).join(" ");
+check(/sonnet/.test(args) && /opus/.test(args), `Sonnet with the Opus advisor: ${args}`);
+const env = l?.env as Record<string, string>;
+check(env.WERK_LOG !== undefined && env.WERK_USER_DIR === p.home, `every setting that names the project reaches the builder: ${JSON.stringify(env)}`);
+check(env.WERK_AGENT_ROLE === "builder", "role builder");
+check(/instructions|append-system-prompt/.test(args), `werk instructions in the launch: ${args}`);
+check(events(p).some((e) => e.type === "ended" && typeof e.file === "string"), "the ended event of the builder step names a session file");
+finish();

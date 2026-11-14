@@ -1,0 +1,32 @@
+[
+  {
+    "id": "v0-cli-verbs",
+    "title": "The v0 command line carries only the verbs of operations that v0 builds",
+    "why": "Settles which verbs of the pipeline and measure form cards enter v0: a verb whose operation is out of scope would print a usage line for work nothing does.",
+    "body": "v0 builds a verb only when v0 builds the operation behind it. The change-request record, the one-brief loop, the prototype command, the cost import, the recorded kill state and the measure reports stay out, because their operations are outside v0: pipeline self-measurement, building options side by side, and the kill-criterion watch. Each verb enters with the ticket that builds its operation, as its own module. Review when an agent in v0 needs one of these operations to finish a v0 ticket."
+  },
+  {
+    "id": "v0-g1-press",
+    "title": "In v0, the Build press is the person's G1 approval, and a plan started from the command line waits at G1",
+    "why": "Settles how G1 waits for a person when one Build press both plans and runs with no pause between.",
+    "body": "A plan started from the command line ends with its run at G1. The run refuses to start until the person passes G1 with the gate approve operation. A Build press on a decided card is the person's own start of the run, so it records the G1 approval for that plan and the run starts when the plan ends with no failed set check. A plan that ends with a failed set check stops at G1 in both cases. The board's gate line shows the state and names the approve operation. Review when a person wants to read the tickets before a pressed build starts."
+  },
+  {
+    "id": "v0-implement-skill",
+    "title": "A builder pass whose agent does not offer the implement skill stops the build and returns the ticket to ready",
+    "why": "Settles what happens when the implement skill that every pass runs is not available to the builder agent, because v0's own repository defines no project skills.",
+    "body": "The builder agent names its commands in its first event. When the implement skill is not among them, the pass stops at once, writes nothing, and the build ends as broken for a reason other than a red pass: the ticket goes back to ready with a reason that names the missing skill. The pass counts against no retry cap, because the ticket did not cause it. The safe default is to stop, not to run the pass with a substitute prompt, because a substitute is a second copy of the implement process. Review when werk ships the implement skill itself."
+  },
+  {
+    "id": "v0-pipeline-model-ids",
+    "title": "Pipeline roles run on the same pinned model ids as the chat",
+    "why": "Settles which exact ids the per-role choice of Opus or Sonnet uses, which no pipeline card names.",
+    "body": "A role on Opus runs claude-opus-5-5. A role on Sonnet runs claude-sonnet-5-5[1m]. The builder runs Sonnet with Claude Code's built-in Opus advisor on claude-opus-5-5. These are the ids the chat selector pins, so werk has one place where model ids are set, and a repin changes the chat and the pipeline together. Review when a pipeline role needs a model the chat does not offer."
+  },
+  {
+    "id": "v0-instructions-scope",
+    "title": "v0's agent instructions name only steps that v0 builds, and v0 ships only the test-scope subagent",
+    "why": "Settles what the instruction text says about building options and recording change requests, which v0 leaves out.",
+    "body": "An instruction to use a step that does not exist fails when the agent needs it. So v0's instruction text has no step for building options side by side, no prototyper subagent, no change-request record and no product diagram section. It keeps the test-scope step, and v0 ships the test-scope subagent with it. Each left-out step enters the text in the same change that builds its operation. Review when an agent in v0 asks for a step that the text leaves out."
+  }
+]

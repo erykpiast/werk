@@ -1,0 +1,40 @@
+import { check, finish, need, project } from "./bind-lib.ts";
+import { decided } from "./h-lib09.ts";
+const p = project();
+decided(p, "x");
+decided(p, "p");
+decided(p, "m", [{ to: "p", type: "depends_on", why: "M needs P." }]);
+decided(p, "q", [
+	{ to: "m", type: "depends_on", why: "Q needs M." },
+	{ to: "x", type: "depends_on", why: "Q needs X." },
+]);
+const r = p.werk("reopen", "p", "--reason", "postponed", "--why", "EUR only is out of scope for now");
+need(r.code === 0, `reopen p postponed: ${r.err}`);
+check(/mark: postponed/.test(p.show("p")), `p reads postponed:\n${p.show("p")}`);
+check(/mark: paused/.test(p.show("m")), `m reads paused:\n${p.show("m")}`);
+const q1 = p.show("q");
+check(/mark: paused/.test(q1), `q reads paused:\n${q1}`);
+check(/PAUSED from #p, postponed/.test(q1) && /via m\b/.test(q1) && /last hop: depends_on/.test(q1), `the trace on q names p as origin, postponed, m between, last link depends_on:\n${q1}`);
+const r2 = p.werk("reopen", "x", "--reason", "invalidated", "--why", "Seat pricing is dropped");
+need(r2.code === 0, `reopen x: ${r2.err}`);
+const q2 = p.show("q");
+check(/mark: stale/.test(q2), `q reads stale:\n${q2}`);
+check(/STALE from #x/.test(q2) && /PAUSED from #p/.test(q2), `q still prints both traces:\n${q2}`);
+const c = p.werk("rederive", "q", "--confirm", "m,x");
+check(c.code === 0, `confirm q with m and x: ${c.err}${c.out}`);
+const q3 = p.show("q");
+check(/mark: paused/.test(q3) && !/STALE/.test(q3), `q reads paused again:\n${q3}`);
+need(p.werk("add", "n", "--title", "N", "--who", "me").code === 0, "add n");
+need(p.werk("link", "n", "m", "--type", "depends_on", "--why", "N needs M.").code === 0, "link n m");
+need(p.werk("accept", "n", "--actor", "you").code === 0, "accept n");
+const ns = p.show("n");
+check(!/STALE|PAUSED|POSTPONED/.test(ns), `n carries no mark:\n${ns}`);
+need(p.werk("kill", "n", "--form", "revisit").code === 0, "kill n");
+const d = p.werk("status", "n", "decided");
+check(d.code === 0, `n can be decided: ${d.err}`);
+const d2 = p.werk("status", "p", "decided");
+check(d2.code === 0, `p is decided again: ${d2.err}`);
+const st = p.werk("stale").out;
+check(!/paused (m|q)\b/.test(st), `stale shows no paused mark on m or q:\n${st}`);
+check(!/mark: paused/.test(p.show("m")) && !/mark: paused/.test(p.show("q")), "m and q do not read paused");
+finish();

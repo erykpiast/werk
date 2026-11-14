@@ -1,0 +1,17 @@
+import { check, finish, plannedTicket, project, sections } from "./bind-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+p.seedBoard({ type: "planned", id: "v0/03", title: "T v0/03", blockers: ["v0/01"], column: "blocked", reason: "waits for v0/01" });
+const a = p.werk("ticket", "archive", "v0/03");
+check(a.code === 0 && a.out.trim() === "v0/03 archived from blocked", `one line says archived from blocked: ${a.code} ${a.out}${a.err}`);
+let out = p.werk("ticket", "list").out;
+const rows = out.split("\n").filter((l) => l.startsWith("  "));
+check(rows[rows.length - 1]?.includes("v0/03") === true && (sections(out).archived ?? []).some((r) => r.startsWith("v0/03")), `v0/03 appears last, in the archived part:\n${out}`);
+const r = p.werk("ticket", "restore", "v0/03");
+check(r.code === 0 && r.out.trim() === "v0/03 is in blocked", `one line says v0/03 is in blocked: ${r.code} ${r.out}${r.err}`);
+out = p.werk("ticket", "list").out;
+check((sections(out).blocked ?? []).some((x) => x.startsWith("v0/03") && x.includes("waits for v0/01")), `v0/03 under blocked with its reason:\n${out}`);
+const again = p.werk("ticket", "restore", "v0/03");
+check(again.code !== 0 && /not archived/.test(again.err), `second restore refused because not archived: ${again.code} ${again.err}`);
+check(p.werk("ticket", "list").out === out, "the list is unchanged");
+finish();

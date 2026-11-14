@@ -1,0 +1,15 @@
+{
+"15.5": "bun .werk-heldout/fz-15.5.ts",
+"16.3": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-16.3.e2e.ts",
+"16.5": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-16.5.e2e.ts",
+"20.1": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-20.1.e2e.ts",
+"20.2": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-20.2.e2e.ts",
+"20.3": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-20.3.e2e.ts",
+"20.4": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-20.4.e2e.ts",
+"20.5": "bun scripts/build-client.ts && bunx playwright test --config playwright.config.ts .werk-heldout/fz-20.5.e2e.ts",
+"35.1": "bun .werk-heldout/fz-35.1.ts",
+"35.2": "bun .werk-heldout/fz-35.2.ts",
+"35.3": "bun .werk-heldout/fz-35.3.ts",
+"35.4": "bun .werk-heldout/fz-35.4.ts",
+"39.5": "bun .werk-heldout/fz-39.5.ts"
+}

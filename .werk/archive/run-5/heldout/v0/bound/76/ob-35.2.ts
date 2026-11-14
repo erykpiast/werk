@@ -1,0 +1,16 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, ticketProject } from "./zz-lib35.ts";
+import { check, finish, git } from "./zz-lib.ts";
+const p = ticketProject();
+build(p);
+const status = git(p.dir, "status", "--porcelain", "-uall");
+check(/pipeline\.jsonl/.test(status), `the pipeline log shows as a new file: ${status}`);
+check(!/transcripts|checks?-out|output/.test(status.replace(/pipeline\.jsonl/g, "")), `detail files hidden from git status: ${status}`);
+const rules = () => readFileSync(join(p.dir, ".werk", ".gitignore"), "utf8").split("\n").filter((l) => l.trim());
+const first = rules();
+check(first.length >= 2, `the ignore rules name both detail folders: ${first}`);
+build(p);
+const second = rules();
+check(second.length === first.length && new Set(second).size === second.length, `each folder named once after a second build: ${second}`);
+finish();

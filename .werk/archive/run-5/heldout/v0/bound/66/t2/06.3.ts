@@ -1,0 +1,23 @@
+import { check, decidedCard, finish, must, project, realCard } from "./lib-B.ts";
+
+const p = project();
+decidedCard(p, "x");
+realCard(p, "y");
+must(p, "add", "g", "--title", "Title g", "--parent", "x");
+const why = "G takes the seat count that Y defines.";
+let r = p.werk("link", "g", "y", "--type", "depends_on", "--why", why);
+check(r.code === 0 && /held/.test(r.out), `link printed as held: ${r.out}${r.err}`);
+let s = p.show("g");
+check(/depends_on -> y \[held\]/.test(s) && s.includes(why), `show G lists link with reason and held mark: ${s}`);
+must(p, "accept", "g", "--actor", "you");
+s = p.show("g");
+check(/depends_on -> y/.test(s) && !s.includes("[held]"), `after accept the link has no held mark: ${s}`);
+must(p, "add", "o", "--kind", "option", "--title", "Option o", "--why_not", "no");
+r = p.werk("link", "o", "x", "--type", "refines");
+const t = r.out + r.err;
+check(r.code !== 0 && /exactly one link/.test(t) && /alternative_to/.test(t), `option refines refused: ${t}`);
+r = p.werk("link", "o", "x", "--type", "alternative_to");
+check(r.code === 0, `alternative_to succeeds: ${r.out}${r.err}`);
+const sx = p.show("x");
+check(/alternative_to <- o/.test(sx), `X lists O under its alternatives: ${sx}`);
+finish();

@@ -1,0 +1,14 @@
+import { check, finish, plannedTicket, project, sections } from "./bind-lib.ts";
+const p = project();
+plannedTicket(p, "v0/02");
+plannedTicket(p, "werk/02");
+check(p.werk("ticket", "archive", "v0/02").code === 0 && p.werk("ticket", "archive", "werk/02").code === 0, "archive both");
+const r = p.werk("ticket", "restore", "02");
+check(r.code !== 0 && /more than one|fits 2/.test(r.err), `restore by number refused, says it fits more than one: ${r.code} ${r.err}`);
+let s = sections(p.werk("ticket", "list").out);
+check((s.archived ?? []).length === 2, `both tickets still archived: ${JSON.stringify(s)}`);
+const ok = p.werk("ticket", "restore", "werk/02");
+check(ok.code === 0 && ok.out.trim() === "werk/02 is in ready", `one line says werk/02 is in ready: ${ok.out}${ok.err}`);
+s = sections(p.werk("ticket", "list").out);
+check((s.archived ?? []).length === 1 && s.archived?.[0]?.startsWith("v0/02") === true, `v0/02 is still archived: ${JSON.stringify(s)}`);
+finish();

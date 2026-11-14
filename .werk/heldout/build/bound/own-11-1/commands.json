@@ -1,0 +1,5 @@
+{
+  "11.1": "cd .werk-heldout && CI=true bun test ./check-run.test.ts -t '11.1'",
+  "11.2": "cd .werk-heldout && CI=true bun test ./check-run.test.ts -t '11.2'",
+  "11.3": "cd .werk-heldout && CI=true bun test ./check-run.test.ts -t '11.3'"
+}

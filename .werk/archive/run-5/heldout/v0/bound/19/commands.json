@@ -1,0 +1,16 @@
+{
+ "16.1": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-16.1.e2e.ts",
+ "16.3": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-16.3.e2e.ts",
+ "16.5": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-16.5.e2e.ts",
+ "19.1": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-19.1.e2e.ts",
+ "19.2": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-19.2.e2e.ts",
+ "19.3": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-19.3.e2e.ts",
+ "19.4": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-19.4.e2e.ts",
+ "19.5": "node_modules/.bin/playwright test -c .werk-heldout/gk-pw.config.ts .werk-heldout/gk-19.5.e2e.ts",
+ "15.5": "bun .werk-heldout/gk-15.5.ts",
+ "35.1": "bun .werk-heldout/gk-35.1.ts",
+ "35.2": "bun .werk-heldout/gk-35.2.ts",
+ "35.3": "bun .werk-heldout/gk-35.3.ts",
+ "35.4": "bun .werk-heldout/gk-35.4.ts",
+ "39.5": "bun .werk-heldout/gk-39.5.ts"
+}

@@ -1,0 +1,13 @@
+import { make, project, pure, fullTest, partTest, fail } from "./b-cov.ts";
+const types = { "src/t.ts": "export type T = { a: number };\nexport interface U { b: string }\n" };
+const d = project({ ...types, "src/a.ts": pure("a"), "src/a.test.ts": fullTest("a") }, ["src/t.ts", "src/a.ts"]);
+const r = make(d, "test-coverage");
+if (r.code !== 0) fail("exit " + r.code + r.out);
+const t = r.out.split("\n").find((x) => x.includes("src/t.ts"));
+if (!t || !/ok/.test(t)) fail("type-only line not passing: " + r.out);
+const d2 = project({ ...types, "src/a.ts": pure("a"), "src/a.test.ts": partTest("a") }, ["src/t.ts", "src/a.ts"]);
+const c = make(d2, "test-coverage");
+if (c.code === 0) fail("setup: coverage should fail here\n" + c.out);
+const m = make(d2, "test");
+if (m.code !== 0) fail("make test exit " + m.code + m.out);
+if (/\d+(\.\d+)?%\s+src\//.test(m.out) || /FAIL\s+\d/.test(m.out)) fail("coverage line in make test: " + m.out);

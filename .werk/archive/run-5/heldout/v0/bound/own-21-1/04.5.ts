@@ -1,0 +1,12 @@
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { check, cli, verb, werk } from "./lib04.ts";
+const d = cli();
+const marker = join(d, "ran");
+verb(d, "mark.ts", `registerVerb({ name: "mark", summary: "Mark", run() { writeFileSync(${JSON.stringify(marker)}, "x"); console.log("VERB RAN"); return 0; } });`);
+const bare = realpathSync(mkdtempSync(join(tmpdir(), "werk-heldout-nomap-")));
+const r = werk(d, bare, ["mark"]);
+check(r.code !== 0, "fails: " + r.code + r.out);
+check(/no map/i.test(r.out), "says no map: " + r.out);
+check(!existsSync(marker) && !r.out.includes("VERB RAN"), "verb ran");

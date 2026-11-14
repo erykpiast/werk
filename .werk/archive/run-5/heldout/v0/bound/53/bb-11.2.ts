@@ -1,0 +1,21 @@
+import { check, finish, need, project } from "./bb-D-lib.ts";
+
+const p = project();
+p.card("g");
+p.card("s", ["--parent", "g"]);
+p.card("s1", ["--parent", "s"]);
+p.card("s2", ["--parent", "s"]);
+const ids = ["what", "g", "s", "s1", "s2"];
+const snapshot = () => ids.map((i) => p.show(i)).join("\n=====\n");
+const before = snapshot();
+const r = p.run("remove", "s", "--reparent", "--actor", "you");
+need(r.code === 0, `remove S --reparent: ${r.all}`);
+check(p.run("show", "s").code !== 0, "S leaves map");
+check(/parent: g\b/.test(p.show("s1")) && /parent: g\b/.test(p.show("s2")), `S1, S2 under G:\n${p.show("s1")}\n${p.show("s2")}`);
+const back = p.run("restore", "s");
+need(back.code === 0, `restore S: ${back.all}`);
+check(/parent: g\b/.test(p.show("s")), `S under G:\n${p.show("s")}`);
+check(/parent: s\b/.test(p.show("s1")) && /parent: s\b/.test(p.show("s2")), "S1, S2 under S again");
+const after = snapshot();
+check(after === before, `map same as before:\n${before}\n-----after-----\n${after}`);
+finish();

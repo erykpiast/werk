@@ -1,0 +1,7 @@
+{
+  "02.1": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.1'",
+  "02.2": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.2'",
+  "02.3": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.3'",
+  "02.4": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.4'",
+  "02.5": "CI=true bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/archive-checks.test.ts -t '02.5'"
+}

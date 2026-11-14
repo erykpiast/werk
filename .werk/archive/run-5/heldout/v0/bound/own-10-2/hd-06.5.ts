@@ -1,0 +1,11 @@
+import { accept, add, check, finish, lines, project } from "./hd-lib-D.ts";
+const p = project();
+add(p, "pp"); accept(p, "pp");
+const n = lines(p).length;
+let r = p.werk("edit", "pp", "--unchallenged");
+check(r.code !== 0 && /--unchallenged "<why>"/.test(r.all), `bare flag refused, prints the form with a reason: ${r.code} ${r.all}`);
+check(lines(p).length === n, "bare flag wrote an event");
+r = p.werk("edit", "pp", "--unchallenged", "No other option was weighed.");
+check(r.code === 0, `flag with a reason succeeds: ${r.all}`);
+check(p.show("pp").includes("No other option was weighed."), "show pp prints the reason");
+finish();

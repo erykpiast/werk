@@ -1,0 +1,12 @@
+import { all, check, finish, project, real } from "./bb-C-lib.ts";
+const p = project();
+real(p, "a"); real(p, "a1", ["--parent", "a"]);
+const why = "because";
+let r = p.werk("link", "a1", "a", "--type", "depends_on", "--why", why);
+check(r.code !== 0 && /ancestor/.test(all(r)), `ancestor refused: ${all(r)}`);
+r = p.werk("link", "a", "a1", "--type", "depends_on", "--why", why);
+check(r.code !== 0 && /descendant/.test(all(r)), `descendant refused: ${all(r)}`);
+r = p.werk("link", "a1", "a1", "--type", "depends_on", "--why", why);
+check(r.code !== 0 && /cannot depend on itself/.test(all(r)), `self refused: ${all(r)}`);
+for (const id of ["a", "a1"]) check(!p.show(id).includes("depends_on"), `${id} lists depends_on: ${p.show(id)}`);
+finish();

@@ -1,0 +1,15 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { check } from "./w-lib.ts";
+import { folder, machine, runServe } from "./w-lib15.ts";
+const m = machine();
+const repo = folder("alpha");
+const file = join(m.user, "projects.json");
+const content = "this is [not a valid list";
+writeFileSync(file, content);
+const r = await runServe(repo, m);
+check(r.code !== 0, "the start fails, exit " + r.code + r.out);
+check(r.out.includes(file), "the error names the list file " + file + ": " + r.out);
+check(!/serves on/.test(r.out), "a server started: " + r.out);
+check(!existsSync(join(m.user, "server.lock")), "a machine lock stays, so a server may run");
+check(readFileSync(file, "utf8") === content, "the list file changed");

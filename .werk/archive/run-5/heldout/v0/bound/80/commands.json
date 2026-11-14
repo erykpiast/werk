@@ -1,0 +1,17 @@
+{
+ "15.5": "bun .werk-heldout/hf-15.5.ts",
+ "35.1": "bun .werk-heldout/hf-35.1.ts",
+ "35.2": "bun .werk-heldout/hf-35.2.ts",
+ "35.3": "bun .werk-heldout/hf-35.3.ts",
+ "35.4": "bun .werk-heldout/hf-35.4.ts",
+ "39.5": "bun .werk-heldout/hf-39.5.ts",
+ "16.1": "bunx playwright test .werk-heldout/hf-16.1.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "16.3": "bunx playwright test .werk-heldout/hf-16.3.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "16.4": "bunx playwright test .werk-heldout/hf-16.4.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "16.5": "bunx playwright test .werk-heldout/hf-16.5.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "18.1": "bunx playwright test .werk-heldout/hf-18.1.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "18.2": "bunx playwright test .werk-heldout/hf-18.2.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "18.3": "bunx playwright test .werk-heldout/hf-18.3.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "18.4": "bunx playwright test .werk-heldout/hf-18.4.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf",
+ "18.5": "bunx playwright test .werk-heldout/hf-18.5.e2e.ts --reporter=line --timeout=40000 --output=.werk-heldout/test-results-hf"
+}

@@ -1,0 +1,7 @@
+{
+  "48.1": "sh .werk-heldout/b_run.sh t48.ts 48.1",
+  "48.2": "sh .werk-heldout/b_run.sh t48.ts 48.2",
+  "48.3": "sh .werk-heldout/b_run.sh t48.ts 48.3",
+  "48.4": "sh .werk-heldout/b_run.sh t48.ts 48.4",
+  "48.5": "sh .werk-heldout/b_run.sh t48.ts 48.5"
+}

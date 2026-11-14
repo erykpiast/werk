@@ -1,0 +1,7 @@
+{
+  "10.1": "bun .werk-heldout/10.1.ts",
+  "10.2": "bun .werk-heldout/10.2.ts",
+  "10.3": "bun .werk-heldout/10.3.ts",
+  "10.4": "bun .werk-heldout/10.4.ts",
+  "10.5": "bun .werk-heldout/10.5.ts"
+}

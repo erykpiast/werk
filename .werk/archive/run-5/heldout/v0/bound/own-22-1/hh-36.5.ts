@@ -1,0 +1,16 @@
+import { existsSync, readFileSync } from "node:fs";
+import { build, check, finish, need, records, script, ticketProject, withTarget } from "./hh-lib35.ts";
+const p = ticketProject();
+for (const id of ["a", "b", "c"]) p.card(id);
+const before = readFileSync(p.mapLog, "utf8");
+withTarget(p);
+const sc = script(p, { builder: [[{ run: { command: "werk add scratch-new --title 'Scratch card'" } }]] });
+build(p, { WERK_FAKE_SCRIPT: sc });
+need(records(sc).some((r) => r.role === "builder" && r.kind === "run"), `the build runs the builder: ${JSON.stringify(records(sc))}`);
+const after = readFileSync(p.mapLog, "utf8");
+check(!after.includes("scratch-new") && after.split("\n").filter((l) => l.includes('"added"')).length === before.split("\n").filter((l) => l.includes('"added"')).length, "the real map holds no new card");
+const run = records(sc).find((r) => r.kind === "run");
+check(run?.code === 0, `werk add in the builder is taken by a scratch map: ${JSON.stringify(run)}`);
+const mapPath = String((records(sc).find((r) => r.kind === "launch")?.env as Record<string, string>)?.WERK_LOG ?? "");
+check(mapPath !== "" && mapPath !== p.mapLog && !existsSync(mapPath), `the scratch map of the builder no longer exists after the build: ${mapPath}`);
+finish();

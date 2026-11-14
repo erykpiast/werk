@@ -1,0 +1,20 @@
+import { check, finish, logLen, must, project, realCard } from "./lib-B.ts";
+
+const p = project();
+realCard(p, "a1", ["--parent", "what"]);
+realCard(p, "b1", ["--parent", "how"]);
+let n = logLen(p);
+let r = p.werk("link", "a1", "b1", "--type", "depends_on");
+check(r.code === 1, `no why exits 1, got ${r.code}: ${r.out}${r.err}`);
+check(/depends_on/.test(r.err + r.out) && /why/.test(r.err + r.out), `says depends_on needs a why: ${r.err}`);
+check(logLen(p) === n, "the log has no new event");
+const first = "A1 places its labels on the grid that B1 defines.";
+const second = "A1 reuses the grid spacing that B1 defines.";
+must(p, "link", "a1", "b1", "--type", "depends_on", "--why", first);
+must(p, "link", "a1", "b1", "--type", "depends_on", "--why", second);
+const s = p.show("a1");
+check(s.includes("depends_on -> b1"), `lists b1: ${s}`);
+check(s.includes(second), `has the new reason: ${s}`);
+check(!s.includes(first), `the first reason does not appear: ${s}`);
+check(s.split("depends_on -> b1").length === 2, "b1 listed once");
+finish();

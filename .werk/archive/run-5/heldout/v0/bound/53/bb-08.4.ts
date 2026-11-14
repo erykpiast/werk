@@ -1,0 +1,18 @@
+import { all, check, finish, project, run } from "./bb-C-lib.ts";
+const p = project();
+run(p, "add", "c", "--title", "T", "--why", "w", "--body", "b", "--parent", "what");
+run(p, "accept", "c", "--actor", "you");
+const m = ["--form", "metric", "--source", "analytics", "--metric", "signups", "--window", "30d", "--min-sample", "100"];
+let r = p.werk("kill", "c", ...m);
+check(r.code !== 0 && /threshold/.test(all(r)), `metric without threshold refused, names threshold: ${all(r)}`);
+check(!/kill/i.test(p.show("c")), `show lists a kill criterion: ${p.show("c")}`);
+run(p, "kill", "c", "--form", "manual", "--text", "Author runs a pricing test with ten customers");
+run(p, "kill", "c", ...m, "--threshold", "50");
+r = p.werk("kill-state", "c", "2", "fired");
+check(r.code === 0, `kill-state records fired (exit ${r.code}): ${all(r).split("\n")[0]}`);
+const s = p.show("c");
+const l1 = s.split("\n").findIndex((l) => /1\b.*Author runs a pricing test with ten customers/.test(l));
+const l2 = s.split("\n").findIndex((l) => /2\b.*metric/.test(l));
+check(l1 >= 0 && l2 > l1, `manual test is criterion 1, metric is criterion 2: ${s}`);
+check(/2\b.*fired/.test(s.split("\n")[l2] ?? "") || /fired/.test(s.split("\n").slice(l2, l2 + 2).join("\n")), `criterion 2 shows fired: ${s}`);
+finish();

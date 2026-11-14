@@ -1,0 +1,13 @@
+import { accept, add, check, finish, lines, ok, project } from "./hd-lib-D.ts";
+const p = project();
+add(p, "a"); accept(p, "a");
+add(p, "b"); accept(p, "b");
+add(p, "a1", "--parent", "a"); accept(p, "a1");
+add(p, "b1", "--parent", "b"); accept(p, "b1");
+ok(p, "link", "a1", "b1", "--type", "depends_on", "--why", "A1 reuses the grid spacing that B1 defines.");
+ok(p, "unlink", "a1", "b1", "--type", "depends_on");
+const s = p.show("a1");
+check(!/b1/.test(s) && !/depends_on/.test(s), `show a1 lists no link to b1: ${s}`);
+const log = lines(p).map((l) => JSON.parse(l));
+check(log.some((e) => e.type === "linked" && e.from === "a1" && e.to === "b1" && e.linkType === "depends_on"), "log keeps the linked event");
+finish();

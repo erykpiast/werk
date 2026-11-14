@@ -1,0 +1,10 @@
+import { check, finish, plannedTicket, project, sections } from "./bb-G-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+const r = p.werk("ticket", "move", "v0/01", "done", "--reason", "finished");
+check(r.code === 1 || r.code === 2, `exit 1 or 2, got ${r.code}`);
+check(/not allowed|refused|blocked or ready/i.test(r.err + r.out), `message says the move is not allowed: ${r.out}${r.err}`);
+const l = p.werk("ticket", "list").out;
+check((sections(l).ready ?? []).some((x) => x.startsWith("v0/01")), `v0/01 still under ready: ${l}`);
+check(!/set aside/.test(l), "no set-aside lines");
+finish();

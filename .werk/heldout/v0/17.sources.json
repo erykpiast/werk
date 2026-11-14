@@ -1,0 +1,21 @@
+{
+  "agents-cli-read": "380b0a90138f",
+  "agents-cli-show-proof": "c7da555dc076",
+  "map-rollup": "7a02adeddfaf",
+  "map-kinds": "ca4f156da3c9",
+  "map-trace": "a1affe1f4ffa",
+  "agents-find": "7f75ac543764",
+  "map-restore": "3868f83b218d",
+  "align-two": "ae6cd09fcf50",
+  "map-contract": "b0f92c3d7db8",
+  "map-links": "9208b76111d1",
+  "map-paused": "cdb43d1b14fa",
+  "map-depends": "6f81bea49899",
+  "map-reopen": "0bbc6f97a879",
+  "map-tree": "37c8851e8421",
+  "prin-gate": "77c57616cfe0",
+  "prin-logic": "9c8828bfae60",
+  "map-kill": "14f572850a3a",
+  "map-marks": "2444c5fecf0f",
+  "map-ghost": "d93296dd065e"
+}

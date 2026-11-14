@@ -1,0 +1,10 @@
+import { all, check, finish, lines, project, real, run } from "./bb-C-lib.ts";
+const p = project();
+real(p, "pp");
+const before = lines(p);
+const r = p.werk("edit", "pp", "--unchallenged");
+check(r.code !== 0 && /--unchallenged "<why>"/.test(all(r)), `bare flag refused with form: ${all(r)}`);
+check(lines(p) === before, "log has a new event");
+run(p, "edit", "pp", "--unchallenged", "No other option was weighed.");
+check(p.show("pp").includes("No other option was weighed."), `reason shown: ${p.show("pp")}`);
+finish();

@@ -1,0 +1,24 @@
+import { appendFileSync } from "node:fs";
+import { check, finish, need, project } from "./hd-lib.ts";
+import { planned, writeBoard } from "./hd-lib-I.ts";
+const p = project();
+const path = writeBoard(p, [planned("v0/01")]);
+appendFileSync(path, `${JSON.stringify({ type: "moved", id: "v0/01", to: "done", actor: "person" })}\n`);
+const section = (out: string, name: string) => {
+	const ls = out.split("\n");
+	return ls[ls.findIndex((x) => x.startsWith(`${name} (`)) + 1] ?? "";
+};
+let l = p.werk("ticket", "list");
+console.log(l.out);
+check(section(l.out, "ready").includes("v0/01"), "v0/01 still under ready");
+const sa = l.out.split("\n").filter((x) => /set aside/.test(x));
+check(sa.length === 1 && /line 2/.test(sa[0]), `one set-aside line naming line 2: ${sa}`);
+need(p.werk("ticket", "archive", "v0/01").code === 0, "archive v0/01");
+const r = p.werk("ticket", "restore", "v0/01");
+console.log(r.all);
+need(r.code === 0, "restore v0/01");
+l = p.werk("ticket", "list");
+console.log(l.out);
+check(section(l.out, "ready").includes("v0/01"), "v0/01 back in ready");
+check(l.out.split("\n").filter((x) => /set aside/.test(x)).length === 1, "the set-aside line is still reported");
+finish();

@@ -1,0 +1,17 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { isDecided } from "./t9c-lib.ts";
+const p = project();
+run(p, ["add", "c", "--title", "Card", "--body", "Body", "--who", "you"]);
+run(p, ["kill", "c", "--form", "revisit"]);
+const r = werk(p, ["status", "c", "decided"]);
+ok(r.code === 1 && /option MISSING/.test(r.all) && /fix:/.test(r.all), `option missing with fix: ${r.all}`);
+const bare = werk(p, ["edit", "c", "--unchallenged"]);
+ok(bare.code !== 0, `bare waiver refused: ${bare.all}`);
+ok(!/Only one vendor|unchallenged/i.test(werk(p, ["show", "c"]).out), "no waiver after bare flag");
+run(p, ["edit", "c", "--unchallenged", "Only one vendor supports this region"]);
+const r2 = werk(p, ["status", "c", "decided"]);
+ok(r2.code === 0, `status exits 0: ${r2.all}`);
+const s = werk(p, ["show", "c"]).out;
+ok(isDecided(p, "c"), "decided");
+ok(s.includes("Only one vendor supports this region"), `reason shown: ${s}`);
+done();

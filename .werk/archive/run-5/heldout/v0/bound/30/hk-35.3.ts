@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, check, events, finish, need, planned } from "./hk-lib-a.ts";
+
+const p = planned({ check: "echo CHECK-OUTPUT-MARKER" });
+build(p);
+const ended = events(p).filter((e) => e.type === "ended");
+const agent = ended.find((e) => /transcript|session|pass|builder/.test(String(e.kind)) && e.file);
+need(agent, `an ended event of an agent session names a file: ${JSON.stringify(ended)}`);
+const tf = join(p.dir, ".werk", String(agent?.file));
+check(readFileSync(tf, "utf8").length > 0, "the transcript file holds the transcript");
+const chk = ended.find((e) => /check/.test(String(e.kind)));
+need(chk, `an ended event of a check exists: ${JSON.stringify(ended)}`);
+check(typeof chk?.file === "string", "the check ended event names the check output file");
+check(typeof chk?.exit === "number" || typeof chk?.exitCode === "number", `the event shows the exit code: ${JSON.stringify(chk)}`);
+check(typeof chk?.wallMs === "number", "the event shows the time of the check");
+check(!JSON.stringify(chk).includes("CHECK-OUTPUT-MARKER"), "the full check output is not in the pipeline log event");
+check(readFileSync(join(p.dir, ".werk", String(chk?.file)), "utf8").includes("CHECK-OUTPUT-MARKER"), "the named file holds the full check output");
+check(!readFileSync(join(p.dir, ".werk", "pipeline.jsonl"), "utf8").includes("CHECK-OUTPUT-MARKER"), "the pipeline log holds no check output");
+finish();

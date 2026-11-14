@@ -1,0 +1,50 @@
+[
+  {
+    "id": "v0-map-create",
+    "title": "Starting werk in a folder with no map creates the map there",
+    "why": "v0 has no add-project flow, so the person needs one command that turns a folder into a project, and every other verb must still fail when no map exists.",
+    "body": "When the serve operation finds no map in the folder it starts in or in any folder above it, it creates a new map in the start folder with the two top cards `what` and `how`, both decided, and then serves it. Every other verb keeps the rule that it fails with an error when no map exists at or above the current folder, so an agent never creates a map by mistake. Review when a person starts werk in the wrong folder and gets an unwanted map."
+  },
+  {
+    "id": "v0-chat-name",
+    "title": "The one conversation of a v0 project has a fixed name",
+    "why": "The chat log, the stored session and the saved settings are named after the conversation, and v0 has one conversation per project with no tab to name it.",
+    "body": "Every v0 project has one conversation, named `chat`. Its chat log, its stored session and its settings file use that name, and the quote and recall operations take that name. A later version with tabs gives each new conversation its own name, and the first conversation keeps `chat`. Review when a project needs a second conversation before tabs are built."
+  },
+  {
+    "id": "v0-run-from-checkout",
+    "title": "In v0 a person runs werk from a checkout of its repository",
+    "why": "v0 has no executable and no install channel, so the only runnable werk is the source in a checkout, and the agent launcher must run the same code the server runs.",
+    "body": "The package file names `werk` as its program. A link step in the checkout puts `werk` on the person's own PATH, and the README states that step. The launcher that werk puts first on each agent's PATH always runs the command line of the checkout whose code is running, in dev mode and outside it. Review when the executable or the install channel enters the scope."
+  },
+  {
+    "id": "v0-instructions-v0-only",
+    "title": "The v0 agent instructions name only operations and subagents that v0 builds",
+    "why": "An instruction that names a missing command or subagent fails at the moment the agent follows it, and v0 leaves out the prototype command, the board and the pipeline.",
+    "body": "The instruction text that v0 ships covers the map operations, the conversations, the review of marks and the test-scope subagent. It leaves out the option-building subagent, the prototype command, follow-up records, tickets and every pipeline operation. Only the test-scope subagent ships with the instructions. Each left-out part enters the text in the change that builds it. Review when a v0 agent needs to build options side by side."
+  },
+  {
+    "id": "v0-reviewer-headless",
+    "title": "The reviewer agent in v0 runs outside the chat and denies every call its engine cannot settle",
+    "why": "The reviewer starts at an accept, when no chat turn is open, so no pane waits to answer its questions, and v0 has no overseer that answers them.",
+    "body": "When the person accepts an amend that marks cards, werk starts the reviewer as a one-shot agent with the role reviewer, the werk instructions and the build-rule titles. It runs in auto permission mode with the default allowlist. A call that the permission engine cannot settle is denied at once, and nothing asks the person. The reviewer confirms or proposes through the command line only, so the map shows its result. Review when a reviewer leaves marks unread because a denied call stopped it."
+  },
+  {
+    "id": "v0-place-key",
+    "title": "The browser keys the remembered place by the project's folder name, which the server writes into the page",
+    "why": "The remembered place belongs to one project, but one address can serve different projects at different times, and a separate request for the name would delay the first draw.",
+    "body": "The browser stores the last open place under a key made from the project's folder name. The server writes that name into the page it serves, beside the token and before any script runs, so a reload reads the stored place before its first draw with no extra request. Two projects served on the same port at different times keep separate places. Review when two projects with the same folder name overwrite each other's place."
+  },
+  {
+    "id": "v0-reviewer-start",
+    "title": "The accept of an amend starts the reviewer agent as a detached process, whatever started the accept",
+    "why": "An accept can come from the button in the page or from the command line with no server running, and a reviewer that only the server starts would never run for the second case.",
+    "body": "The accept operation itself starts the reviewer when the amend marks cards. It starts the reviewer as a detached one-shot process and returns without waiting, so a command-line accept ends at once and a page accept answers at once. The reviewer's output goes to a file beside the map's log, outside version control, so a person can read what it did. Review when reviewers started by quick successive accepts write conflicting proposals on the same card."
+  },
+  {
+    "id": "v0-scaffold-on-demand",
+    "title": "The first ticket that needs a piece of shared scaffolding adds it, and no foundation ticket holds every other ticket back",
+    "why": "A single setup ticket that every other ticket waits on lets one stuck ticket stop the whole build, while the scaffolding itself is small and easy to add twice in a row.",
+    "body": "The shared scaffolding of v0 is the package file with the pinned Bun, the make targets and the check tool configurations, the command-line entry with its verb registry, the project finder, and the server's live channel. No ticket waits on another ticket only for this scaffolding. Each ticket that needs a piece checks whether the repository has it, adds the smallest working form when it does not, and extends it when it does. Every such ticket names the piece in its list of touched modules, so two tickets that may add the same piece never build at the same time, and the second one finds the first one's work on the main line and reuses it. The ticket that owns the full repository setup completes whatever earlier tickets started and keeps their parts. Review when two tickets add conflicting forms of one piece, or when a ticket's checks fail only because a piece of scaffolding was missing."
+  }
+]

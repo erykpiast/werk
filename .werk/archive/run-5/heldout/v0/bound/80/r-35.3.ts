@@ -1,0 +1,14 @@
+import { build, buildProject, done, folded, git, ok, planned, project, seedBoard, targetRepo as repo, werk } from "./r-lib.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+const p = buildProject();
+ok(build(p).code === 0, "setup: the build runs");
+const { steps } = folded(p);
+const session = steps.find((s) => s.kind === "session");
+const chk = steps.find((s) => s.kind === "check");
+ok(!!session?.ended?.file && existsSync(join(p.dir, ".werk", session.ended.file)) && readFileSync(join(p.dir, ".werk", session.ended.file), "utf8").length > 0, "the session's ended event names a transcript file that holds the transcript");
+ok(!!chk?.ended?.file && existsSync(join(p.dir, ".werk", chk.ended.file)), "the check's ended event names the output file");
+ok(chk?.ended?.exitCode !== undefined && chk.ended.wallMs !== undefined, "the check's event shows exit code and time");
+const line = (() => { try { return readFileSync(join(p.dir, ".werk/pipeline.jsonl"), "utf8").split("\n").find((l) => l.includes(chk?.step ?? "\0") && l.includes('"ended"')) ?? ""; } catch { return ""; } })();
+ok(line !== "" && !/stdout|output"/.test(line.replace(/"file"/, "")), "the check's full output is not in the pipeline log: " + line);
+done();

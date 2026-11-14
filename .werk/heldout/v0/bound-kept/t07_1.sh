@@ -1,0 +1,12 @@
+#!/bin/sh
+. "$(dirname "$0")/t07_lib.sh"
+newproject "$TMP/p"; cd "$TMP/p"
+[ ! -e .werk ] || fail "map exists before"
+start_serve "$TMP/log"
+wait_port "$TMP/log" || fail "server did not listen"
+[ -f .werk/log.jsonl ] || fail "no map created"
+curl -fsS "http://127.0.0.1:$PORT/api/status" >/dev/null || fail "port does not answer"
+out=$(werk show what 2>&1); echo "$out"
+echo "$out" | grep -qi decided || fail "what not decided"
+out=$(werk show how 2>&1); echo "$out"
+echo "$out" | grep -qi decided || fail "how not decided"

@@ -1,0 +1,72 @@
+[
+ {
+  "id": "13.1",
+  "result": "pass",
+  "detail": "Quoted twice, accepted the card; ids, message 1, span 3 to 14, ghost then real node all matched."
+ },
+ {
+  "id": "13.2",
+  "result": "pass",
+  "detail": "Refusals: 2 messages, 2 matches in M7, 2 matches; no excerpt, no quoted event."
+ },
+ {
+  "id": "13.3",
+  "result": "pass",
+  "detail": "Tool call/result and unattributed lines refused; later quote gives billing:ex1."
+ },
+ {
+  "id": "13.4",
+  "result": "fail",
+  "detail": "\"../pricing\" and \"a/b\" are refused for the name, but \"a..b\" is accepted as a valid name (NAME regex allows dots) and fails later with \"no exact match\" instead of a conversation-name refusal. Rest (both forms refused, --text alone gives ex1) works."
+ },
+ {
+  "id": "13.5",
+  "result": "pass",
+  "detail": "Plain add, retitle/edit/propose on ghost and real excerpt all refused; words kept; say note appears."
+ },
+ {
+  "id": "14.1",
+  "result": "pass",
+  "detail": "No test route exists; used real POST /projects. Without token refused (403) and list unchanged; with token from page succeeds; log lacks the token."
+ },
+ {
+  "id": "14.2",
+  "result": "pass",
+  "detail": "No test route exists; used POST /projects via raw socket. Host evil.example.com refused; Host localhost succeeds."
+ },
+ {
+  "id": "14.3",
+  "result": "pass",
+  "detail": "Added a throwing test route in a copy of the source (none exists). Throw gives 500; next token request 200; same child process and port, one start."
+ },
+ {
+  "id": "14.4",
+  "result": "pass",
+  "detail": "Edited a test route module in a source copy (test route added by binder); answer changed after hot reload, same pid/child/port, reuse log line, one start, one listener."
+ },
+ {
+  "id": "14.5",
+  "result": "pass",
+  "detail": "SIGKILL of the serve parent: child gone within 1 s, port refuses, second serve on same project answers."
+ },
+ {
+  "id": "15.1",
+  "result": "fail",
+  "detail": "Second start exits 0 with no new server, list shows alpha and beta, opener recorded /p/beta/ on the running port. But beta opens with an empty map with no what/how cards (nodes: []); only werk init creates them. Browser UI not used (v0/17 unbuilt); checked via /p/beta/api/index and api/shape."
+ },
+ {
+  "id": "15.3",
+  "result": "pass",
+  "detail": "Names api and api (me); address contains api%20(me); reload 200; nothing-here refused (404); /projects still answers."
+ },
+ {
+  "id": "15.4",
+  "result": "pass",
+  "detail": "Garbage projects.json: serve exits nonzero naming the file, no server, content unchanged."
+ },
+ {
+  "id": "15.5",
+  "result": "fail",
+  "detail": "Dev list shows checkout first (plain name), alpha second, stored file unchanged, and outside dev the checkout is absent. But no operation removes a project: DELETE on /projects, /projects/<name>, /p/<name>/ all give 404, so no refusal rule exists. Likely missing project removal (v0/15 own or v0/25 UI)."
+ }
+]

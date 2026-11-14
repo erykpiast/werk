@@ -1,0 +1,11 @@
+import { accept, add, check, project, show, must } from "./z-lib.ts";
+const d = project();
+add(d, "a");
+add(d, "a1", [], "a");
+add(d, "b");
+for (const id of ["a", "a1", "b"]) accept(d, id);
+must(d, ["link", "a1", "b", "--type", "depends_on", "--why", "A1 needs B1."]);
+must(d, ["move", "a1", "--parent", "b"]);
+const s = show(d, "a1");
+check(/parent: b/.test(s), "A1 sits under B1: " + s);
+check(!s.includes("depends_on"), "depends_on still listed: " + s);

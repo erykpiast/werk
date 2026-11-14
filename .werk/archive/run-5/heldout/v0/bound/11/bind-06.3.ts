@@ -1,0 +1,20 @@
+import { check, finish, need, project, realCard } from "./bind-lib.ts";
+const p = project();
+// The only decided cards a map can have are its top cards, so X is `what`.
+realCard(p, "y");
+need(p.werk("add", "g", "--title", "Ghost G", "--parent", "what").code === 0, "propose ghost g under what");
+const why = "G takes the seat count that Y defines.";
+const l = p.werk("link", "g", "y", "--type", "depends_on", "--why", why);
+check(l.code === 0 && /held/.test(l.out), `link prints held: ${l.code} ${l.out}${l.err}`);
+let g = p.show("g");
+check(/depends_on -> y \[held\]/.test(g) && g.includes(why), `show g lists the held link with its reason:\n${g}`);
+need(p.werk("accept", "g", "--actor", "you").code === 0, "accept g");
+g = p.show("g");
+check(/depends_on -> y/.test(g) && !/depends_on -> y \[held\]/.test(g), `after accept the link has no held mark:\n${g}`);
+need(p.werk("add", "o", "--kind", "option", "--title", "Option O").code === 0, "add option o");
+const bad = p.werk("link", "o", "what", "--type", "refines");
+check(bad.code === 1 && /exactly one link, alternative_to/.test(bad.err), `option refines refused: ${bad.code} ${bad.err}`);
+const good = p.werk("link", "o", "what", "--type", "alternative_to");
+check(good.code === 0, `option alternative_to works: ${good.err}`);
+check(/alternative_to <- o/.test(p.show("what")), "show what lists o under its alternatives");
+finish();

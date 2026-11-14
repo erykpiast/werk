@@ -1,0 +1,27 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { lines, planned, writeBoard } from "./hd-lib-I.ts";
+const p = project();
+writeBoard(p, [planned("v0/01"), planned("v0/02")]);
+const section = (out: string, name: string) => {
+	const ls = out.split("\n");
+	const i = ls.findIndex((l) => l.startsWith(`${name} (`));
+	const rest = ls.slice(i + 1);
+	const j = rest.findIndex((l) => !l.startsWith(" "));
+	return rest.slice(0, j < 0 ? undefined : j).join("\n");
+};
+const m = p.werk("ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key");
+console.log(m.all);
+need(m.code === 0, "move exits 0");
+check(lines(m).length === 1 && /v0\/01 is in blocked/.test(m.out), `one line says v0/01 is in blocked: ${m.out}`);
+let l = p.werk("ticket", "list");
+console.log(l.all);
+check(/v0\/01/.test(section(l.out, "blocked")) && section(l.out, "blocked").includes("waits for the API key"), "v0/01 under blocked with the reason");
+check(section(l.out, "ready").includes("v0/02"), "v0/02 under ready");
+const before = l.out;
+const r = p.werk("ticket", "move", "v0/01", "ready", "--reason", "");
+console.log(r.all);
+check(r.code !== 0 && /reason/i.test(r.all), `empty reason refused (code ${r.code})`);
+l = p.werk("ticket", "list");
+check(section(l.out, "blocked").includes("v0/01"), "list still shows v0/01 under blocked");
+check(l.out === before, "list unchanged");
+finish();

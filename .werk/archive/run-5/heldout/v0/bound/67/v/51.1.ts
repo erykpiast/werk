@@ -1,0 +1,13 @@
+import { doneTicket, done, ok, project, seedBoard, werk } from "./lib-g5.ts";
+const p = project();
+seedBoard(p, doneTicket("app/01"));
+const why = "the link expires after 1 minute, the card says 15";
+const r = werk(p, ["change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why]);
+ok(r.code === 0 && /app\/01/.test(r.out) && /recorded|added/.test(r.out), "one record added for app/01: " + r.code + " " + r.all);
+const l = werk(p, ["change-request", "app/01", "--list"]);
+const lines = l.out.split("\n").filter(Boolean);
+ok(lines.length === 1, "the list has one record: " + l.out);
+const x = lines[0] ?? "";
+ok(/^1\b/.test(x) && /build miss/.test(x), "record 1 is a build miss: " + x);
+ok(/after[- ]merge/.test(x) && /catchable yes/.test(x) && x.includes(why), "found after merge, catchable, reason: " + x);
+done();

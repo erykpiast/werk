@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import { card, done, ok, project, run, show, werk } from "./lib-g4.ts";
+
+const p = project();
+card(p, "session", ["--body", "A session is one login.", "--why", "People log in."]);
+card(p, "other");
+const original = show(p, "session");
+run(p, ["remove", "session", "--actor", "you"]);
+const log = () => readFileSync(p.log, "utf8");
+const before = log();
+const add = werk(p, ["add", "session", "--title", "New session card"]);
+ok(add.code !== 0 && add.all.includes("werk restore session"), `add is refused and names the restore:\n${add.all}`);
+const link = werk(p, ["link", "other", "session", "--type", "depends_on", "--why", "Needs it."]);
+ok(link.code !== 0 && link.all.includes("werk restore session"), `link is refused and names the restore:\n${link.all}`);
+const s = werk(p, ["show", "session"]);
+ok(s.code !== 0 && s.all.includes("werk restore session"), `show fails and names the restore:\n${s.all}`);
+ok(log() === before, "the map has no new event from the refused actions");
+run(p, ["restore", "session"]);
+ok(show(p, "session") === original, `show prints the original words:\n${original}\n---\n${show(p, "session")}`);
+done();

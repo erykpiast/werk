@@ -1,0 +1,20 @@
+{
+ "01.1": "bun .werk-heldout/z-01.1.ts",
+ "06.1": "bun .werk-heldout/z-06.1.ts",
+ "06.2": "bun .werk-heldout/z-06.2.ts",
+ "06.3": "bun .werk-heldout/z-06.3.ts",
+ "06.4": "bun .werk-heldout/z-06.4.ts",
+ "06.5": "bun .werk-heldout/z-06.5.ts",
+ "06.6": "bun .werk-heldout/z-06.6.ts",
+ "06.7": "bun .werk-heldout/z-06.7.ts",
+ "31.1": "bun .werk-heldout/z-31.1.ts",
+ "31.2": "bun .werk-heldout/z-31.2.ts",
+ "31.3": "bun .werk-heldout/z-31.3.ts",
+ "31.4": "bun .werk-heldout/z-31.4.ts",
+ "31.5": "bun .werk-heldout/z-31.5.ts",
+ "18.1": "bunx playwright test .werk-heldout/z-18.1.e2e.ts --reporter=line",
+ "18.2": "bunx playwright test .werk-heldout/z-18.2.e2e.ts --reporter=line",
+ "18.3": "bunx playwright test .werk-heldout/z-18.3.e2e.ts --reporter=line",
+ "18.4": "bunx playwright test .werk-heldout/z-18.4.e2e.ts --reporter=line",
+ "18.5": "bunx playwright test .werk-heldout/z-18.5.e2e.ts --reporter=line"
+}

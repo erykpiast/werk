@@ -1,0 +1,6 @@
+{
+ "08.1": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.1 \"",
+ "08.2": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.2 \"",
+ "08.3": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.3 \"",
+ "08.4": "cd .werk-heldout && CI=true bun test ./plan-replan.test.ts -t \"08.4 \""
+}

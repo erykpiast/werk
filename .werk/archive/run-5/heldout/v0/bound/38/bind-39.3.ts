@@ -1,0 +1,15 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, need, project, repo, tmp } from "./bind-lib.ts";
+const p = project();
+const r = repo(tmp(), "target-repo");
+const dev = repo(tmp(), "dev-repo", "dev");
+need(p.werk("target", r).code === 0, "set the first target");
+const noMain = p.werk("target", dev);
+check(noMain.code === 1 && /no main line/.test(noMain.err), `dev repo refused with no main line: ${noMain.code} ${noMain.err}`);
+const inner = join(p.home, "inner");
+mkdirSync(inner);
+const store = p.werk("target", inner);
+check(store.code === 1 && /overlaps werk's store/.test(store.err), `store path refused: ${store.code} ${store.err}`);
+check(p.werk("target").out.trim() === r, "the earlier target is still printed");
+finish();

@@ -1,0 +1,15 @@
+import { check, cr, doneTicket, finish, project } from "./bb-H-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const why = "the link expires after 1 minute, the card says 15";
+const a = cr(p, "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why);
+check(a.code === 0, `command succeeds: ${a.code} ${a.err}`);
+check(/record 1/.test(a.out) && /app\/01/.test(a.out), `agent sees one record added for app/01: ${a.out}`);
+const l = cr(p, "app/01", "--list").out;
+const lines = l.split("\n").filter(Boolean);
+check(lines.length === 1, `exactly one record in the list:\n${l}`);
+check(/^1\b/.test(lines[0] ?? "") && /build miss/.test(l), `record 1 is a build miss:\n${l}`);
+check(/after.merge/.test(l), `found after merge:\n${l}`);
+check(/catch/i.test(l) && /yes/.test(l), `a check could have caught it:\n${l}`);
+check(l.includes(why), `shows the reason:\n${l}`);
+finish();

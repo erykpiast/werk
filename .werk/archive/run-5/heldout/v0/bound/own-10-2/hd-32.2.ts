@@ -1,0 +1,15 @@
+import { check, finish, project } from "./hd-lib.ts";
+import { planned, writeBoard } from "./hd-lib-I.ts";
+const p = project();
+writeBoard(p, [planned("v0/01")]);
+const m = p.werk("ticket", "move", "v0/01", "done", "--reason", "finished");
+console.log(m.all);
+check(m.code === 1 || m.code === 2, `exit 1 or 2, saw ${m.code}`);
+check(/not allowed|refused|no move|cannot|only|the column is blocked or ready/i.test(m.all), `a message says the move is not allowed: ${m.all}`);
+const l = p.werk("ticket", "list");
+console.log(l.out);
+const ls = l.out.split("\n");
+const i = ls.findIndex((x) => x.startsWith("ready ("));
+check(ls[i + 1]?.includes("v0/01"), "v0/01 still under ready");
+check(!/set aside/.test(l.out), "no set-aside lines");
+finish();

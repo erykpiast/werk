@@ -1,0 +1,16 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { done, ok, project, repo, werk } from "./q-lib.ts";
+const p = project();
+const r0 = repo();
+ok(werk(p, ["target", r0]).code === 0, "setup: target set");
+const dev = repo("dev", true);
+let r = werk(p, ["target", dev]);
+ok(r.code !== 0 && /no main line/.test(r.all), "dev repo refused, no main line: " + r.code + " " + r.all);
+const inside = join(p.u, "inside");
+mkdirSync(inside, { recursive: true });
+r = werk(p, ["target", inside]);
+ok(r.code !== 0 && /overlaps werk's store/.test(r.all), "path in the store refused: " + r.code + " " + r.all);
+r = werk(p, ["target"]);
+ok(r.out.trim() === r0, "the earlier target is printed: " + r.all);
+done();

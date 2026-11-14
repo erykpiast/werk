@@ -1,0 +1,150 @@
+{
+  "01.1": {
+    "print": "d017a0e4dc4a5e84021e5430467dc613715439a9",
+    "run": "bun .werk-heldout/m01.1.ts"
+  },
+  "01.2": {
+    "print": "3856f88c7e14b224943ec5739627c4faee0a23a6",
+    "run": "bun .werk-heldout/m01.2.ts"
+  },
+  "01.3": {
+    "print": "138eebcff223247a38f9af55ed6871892ce30994",
+    "run": "bun .werk-heldout/m01.3.ts"
+  },
+  "03.1": {
+    "print": "ab1e606dbce00482b9e2f492b7bba903d20492cc",
+    "run": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-1.test.ts"
+  },
+  "03.2": {
+    "print": "a688e105f7dd25cb8c314991c4421c1717cd410f",
+    "run": "WERK_HELD_A=1 CLAUDE_HELD_B=1 ANTHROPIC_HELD_C=1 GIT_HELD_D=1 HELD_UNRELATED=keep bun test ./.werk-heldout/h03-2.test.ts"
+  },
+  "03.3": {
+    "print": "eff771269e7ceba9e14348587ecf9fac6e058b76",
+    "run": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-3.test.ts"
+  },
+  "03.4": {
+    "print": "8290f77ae6d7bca21ea4b5df0ddafef4a47ce146",
+    "run": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-4.test.ts"
+  },
+  "03.5": {
+    "print": "6e898f4290eefd03dbc0b5f54e65f8369f535881",
+    "run": "HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/h03-5.test.ts"
+  },
+  "03.6": {
+    "print": "b7e75610185c5999c06792744e545009e0eb8749",
+    "run": "HELDOUT_BASE=\"$WERK_BASE\" bun .werk-heldout/h03-6.check.ts"
+  },
+  "10.3": {
+    "print": "0b357d2088d634e25759f9e6f737f3caa19e182e",
+    "run": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.3.ts"
+  },
+  "10.4": {
+    "print": "668e95a3616eedc1866178126fcbba7fd919e106",
+    "run": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.4.ts"
+  },
+  "10.1": {
+    "print": "f1f7d65401cb8e7b3bb4c8e7b115d7f8779e74af",
+    "run": "bun .werk-heldout/zb-10.1.ts"
+  },
+  "10.2": {
+    "print": "70512e09fed452e71d75203a3a8dfa150ead9547",
+    "run": "bun .werk-heldout/zb-10.2.ts"
+  },
+  "10.5": {
+    "print": "3ece8936efb2499e9d59ba702d063e976724275d",
+    "run": "bun .werk-heldout/zb-10.5.ts"
+  },
+  "37.1": {
+    "print": "3a95bc222936a2e9311ef82c433424a8088d01c6",
+    "run": "bun .werk-heldout/zb-37.ts"
+  },
+  "37.2": {
+    "print": "539f27768f884483fe015bf4ec7c1344f8c4a602",
+    "run": "bun .werk-heldout/zb-37.ts"
+  },
+  "37.3": {
+    "print": "674377966acb95fcb374a63cd14822f32035df81",
+    "run": "bun .werk-heldout/zb-37.ts"
+  },
+  "37.4": {
+    "print": "0fce3860e5841f03792de1ed6b443eef0488d8ab",
+    "run": "bun .werk-heldout/zb-37.ts"
+  },
+  "37.5": {
+    "print": "e3241f0d51a8c7a02755eb6838204fa1fdeda895",
+    "run": "bun .werk-heldout/zb-37.ts"
+  },
+  "38.2": {
+    "print": "674c8519608ee4790b24f83a9261af3810f0dd02",
+    "run": "bun .werk-heldout/zb-38.2.ts"
+  },
+  "21.1": {
+    "print": "7b69340ec9c7752f5168e6d151326d3ec1f2391f",
+    "run": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-1.e2e.ts"
+  },
+  "21.2": {
+    "print": "cf31c59a4165ff08f28bfa35be7099d205de9bbc",
+    "run": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-2.e2e.ts"
+  },
+  "21.3": {
+    "print": "a9516a3838655f004d10bec59b301d17df129aaf",
+    "run": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-3.e2e.ts"
+  },
+  "21.4": {
+    "print": "98d622b8696a1560ea0a0ac3cbe94232b4f6b4ed",
+    "run": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-4.e2e.ts"
+  },
+  "21.5": {
+    "print": "f9eeaa9bd43f13e7cb06673774e6a864ccfc442c",
+    "run": "sh .werk-heldout/hd21-run.sh .werk-heldout/hd21-5.e2e.ts"
+  },
+  "39.1": {
+    "print": "172f8ac34b7e2aa36f4d014d34647a560d8acdf8",
+    "run": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.1\\.e2e"
+  },
+  "39.2": {
+    "print": "1ce53c5c519978f5f95763c3631a0c67c0e65ea8",
+    "run": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.2\\.e2e"
+  },
+  "39.3": {
+    "print": "beecc0a95de135c05aab0389a456aa1631e09682",
+    "run": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.3\\.e2e"
+  },
+  "39.4": {
+    "print": "56e84301d84f962dad9b680b7cd7c6464843746c",
+    "run": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.4\\.e2e"
+  },
+  "39.5": {
+    "print": "4fc05bcc9d8ec75591532c4f771e4c9726e33263",
+    "run": "node_modules/.bin/playwright test -c .werk-heldout/hv-pw.config.ts hv-39\\.5\\.e2e"
+  },
+  "22.1": {
+    "print": "4df06f9447c9ea0d1792ba303f4fdb9a0b7f17a0",
+    "run": "bun .werk-heldout/hd-22.1.ts"
+  },
+  "22.2": {
+    "print": "894317369bfd4b9f9955f258cefa38f91f1c1fe5",
+    "run": "bun .werk-heldout/hd-22.2.ts"
+  },
+  "22.3": {
+    "print": "c0be716bea9293f12092d7819b3a3b75e20252e5",
+    "run": "bun .werk-heldout/hd-22.3.ts"
+  },
+  "38.1": {
+    "print": "5fc6683fd6241002ef36c78111d6eed206893753",
+    "run": "bun .werk-heldout/h38-1.ts"
+  },
+  "38.3": {
+    "print": "52e39a2e5152ade5d2c679c8a543fff442da6e77",
+    "run": "bun .werk-heldout/h38-3.ts"
+  },
+  "38.4": {
+    "print": "ed843ec122dd567bdfd1d4982ea5f906429c4234",
+    "run": "bun .werk-heldout/h38-4.ts"
+  },
+  "38.5": {
+    "print": "e2664367b5b6dc3b4a74f913fb09e60d94ab2670",
+    "run": "bun .werk-heldout/h38-5.ts"
+  }
+}

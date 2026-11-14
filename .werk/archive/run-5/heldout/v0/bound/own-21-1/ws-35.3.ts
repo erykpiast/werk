@@ -1,0 +1,20 @@
+import { build, check, dirname, events, existsSync, finish, join, pipelineLogPath, readFileSync, ticketProject } from "./ws-lib35.ts";
+
+const p = ticketProject();
+build(p);
+const ev = events(p);
+const started = ev.filter((e) => e.type === "started");
+const ended = ev.filter((e) => e.type === "ended");
+const folder = dirname(pipelineLogPath(p.mapLog));
+const ofKind = (re: RegExp) => ended.filter((e) => re.test(String(started.find((s) => s.step === e.step)?.kind)));
+const session = ofKind(/agent|session|builder/)[0];
+const checkRun = ofKind(/check/)[0];
+check(session !== undefined, "an agent session ended");
+check(checkRun !== undefined, "a check ended");
+const sFile = session && String((session as { file?: string }).file ?? "");
+check(sFile && existsSync(join(folder, sFile)) && readFileSync(join(folder, sFile), "utf8").length > 0, `the session event names a transcript file that holds the transcript: ${sFile}`);
+const cFile = checkRun && String((checkRun as { file?: string }).file ?? "");
+check(cFile && existsSync(join(folder, cFile)), `the check event names its output file: ${cFile}`);
+check(checkRun && typeof checkRun.exitCode === "number" && typeof checkRun.wallMs === "number", "the check event shows the exit code and the time");
+check(checkRun && JSON.stringify(checkRun).length < 600, "the check event stays small: no full output in the log");
+finish();

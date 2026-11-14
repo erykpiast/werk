@@ -1,0 +1,8 @@
+{
+  "35.1": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.1 '",
+  "35.2": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.2 '",
+  "35.3": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.3 '",
+  "35.4": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.4 '",
+  "35.5": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.5 '",
+  "35.6": "npx playwright test -c .werk-heldout/playwright.config.ts -g '35\\.6 '"
+}

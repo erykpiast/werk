@@ -1,0 +1,6 @@
+{
+  "08.1": "sh .werk-heldout/t08_1.sh",
+  "08.2": "sh .werk-heldout/t08_2.sh",
+  "08.3": "sh .werk-heldout/t08_3.sh",
+  "08.4": "sh .werk-heldout/t08_4.sh"
+}

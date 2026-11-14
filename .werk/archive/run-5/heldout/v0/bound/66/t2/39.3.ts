@@ -1,0 +1,17 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, project, repo, tmp } from "./lib.ts";
+const p = project();
+const t = tmp();
+const r = repo(t, "target");
+const dev = repo(t, "devrepo", "dev");
+check(p.werk("target", r).code === 0, "set target");
+const a = p.werk("target", dev);
+check(a.code !== 0 && /no main line/.test(a.out + a.err), `dev: ${a.code} ${a.out}${a.err}`);
+const inStore = join(p.home, "inside");
+mkdirSync(inStore, { recursive: true });
+const b = p.werk("target", inStore);
+check(b.code !== 0 && /overlaps werk's store/.test(b.out + b.err), `store: ${b.code} ${b.out}${b.err}`);
+const c = p.werk("target");
+check(c.code === 0 && c.out.trim() === r, `still earlier: ${c.out} ${c.err}`);
+finish();

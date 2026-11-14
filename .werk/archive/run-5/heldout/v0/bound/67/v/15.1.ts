@@ -1,0 +1,26 @@
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { ok, done, project, bareProject, checkoutCopy, tmp } from "./lib.ts";
+import { opener, serve, serveOnce } from "./lib-g6.ts";
+const app = checkoutCopy();
+const alpha = project();
+const beta = bareProject();
+const record = join(tmp(), "opened.txt");
+const env = { WERK_OPEN: opener(record) };
+const s = await serve(app, alpha.dir, alpha.u, env);
+const second = serveOnce(app, beta.dir, alpha.u, env);
+ok(second.code === 0 && !second.timedOut, `second start exits 0 without serving: ${second.code} ${second.out}`);
+ok(!/serves on/.test(second.out), `second start started a server: ${second.out}`);
+const list = (await (await fetch(`${s.url}/projects`)).json()) as { name: string; path: string; address: string }[];
+const names = list.map((e) => e.name);
+const bn = beta.dir.split("/").pop() as string;
+const an = alpha.dir.split("/").pop() as string;
+ok(names.includes(an) && names.includes(bn), `project list lacks alpha or beta: ${JSON.stringify(list)}`);
+const entry = list.find((e) => e.name === bn);
+// The opener is called after the hand-off; the person's browser opens at once.
+const opened = existsSync(record) ? readFileSync(record, "utf8").trim().split("\n") : [];
+ok(opened.length >= 1 && opened.at(-1) === `${s.url}${entry?.address}`, `recorded browser open: ${JSON.stringify(opened)} expected ${s.url}${entry?.address}`);
+const shape = await fetch(`${s.url}${entry?.address}api/shape`);
+const text = await shape.text();
+ok(shape.status === 200 && /\bwhat\b/.test(text) && /\bhow\b/.test(text), `beta map shape has no what and how: ${shape.status} ${text.slice(0, 300)}`);
+done();

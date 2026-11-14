@@ -1,0 +1,24 @@
+import { check, finish, project } from "./hs-lib.ts";
+import { chat, lines, quoted, spoken } from "./hs-lib13.ts";
+
+const p = project();
+p.werk("add", "layout", "--title", "Layout");
+const rows = [];
+for (let i = 0; i < 3; i++) rows.push({ kind: "tooling", text: "x" });
+rows.push(spoken("We pick a grid."));
+for (let i = 0; i < 3; i++) rows.push({ kind: "tooling", text: "x" });
+rows.push(spoken("the grid wins, and the grid is faster."));
+rows.push({ kind: "tooling", text: "x" });
+rows.push(spoken("aaa"));
+chat(p, "design", rows as never);
+const n = lines(p);
+const q = (w: string) => p.werk("quote", "layout", "design", w);
+const a = q("grid");
+check(a.code !== 0 && /2 messages/.test(a.err), `"grid" is refused with 2 messages: ${a.all}`);
+const b = q("the grid");
+check(b.code !== 0 && /2 matches/.test(b.err) && /message|M7|in/.test(b.err), `"the grid" is refused with 2 matches in one message: ${b.all}`);
+const c = q("aa");
+check(c.code !== 0 && /2 matches/.test(c.err), `"aa" is refused with 2 matches: ${c.all}`);
+check(!/ex1/.test(p.show("layout")), `the card shows no excerpt: ${p.show("layout")}`);
+check(lines(p) === n && quoted(p) === 0, "the map has no new excerpt");
+finish();

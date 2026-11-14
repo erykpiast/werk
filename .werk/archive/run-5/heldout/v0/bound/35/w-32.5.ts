@@ -1,0 +1,16 @@
+import { boardAppend, check, planTicket, project, werk } from "./w-lib.ts";
+const d = project();
+planTicket(d, "v0/01");
+boardAppend(d, { type: "moved", id: "v0/01", to: "done", actor: "you" });
+let l = werk(d, ["ticket", "list"]).out;
+let lines = l.split("\n");
+check(lines[lines.findIndex((x) => /^ready/.test(x)) + 1]?.includes("v0/01"), "v0/01 still under ready: " + l);
+const aside = lines.filter((x) => /set aside/.test(x));
+check(aside.length === 1 && /line 2/.test(aside[0]), "one set-aside line naming line 2: " + l);
+check(werk(d, ["ticket", "archive", "v0/01"]).code === 0, "archive");
+const r = werk(d, ["ticket", "restore", "v0/01"]);
+check(r.code === 0 && /v0\/01 is in ready/.test(r.out), "restore: " + r.out);
+l = werk(d, ["ticket", "list"]).out;
+lines = l.split("\n");
+check(lines[lines.findIndex((x) => /^ready/.test(x)) + 1]?.includes("v0/01"), "back in ready: " + l);
+check(lines.filter((x) => /set aside/.test(x)).length === 1 && /line 2/.test(l), "set-aside line still reported: " + l);

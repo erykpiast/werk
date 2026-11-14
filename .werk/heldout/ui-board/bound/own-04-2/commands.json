@@ -1,0 +1,7 @@
+{
+  "04.1": "bun .werk-heldout/04.1.ts",
+  "04.2": "bun .werk-heldout/04.2.ts",
+  "04.3": "bun .werk-heldout/04.3.ts",
+  "04.4": "bun .werk-heldout/04.4.ts",
+  "04.5": "bun .werk-heldout/04.5.ts && bun .werk-heldout/04.5b.ts"
+}

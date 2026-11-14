@@ -1,0 +1,6 @@
+{
+  "20.1": "cd .werk-heldout && bun test ./build20.test.ts -t '20.1 '",
+  "20.2": "cd .werk-heldout && bun test ./build20.test.ts -t '20.2 '",
+  "20.3": "cd .werk-heldout && bun test ./build20.test.ts -t '20.3 '",
+  "20.4": "cd .werk-heldout && bun test ./build20.test.ts -t '20.4 '"
+}

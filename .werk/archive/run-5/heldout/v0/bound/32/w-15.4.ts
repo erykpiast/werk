@@ -1,0 +1,14 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { check, listFile, repo, serveOnce, tmp } from "./w-lib15.ts";
+const userDir = tmp();
+const file = listFile(userDir);
+const content = '{"this is": not a list';
+writeFileSync(file, content);
+const alpha = repo("alpha");
+const r = serveOnce(alpha, { WERK_USER_DIR: userDir, WERK_OPEN: "true" });
+check(r.code !== 0, "the start fails, exit " + r.code + r.out);
+check(r.out.includes(file), "the error names the list file: " + r.out);
+check(!/serves on/.test(r.out), "a server started: " + r.out);
+check(readFileSync(file, "utf8") === content, "the list file changed");
+const again = Bun.spawnSync(["ls", userDir]).stdout.toString();
+check(!/server\.lock/.test(again), "machine lock left behind: " + again);

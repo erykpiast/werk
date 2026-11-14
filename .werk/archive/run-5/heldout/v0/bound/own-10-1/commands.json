@@ -1,0 +1,7 @@
+{
+  "10.1": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.1.ts",
+  "10.2": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.2.ts",
+  "10.3": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.3.ts",
+  "10.4": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.4.ts",
+  "10.5": "WERK_BASE=\"$WERK_BASE\" bun .werk-heldout/b10-10.5.ts"
+}

@@ -1,0 +1,11 @@
+import { build, check, finish, flag, project, readyTicket, records, script, sessionLog } from "./hl-lib.ts";
+const p = project();
+readyTicket(p);
+const sc = script(p, { binder: { replies: [[]] } });
+const r = p.werk(["bind"], { WERK_FAKE_SCRIPT: sc, WERK_LOG: p.mapLog });
+check(!/unknown verb|Usage: werk/.test(r.all), `the command line has an operation that starts the binder: ${r.all.split("\n")[0]}`);
+const b = records(sc).find((x) => x.role === "binder" && x.kind === "launch");
+check(b, "the run starts the binder");
+check(flag(b?.args, "--model")?.includes("sonnet"), "Sonnet");
+check(b?.env && !("WERK_LOG" in b.env), "no project settings");
+finish();

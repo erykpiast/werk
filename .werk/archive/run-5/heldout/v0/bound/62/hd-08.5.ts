@@ -1,0 +1,18 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+const p = project();
+p.decided("root");
+p.decided("dec");
+const add = (...a: string[]) => need(p.werk(...a).code === 0, `werk ${a.join(" ")}`);
+add("add", "g", "--title", "Ghost card", "--parent", "root", "--who", "you");
+const l = p.werk("link", "g", "dec", "--type", "depends_on", "--why", "needs the decided card");
+check(l.code === 0, `held depends_on link: ${l.all}`);
+add("add", "g:opt0", "--kind", "option", "--title", "Other way", "--why_not", "costs more");
+const o = p.werk("link", "g:opt0", "g", "--type", "alternative_to");
+check(o.code === 0, `held option link: ${o.all}`);
+add("kill", "g", "--form", "revisit");
+const sh0 = p.show("g");
+check(/ghost/i.test(sh0), `g is still a ghost: ${sh0}`);
+const r = p.werk("status", "g", "decided");
+check(r.code === 0, `status on ghost exits 0, saw ${r.code}: ${r.all}`);
+check(/^card g\s+\[[^\]]*decided[^\]]*\]/.test(p.show("g")), `show g decided: ${p.show("g")}`);
+finish();

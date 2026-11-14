@@ -1,0 +1,20 @@
+{
+  "04.1": "CI=true bun test --timeout=120000 ./.werk-heldout/b-04.test.ts -t \"^04.1 \"",
+  "04.2": "CI=true bun test --timeout=120000 ./.werk-heldout/b-04.test.ts -t \"^04.2 \"",
+  "04.3": "CI=true bun test --timeout=120000 ./.werk-heldout/b-04.test.ts -t \"^04.3 \"",
+  "04.5": "CI=true bun test --timeout=120000 ./.werk-heldout/b-04.test.ts -t \"^04.5 \"",
+  "04.6": "CI=true bun test --timeout=120000 ./.werk-heldout/b-04.test.ts -t \"^04.6 \"",
+  "12.1": "CI=true bun test --timeout=120000 ./.werk-heldout/b-12.test.ts -t \"^12.1 \"",
+  "12.2": "CI=true bun test --timeout=120000 ./.werk-heldout/b-12.test.ts -t \"^12.2 \"",
+  "12.3": "CI=true bun test --timeout=120000 ./.werk-heldout/b-12.test.ts -t \"^12.3 \"",
+  "12.4": "CI=true bun test --timeout=120000 ./.werk-heldout/b-12.test.ts -t \"^12.4 \"",
+  "13.1": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.1 \"",
+  "13.2": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.2 \"",
+  "13.3": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.3 \"",
+  "13.4": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.4 \"",
+  "13.5": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.5 \"",
+  "13.6": "CI=true bun test --timeout=120000 ./.werk-heldout/b-13.test.ts -t \"^13.6 \"",
+  "14.2": "CI=true bun test --timeout=120000 ./.werk-heldout/b-14.test.ts -t \"^14.2 \"",
+  "14.3": "CI=true bun test --timeout=120000 ./.werk-heldout/b-14.test.ts -t \"^14.3 \"",
+  "14.5": "CI=true bun test --timeout=120000 ./.werk-heldout/b-14.test.ts -t \"^14.5 \""
+}

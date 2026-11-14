@@ -1,0 +1,13 @@
+import { chat, row, project } from "./hd-lib.ts";
+const p = project();
+p.werk("add","pricing-model","--title","Pricing");
+chat(p,"pricing",[row("Hello"),row("We pick a grid.",{speaker:"agent"}),row("pick a grid",{kind:"tool_result"})]);
+console.log(p.werk("status").out);
+console.log(p.werk("quote","pricing-model","pricing","pick a grid"));
+console.log(p.werk("status").out);
+console.log(p.show("pricing-model"));
+console.log(p.show("pricing-model:ex1"));
+console.log(p.werk("find").out);
+console.log(p.werk("accept","pricing-model","--actor","you"));
+console.log(p.show("pricing-model:ex1"));
+console.log(p.show("pricing-model"));

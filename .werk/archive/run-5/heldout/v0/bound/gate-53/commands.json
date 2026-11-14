@@ -1,0 +1,6 @@
+{
+  "05.2": "bun .werk-heldout/bd-05.2.ts",
+  "05.3": "bun .werk-heldout/bd-05.3.ts",
+  "05.4": "bun .werk-heldout/bd-05.4.ts",
+  "05.5": "bun .werk-heldout/bd-05.5.ts"
+}

@@ -1,0 +1,10 @@
+import { accept, add, check, logLines, must, project, show } from "./w-lib.ts";
+const d = project();
+add(d, "a");
+add(d, "a1", [], "a");
+add(d, "b");
+for (const id of ["a", "a1", "b"]) accept(d, id);
+must(d, ["link", "a1", "b", "--type", "depends_on", "--why", "A1 uses what B defines."]);
+must(d, ["unlink", "a1", "b", "--type", "depends_on"]);
+check(!show(d, "a1").includes("-> b"), "A1 still lists a link to B: " + show(d, "a1"));
+check(logLines(d).some((l) => l.includes('"type":"linked"') && l.includes('"to":"b"')), "the earlier link event is gone");

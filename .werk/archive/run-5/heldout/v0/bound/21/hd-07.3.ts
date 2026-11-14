@@ -1,0 +1,14 @@
+import { accept, add, check, finish, need, ok, project } from "./hd-lib-D.ts";
+const p = project();
+p.card("pricing");
+add(p, "mr", "--kind", "source"); accept(p, "mr");
+ok(p, "link", "pricing", "mr", "--type", "supported_by");
+add(p, "cps", "--parent", "pricing");
+ok(p, "link", "cps", "mr", "--type", "supported_by");
+const r = p.werk("discard", "cps", "--actor", "you");
+need(r.code === 0, `discard exits 0: ${r.code} ${r.all}`);
+check(p.werk("show", "cps").code !== 0, "cps left the map");
+const a = p.show("pricing"), b = p.show("mr");
+check(!/ghost/.test(a.split("\n")[0]) && !/ghost/.test(b.split("\n")[0]), `pricing and mr still real: ${a.split("\n")[0]} / ${b.split("\n")[0]}`);
+check(/supported_by -> mr\b(?! \[held\])/.test(a), `pricing still shows mr as its proof: ${a}`);
+finish();

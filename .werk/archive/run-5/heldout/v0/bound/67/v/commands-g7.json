@@ -1,0 +1,12 @@
+{
+	"16.1": "bunx playwright test .werk-heldout/v/16.1.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-16.1",
+	"16.2": "bunx playwright test .werk-heldout/v/16.2.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-16.2",
+	"16.3": "bunx playwright test .werk-heldout/v/16.3.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-16.3",
+	"16.4": "bunx playwright test .werk-heldout/v/16.4.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-16.4",
+	"16.5": "bunx playwright test .werk-heldout/v/16.5.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-16.5",
+	"18.1": "bunx playwright test .werk-heldout/v/18.1.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-18.1",
+	"18.2": "bunx playwright test .werk-heldout/v/18.2.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-18.2",
+	"18.3": "bunx playwright test .werk-heldout/v/18.3.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-18.3",
+	"18.4": "bunx playwright test .werk-heldout/v/18.4.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-18.4",
+	"18.5": "bunx playwright test .werk-heldout/v/18.5.e2e.ts --reporter=line --output=.werk-heldout/v/test-results-18.5"
+}

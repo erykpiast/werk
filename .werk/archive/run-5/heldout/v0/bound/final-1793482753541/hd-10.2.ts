@@ -1,0 +1,14 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+const p = project();
+p.decided("root");
+const body = "Block one.\n\nBlock two.\n\nBlock three.";
+p.decided("Q", [], ["--parent", "root", "--body", body]);
+need(/\[decided\]/.test(p.show("Q")), "Q decided");
+const before = p.show("Q");
+const r = p.werk("propose", "Q", "--ops", JSON.stringify([{ tag: "kept", old: "Block one." }, { tag: "kept", old: "Block two." }]));
+check(r.code === 1, `exit code 1, saw ${r.code}: ${r.all}`);
+check(/at risk: Block three\./.test(r.all), `output prints block three as at risk: ${r.all}`);
+const after = p.show("Q");
+check(!/pending change/.test(after), `no pending change: ${after}`);
+check(after === before && after.includes("Block one.\n\nBlock two.\n\nBlock three."), "body of Q unchanged");
+finish();

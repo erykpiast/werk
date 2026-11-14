@@ -1,0 +1,10 @@
+import { done, ok, planned, project, seedBoard, section, werk } from "./q-lib.ts";
+const p = project();
+seedBoard(p, [planned("v0/01")]);
+const r = werk(p, ["ticket", "move", "v0/01", "done", "--reason", "finished"]);
+ok(r.code === 1 || r.code === 2, "exit code is 1 or 2, got " + r.code);
+ok(/not allowed|refused|blocked or ready/.test(r.err), "a message says the move is not allowed: " + r.all);
+const l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "ready").some((x) => x.includes("v0/01")), "v0/01 still under ready: " + l);
+ok(!/set aside/.test(l), "the list shows set-aside lines: " + l);
+done();

@@ -1,0 +1,11 @@
+import { doneTicket, done, ok, project, run, seedBoard, werk } from "./q-lib.ts";
+const p = project();
+seedBoard(p, [...doneTicket("app/01"), ...doneTicket("app/03")]);
+run(p, ["change-request", "app/01", "--class", "build", "--found", "review", "--catchable", "no", "--why", "the export drops the last row"]);
+const r = werk(p, ["change-request", "app/03", "--class", "plan", "--found", "review", "--why", "the plan did not say who can delete"]);
+ok(r.code === 0, "the plan miss for app/03 is recorded: " + r.all);
+let l = werk(p, ["change-request", "app/03", "--list"]).out;
+ok(/^1\b.*plan miss/m.test(l) && !/build miss/.test(l) && !l.includes("export drops"), "app/03 lists record 1 as a plan miss only: " + l);
+l = werk(p, ["change-request", "app/01", "--list"]).out;
+ok(l.split("\n").filter(Boolean).length === 1 && /build miss/.test(l) && !/plan miss/.test(l), "app/01 lists only its build miss: " + l);
+done();

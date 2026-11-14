@@ -1,0 +1,10 @@
+import { check, ticketDir, ticketText, werk } from "./z-lib.ts";
+const d = ticketDir({ "01-login.md": ticketText({ blocked_by: "2" }), "02-logout.md": ticketText({ blocked_by: "1" }), "03-profile.md": ticketText() });
+const r = werk(d, ["ticket", "check", "tickets"]);
+const lines = r.out.trim().split("\n");
+const fails = lines.filter((l) => !/^\d+ failures?$/.test(l));
+check(fails.length === 1 && /blocked_by/.test(fails[0]), "one blocked_by line: " + r.out);
+check(/01-login/.test(fails[0]) && /02-logout/.test(fails[0]), "names both: " + fails[0]);
+check(!/03-profile/.test(r.out), "03 named: " + r.out);
+check(lines.at(-1) === "1 failure", "count: " + r.out);
+check(r.code === 1, "exit 1 got " + r.code);

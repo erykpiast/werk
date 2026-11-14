@@ -1,0 +1,16 @@
+{
+ "05.3": "bash .werk-heldout/x-run.sh bind2-05.3.test.ts",
+ "07.2": "bash .werk-heldout/x-run.sh bind2-07.2.test.ts",
+ "07.3": "bash .werk-heldout/x-run.sh bind2-07.3.test.ts",
+ "12.1": "bash .werk-heldout/x-run.sh bind2-12.1.test.ts",
+ "12.2": "bash .werk-heldout/x-run.sh bind2-12.2.test.ts",
+ "12.3": "bash .werk-heldout/x-run.sh bind2-12.3.test.ts",
+ "12.4": "bash .werk-heldout/x-run.sh bind2-12.4.test.ts",
+ "14.2": "bash .werk-heldout/x-run.sh bind2-14.2.test.ts",
+ "14.3": "bash .werk-heldout/x-run.sh bind2-14.3.test.ts",
+ "14.5": "bash .werk-heldout/x-run.sh bind2-14.5.test.ts",
+ "20.1": "bash .werk-heldout/x-run.sh bind2-20.1.test.ts",
+ "20.2": "bash .werk-heldout/x-run.sh bind2-20.2.test.ts",
+ "20.3": "bash .werk-heldout/x-run.sh bind2-20.3.test.ts",
+ "20.4": "bash .werk-heldout/x-run.sh bind2-20.4.test.ts"
+}

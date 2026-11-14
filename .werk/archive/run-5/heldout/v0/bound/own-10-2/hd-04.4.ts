@@ -1,0 +1,17 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, need, project } from "./hd-lib.ts";
+const p = project();
+p.card("abc");
+mkdirSync(join(p.dir, "src/deep"), { recursive: true });
+need(!require("node:fs").existsSync(join(p.dir, "src/deep/.werk")), "no map in src/deep");
+const root = p.werk("show", "abc");
+const deep = Bun.spawnSync(["true"]); void deep;
+const { werkIn } = await import("./hd-lib.ts");
+const r = werkIn(join(p.dir, "src/deep"), p.env, "show", "abc");
+check(r.code === 0, "show from src/deep exits 0: " + r.all);
+check(r.out === root.out && r.out.includes("abc"), "shows the root map's card: " + r.all);
+const w = werkIn(join(p.dir, "src/deep"), p.env, "show");
+check(w.code === 0 && /what/.test(w.out), "show what from deep: " + w.all);
+check(!require("node:fs").existsSync(join(p.dir, "src/deep/.werk")), "no map created in src/deep");
+finish();

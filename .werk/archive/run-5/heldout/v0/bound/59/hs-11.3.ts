@@ -1,0 +1,21 @@
+import { check, finish, need, project } from "./hs-lib.ts";
+
+const p = project();
+p.decided("l");
+const first = p.werk("remove", "l");
+need(first.code === 0, `an agent runs remove: ${first.all}`);
+check(/pending removal/.test(p.show("l")), `L stays in the map and shows a pending removal:\n${p.show("l")}`);
+check(/nothing is removed/.test(p.werk("removed").out), "removed does not list L");
+const d = p.werk("discard", "l");
+check(d.code === 0, `discard works: ${d.all}`);
+check(/card l /.test(p.show("l")) && !/pending/.test(p.show("l")), `L stays with no pending change:\n${p.show("l")}`);
+need(p.werk("remove", "l").code === 0, "an agent runs remove again");
+const acc = p.werk("accept", "l", "--actor", "you");
+check(acc.code === 0, `the person accepts: ${acc.all}`);
+check(p.werk("show", "l").code !== 0, "L leaves the map");
+check(/^l /m.test(p.werk("removed").out), `removed lists L:\n${p.werk("removed").out}`);
+const back = p.werk("restore", "l");
+check(back.code === 0, `restore works: ${back.all}`);
+const l = p.show("l");
+check(/card l /.test(l) && !/pending/.test(l), `L is back with no pending change:\n${l}`);
+finish();

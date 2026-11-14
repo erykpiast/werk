@@ -1,0 +1,11 @@
+import { accept, add, check, must, project, show } from "./w-lib.ts";
+const d = project();
+add(d, "a1");
+add(d, "b1");
+accept(d, "a1");
+accept(d, "b1");
+must(d, ["link", "a1", "b1", "--type", "depends_on", "--why", "A1 reuses the grid that B1 defines."]);
+must(d, ["move", "a1", "--parent", "b1"]);
+const s = show(d, "a1");
+check(/parent: b1/.test(s), "A1 sits under B1: " + s);
+check(!/depends_on/.test(s), "A1 still lists depends_on: " + s);

@@ -1,0 +1,12 @@
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { doneTicket, seedBoard } from "./t9-f-lib.ts";
+const p = project();
+seedBoard(p, doneTicket("app/01"));
+const why = "the link expires after 1 minute, the card says 15";
+let r = werk(p, ["change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why], { env: {} });
+ok(r.code === 0 && /app\/01/.test(r.out) && /record 1/.test(r.out), `records one: ${r.all}`);
+r = werk(p, ["change-request", "app/01", "--list"]);
+const lines = r.out.split("\n").filter(Boolean);
+ok(r.code === 0 && lines.length === 1, `list shows one record: ${r.out}`);
+ok(/1/.test(lines[0] ?? "") && /build/i.test(r.out) && /after.merge/i.test(r.out) && /catch/i.test(r.out) && r.out.includes(why), `record details: ${r.out}`);
+done();

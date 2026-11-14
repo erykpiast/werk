@@ -1,0 +1,17 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { header, shown } from "./t9c-lib.ts";
+const p = project();
+run(p, ["add", "q", "--title", "Q", "--why", "w", "--body", "First block.\n\nSecond block.\n\nThird block.", "--who", "me"]);
+run(p, ["kill", "q", "--form", "revisit"]);
+run(p, ["accept", "q", "--actor", "you"]);
+run(p, ["status", "q", "decided"]);
+const before = shown(p, "q");
+const ops = [{ tag: "kept", old: "First block." }, { tag: "kept", old: "Second block." }];
+const r = werk(p, ["propose", "q", "--ops", JSON.stringify(ops), "--sentence", "Drop the third block."]);
+ok(r.code === 1, `exit 1, got ${r.code}`);
+ok(r.all.includes("Third block."), `output prints the third block: ${r.all}`);
+const after = shown(p, "q");
+ok(!/pending change/.test(after), "no pending change");
+ok(after === before, "the card is unchanged");
+ok(/decided/.test(header(p, "q")), "q stays decided");
+done();

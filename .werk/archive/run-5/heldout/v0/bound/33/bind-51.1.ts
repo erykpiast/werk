@@ -1,0 +1,11 @@
+import { check, doneTicket, finish, project } from "./bind-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const why = "the link expires after 1 minute, the card says 15";
+const r = p.werk("change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why);
+check(r.code === 0 && /app\/01/.test(r.out), `the command succeeds and names app/01: ${r.code} ${r.out}${r.err}`);
+const l = p.werk("change-request", "app/01", "--list").out.split("\n").filter(Boolean);
+check(l.length === 1, `the list shows one record: ${l.join(" | ")}`);
+const line = l[0] ?? "";
+check(/^1 /.test(line) && /build miss/.test(line) && /after-merge/.test(line) && /catchable yes/.test(line) && line.includes(why), `record 1 is a build miss found after merge, catchable, with the reason: ${line}`);
+finish();

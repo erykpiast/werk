@@ -1,0 +1,18 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { done, git, ok } from "./q-lib.ts";
+import { build, buildProject } from "./q-lib35.ts";
+const p = buildProject();
+git(p.dir, ["init", "-q", "-b", "main"]);
+ok(!existsSync(join(p.dir, ".werk/.gitignore")) || !/transcripts|checks/.test(readFileSync(join(p.dir, ".werk/.gitignore"), "utf8")), "setup: the ignore rules do not name the detail folders");
+const r = build(p);
+ok(r.code === 0, "the build runs: " + r.code + " " + r.all.slice(0, 300));
+const st = git(p.dir, ["status", "--porcelain", "-uall"]).out;
+ok(/pipeline\.jsonl/.test(st), "the pipeline log shows as a new file: " + st);
+ok(!/transcripts\//.test(st) && !/checks\//.test(st), "the detail files show in git status: " + st);
+const count = (t: string, f: string) => t.split("\n").filter((l) => l.trim() === `${f}/` || l.trim() === `/${f}/`).length;
+const ign = () => (existsSync(join(p.dir, ".werk/.gitignore")) ? readFileSync(join(p.dir, ".werk/.gitignore"), "utf8") : "");
+ok(count(ign(), "transcripts") === 1 && count(ign(), "checks") === 1, "the ignore rules name both detail folders: " + ign());
+build(p);
+ok(count(ign(), "transcripts") === 1 && count(ign(), "checks") === 1, "after a second build each folder is named once: " + ign());
+done();

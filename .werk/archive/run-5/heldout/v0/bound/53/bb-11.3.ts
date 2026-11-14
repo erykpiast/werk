@@ -1,0 +1,21 @@
+import { check, finish, need, project } from "./bb-D-lib.ts";
+
+const p = project();
+p.decided("l");
+const first = p.run("remove", "l");
+need(first.code === 0, `agent remove: ${first.all}`);
+check(/pending removal/.test(p.show("l")), `L stays, pending removal:\n${p.show("l")}`);
+check(/nothing is removed/.test(p.run("removed").out), "removed does not list L");
+const d = p.run("discard", "l");
+check(d.code === 0, `discard: ${d.all}`);
+check(/card l /.test(p.show("l")) && !/pending/.test(p.show("l")), `L stays, no pending change:\n${p.show("l")}`);
+need(p.run("remove", "l").code === 0, "agent remove again");
+const acc = p.run("accept", "l", "--actor", "you");
+check(acc.code === 0, `accept: ${acc.all}`);
+check(p.run("show", "l").code !== 0, "L leaves map");
+check(/^l /m.test(p.run("removed").out), `removed lists L:\n${p.run("removed").out}`);
+const back = p.run("restore", "l");
+check(back.code === 0, `restore: ${back.all}`);
+const l = p.show("l");
+check(/card l /.test(l) && !/pending/.test(l), `L back, no pending change:\n${l}`);
+finish();

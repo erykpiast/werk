@@ -1,0 +1,14 @@
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { planned, section, seedBoard } from "./t9-f-lib.ts";
+const p = project();
+seedBoard(p, [planned("v0/01"), planned("v0/02")]);
+let r = werk(p, ["ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key"]);
+ok(r.code === 0 && r.out.trim().split("\n").length === 1 && /v0\/01 is in blocked/.test(r.out), `move prints one line: ${r.all}`);
+let l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "blocked").some((x) => x.includes("v0/01") && x.includes("waits for the API key")), `v0/01 under blocked with reason: ${l}`);
+ok(section(l, "ready").some((x) => x.includes("v0/02")), `v0/02 under ready: ${l}`);
+r = werk(p, ["ticket", "move", "v0/01", "ready", "--reason", ""]);
+ok(r.code !== 0, `empty reason is refused: ${r.all}`);
+l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "blocked").some((x) => x.includes("v0/01")), `v0/01 still under blocked: ${l}`);
+done();

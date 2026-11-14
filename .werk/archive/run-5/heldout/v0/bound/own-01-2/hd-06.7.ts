@@ -1,0 +1,12 @@
+import { accept, add, check, finish, ok, project } from "./hd-lib-D.ts";
+const p = project();
+add(p, "a"); accept(p, "a");
+add(p, "b1"); accept(p, "b1");
+add(p, "a1", "--parent", "a"); accept(p, "a1");
+ok(p, "link", "a1", "b1", "--type", "depends_on", "--why", "A1 reuses the grid spacing that B1 defines.");
+const r = p.werk("move", "a1", "--parent", "b1");
+check(r.code === 0, `move succeeds: ${r.all}`);
+const s = p.show("a1");
+check(/parent: b1/.test(s), `a1 sits under b1: ${s}`);
+check(!/depends_on/.test(s), `show a1 lists no depends_on link: ${s}`);
+finish();

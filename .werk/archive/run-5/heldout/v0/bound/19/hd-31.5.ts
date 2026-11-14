@@ -1,0 +1,11 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, project, tmp } from "./hd-lib.ts";
+const p = project(); const cwd = p.dir;
+check(!existsSync(join(cwd, "no-such-tickets")), "no folder exists");
+const r = p.werk("ticket", "check", "no-such-tickets");
+console.log(r.all);
+check(/cannot/i.test(r.all), "a message says the checks cannot run");
+check(!/\b0 failures\b/.test(r.all) && !/\bpass/i.test(r.all), "no pass or zero failure count");
+check(r.code === 2, `exit code is 2, saw ${r.code}`);
+finish();

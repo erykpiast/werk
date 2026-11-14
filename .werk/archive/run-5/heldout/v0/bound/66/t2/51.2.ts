@@ -1,0 +1,12 @@
+import { check, doneTicket, finish, project } from "./lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const a = p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row");
+check(a.code === 2, `exit ${a.code}`);
+check(/build miss needs --catchable/.test(a.err + a.out), `msg: ${a.err}`);
+const b = p.werk("change-request", "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show");
+check(b.code !== 0, `refused: ${b.code}`);
+check(/plan miss takes no .?catchable/i.test(b.err + b.out), `msg: ${b.err}${b.out}`);
+const l = p.werk("change-request", "app/01", "--list");
+check(/no change requests/.test(l.out) && !/miss/.test(l.out), `list: ${l.out}`);
+finish();

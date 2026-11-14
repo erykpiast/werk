@@ -1,0 +1,9 @@
+{
+  "01.1": "cd .werk-heldout && CI=true bun test ./bind01.test.ts -t \"01.1 \"",
+  "01.5": "cd .werk-heldout && CI=true bun test ./bind01.test.ts -t \"01.5 \"",
+  "07.1": "cd .werk-heldout && CI=true bun test ./bind07.test.ts -t \"07.1 \"",
+  "07.5": "cd .werk-heldout && CI=true bun test ./bind07.test.ts -t \"07.5 \"",
+  "11.4": "cd .werk-heldout && CI=true bun test ./bind11.test.ts -t \"11.4 \"",
+  "11.5": "cd .werk-heldout && CI=true bun test ./bind11.test.ts -t \"11.5 \"",
+  "24.4": "cd .werk-heldout && CI=true bun test ./bind24.test.ts -t \"24.4 \""
+}

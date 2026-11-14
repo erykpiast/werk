@@ -1,0 +1,23 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { check, werk } from "./w-lib.ts";
+import { folder, machine, projectList, readOpened, runServe, startServer } from "./w-lib15.ts";
+const m = machine();
+const alpha = folder("alpha");
+const beta = folder("beta");
+const s = await startServer(alpha, m);
+const second = await runServe(beta, m);
+check(second.code === 0, "the second start exits 0 without a server of its own: " + second.code + second.out);
+check(!/serves on/.test(second.out), "the second start began its own server: " + second.out);
+const list = await projectList(s.url);
+check(list.map((p) => p.name).join() === "alpha,beta", "list shows alpha and beta: " + JSON.stringify(list));
+const opened = readOpened(m).split("\n").pop() as string;
+check(opened === `${s.url}/p/beta/`, "recorded browser open is the address of beta on the running port: " + opened);
+const page = await fetch(opened);
+check(page.status === 200, "the project address answers: " + page.status);
+// The empty map of beta has the cards what and how.
+check(existsSync(join(beta, ".werk/log.jsonl")), "beta has a map after it opened: " + second.out);
+const what = werk(beta, ["show", "what"]);
+const how = werk(beta, ["show", "how"]);
+check(what.code === 0 && /card what/.test(what.out) && how.code === 0 && /card how/.test(how.out), "cards what and how: " + what.out + how.out);
+s.stop();

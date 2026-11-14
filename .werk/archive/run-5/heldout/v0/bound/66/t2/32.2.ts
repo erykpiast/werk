@@ -1,0 +1,10 @@
+import { board, check, finish, planned, project, sections } from "./lib-G.ts";
+const p = project();
+p.seedBoard(planned("v0/01"));
+const r = p.werk("ticket", "move", "v0/01", "done", "--reason", "finished");
+check(r.code === 1 || r.code === 2, "exit 1 or 2, got " + r.code);
+check(/not allowed|refused|column is blocked or ready|cannot|only/i.test(r.err + r.out), "message that the move is not allowed: " + r.out + r.err);
+const l = board(p).out;
+check((sections(l).ready ?? []).some((x) => x.includes("v0/01")), "v0/01 still ready: " + l);
+check(!/set aside/.test(l), "set-aside lines shown: " + l);
+finish();

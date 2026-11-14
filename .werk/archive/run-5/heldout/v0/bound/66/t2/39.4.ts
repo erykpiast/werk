@@ -1,0 +1,13 @@
+import { check, finish, git, project, tmp } from "./lib.ts";
+import { mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+const p = project();
+const d = join(tmp(), "fresh");
+mkdirSync(d);
+git(d, "init", "-q", "-b", "main");
+const r = realpathSync(d);
+const a = p.werk("target", r);
+check(a.code === 0, `accept: ${a.code} ${a.err}`);
+const b = p.werk("target");
+check(b.code === 0 && b.out.trim() === r, `print: ${b.out} ${b.err}`);
+finish();

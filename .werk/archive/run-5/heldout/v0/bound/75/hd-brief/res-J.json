@@ -1,0 +1,63 @@
+[
+ {
+  "id": "39.1",
+  "result": "pass",
+  "detail": "Set a fresh repo (main, one commit) as target: accepted (exit 0); `werk target` with no path printed the repo's real path.",
+  "command": "bun .werk-heldout/hd-39.1.ts"
+ },
+ {
+  "id": "39.2",
+  "result": "pass",
+  "detail": "Sub folder refused (exit 1, 'is not the top of a git repository'); no-path `werk target` still printed the earlier target. Wording differs slightly from 'top folder' but names the same rule.",
+  "command": "bun .werk-heldout/hd-39.2.ts"
+ },
+ {
+  "id": "39.3",
+  "result": "pass",
+  "detail": "Dev-only repo refused with 'has no main line'; a path inside WERK_USER_DIR refused with 'overlaps werk's store'; earlier target still printed.",
+  "command": "bun .werk-heldout/hd-39.3.ts"
+ },
+ {
+  "id": "39.4",
+  "result": "pass",
+  "detail": "Repo with no commit and HEAD naming main accepted; no-path `werk target` printed its path.",
+  "command": "bun .werk-heldout/hd-39.4.ts"
+ },
+ {
+  "id": "39.5",
+  "result": "unbuilt",
+  "owner": "v0/42, v0/45",
+  "detail": "`werk target` with no target prints 'no target repository: name one with `werk target <path>`' (exit 1, passes). But verbs build, run and gate do not exist (exit 2 'unknown verb'), so no refusal naming the target operation can be seen, and no build starts after a target is set. missingTarget() in src/target/rules.ts exists but no verb calls it. Build is v0/42, run is v0/45; no listed ticket owns a gate verb.",
+  "command": "bun .werk-heldout/hd-39.5.ts"
+ },
+ {
+  "id": "51.1",
+  "result": "pass",
+  "detail": "Seeded app/01 as done via board events; change-request build/after-merge/catchable yes succeeded and printed 'recorded as record 1'; --list showed one line: record 1 build miss, found after-merge, catchable yes, with the reason.",
+  "command": "bun .werk-heldout/hd-51.1.ts"
+ },
+ {
+  "id": "51.2",
+  "result": "pass",
+  "detail": "Build miss without --catchable exited 2 with 'a build miss needs --catchable yes or no'; plan miss with --catchable refused with 'a plan miss takes no catchable answer'; list showed no record.",
+  "command": "bun .werk-heldout/hd-51.2.ts"
+ },
+ {
+  "id": "51.3",
+  "result": "pass",
+  "detail": "Correction with --of 1 succeeded ('correction added as record 2'); list showed record 1 original build miss, record 2 correction of record 1, class in force plan miss; --of 2 refused 'a correction of a correction is not allowed'; list unchanged with two records.",
+  "command": "bun .werk-heldout/hd-51.3.ts"
+ },
+ {
+  "id": "51.4",
+  "result": "pass",
+  "detail": "Ticket app/02 in ready: request refused with 'app/02 is ready: a change request needs a finished build'; list showed no record.",
+  "command": "bun .werk-heldout/hd-51.4.ts"
+ },
+ {
+  "id": "51.5",
+  "result": "pass",
+  "detail": "app/01 and app/03 done; app/01 has a build miss; app/03 plan miss succeeded as its record 1; each list shows only its own record.",
+  "command": "bun .werk-heldout/hd-51.5.ts"
+ }
+]

@@ -1,0 +1,12 @@
+import { check, finish, need, project } from "./t-lib.ts";
+const p = project();
+need(p.werk("add", "p", "--title", "Title P", "--body", "Charge per seat.").code === 0, "add p");
+need(p.werk("accept", "p", "--actor", "you").code === 0, "accept p");
+const ops = JSON.stringify([{ tag: "elaborated", old: "Charge per user.", new: "Charge per active seat." }]);
+const pr = p.werk("propose", "p", "--ops", ops);
+need(pr.code === 0, `propose p: ${pr.code} ${pr.err}${pr.out}`);
+const shown = p.show("p");
+check(shown.includes("[-Charge per seat.-]"), `the real block is removed in [- -]:\n${shown}`);
+check(shown.includes("{+Charge per active seat.+}"), `the new text is added in {+ +}:\n${shown}`);
+check(!shown.includes("Charge per {+active +}seat") && !shown.includes("Charge per [-"), `the new text is not shown as an elaboration of the real block:\n${shown}`);
+finish();

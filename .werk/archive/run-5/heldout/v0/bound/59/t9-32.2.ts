@@ -1,0 +1,11 @@
+import { done, ok, project, werk } from "./t9-lib.ts";
+import { planned, section, seedBoard } from "./t9-f-lib.ts";
+const p = project();
+seedBoard(p, [planned("v0/01")]);
+const r = werk(p, ["ticket", "move", "v0/01", "done", "--reason", "finished"]);
+ok(r.code === 1 || r.code === 2, `exit code is 1 or 2, got ${r.code}`);
+ok(/not allowed|refused|blocked or ready/i.test(r.all), `a message says the move is not allowed: ${r.all}`);
+const l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "ready").some((x) => x.includes("v0/01")), `v0/01 still under ready: ${l}`);
+ok(!/set aside/i.test(l), `no set-aside lines: ${l}`);
+done();

@@ -1,0 +1,16 @@
+import { done, ok, project, run, show, werk } from "./r-lib.ts";
+const p = project();
+run(p, ["add", "c", "--title", "T", "--body", "b", "--parent", "what"]);
+const m = ["--form", "metric", "--source", "analytics", "--metric", "signups", "--window", "30d", "--min-sample", "100"];
+const r = werk(p, ["kill", "c", ...m]);
+ok(r.code !== 0 && /threshold/.test(r.all), "metric without threshold refused, names threshold: " + r.all);
+ok(!/kill criteri/.test(show(p, "c").out), "show lists no kill criterion: " + show(p, "c").out);
+run(p, ["kill", "c", "--form", "manual", "--text", "Author runs a pricing test with ten customers"]);
+run(p, ["kill", "c", ...m, "--threshold", "50"]);
+const st = werk(p, ["kill-state", "c", "2", "fired"]);
+ok(st.code === 0, "kill-state records fired: " + st.all.slice(0, 120));
+const out = show(p, "c").out;
+ok(/1\..*manual.*Author runs a pricing test with ten customers/.test(out), "criterion 1 is the manual test: " + out);
+ok(/2\..*metric/.test(out), "criterion 2 is the metric: " + out);
+ok(/2\..*fired/.test(out), "criterion 2 shows state fired: " + out);
+done();

@@ -1,0 +1,7 @@
+{
+  "05.1": "cd .werk-heldout && bun test ticket-place.test.ts -t '05\\.1 '",
+  "05.2": "cd .werk-heldout && bun test ticket-place.test.ts -t '05\\.2 '",
+  "05.3": "cd .werk-heldout && bun test ticket-place.test.ts -t '05\\.3 '",
+  "05.4": "cd .werk-heldout && bun test ticket-place.test.ts -t '05\\.4 '",
+  "05.5": "cd .werk-heldout && bun test ticket-place.test.ts -t '05\\.5 '"
+}

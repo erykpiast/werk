@@ -1,0 +1,17 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { done, seed } from "./hd-lib-J.ts";
+const p = project();
+seed(p, done("app/01"));
+const why = "the link expires after 1 minute, the card says 15";
+const a = p.werk("change-request", "app/01", "--class", "build", "--found", "after-merge", "--catchable", "yes", "--why", why);
+need(a.code === 0, `command succeeds: code ${a.code} ${a.all}`);
+check(/record 1/.test(a.all) && /app\/01/.test(a.all), `says one record added for app/01: ${a.all}`);
+const l = p.werk("change-request", "app/01", "--list");
+check(l.code === 0, `list ok: ${l.all}`);
+const lines = l.out.trim().split("\n");
+check(lines.length === 1, `list shows exactly one record: ${l.out}`);
+check(/^1 /.test(lines[0] ?? "") && /build miss/.test(l.out), `record 1 is a build miss: ${l.out}`);
+check(/after-merge|after merge/.test(l.out), `found after merge: ${l.out}`);
+check(/catchable yes/.test(l.out), `a check could have caught it: ${l.out}`);
+check(l.out.includes(why), `has the reason: ${l.out}`);
+finish();

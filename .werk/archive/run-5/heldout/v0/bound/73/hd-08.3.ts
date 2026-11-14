@@ -1,0 +1,22 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+const p = project();
+p.decided("root");
+p.card("c", ["--parent", "root", "--who", "you"]);
+need(p.werk("kill", "c", "--form", "revisit").code === 0, "kill revisit");
+const r = p.werk("status", "c", "decided");
+check(r.code !== 0, `first status refused: ${r.all}`);
+check(/option MISSING/.test(r.all), "option fact listed missing");
+check(/fix: .*--unchallenged|fix: .*alternative_to/.test(r.all), `option fix printed: ${r.all}`);
+// state that no option was weighed, with no reason
+const bare = p.werk("edit", "c", "--unchallenged");
+check(bare.code !== 0, `bare waiver refused, saw ${bare.code}: ${bare.all}`);
+const s1 = p.show("c");
+check(!/unchallenged|no option was weighed|waiver/i.test(s1), `card has no waiver: ${s1}`);
+const reason = "Only one vendor supports this region";
+const ok = p.werk("edit", "c", "--unchallenged", reason);
+check(ok.code === 0, `waiver with reason accepted: ${ok.all}`);
+const s = p.werk("status", "c", "decided");
+check(s.code === 0, `status exits 0, saw ${s.code}: ${s.all}`);
+const sh = p.show("c");
+check(sh.includes(reason), `show prints the reason: ${sh}`);
+finish();

@@ -1,0 +1,17 @@
+{
+	"15.5": "bun .werk-heldout/fb-15.5.ts",
+	"16.1": "bunx playwright test .werk-heldout/fb-16.1.e2e.ts --output .werk-heldout/test-results-fb",
+	"16.3": "bunx playwright test .werk-heldout/fb-16.3.e2e.ts --output .werk-heldout/test-results-fb",
+	"16.4": "bunx playwright test .werk-heldout/fb-16.4.e2e.ts --output .werk-heldout/test-results-fb",
+	"16.5": "bunx playwright test .werk-heldout/fb-16.5.e2e.ts --output .werk-heldout/test-results-fb",
+	"18.1": "bunx playwright test .werk-heldout/fb-18.1.e2e.ts --output .werk-heldout/test-results-fb",
+	"18.2": "bunx playwright test .werk-heldout/fb-18.2.e2e.ts --output .werk-heldout/test-results-fb",
+	"18.3": "bunx playwright test .werk-heldout/fb-18.3.e2e.ts --output .werk-heldout/test-results-fb",
+	"18.4": "bunx playwright test .werk-heldout/fb-18.4.e2e.ts --output .werk-heldout/test-results-fb",
+	"18.5": "bunx playwright test .werk-heldout/fb-18.5.e2e.ts --output .werk-heldout/test-results-fb",
+	"35.1": "bun .werk-heldout/fb-35.1.ts",
+	"35.2": "bun .werk-heldout/fb-35.2.ts",
+	"35.3": "bun .werk-heldout/fb-35.3.ts",
+	"35.4": "bun .werk-heldout/fb-35.4.ts",
+	"39.5": "bun .werk-heldout/fb-39.5.ts"
+}

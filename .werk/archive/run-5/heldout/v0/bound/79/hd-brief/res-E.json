@@ -1,0 +1,80 @@
+[
+ {
+  "id": "08.1",
+  "result": "fail",
+  "detail": "Status on the bare card exits 1 and lists who, option, kill in order with no basis and fix commands holding the card id; card stays open. After the three printed fixes (edit --who, add option + link, kill) the second status is refused: option MISSING, because the printed fix creates a ghost option that is held until accepted, and no printed command accepts it.",
+  "command": "bun .werk-heldout/hd-08.1.ts"
+ },
+ {
+  "id": "08.2",
+  "result": "pass",
+  "detail": "who me + revisit kill, no option: status exits 0 and show prints [decided].",
+  "command": "bun .werk-heldout/hd-08.2.ts"
+ },
+ {
+  "id": "08.3",
+  "result": "pass",
+  "detail": "Option refusal prints its fix; bare `edit --unchallenged` is refused and show has no waiver; with the reason status exits 0 and show prints the reason.",
+  "command": "bun .werk-heldout/hd-08.3.ts"
+ },
+ {
+  "id": "08.4",
+  "result": "fail",
+  "detail": "Metric kill without threshold is refused naming threshold, show lists none; manual and full metric criteria are recorded in order 1 and 2. No `kill-state` verb exists (unknown verb); the only KillState in src/map/event.ts is \"unmonitored\" (\"v0 watches none\"), so the state fired cannot be recorded. No listed unbuilt ticket owns it.",
+  "command": "bun .werk-heldout/hd-08.4.ts"
+ },
+ {
+  "id": "08.5",
+  "result": "pass",
+  "detail": "Ghost with held depends_on (with reason) and held option link, who you, revisit kill: status exits 0 and show header reads [proposed (ghost, decided)].",
+  "command": "bun .werk-heldout/hd-08.5.ts"
+ },
+ {
+  "id": "09.1",
+  "result": "pass",
+  "detail": "B reads stale with trace from #A, invalidated, today's date, the text and the link reason; C and K show no mark; N shows no stale trace (show prints `mark: waiting`, a computed state, which `werk stale` lists as `waiting N`); deciding N is refused naming A.",
+  "command": "bun .werk-heldout/hd-09.1.ts"
+ },
+ {
+  "id": "09.3",
+  "result": "pass",
+  "detail": "Amend of B marks C stale with trace amended and the sentence; `rederive C --confirm B` is refused naming C -> D with its reason and printing `--confirm B,D`; the printed command clears the mark and `werk stale` prints nothing is marked.",
+  "command": "bun .werk-heldout/hd-09.3.ts"
+ },
+ {
+  "id": "09.4",
+  "result": "pass",
+  "detail": "Fix order, entry fields, failing confirm while B is stale, and the final confirms all work. Setup order note: amending B after `reopen A --reason rejected` is refused (B cannot be amended: waits on A, which is open), so the test amends B first and reopens A second to reach the Given state.",
+  "command": "bun .werk-heldout/hd-09.4.ts"
+ },
+ {
+  "id": "10.1",
+  "result": "pass",
+  "detail": "Accept of the body proposal keeps Q decided, prints the new body with no pending change, marks D stale with trace amended and the sentence, and Q has no mark.",
+  "command": "bun .werk-heldout/hd-10.1.ts"
+ },
+ {
+  "id": "10.2",
+  "result": "pass",
+  "detail": "Propose leaving out the third block exits 1, prints `at risk: Block three.`, no pending change, body unchanged.",
+  "command": "bun .werk-heldout/hd-10.2.ts"
+ },
+ {
+  "id": "10.3",
+  "result": "pass",
+  "detail": "Show prints the first block with [- -] and {+ +}, second block as [-...-], no plain copies of old and new; after discard show is identical to before.",
+  "command": "bun .werk-heldout/hd-10.3.ts"
+ },
+ {
+  "id": "10.4",
+  "result": "fail",
+  "detail": "Propose with a single elaborated op quoting \"Charge per user.\" on the one-block body is refused (exit 1: P has 1 block that no op quotes, at risk: Charge per seat.), so no pending change exists and show shows neither the removal in [- -] nor the addition in {+ +}. The product refuses a proposal whose quote matches no block instead of showing removal plus addition (the block at risk rule in applyProposed).",
+  "command": "bun .werk-heldout/hd-10.4.ts"
+ },
+ {
+  "id": "10.5",
+  "result": "fail",
+  "detail": "`unlink O Q --type alternative_to --actor you` is refused (`Q would lose a fact it had: option MISSING`) and Q keeps O, and accept of a title change on decided card `how` (no kill) is refused naming kill MISSING and keeps the old title and decided. But `remove O --actor you` is accepted (`O is removed`) and leaves decided Q with no option: removal has no lost-facts guard. The no-kill decided card R can only be a top card (how), since the decide check requires a kill criterion.",
+  "command": "bun .werk-heldout/hd-10.5.ts"
+ }
+]

@@ -1,0 +1,11 @@
+import { build, check, finish, flag, project, readyTicket, records, script, sessionLog } from "./hl-lib.ts";
+const p = project();
+readyTicket(p);
+const sc = script(p, { builder: { replies: [[]] } });
+build(p, "t1", sc, { WERK_LOG: p.mapLog, WERK_USER_DIR: p.home });
+const b = records(sc).find((r) => r.role === "builder" && r.kind === "launch");
+check(b, "the build starts the builder");
+check(flag(b?.args, "--model")?.includes("sonnet") && String(flag(b?.args, "--settings")).includes("opus"), `Sonnet with Opus advisor: ${b?.args}`);
+check(b?.env?.WERK_LOG === p.mapLog && b?.env?.WERK_AGENT_ROLE === "builder", `settings and role: ${JSON.stringify(b?.env)}`);
+check(b?.args?.includes("--append-system-prompt"), "werk instructions");
+finish();

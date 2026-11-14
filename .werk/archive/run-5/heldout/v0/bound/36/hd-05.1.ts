@@ -1,0 +1,15 @@
+import { mkdirSync } from "node:fs";
+import { git, check, finish, need, tmp, werkIn } from "./hd-lib.ts";
+const d = tmp("werk-empty-");
+git(d, "init", "-q", "-b", "main");
+const env = { WERK_USER_DIR: tmp("werk-home-") };
+need(werkIn(d, env, "init").code === 0, "init");
+const s = werkIn(d, env, "show");
+check(s.code === 0 && /what/.test(s.out) && /decided/.test(s.out), "show: what decided: " + s.all);
+const h = werkIn(d, env, "show", "how");
+check(h.code === 0 && /how/.test(h.out) && /decided/.test(h.out), "show how: decided: " + h.all);
+const log = (await Bun.file(d + "/.werk/log.jsonl").text()).trim().split("\n").map((l) => JSON.parse(l));
+check(log.length === 2 && log.every((e) => e.type === "rooted") && log.map((e) => e.id).join() === "what,how", "map holds only what and how: " + JSON.stringify(log));
+const all = werkIn(d, env, "find");
+console.log(all.all.slice(0, 300));
+finish();

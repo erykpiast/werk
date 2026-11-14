@@ -1,0 +1,11 @@
+import { ok, done, project } from "./lib.ts";
+import { copyWithTestRoutes, raw, serve, tokenOf } from "./lib-g6.ts";
+const app = copyWithTestRoutes();
+const p = project();
+const s = await serve(app, p.dir, p.u);
+const token = await tokenOf(s.url);
+const bad = await raw(s.port, "POST", "/test/change", { host: "evil.example.com", "x-werk-token": token });
+ok(bad.status === 403, `foreign Host with token: status ${bad.status}`);
+const good = await raw(s.port, "POST", "/test/change", { host: `localhost:${s.port}`, "x-werk-token": token });
+ok(good.status === 200, `Host localhost with token: status ${good.status}`);
+done();

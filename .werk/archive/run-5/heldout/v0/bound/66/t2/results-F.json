@@ -1,0 +1,61 @@
+[
+ {
+  "id": "16.1",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test opens /p/<name>/card/storage and fails at the first check: the body text 'storage-own-body' is not on the page (no card page, no neighbour lists, no marks).",
+  "owner": "v0/19"
+ },
+ {
+  "id": "16.2",
+  "result": "pass",
+  "detail": "Test opens /p/<name>/card/no-such-card on a running server. The server answers 404 with the plain 'not found' text, no heading, title or body of a card. Note: this passes only because no card page route exists yet."
+ },
+ {
+  "id": "16.3",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test with alpha and beta (second `werk serve` hands beta to the same server) fails at the first check: no header card count or search box and no map in the alpha tab.",
+  "owner": "v0/20"
+ },
+ {
+  "id": "16.4",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails at the first check: the tab at the project map does not show card 'First' (no map view).",
+  "owner": "v0/17"
+ },
+ {
+  "id": "16.5",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails: the map page has no header search box (fill times out), so no results or card count can be checked.",
+  "owner": "v0/20"
+ },
+ {
+  "id": "18.1",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails: the written text '[click me](javascript:alert(1))' is not on the card page (no card page).",
+  "owner": "v0/19"
+ },
+ {
+  "id": "18.2",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails: the page has no code boxes (the only 'pre' is the browser's wrapper of the plain-text 404 'not found'); expected 3.",
+  "owner": "v0/19"
+ },
+ {
+  "id": "18.3",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails: no '#map-ghost' link on the card page (no card page).",
+  "owner": "v0/19"
+ },
+ {
+  "id": "18.4",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails: no heading 'About #map-log' on the card page (no card page).",
+  "owner": "v0/19"
+ },
+ {
+  "id": "18.5",
+  "result": "unbuilt",
+  "detail": "The served page is only a placeholder (src/server/page.ts returns a body with the text 'werk'); client/ holds only render libraries, no app. Test fails at the first check: no '#legacy-importer' link on the card page (no card page, so live link flips cannot be tested).",
+  "owner": "v0/19"
+ }
+]

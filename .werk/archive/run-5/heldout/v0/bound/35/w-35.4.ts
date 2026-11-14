@@ -1,0 +1,12 @@
+import { build, buildProject, readSteps } from "./w-lib35.ts";
+import { check } from "./w-lib.ts";
+const d = buildProject("werk-heldout-tool-that-is-not-installed --version");
+build(d);
+const { steps } = readSteps(d);
+const checks = steps.filter((s) => s.kind === "check");
+check(checks.length === 1, "the check runs once, ran " + checks.length);
+const e = checks[0]!.ended!;
+check(e.gate?.kind === "check", "the ended event names the check as the gate: " + JSON.stringify(e));
+check(e.cause === "check_infrastructure", "cause check infrastructure: " + JSON.stringify(e));
+const pass = steps.find((s) => s.kind === "pass");
+check(pass?.ended?.result === "red", "the pass is red: " + JSON.stringify(pass));

@@ -1,0 +1,10 @@
+import { check, finish, project } from "./hd-lib.ts";
+import { planned, seed } from "./hd-lib-J.ts";
+const p = project();
+seed(p, [planned("app/02")]);
+const a = p.werk("change-request", "app/02", "--class", "plan", "--found", "review", "--why", "the card is silent on empty input");
+check(a.code !== 0, `refused: code ${a.code} ${a.all}`);
+check(/app\/02 is ready/.test(a.all) && /not done|needs a finished build/.test(a.all), `message says app/02 is not done: ${a.all}`);
+const l = p.werk("change-request", "app/02", "--list");
+check(!/ miss/.test(l.out), `list shows no record: ${l.all}`);
+finish();

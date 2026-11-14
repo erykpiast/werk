@@ -1,0 +1,13 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { check, finish, project, repo, tmp } from "./lib.ts";
+const p = project();
+const r = repo(tmp(), "target");
+mkdirSync(join(r, "sub"));
+check(p.werk("target", r).code === 0, "set target");
+const a = p.werk("target", join(r, "sub"));
+check(a.code !== 0, "sub folder refused");
+check(/not the top/.test(a.out + a.err) && /repository/.test(a.out + a.err), `message: ${a.out}${a.err}`);
+const b = p.werk("target");
+check(b.code === 0 && b.out.trim() === r, `still earlier: ${b.out} ${b.err}`);
+finish();

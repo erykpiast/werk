@@ -1,0 +1,13 @@
+import { check, finish, need, project } from "./hd-lib.ts";
+import { done, seed } from "./hd-lib-J.ts";
+const p = project();
+seed(p, done("app/01"));
+const a = p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row");
+check(a.code === 2, `exit code 2: got ${a.code} ${a.all}`);
+check(/--catchable/.test(a.all) && /build miss/.test(a.all), `message says a build miss needs --catchable: ${a.all}`);
+const b = p.werk("change-request", "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show");
+check(b.code !== 0, `plan miss with catchable refused: code ${b.code} ${b.all}`);
+check(/plan miss takes no catchable/i.test(b.all), `message says a plan miss takes no --catchable: ${b.all}`);
+const l = p.werk("change-request", "app/01", "--list");
+check(!/ miss/.test(l.all) && !/^1 /m.test(l.out), `list shows no record: ${l.all}`);
+finish();

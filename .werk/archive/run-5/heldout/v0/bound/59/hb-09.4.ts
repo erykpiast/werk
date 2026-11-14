@@ -1,0 +1,24 @@
+import { check, finish, need, project } from "./hb-lib.ts";
+import { amend, decided } from "./hb-rev.ts";
+
+const p = project();
+decided(p, "a");
+decided(p, "b", "a");
+decided(p, "c", "b");
+need(p.werk("reopen", "a", "--reason", "rejected", "--why", "Nobody wants it").code === 0, "reopen a as rejected");
+const m = amend(p, "b", "A new sentence for b");
+need(m.ok, `amend b and accept it: ${m.why}`);
+const l = p.werk("stale").out;
+const ib = l.search(/^stale b\b/m);
+const ic = l.search(/^stale c\b/m);
+check(ib >= 0 && ic >= 0 && ib < ic, `b is listed before c:\n${l}`);
+check(/stale b {2}Title of b\n {2}from #a, rejected, \d{4}-\d{2}-\d{2}/.test(l), `an entry shows kind, id, title, origin, reason, date:\n${l}`);
+const r = p.werk("rederive", "c", "--confirm", "b");
+check(r.code !== 0, `the confirm fails while b is stale: ${r.out}${r.err}`);
+check(/STALE/.test(p.show("c")), "c keeps its stale mark");
+check(p.werk("status", "a", "decided").code === 0, "decide a again");
+check(p.werk("rederive", "b", "--confirm", "a").code === 0, "confirm b with a");
+check(p.werk("rederive", "c", "--confirm", "b").code === 0, "confirm c with b");
+const z = p.werk("stale").out;
+check(/nothing is marked/.test(z), `stale says nothing is marked:\n${z}`);
+finish();

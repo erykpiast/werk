@@ -1,0 +1,18 @@
+import { accept, add, check, logLines, project, show, werk } from "./z-lib.ts";
+const d = project();
+add(d, "a");
+add(d, "a1", [], "a");
+add(d, "b");
+add(d, "b1", [], "b");
+for (const id of ["a1", "b1"]) accept(d, id);
+const before = logLines(d).length;
+const r = werk(d, ["link", "a1", "b1", "--type", "depends_on"]);
+check(r.code === 1 && /depends_on link needs a why/.test(r.out), "no why refused: " + r.out);
+check(logLines(d).length === before, "log grew");
+const w1 = "A1 places its labels on the grid that B1 defines.";
+const w2 = "A1 reuses the grid spacing that B1 defines.";
+check(werk(d, ["link", "a1", "b1", "--type", "depends_on", "--why", w1]).code === 0, "first link");
+check(werk(d, ["link", "a1", "b1", "--type", "depends_on", "--why", w2]).code === 0, "second link");
+const s = show(d, "a1");
+check(s.includes("depends_on -> b1") && s.includes(w2), "shows new reason: " + s);
+check(!s.includes(w1), "old reason still shown: " + s);

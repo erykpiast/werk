@@ -1,0 +1,22 @@
+import { addVerb, cliCopy, runCli } from "./t9-lib04.ts";
+import { done, must, ok, project } from "./t9-lib.ts";
+
+const d = cliCopy();
+const p = project();
+addVerb(d, "show.ts", `registerVerb({ name: "show", summary: "Show it", flags: { deep: { kind: "bool" } }, run: () => 0 });`);
+addVerb(d, "note.ts", `registerVerb({ name: "note", summary: "Note it", flags: { first: { kind: "text" } }, run: () => 0 });`);
+const bare = runCli(d, p.dir, []);
+must(bare.code === 0, `werk with no verb exits 0, got ${bare.code}: ${bare.all}`);
+ok(/werk show[^\n]*--deep/.test(bare.all), `list shows show with its flag: ${bare.all}`);
+ok(/werk note[^\n]*--first/.test(bare.all), `list shows note with its flag: ${bare.all}`);
+const help = runCli(d, p.dir, ["--help"]);
+ok(help.all === bare.all, "help flag gives the same list");
+addVerb(d, "tally.ts", `registerVerb({ name: "tally", summary: "Tally", flags: { sum: { kind: "text" } }, run: () => 0 });`);
+const t = runCli(d, p.dir, []);
+ok(/werk tally[^\n]*--sum/.test(t.all), `list also shows tally with its flag: ${t.all}`);
+addVerb(d, "note2.ts", `registerVerb({ name: "note", summary: "Note again", flags: { second: { kind: "text" } }, run: () => 0 });`);
+const n = runCli(d, p.dir, []);
+const lines = n.out.split("\n").filter((l) => /^werk note /.test(l));
+ok(lines.length === 1, `note listed once, got ${lines.length}: ${n.all}`);
+ok(lines[0]?.includes("--second") === true && !lines[0]?.includes("--first"), `note has the flag of the second registration: ${lines[0]}`);
+done();

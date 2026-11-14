@@ -1,0 +1,10 @@
+import { check, doneTicket, finish, project } from "./bind-lib.ts";
+const p = project();
+doneTicket(p, "app/01");
+const a = p.werk("change-request", "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row");
+check(a.code === 2 && /--catchable/.test(a.err), `build miss without catchable exits 2 and names --catchable: ${a.code} ${a.err}`);
+const b = p.werk("change-request", "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show");
+check(b.code !== 0 && /plan miss takes no/.test(b.err), `plan miss with catchable refused: ${b.code} ${b.err}`);
+const l = p.werk("change-request", "app/01", "--list").out;
+check(/no change requests/.test(l) && !/miss/.test(l), `the list shows no record: ${l}`);
+finish();

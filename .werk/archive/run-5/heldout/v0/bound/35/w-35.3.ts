@@ -1,0 +1,17 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, buildProject, readSteps } from "./w-lib35.ts";
+import { check } from "./w-lib.ts";
+const d = buildProject("true");
+build(d);
+const { steps } = readSteps(d);
+const session = steps.find((s) => s.kind === "session" && s.ended);
+check(!!session?.ended?.file && existsSync(join(d, ".werk", session.ended.file)), "the session's ended event names an existing transcript file");
+check(readFileSync(join(d, ".werk", session!.ended!.file!), "utf8").length > 0, "transcript is not empty");
+const chk = steps.find((s) => s.kind === "check" && s.ended);
+const e = chk?.ended;
+check(!!e?.file && existsSync(join(d, ".werk", e.file)), "the check's ended event names the output file");
+check(typeof e?.exitCode === "number" && typeof e?.wallMs === "number", "the check event shows exit code and time");
+const raw = readFileSync(join(d, ".werk/pipeline.jsonl"), "utf8");
+const line = raw.split("\n").find((l) => l.includes('"ended"') && l.includes(chk!.step))!;
+check(!/stdout|output"/.test(Object.keys(JSON.parse(line)).join()), "the check event holds no output: " + line);

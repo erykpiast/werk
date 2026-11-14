@@ -1,0 +1,6 @@
+{
+  "31.1": "CI=true bun test --cwd .werk-heldout ./build31.test.ts -t '31 31.1$'",
+  "31.2": "CI=true bun test --cwd .werk-heldout ./build31.test.ts -t '31 31.2$'",
+  "31.3": "CI=true bun test --cwd .werk-heldout ./build31.test.ts -t '31 31.3$'",
+  "31.4": "CI=true bun test --cwd .werk-heldout ./build31.test.ts -t '31 31.4$'"
+}

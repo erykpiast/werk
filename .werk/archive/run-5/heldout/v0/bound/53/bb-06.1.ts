@@ -1,0 +1,16 @@
+import { accept, add, all, check, finish, lines, project, real, run } from "./bb-C-lib.ts";
+const p = project();
+real(p, "a"); real(p, "a1", ["--parent", "a"]); real(p, "b"); real(p, "b1", ["--parent", "b"]);
+const before = lines(p);
+const r = p.werk("link", "a1", "b1", "--type", "depends_on");
+check(r.code === 1 && /depends_on link needs a why/.test(all(r)), `no why refused: ${all(r)}`);
+check(lines(p) === before, "log has a new event");
+const w1 = "A1 places its labels on the grid that B1 defines.";
+const w2 = "A1 reuses the grid spacing that B1 defines.";
+run(p, "link", "a1", "b1", "--type", "depends_on", "--why", w1);
+run(p, "link", "a1", "b1", "--type", "depends_on", "--why", w2);
+const s = p.show("a1");
+check(/depends_on -> b1/.test(s) && s.includes(w2), `show lists b1 with new reason: ${s}`);
+check(!s.includes(w1), `first reason still shown: ${s}`);
+check((s.match(/depends_on -> b1/g) ?? []).length === 1, "b1 listed once");
+finish();

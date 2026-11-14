@@ -1,0 +1,13 @@
+import { done, ok, planned, project, seedBoard, section, werk } from "./lib-g5.ts";
+const p = project();
+seedBoard(p, [planned("v0/01"), planned("v0/02")]);
+let r = werk(p, ["ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key"]);
+ok(r.code === 0 && r.out.trim().split("\n").length === 1 && /v0\/01 is in blocked/.test(r.out), "one line says v0/01 is in blocked: " + r.all);
+let l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "blocked").some((x) => x.includes("v0/01") && x.includes("waits for the API key")), "v0/01 under blocked with the reason: " + l);
+ok(section(l, "ready").some((x) => x.includes("v0/02")), "v0/02 under ready: " + l);
+r = werk(p, ["ticket", "move", "v0/01", "ready", "--reason", ""]);
+ok(r.code !== 0 && /reason/.test(r.all), "empty reason refused: " + r.code + " " + r.all);
+l = werk(p, ["ticket", "list"]).out;
+ok(section(l, "blocked").some((x) => x.includes("v0/01")), "v0/01 still under blocked: " + l);
+done();

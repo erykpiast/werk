@@ -1,0 +1,12 @@
+import { build, check, finish, flag, project, readyTicket, records, script, sessionLog } from "./hl-lib.ts";
+const p = project();
+readyTicket(p);
+const sc = script(p, { builder: { replies: [[]] }, grader: { replies: [[]] } });
+build(p, "t1", sc);
+const g = records(sc).find((r) => r.role === "grader" && r.kind === "launch");
+check(g, "the build starts the grader");
+check(flag(g?.args, "--model")?.includes("opus"), `Opus model: ${g?.args}`);
+check(flag(g?.args, "--allowedTools") === "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)", `read tools only: ${flag(g?.args, "--allowedTools")}`);
+check(g?.env?.WERK_AGENT_ROLE === "grader", "role in the launch environment");
+check(!JSON.stringify(records(sc).find((r) => r.role === "grader" && r.kind === "message")).includes("grader"), "role not in the prompt");
+finish();

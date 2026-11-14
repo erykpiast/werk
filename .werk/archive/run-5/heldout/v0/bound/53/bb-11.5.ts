@@ -1,0 +1,20 @@
+import { readFileSync } from "node:fs";
+import { check, finish, need, project } from "./bb-D-lib.ts";
+
+const p = project();
+p.card("p");
+p.card("c", ["--parent", "p"]);
+p.card("c1", ["--parent", "c"]);
+const log = () => readFileSync(p.mapLog, "utf8");
+const before = log();
+const top = p.run("remove", "what", "--actor", "you");
+check(top.code !== 0 && /cannot be removed/.test(top.all), `remove what refused with rule:\n${top.all}`);
+check(log() === before, "map unchanged");
+need(p.run("remove", "p", "--actor", "you").code === 0, "remove P");
+const r = p.run("restore", "c");
+check(r.code !== 0 && /restore p/.test(r.all), `restore C refused, names P:\n${r.all}`);
+check(p.run("show", "c").code !== 0 && p.run("show", "c1").code !== 0, "C and C1 still out");
+const back = p.run("restore", "p");
+check(back.code === 0, `restore P: ${back.all}`);
+check(p.run("show", "p").code === 0 && p.run("show", "c").code === 0 && p.run("show", "c1").code === 0, "P, C, C1 back");
+finish();

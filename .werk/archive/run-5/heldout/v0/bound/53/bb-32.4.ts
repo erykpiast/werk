@@ -1,0 +1,15 @@
+import { check, finish, plannedTicket, project, sections } from "./bb-G-lib.ts";
+const p = project();
+plannedTicket(p, "v0/02");
+plannedTicket(p, "werk/02");
+check(p.werk("ticket", "archive", "v0/02").code === 0, "archive v0/02");
+check(p.werk("ticket", "archive", "werk/02").code === 0, "archive werk/02");
+const r = p.werk("ticket", "restore", "02");
+check(r.code !== 0 && /more than one|fits [2-9]\d* archived tickets/i.test(r.err + r.out), `refused, number fits more than one: ${r.code} ${r.out}${r.err}`);
+let s = sections(p.werk("ticket", "list").out);
+check((s.archived ?? []).length === 2, `both still archived: ${JSON.stringify(s)}`);
+const r2 = p.werk("ticket", "restore", "werk/02");
+check(r2.code === 0 && r2.out.trim() === "werk/02 is in ready", `werk/02 is in ready: ${r2.out}${r2.err}`);
+s = sections(p.werk("ticket", "list").out);
+check((s.archived ?? []).length === 1 && s.archived![0]!.startsWith("v0/02"), `v0/02 still archived: ${JSON.stringify(s)}`);
+finish();

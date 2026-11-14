@@ -1,0 +1,14 @@
+import { check, finish, plannedTicket, project, sections } from "./bind-lib.ts";
+const p = project();
+plannedTicket(p, "v0/01");
+plannedTicket(p, "v0/02");
+const m = p.werk("ticket", "move", "v0/01", "blocked", "--reason", "waits for the API key");
+check(m.code === 0 && m.out.trim() === "v0/01 is in blocked", `one line says v0/01 is in blocked: ${m.code} ${m.out}${m.err}`);
+let s = sections(p.werk("ticket", "list").out);
+check((s.blocked ?? []).some((r) => r.startsWith("v0/01") && r.includes("waits for the API key")), `v0/01 under blocked with the reason: ${JSON.stringify(s)}`);
+check((s.ready ?? []).some((r) => r.startsWith("v0/02")), "v0/02 under ready");
+const bad = p.werk("ticket", "move", "v0/01", "ready", "--reason", "");
+check(bad.code !== 0 && /reason/.test(bad.err), `empty reason refused: ${bad.code} ${bad.err}`);
+s = sections(p.werk("ticket", "list").out);
+check((s.blocked ?? []).some((r) => r.startsWith("v0/01")), "the list still shows v0/01 under blocked");
+finish();

@@ -1,0 +1,25 @@
+import { done, ok, project, run, werk } from "./t9-lib.ts";
+import { chat, ghost, show } from "./t9-libB.ts";
+
+const p = project();
+chat(p, "talk", ["We charge per seat and nothing else."]);
+ghost(p, "c", "what", []);
+run(p, ["quote", "c", "talk", "charge per seat"]);
+run(p, ["add", "churn-study", "--kind", "source", "--title", "Churn study", "--url", "https://example.com/c"]);
+run(p, ["link", "c", "churn-study", "--type", "supported_by"]);
+run(p, ["add", "s", "--kind", "source", "--title", "Pricing survey", "--url", "https://example.com/s"]);
+run(p, ["link", "c", "s", "--type", "supported_by"]);
+ghost(p, "d", "what");
+run(p, ["link", "d", "s", "--type", "supported_by"]);
+const isGhost = (id: string) => /ghost/.test(show(p, id).split("\n")[0] ?? "");
+ok(show(p, "c").includes("c:ex1"), `c holds the excerpt c:ex1:\n${show(p, "c")}`);
+const dis = werk(p, ["discard", "c", "--actor", "you"]);
+ok(dis.code === 0, `discard succeeds: ${dis.all}`);
+for (const id of ["c", "c:ex1", "churn-study"]) ok(werk(p, ["show", id]).code !== 0, `${id} left the map`);
+ok(werk(p, ["show", "s"]).code === 0 && isGhost("s"), "s is still in the map as a ghost");
+ok(isGhost("d") && /supported_by -> s/.test(show(p, "d")), `d is still a ghost and cites s:\n${show(p, "d")}`);
+const acc = werk(p, ["accept", "d", "--actor", "you"]);
+ok(acc.code === 0, `accept d succeeds: ${acc.all}`);
+ok(!isGhost("d") && !isGhost("s"), "d and s are real");
+ok(/supported_by -> s(?! \[held\])/.test(show(p, "d")), `d shows s as its proof:\n${show(p, "d")}`);
+done();

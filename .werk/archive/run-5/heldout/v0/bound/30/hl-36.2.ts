@@ -1,0 +1,10 @@
+import { build, check, finish, flag, project, readyTicket, records, script, sessionLog } from "./hl-lib.ts";
+const p = project();
+readyTicket(p);
+const sc = script(p, { builder: { replies: [[]] }, grader: { replies: [[]] }, "reviewer-security": { replies: [[{ event: { type: "assistant", text: "FINDING: sql injection" } }]] }, "reviewer-design": { replies: [[]] } });
+build(p, "t1", sc);
+const rs = records(sc).filter((r) => r.kind === "launch" && r.role.startsWith("reviewer-"));
+check(rs.length > 0, "the build starts reviewers");
+for (const r of rs) check(flag(r.args, "--model")?.includes("sonnet") && flag(r.args, "--allowedTools")?.startsWith("Read,Grep,Glob"), `sonnet and read tools: ${r.role} ${r.args}`);
+check(rs.some((r) => r.role === "reviewer-security") && rs.some((r) => r.role === "reviewer-design"), "roles name their areas");
+finish();

@@ -1,0 +1,10 @@
+import { doneTicket, done, ok, project, seedBoard, werk } from "./q-lib.ts";
+const p = project();
+seedBoard(p, doneTicket("app/01"));
+let r = werk(p, ["change-request", "app/01", "--class", "build", "--found", "review", "--why", "the export drops the last row"]);
+ok(r.code === 2 && /needs --catchable|--catchable/.test(r.err), "a build miss without catchable exits 2 and names --catchable: " + r.code + " " + r.all);
+r = werk(p, ["change-request", "app/01", "--class", "plan", "--found", "review", "--catchable", "no", "--why", "the card never said which currency to show"]);
+ok(r.code !== 0 && /plan miss takes no .?catchable/.test(r.all), "a plan miss with catchable is refused with a message: " + r.code + " " + r.all);
+const l = werk(p, ["change-request", "app/01", "--list"]);
+ok(/no change requests/.test(l.out) && !/miss/.test(l.out), "the list shows no record: " + l.all);
+done();

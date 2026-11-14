@@ -1,0 +1,20 @@
+{
+ "07.2": "bun .werk-heldout/hd-07.2.ts",
+ "13.1": "bun .werk-heldout/hs-13.1.ts",
+ "13.2": "bun .werk-heldout/hs-13.2.ts",
+ "13.3": "bun .werk-heldout/hs-13.3.ts",
+ "13.4": "bun .werk-heldout/hs-13.4.ts",
+ "13.5": "bun .werk-heldout/hs-13.5.ts",
+ "15.1": "bun .werk-heldout/hs-15.1.ts",
+ "15.5": "bun .werk-heldout/hs-15.5.ts",
+ "35.1": "bun .werk-heldout/hs-35.1.ts",
+ "35.2": "bun .werk-heldout/hs-35.2.ts",
+ "35.3": "bun .werk-heldout/hs-35.3.ts",
+ "35.4": "bun .werk-heldout/hs-35.4.ts",
+ "39.5": "bun .werk-heldout/hs-39.5.ts",
+ "18.1": "bunx playwright test .werk-heldout/hs-18.1.e2e.ts --output \"$(mktemp -d)\"",
+ "18.2": "bunx playwright test .werk-heldout/hs-18.2.e2e.ts --output \"$(mktemp -d)\"",
+ "18.3": "bunx playwright test .werk-heldout/hs-18.3.e2e.ts --output \"$(mktemp -d)\"",
+ "18.4": "bunx playwright test .werk-heldout/hs-18.4.e2e.ts --output \"$(mktemp -d)\"",
+ "18.5": "bunx playwright test .werk-heldout/hs-18.5.e2e.ts --output \"$(mktemp -d)\""
+}
