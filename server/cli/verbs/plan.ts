@@ -1,8 +1,9 @@
-// Plans a decided subtree: checks the run guard and the scope, runs the spec writer and proposes its
-// answers. See #agents-cli-plan, #plan-stage and #build-run-guard. Every stop exits 2.
+// Plans a decided subtree: checks the run guard and the scope, runs the spec writer and the ticket writer,
+// proposes their answers and places the tickets. See #agents-cli-plan, #plan-stage and #build-run-guard. Exit 0 when every check passes, 1 when a check fails, 2 when the plan stops.
 import { openBoard } from "../../board/store";
 import { runGuard } from "../../pipeline/run-guard";
 import { runSpecStage, Stop } from "../../plan/spec-stage";
+import { runTicketStage } from "../../plan/ticket-stage";
 import { Refused, register } from "../registry";
 
 const DEFAULT_TIMEOUT = 600;
@@ -18,7 +19,7 @@ function seconds(text: string | undefined, fallback: number): number | undefined
 register({
   verb: "plan",
   summary:
-    "Plan a decided subtree: check its scope, run the spec writer and propose its answers as ghost cards; --timeout caps a writer's seconds (600), --silence its seconds without output (60); exit 2 when the plan stops",
+    "Plan a decided subtree: check its scope, run the spec writer and the ticket writer, propose their answers as ghost cards and place the tickets on the board; --timeout caps a writer's seconds (600), --silence its seconds without output (60); exit 1 when a check fails, 2 when the plan stops",
   positionals: [{ name: "subtree", kind: "id" }],
   flags: [
     { name: "timeout", kind: "text" },
@@ -39,12 +40,29 @@ register({
       return 2;
     }
     try {
-      await runSpecStage({ subtree, map: ctx.map, board, timeout, silence, say: io.out });
+      const spec = await runSpecStage({
+        subtree,
+        map: ctx.map,
+        board,
+        timeout,
+        silence,
+        say: io.out,
+      });
+      const tickets = await runTicketStage({
+        subtree,
+        map: ctx.map,
+        scope: spec.scope,
+        spec: spec.spec,
+        timeout,
+        silence,
+        say: io.out,
+      });
+      for (const line of [...tickets.failures, ...tickets.report]) io.out(line);
+      return tickets.failures.length === 0 ? 0 : 1;
     } catch (error) {
       if (!(error instanceof Stop)) throw error;
       io.err(error.message);
       return 2;
     }
-    return 0;
   },
 });

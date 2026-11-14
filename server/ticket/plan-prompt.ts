@@ -59,6 +59,8 @@ export type TicketPromptInput = Common & {
   problems?: string[];
   /** The make targets that a ticket may name as checks. */
   checks: string[];
+  /** The path of the list of tickets that the writer dropped, each with a reason. */
+  droppedFile: string;
 };
 
 const TIER_HEADINGS = {
@@ -142,7 +144,7 @@ const STRUCTURE = [
 export function ticketPrompt(input: TicketPromptInput): string {
   const task = [
     `# Task: write the tickets of the subtree #${input.subtree}`,
-    `Write each ticket as a file in ${input.ticketFolder}. Write the list of answers that no card gives to ${input.answersFile}. Extend the existing tickets in place and write a new ticket only for what they do not cover.`,
+    `Write each ticket as a file in ${input.ticketFolder}. Write the list of answers that no card gives to ${input.answersFile}. Write the list of existing tickets that the writer drops, as a JSON list of objects with ticket (a number) and reason, to ${input.droppedFile}; write [] when none. Extend the existing tickets in place and write a new ticket only for what they do not cover.`,
   ].join("\n\n");
   const sections = common(input, task);
   sections.push(`## Spec\n\n${input.spec}`);

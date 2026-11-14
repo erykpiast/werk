@@ -25,12 +25,50 @@ const SPEC = "## User stories\n\n1. As a person, I want the thing\n";
 const ANSWER = (id: string) => ({ id, title: `Answer ${id}`, why: "it follows", body: "b" });
 
 const edit = (path: string, content: string) => ({ edit: { path, content } });
+const ticket = (over: { cites?: string; blocked?: string; criteria?: string } = {}) =>
+  [
+    "title: A person gets the thing",
+    `cites: ${over.cites ?? "app, base"}`,
+    `blocked_by: ${over.blocked ?? ""}`,
+    "stories: 1",
+    "touches: thing module",
+    "",
+    "## What to build",
+    "",
+    "A person gets the thing.",
+    "",
+    "## Acceptance criteria",
+    "",
+    over.criteria ?? "- [ ] The thing works.",
+    "",
+    "## Checks",
+    "",
+    "- `make test`",
+    "",
+  ].join("\n");
+/** The ticket writer's reply: the given files, an answer list and a dropped list. */
+const tickets = (
+  files: Record<string, string> = { "tickets/01-thing.md": ticket() },
+  dropped: unknown[] | null = [],
+  answers: unknown[] | undefined = [],
+) => ({
+  replies: [
+    [
+      ...Object.entries(files).map(([path, content]) => edit(path, content)),
+      ...(answers === undefined ? [] : [edit("answers.json", JSON.stringify(answers))]),
+      ...(dropped === null ? [] : [edit("dropped.json", JSON.stringify(dropped))]),
+      { event: result },
+    ],
+  ],
+});
 const writer = (
   spec: string | undefined,
   answers: unknown[] | undefined,
   extra: object[] = [],
+  ticketWriter: object = tickets(),
 ) => ({
   roles: {
+    "ticket-writer": ticketWriter,
     "spec-writer": {
       replies: [
         [
@@ -196,6 +234,102 @@ describe("plan", () => {
     const refused = project.run(["plan", "app"]);
     expect(refused.code).toBe(2);
     expect(refused.err).toContain("r-top");
+  });
+
+  const board = async () => (await openBoard(dir())).read().board;
+
+  test("a scripted plan with good tickets puts every ticket on the board and exits 0", async () => {
+    play(
+      writer(SPEC, [], [], tickets({ "tickets/01-a.md": ticket(), "tickets/02-b.md": ticket() })),
+    );
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(0);
+    const held = (await board()).tickets;
+    expect(held.get("app/1")?.column).toBe("ready");
+    expect(held.get("app/2")?.column).toBe("ready");
+  });
+
+  test("each placed ticket records the current version of each card it cites", async () => {
+    play(writer(SPEC, []));
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    const cards = (await board()).tickets.get("app/1")?.cards ?? {};
+    expect(Object.keys(cards).sort()).toEqual(["app", "base"]);
+    expect(cards.app).toBeGreaterThan(0);
+  });
+
+  test("a first-tier card that no ticket cites is reported and the plan exits 1", async () => {
+    play(writer(SPEC, [], [], tickets({ "tickets/01-a.md": ticket({ cites: "app" }) })));
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("#base");
+    expect((await board()).tickets.get("app/1")?.column).toBe("ready");
+  });
+
+  test("an uncited second-tier card is not reported", async () => {
+    (await openStore(dir())).write([...decidedCard("deep"), dependsOn("base", "deep")]);
+    play(writer(SPEC, []));
+    const run = project.run(["plan", "app"]);
+    expect(run.out).not.toContain("#deep");
+    expect(run.code).toBe(0);
+  });
+
+  test("a ticket with no acceptance criterion stays off the board and is reported", async () => {
+    play(
+      writer(
+        SPEC,
+        [],
+        [],
+        tickets({
+          "tickets/01-a.md": ticket(),
+          "tickets/02-b.md": ticket({ criteria: "nothing" }),
+        }),
+      ),
+    );
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("02-b.md");
+    const held = (await board()).tickets;
+    expect(held.has("app/2")).toBe(false);
+    expect(held.get("app/1")?.column).toBe("ready");
+  });
+
+  test("a ticket that names a missing blocker is blocked with the check as its reason", async () => {
+    play(
+      writer(
+        SPEC,
+        [],
+        [],
+        tickets({ "tickets/01-a.md": ticket(), "tickets/02-b.md": ticket({ blocked: "9" }) }),
+      ),
+    );
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(1);
+    const held = (await board()).tickets;
+    expect(held.get("app/2")?.column).toBe("blocked");
+    expect(held.get("app/2")?.reason).toContain("blocked-by");
+    expect(held.get("app/1")?.column).toBe("ready");
+  });
+
+  test("a missing dropped list exits 2 and places nothing", async () => {
+    play(writer(SPEC, [], [], tickets(undefined, null)));
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(2);
+    expect(run.err).toContain("dropped list file is missing");
+    expect((await board()).tickets.size).toBe(0);
+  });
+
+  test("a malformed answer list of the ticket writer exits 2 and places nothing", async () => {
+    play(writer(SPEC, [], [], tickets(undefined, [], [{ id: "x" }])));
+    const run = project.run(["plan", "app"]);
+    expect(run.code).toBe(2);
+    expect((await board()).tickets.size).toBe(0);
+  });
+
+  test("the ticket writer's answers become ghost cards under the root", async () => {
+    play(writer(SPEC, [], [], tickets(undefined, [], [ANSWER("t1")])));
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    const { map } = (await openStore(dir())).read();
+    expect(map.nodes.get("t1")).toMatchObject({ ghost: true, parent: "app" });
   });
 
   test("the help lists the plan verb with its flags", () => {

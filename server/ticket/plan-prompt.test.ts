@@ -70,6 +70,7 @@ describe("ticketPrompt", () => {
     nextNumber: 3,
     mustCite: ["first"],
     checks: ["test", "lint"],
+    droppedFile: "/out/dropped.json",
   };
   test("it lists each existing ticket with its column, archived ones marked, and the next number", () => {
     const text = ticketPrompt(input);
@@ -84,6 +85,7 @@ describe("ticketPrompt", () => {
     expect(text).toContain("- `make test`");
     expect(text).toContain("- #first");
     expect(text).toContain("/out/tickets");
+    expect(text).toContain("/out/dropped.json");
   });
   test("a retry names each problem and a first attempt has no problem section", () => {
     expect(ticketPrompt(input)).not.toContain("Problems of the last attempt");

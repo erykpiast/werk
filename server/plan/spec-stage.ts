@@ -11,7 +11,7 @@ import type { MapStore } from "../map/store";
 import { LOG_FILE } from "../map/store";
 import { cardVersions } from "../ticket/card-version";
 import { type IndexCard, type PromptScopeCard, specPrompt } from "../ticket/plan-prompt";
-import { planScope } from "../ticket/plan-scope";
+import { planScope, type ScopeCard } from "../ticket/plan-scope";
 import { specStories } from "../ticket/spec";
 import { parseAnswers } from "../ticket/writer-lists";
 
@@ -39,7 +39,12 @@ export type SpecStageInput = {
   say: (line: string) => void;
 };
 
-export type SpecStageResult = { spec: string; stories: number[]; proposed: string[] };
+export type SpecStageResult = {
+  spec: string;
+  stories: number[];
+  proposed: string[];
+  scope: ScopeCard[];
+};
 
 /** Reads the end of a writer session: why it did not finish cleanly, or undefined when it did. */
 function failure(
@@ -65,6 +70,70 @@ function failure(
   return undefined;
 }
 
+/** The scope cards in full and the index of the other decided cards, as the writers' prompts take them. */
+export function scopePrompt(
+  map: MapState,
+  scope: ScopeCard[],
+): { promptScope: PromptScopeCard[]; index: IndexCard[] } {
+  const inScope = new Set(scope.map((card) => card.id));
+  const promptScope = scope.map((card) => {
+    const node = map.nodes.get(card.id);
+    return {
+      id: card.id,
+      title: node?.title ?? "",
+      status: node?.status ?? "",
+      why: node?.why ?? "",
+      body: node?.body ?? "",
+      tier: card.tier,
+      built: card.built,
+    };
+  });
+  // An open or proto card is no decision, so the index leaves it out.
+  const index = [...map.nodes.values()]
+    .filter((n) => n.kind === "card" && !n.ghost && n.status === "decided" && !inScope.has(n.id))
+    .map((n) => ({ id: n.id, title: n.title }));
+  return { promptScope, index };
+}
+
+export type WriterRun = {
+  role: "spec-writer" | "ticket-writer";
+  folder: string;
+  prompt: string;
+  subtree: string;
+  mapDir: string;
+  /** The files the writer may write: paths or globs. */
+  writes: string[];
+  timeout: number;
+  silence: number;
+};
+
+/** Runs one writer session in its folder and throws Stop when it did not end cleanly. */
+export async function runWriter(input: WriterRun): Promise<void> {
+  const reply = { seen: false, error: false };
+  const run = await runAgent({
+    role: input.role,
+    cwd: input.folder,
+    prompt: input.prompt,
+    run: planRun(input.subtree),
+    mapDir: input.mapDir,
+    writes: input.writes,
+    silenceMs: input.silence * 1000,
+    capMs: input.timeout * 1000,
+    onLine(line) {
+      try {
+        const event = JSON.parse(line) as { type?: string; is_error?: unknown };
+        if (event.type === "result") {
+          reply.seen = true;
+          reply.error = event.is_error === true;
+        }
+      } catch {}
+    },
+  });
+  const cause = failure(run, reply, input);
+  const name = input.role === "spec-writer" ? "spec writer" : "ticket writer";
+  if (cause !== undefined) throw new Stop(`plan: the ${name} stopped: ${cause}`);
+}
+
 /** Walks the scope, runs the spec writer and proposes its answers. Throws Stop to stop the plan. */
 export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResult> {
   const { subtree, map: store, board, say } = input;
@@ -86,23 +155,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   }
   say(`plan: scope of ${subtree}: ${scope.length} cards, no first-tier card is open`);
 
-  const inScope = new Set(scope.map((card) => card.id));
-  const promptScope: PromptScopeCard[] = scope.map((card) => {
-    const node = map.nodes.get(card.id);
-    return {
-      id: card.id,
-      title: node?.title ?? "",
-      status: node?.status ?? "",
-      why: node?.why ?? "",
-      body: node?.body ?? "",
-      tier: card.tier,
-      built: card.built,
-    };
-  });
-  // An open or proto card is no decision, so the index leaves it out.
-  const index: IndexCard[] = [...map.nodes.values()]
-    .filter((n) => n.kind === "card" && !n.ghost && n.status === "decided" && !inScope.has(n.id))
-    .map((n) => ({ id: n.id, title: n.title }));
+  const { promptScope, index } = scopePrompt(map as MapState, scope);
 
   const folder = planFolder(store.dir, subtree);
   mkdirSync(folder, { recursive: true });
@@ -121,28 +174,16 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   });
 
   say(`plan: spec writer starts in ${folder}`);
-  const reply = { seen: false, error: false };
-  const run = await runAgent({
+  await runWriter({
     role: "spec-writer",
-    cwd: folder,
+    folder,
     prompt,
-    run: planRun(subtree),
+    subtree,
     mapDir: store.dir,
     writes: [specPath, answersPath],
-    silenceMs: input.silence * 1000,
-    capMs: input.timeout * 1000,
-    onLine(line) {
-      try {
-        const event = JSON.parse(line) as { type?: string; is_error?: unknown };
-        if (event.type === "result") {
-          reply.seen = true;
-          reply.error = event.is_error === true;
-        }
-      } catch {}
-    },
+    timeout: input.timeout,
+    silence: input.silence,
   });
-  const cause = failure(run, reply, input);
-  if (cause !== undefined) throw new Stop(`plan: the spec writer stopped: ${cause}`);
 
   const answers = parseAnswers(
     existsSync(answersPath) ? readFileSync(answersPath, "utf8") : undefined,
@@ -168,5 +209,5 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     throw new Stop(`plan: ${(error as Error).message}`);
   }
   say(`plan: ${proposed.length} answers proposed as ghost cards under ${subtree}`);
-  return { spec, stories, proposed };
+  return { spec, stories, proposed, scope };
 }
