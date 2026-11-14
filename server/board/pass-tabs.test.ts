@@ -95,3 +95,66 @@ test("a step that precedes every started pass goes into the first pass", () => {
   );
   expect(tabs.find((t) => t.label === "1 - 1")?.steps).toHaveLength(1);
 });
+
+test("a tab keeps each step's id, end, gate and cause, and its build's id", () => {
+  const tabs = foldPasses(
+    facts({
+      builds: [{ id: "b1", passes: 1 }],
+      records: [{ build: "b1", pass: 1, result: "red" }],
+      steps: [
+        step("b1", "b1-p1-test", "2026-11-09T10:00:00.000Z", {
+          pass: 1,
+          step: "check test",
+          endedAt: "2026-11-09T10:00:05.000Z",
+          result: "red",
+          gate: "test",
+          cause: "code",
+          wallMs: 5000,
+        }),
+      ],
+    }),
+  );
+  expect(tabs[0]?.run).toBe("b1");
+  expect(tabs[0]?.steps).toEqual([
+    {
+      stepId: "b1-p1-test",
+      step: "check test",
+      startedAt: "2026-11-09T10:00:00.000Z",
+      endedAt: "2026-11-09T10:00:05.000Z",
+      result: "red",
+      gate: "test",
+      cause: "code",
+      wallMs: 5000,
+    },
+  ]);
+});
+
+test("a grader step reads its verdict from the pass record", () => {
+  const tabs = foldPasses(
+    facts({
+      builds: [{ id: "b1", passes: 1 }],
+      records: [
+        {
+          build: "b1",
+          pass: 1,
+          result: "red",
+          gate: { kind: "grader", card: "c" },
+          class: "judge",
+          grade: {
+            lines: [{ id: "c", label: "c", score: 1, gap: "no", pass: false }],
+            missing: [],
+            advice: [],
+          },
+        },
+      ],
+      steps: [
+        step("b1", "g1", "2026-11-09T10:00:00.000Z", { pass: 1, step: "grader", result: "ok" }),
+      ],
+    }),
+  );
+  expect(tabs[0]?.steps[0]).toMatchObject({
+    result: "red",
+    gate: "grader on c",
+    cause: "judge",
+  });
+});

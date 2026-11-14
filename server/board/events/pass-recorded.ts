@@ -139,6 +139,8 @@ export const passRecorded: BoardEventType = {
         ? { masked: event.masked as string[] }
         : {}),
       ...(typeof event.hint === "string" ? { hint: event.hint } : {}),
+      ...(event.grade ? { grade: event.grade as BoardGrade } : {}),
+      ...(event.review ? { review: event.review as NonNullable<BoardPass["review"]> } : {}),
       ...(typeof event.at === "string" ? { at: event.at } : {}),
     });
   },

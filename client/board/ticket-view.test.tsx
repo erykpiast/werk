@@ -138,6 +138,7 @@ test("a capped ticket shows a red line with the label, the gate and the card", a
 });
 
 const tab = (build: number, pass: number, state: PassTab["state"]): PassTab => ({
+  run: `b${build}`,
   build,
   pass,
   label: `${build} - ${pass}`,
@@ -182,4 +183,23 @@ test("a ticket that no build started shows the empty look in place of the row", 
   await draw(async () => detail());
   expect(part("passes-empty")).not.toBeNull();
   expect(part("pass-tabs")).toBeNull();
+});
+
+test("a building ticket shows its live log above the tabs, and a ticket that is not building shows none", async () => {
+  await draw(async () =>
+    detail({
+      column: "building",
+      passes: [tab(1, 1, "running")],
+      log: [{ at: "2026-11-09T10:00:00.000Z", text: "Edit a.ts", overseer: false }],
+    }),
+  );
+  const log = part("live-log");
+  expect(log?.textContent).toContain("Edit a.ts");
+  const tabs = part("pass-tabs");
+  expect(
+    (log?.compareDocumentPosition(tabs as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await act(async () => root.render(<div />));
+  await draw(async () => detail({ passes: [tab(1, 1, "passed")] }));
+  expect(part("live-log")).toBeNull();
 });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { defaultTab, type PassState, type PassTab } from "../../server/board/pass-tabs";
 import { Button } from "../ui/button";
+import { type LoadStep, PassBoxes } from "./pass-boxes";
 
 const STATE_CLASS: Record<PassState, string> = {
   running: "border-line-building bg-line-building-bg text-line-building",
@@ -19,7 +20,7 @@ const STATE_WORD: Record<PassState, string> = {
   pending: "not started",
 };
 
-export function PassTabs({ passes }: { passes: PassTab[] }) {
+export function PassTabs({ passes, loadStep }: { passes: PassTab[]; loadStep?: LoadStep }) {
   // The person's pick, by label, so a refresh that redraws the tabs keeps it. A label that is gone falls back.
   const [chosen, setChosen] = useState<string | undefined>();
   if (passes.length === 0) {
@@ -33,32 +34,40 @@ export function PassTabs({ passes }: { passes: PassTab[] }) {
     );
   }
   const selected = passes.some((p) => p.label === chosen) ? chosen : defaultTab(passes);
+  const current = passes.find((p) => p.label === selected);
   return (
-    <div data-part="pass-tabs" role="tablist" className="flex min-w-0 flex-wrap items-center gap-1">
-      {passes.map((tab, index) => {
-        const newBuild = index > 0 && passes[index - 1]?.build !== tab.build;
-        return (
-          <Button
-            key={tab.label}
-            role="tab"
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-part="pass-tab"
-            data-pass={tab.label}
-            data-state={tab.state}
-            aria-selected={tab.label === selected}
-            aria-label={`${tab.label}, ${STATE_WORD[tab.state]}`}
-            title={STATE_WORD[tab.state]}
-            onClick={() => setChosen(tab.label)}
-            className={`border tabular-nums ${STATE_CLASS[tab.state]} ${
-              newBuild ? "ml-3" : ""
-            } ${tab.label === selected ? "ring-2 ring-ring" : ""}`}
-          >
-            {tab.label}
-          </Button>
-        );
-      })}
+    <div className="grid min-w-0 gap-2">
+      <div
+        data-part="pass-tabs"
+        role="tablist"
+        className="flex min-w-0 flex-wrap items-center gap-1"
+      >
+        {passes.map((tab, index) => {
+          const newBuild = index > 0 && passes[index - 1]?.build !== tab.build;
+          return (
+            <Button
+              key={tab.label}
+              role="tab"
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-part="pass-tab"
+              data-pass={tab.label}
+              data-state={tab.state}
+              aria-selected={tab.label === selected}
+              aria-label={`${tab.label}, ${STATE_WORD[tab.state]}`}
+              title={STATE_WORD[tab.state]}
+              onClick={() => setChosen(tab.label)}
+              className={`border tabular-nums ${STATE_CLASS[tab.state]} ${
+                newBuild ? "ml-3" : ""
+              } ${tab.label === selected ? "ring-2 ring-ring" : ""}`}
+            >
+              {tab.label}
+            </Button>
+          );
+        })}
+      </div>
+      {current ? <PassBoxes tab={current} passes={passes} loadStep={loadStep} /> : null}
     </div>
   );
 }

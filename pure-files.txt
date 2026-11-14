@@ -156,3 +156,6 @@ server/board/events/plan-ended.ts
 server/board/status-line.ts
 server/board/pass-tabs.ts
 server/board/plan-detail.ts
+server/board/pass-boxes.ts
+server/board/step-outcome.ts
+server/board/step-detail.ts

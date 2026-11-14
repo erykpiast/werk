@@ -119,6 +119,9 @@ export type BoardPass = {
   masked?: string[];
   /** The cause the builder named; kept, never read. */
   hint?: string;
+  /** The grade and the review of the pass, kept for the click on a box. See #ui-board-pipeline. */
+  grade?: BoardGrade;
+  review?: { findings: BoardFinding[] };
   at?: string;
 };
 
