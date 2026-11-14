@@ -1,0 +1,26 @@
+[
+  {
+    "id": "build-ticket-subverbs",
+    "title": "Each board operation is its own module that registers itself as a subverb of the ticket verb",
+    "why": "The board operations are built by many tickets, and a shared list of subverbs would make every pair of those tickets touch one module.",
+    "body": "The ticket verb holds no list of its operations. Each operation, such as check, place, move, archive or list, lives in its own module and registers itself under the ticket verb, the way a verb registers itself with the command line. The printed usage of the ticket verb comes from the registered subverbs. A ticket that adds a board operation adds one module and changes no shared one. Review condition: two subverbs need to share state that only a common dispatcher can hold."
+  },
+  {
+    "id": "build-followup-file",
+    "title": "A follow-up ticket is a new ticket file in its source subtree's folder, placed like any ticket, and the board records its source ticket",
+    "why": "A follow-up must pass the same checks and live in the same place as every ticket, and the board badge needs to find the follow-up that belongs to a done ticket.",
+    "body": "When the build files a follow-up, from small grader gaps on the last counted pass or from red checks at the merge, it writes a ticket file into the folder of the source ticket's subtree under the next free number of that subtree, runs the own ticket checks on it, and places it on the board like any planned ticket. Its planned event records the source ticket. A follow-up that fails its own checks is not filed. A board badge or a drawer finds a ticket's follow-ups by that source record. Review condition: follow-ups crowd a subtree's numbering so much that a later plan of the subtree is hard to read."
+  },
+  {
+    "id": "build-single-decisions",
+    "title": "A single build outside a run turns its decisions into proposed cards when the build ends",
+    "why": "The decision cards are made when a run ends, but a single build has no run, and its decisions must still reach the person.",
+    "body": "A build started on its own, not by a merge loop, holds its decisions on the board like a run and, when it ends for any reason, turns each of them into a proposed decided card in the same way a run end does. A build started by a merge loop leaves its decisions to the run's end. Review condition: a person starts several single builds of one subtree in a row and the cards of one build contradict the next."
+  },
+  {
+    "id": "build-archive-actor",
+    "title": "Archive and restore on the command line are open to any actor, and each event records its actor and reason",
+    "why": "A plan, a restart and an agent all archive tickets as part of their work, so a person-only archive would block them, and the actor on the event still tells a person's archive from the rest.",
+    "body": "The archive and restore operations of the board take any actor, with the agent as the default, and a reason. The event records both, so a view can show who archived a ticket and why before a person restores it. The pairing rule of archive and restore holds whoever the actor is. Review condition: an agent archives a building ticket that a person meant to keep."
+  }
+]

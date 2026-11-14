@@ -1,0 +1,74 @@
+[
+  {
+    "id": "plan-stage-writer-folder",
+    "title": "A plan writer starts in its subtree's plan folder in werk's store, and reads the target by its path",
+    "why": "The writer's output lives in werk's store and only its input lives in the target, so starting where it writes keeps every write inside one folder and the target untouched.",
+    "body": "Each plan writer starts in the plan folder of its subtree, inside the project's own store, where the spec and the ticket folder live. The prompt gives the path of the target repository, and the writer reads the code there by that path. A writer never starts inside the target, so no write of a plan can reach the target's working tree. Review this choice if a writer cannot read the target well from outside it, for example when a tool it needs works only from inside the repository."
+  },
+  {
+    "id": "plan-stage-writer-tools",
+    "title": "A plan writer reads with the file tools and read-only git, and writes only its own output files, with no asks",
+    "why": "No person answers a pipeline run, so the writer's rights must be fixed before it starts. Reading anything and writing only the named files gives it all it needs and nothing more.",
+    "body": "A spec writer or a ticket writer may read any file, search with the file tools, and run read-only git commands such as log, show and diff. It may write and edit only the files its task names: the spec and its answer list for the spec writer; the ticket files, its answer list and its list of dropped tickets for the ticket writer. Every other call is refused at once, without a question. A writer gets no project settings, so it cannot reach the map or the board. Review this choice if writers often fail because a read they need is refused."
+  },
+  {
+    "id": "plan-stage-answer-files",
+    "title": "Each plan writer returns its answers as a JSON file, and the ticket writer returns its dropped tickets as a second one",
+    "why": "A file the program parses gives the same result every time, and a missing file is a plain sign that the writer did not finish.",
+    "body": "Each writer writes its answers that no card gives as one JSON array in the plan folder, one object per answer, with an id, a title, a why and a body. The ticket writer also writes a JSON array of the open tickets it drops, each with its number and a one-sentence reason. An empty array is a valid answer. A missing file, a file that is not valid JSON, or an entry without its fields stops the plan before the next stage. Review this choice if writers often fail to produce the files while their main output is good."
+  },
+  {
+    "id": "plan-stage-retry-answers",
+    "title": "Only the answers of the ticket-writer attempt whose tickets go on the board become proposed cards",
+    "why": "A rewrite by a fresh writer often gives the same answer again under the same id, and an id that exists stops the plan. The answers that matter are the ones behind the tickets that are built.",
+    "body": "Every ticket-writer attempt must return a valid answer list, or the plan stops. The answers of an attempt that is sent back for a rewrite are not proposed. After the last attempt, the program proposes that attempt's answers as ghost cards under the subtree root. The spec writer's answers are proposed when it ends, before the first ticket writer starts. Review this choice if a rewrite drops an answer that the final tickets still rely on."
+  },
+  {
+    "id": "plan-stage-first-tier-cited",
+    "title": "A plan's cards-cited check covers every first-tier card that is not built",
+    "why": "The plan scope requires a ticket for every first-tier card that is not built, and the cards-cited check is the one place that already reports an uncited card without blocking a ticket.",
+    "body": "For a plan, the cards that must be cited are the cards of the first tier that are not built: the subtree's decided cards and the cards its cards link. A second-tier card and a built card need no ticket. A failure is a failed set check: it is reported, the plan exits with the set-check code, and it blocks no ticket. The ticket check and the ticket place operations keep the subtree's decided cards as their default and take an explicit card list when one is given. Review this choice if plans fail this check mostly on linked cards that the work does not change."
+  },
+  {
+    "id": "plan-stage-archived-files",
+    "title": "An archived ticket's file stays in its folder, and the checks and the placement skip it",
+    "why": "An archived ticket must not count as cover or be replanned, but a restore needs its file, so the file stays and the board decides whether it counts.",
+    "body": "When a ticket is archived, by a plan or by a person, its file stays in the subtree's ticket folder under its own number. The own checks, the set checks and the place operation skip every file whose ticket the board holds as archived. After a restore the file counts again. No new file ever takes an archived ticket's number. Review this choice if archived files in the folder confuse the writers or a person reading the folder."
+  },
+  {
+    "id": "plan-stage-new-numbers",
+    "title": "A plan's new ticket files take the numbers after the highest number the board holds for the subtree",
+    "why": "A writer cannot see which numbers archived tickets hold, so the program, which reads the board, gives new tickets their numbers and never reuses an id.",
+    "body": "After each ticket-writer attempt, every ticket file that the board does not hold moves to the next numbers after the highest number the board holds for the subtree, in the order of its old number. Each blocked_by number that names a moved file follows it. A file the board holds, open, building, merging or done, keeps its number. The writer is told the next free number, so in the common case nothing moves. Review this choice if renumbering makes a writer's blocked_by order wrong."
+  },
+  {
+    "id": "plan-stage-shape-open-only",
+    "title": "The plan shape is measured over the tickets that are not done and not archived",
+    "why": "A done ticket holds nothing back and an archived one will not build, so counting them would make a plan look deeper or more blocked than the work it leaves.",
+    "body": "The longest blocked_by chain and the count of tickets that wait on one ticket use only the tickets of the subtree that are not done and not archived. A blocker that is done counts as met. The size limit of eight tickets for the reach rule counts the same tickets. Review this choice if a second plan over a subtree passes the shape check but its new tickets still stall behind one ticket."
+  },
+  {
+    "id": "plan-stage-exit-codes",
+    "title": "A plan that stops before it places tickets exits 2, and a plan that placed them exits 0 or 1",
+    "why": "A caller must tell a plan that placed tickets with a failed set check from a plan that placed nothing, and the ticket check already uses 2 for a call that could not run.",
+    "body": "The plan exits 0 when its tickets are on the board and every check passed, and 1 when its tickets are on the board and a check failed. It exits 2 when it stopped before placing anything: a run in progress, an open or proto card in the first tier, a writer that failed or timed out, a missing or malformed answer list, a spec with no numbered story, or an answer the map refuses. The output names the cause. Review this choice if a caller needs to tell these stop causes apart by the code."
+  },
+  {
+    "id": "plan-stage-run-id",
+    "title": "Every pipeline step of a plan records the run id made of the word plan and the subtree id",
+    "why": "No run entity owns a plan's output, and the subtree is already the key of the spec and the tickets, so the same key groups the plan's writer sessions in the pipeline log.",
+    "body": "Each writer session of a plan writes its start, end and cost to the pipeline log under one run id: the word plan, a slash, and the subtree id. A second plan over the same subtree uses the same id, so the cost of every plan of a subtree adds up in one place. Review this choice if the measures need to tell two plans of one subtree apart."
+  },
+  {
+    "id": "plan-stage-index",
+    "title": "A plan writer's prompt lists the id and title of every card outside the scope as a reference",
+    "why": "A writer that sees no trace of a card cannot know that a question is already settled elsewhere, and an index of titles costs little beside the full scope.",
+    "body": "After the scope cards in full, the prompt lists every other real card of the map by id and title only, marked as a reference. The writer uses it to cite the right id and to see where a question may already be settled. A card in the index is not work: no ticket must cite it. Review this choice if writers cite index cards as if they were in scope, or if the index makes prompts too large."
+  },
+  {
+    "id": "plan-stage-archive-shown",
+    "title": "The ticket list and the ticket drawer show who archived a ticket and why",
+    "why": "The plan archives with its own actor and a reason so a person can tell it from their own archive, and that only helps if a person sees both before a restore.",
+    "body": "The board keeps the actor and the reason of a ticket's latest archive. The ticket list prints them on the line of an archived ticket, and the ticket drawer shows them in its header area while the ticket is archived. A restore clears them from view. Review this choice if a person restores plan-archived tickets without noticing that the plan archived them."
+  }
+]

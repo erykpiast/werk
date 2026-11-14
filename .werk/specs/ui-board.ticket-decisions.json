@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ui-board-plan-run-flag",
+    "title": "The plan operation takes a run flag that starts the merge loop after a plan that ends ok",
+    "why": "The spec asks for a flag on the plan verb and no card names it; run says what the flag adds in one word.",
+    "body": "The plan verb gains a flag named run. With it, a plan that ends ok starts the merge loop over the subtree's tickets in the same process; a plan that ends failed or stopped starts nothing. The Build button starts the plan verb with this flag. The form goes on the plan command card."
+  },
+  {
+    "id": "ui-board-plan-id",
+    "title": "A plan's id is the run id that its pipeline steps share",
+    "why": "The plan drawer finds the writers' logs by the steps that share the plan id, and the plan steps already share one run id, so one id serves both.",
+    "body": "The plan start event, every ticket the plan places and the run start of a plan-with-run process name the plan id, which is the same run id that the plan's spec writer and ticket writer steps carry in the pipeline log. No second id is made for the plan."
+  },
+  {
+    "id": "ui-board-ticket-address",
+    "title": "A ticket's full view address is the board address followed by the URL-encoded ticket id",
+    "why": "The spec puts the ticket address under the board address with the id encoded, and the shortest form that fits is the id as the next path segment.",
+    "body": "The full view of a ticket has the board address, then one more segment that holds the whole ticket id, URL-encoded, so the slash inside a ticket id does not split the segment. An address whose segment names no ticket on the board opens a page that says so."
+  },
+  {
+    "id": "ui-board-plan-drawer-no-address",
+    "title": "The plan drawer has no address of its own, and the planning marker opens it inside the page",
+    "why": "The ticket drawer has no address either, and only the ticket full view was decided as a place; a reload of the board shows the plan row, from which the drawer is one click.",
+    "body": "A click on the planning marker of a map card moves to the board inside the page and opens that plan's drawer. The board address does not change with the open drawer, so a reload or a shared link opens the board with no drawer open."
+  },
+  {
+    "id": "ui-board-stop-confirm",
+    "title": "The stop on the plan card asks for a confirmation before it ends the process",
+    "why": "A stop ends hours of build work that nothing brings back, the same reason that makes Restart ask for a confirmation.",
+    "body": "A press on the stop control of a creating, building or final-check plan card opens a confirmation that says the plan or run process ends. Only the confirm calls the stop. A done or stopped plan card shows no stop control."
+  },
+  {
+    "id": "ui-board-ticket-check-no-spec",
+    "title": "A ticket check with no spec skips the stories check, and takes the subtree from the folder name",
+    "why": "The ticket check form makes the spec optional and names no subtree, and a plan folder is named after its subtree.",
+    "body": "Without a spec, the ticket check runs every own check and every set check except the stories check, and its count line says the stories check was skipped. The subtree whose cards must be cited is the name of the checked folder. Exit codes stay 0, 1 and 2."
+  }
+]

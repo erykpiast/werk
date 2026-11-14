@@ -65,7 +65,20 @@
     "Bash(\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --headless=new --disable-gpu --hide-scrollbars --window-size=1440,900 --virtual-time-budget=8000 --screenshot=/tmp/werk-home.png \"http://localhost:4000/p/iqaluit/map\")",
     "Bash(cat sse.txt)",
     "Bash(cut -c1-200 sse3.txt)",
-    "Bash(stat -f '%m' /Users/eryk.napierala/conductor/workspaces/werk/iqaluit/.werk/board.jsonl /Users/eryk.napierala/conductor/workspaces/werk/iqaluit/.werk/log.jsonl)"
+    "Bash(stat -f '%m' /Users/eryk.napierala/conductor/workspaces/werk/iqaluit/.werk/board.jsonl /Users/eryk.napierala/conductor/workspaces/werk/iqaluit/.werk/log.jsonl)",
+    "Bash(python3 -c ' *)",
+    "Bash(werk unlink *)",
+    "Bash(bun /tmp/v0scope/scope.ts)",
+    "Bash(werk stale *)",
+    "Bash(werk kill *)",
+    "Bash(werk propose *)",
+    "Bash(werk retitle *)",
+    "Bash(werk edit how-ui-ref --why 'The principles rule out faults, but they do not say how dense a screen is or how large its type is. A builder that knows Linear well copies its proportions on every screen, so the screens look finished and alike without a card for each one, and the whole card page fits on one screen.' --body 'The builder takes from Linear what the principles and the cards leave open: 13-pixel type, tight spacing, hairline borders and little shadow. Colours do not come from Linear (#how-ui-neutral). Where a decided card states a look, the card wins over the reference. The screenshots show the card page and the chat pane as the reference looks in werk. *)",
+    "Bash(werk edit *)",
+    "Bash(werk link *)",
+    "Bash(werk add *)",
+    "Read(//private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/**)",
+    "Bash(werk show *)"
   ],
   "dirs": [
     "/tmp"

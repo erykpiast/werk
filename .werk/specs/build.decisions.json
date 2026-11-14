@@ -1,0 +1,32 @@
+[
+  {
+    "id": "build-place-tickets",
+    "title": "A place operation puts a subtree's ticket folder on the board, apart from the plan writers",
+    "why": "The build needs tickets on the board before the plan stage's writer agents exist, and the ticket checks already decide which tickets may go on it.",
+    "body": "One operation reads the ticket folder of a planned subtree, runs the own checks and the set checks on it, and puts every ticket that passes its own checks on the board as a planned ticket, with the version of each card it cites. A ticket that fails its own checks stays off the board. A blocked_by failure blocks only the tickets it names. Placing the same subtree again is a replan: open tickets get their new words and keep their place, and a building, merging or done ticket is left as it is. The plan stage's writers, when they exist, end with this operation. A restart ends the unfinished work and then places the subtree's current ticket folder again. Review condition: the plan stage's writers need a step between writing tickets and placing them that this operation cannot hold."
+  },
+  {
+    "id": "build-board-local",
+    "title": "The board log and the ticket files stay on one machine, and the pipeline log is tracked",
+    "why": "Ticket files are not tracked, so a tracked board log would name tickets that a fresh checkout cannot read; the pipeline log holds the measures and is small, so it is tracked like the decision log.",
+    "body": "The map folder's ignore file keeps the decision log and the pipeline log in version control and keeps every other file local, the board log, the ticket files and the specs included. A fresh checkout of a project therefore has the map and the measurement history, and no board. Review condition: a person needs the board of a project on a second machine."
+  },
+  {
+    "id": "build-machine-healthy",
+    "title": "A machine is healthy for a new build when its load is below its processor count and its processes below 80 percent of the limit",
+    "why": "The watchdog must decide when a broken or busy machine has recovered, and the one-minute load average and the process count are facts the program reads with no model.",
+    "body": "Before it builds again a ticket whose build ended outside its code, the run waits until the one-minute load average is below the number of processors and the number of the user's processes is below 80 percent of the user's process limit. It checks again every 30 seconds. Review condition: a run waits more than an hour on a machine that a person sees as idle, or builds again on a machine that still fails."
+  },
+  {
+    "id": "build-board-entry",
+    "title": "The board opens at its own address, and a card whose subtree has tickets links to it from its hero",
+    "why": "The header has no view tabs, so the board needs one entry that a person meets where the work starts: the card they built.",
+    "body": "The board is a view with its own address. A map card whose subtree has tickets on the board shows a link to the board in its hero, beside Resume and Restart when the subtree has unfinished work. A ticket's cited card id in the drawer opens that card on the map. Review condition: the header gains view tabs, or people reach the board mostly by typing its address."
+  },
+  {
+    "id": "build-board-run-line",
+    "title": "The board shows one line above the columns for each subtree with a run, with its state and its digest",
+    "why": "Resume, Restart and the digest need a place on the board, and the full plan card belongs to the plan stage, which this build does not include.",
+    "body": "Above the columns the board shows one line per subtree that has tickets on the board. The line names the subtree, says whether its run is in progress, stopped with its reason, or ended, and links to the run's digest once it ends. It holds Resume and Restart for a subtree with unfinished work, disabled with the blocking run named while a run is in progress on the subtree or an ancestor. The plan card replaces this line when the plan stage is built. Review condition: the plan card is built."
+  }
+]

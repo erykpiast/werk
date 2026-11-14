@@ -1,0 +1,20 @@
+[
+  {
+    "id": "v0-colour-check",
+    "title": "A small program at the end of the lint check refuses a colour value outside the theme",
+    "why": "Biome has no rule that tells a theme colour from a fixed one, and the lint check already ends with a small program of werk's own, so a second one runs in every place the lint check runs with no new check name.",
+    "body": "The lint check runs Biome, then the subagent-link check, then the colour check. The colour check reads the client source and the server's view code and fails on any colour value written outside the theme file that defines the colour roles: a hex value, an rgb, hsl or oklch call, or a Tailwind class that names a palette colour instead of a role. It prints one line per value with its file and line. The theme file is the only place a colour value may appear. Review when the check refuses a value that is not a colour, or misses a colour form the client starts to use."
+  },
+  {
+    "id": "v0-role-setting",
+    "title": "Each agent werk starts carries its role in the setting WERK_AGENT_ROLE, as the word chat or reviewer",
+    "why": "The fake agent must know which job each launch does, and the role setting must start with werk's own prefix. Two jobs exist in v0, so two short words cover them.",
+    "body": "werk sets WERK_AGENT_ROLE on every agent process it starts. The chat agent of the conversation gets chat, and the stale-card reviewer gets reviewer. The fake agent reads the same setting to pick the script of that role. A new kind of agent gets its own word when it is added. Review when a third kind of agent is added and the words no longer tell the jobs apart."
+  },
+  {
+    "id": "v0-screen-states",
+    "title": "v0 draws an empty, loading, not-found and unreachable state on the map, and an empty, running, dead and refused state in the chat",
+    "why": "The UI principle asks each screen to draw the states it can be in, but does not name them for v0's two screens. Naming them gives the builder a fixed list to draw and the browser tests a fixed list to screenshot.",
+    "body": "The map view draws: an empty state when a top card has no children, which says what to do next; a loading placeholder in the shape of the card page while a card read runs; the not-found page for an unknown or removed id; and a failed state when the server cannot be reached, which says the page reconnects on its own. The chat pane draws: an empty state with no messages, which says what a message does; a running state with the pulse, the agent state, seconds and tokens; the dead state with the whole error; and the refused state, where a message goes back to the composer with its error. The browser tests keep one screenshot of each, in both themes. Review when a screen shows a state that is not on this list."
+  }
+]

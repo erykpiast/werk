@@ -1,0 +1,62 @@
+[
+  {
+    "id": "ui-board-ticket-address",
+    "title": "A ticket's full view has its own address under the board, and the drawer links to it",
+    "why": "A full view that only opens from the drawer loses its place on a reload or a shared link, and the drawer stays the quick look under the board.",
+    "body": "Each ticket's full view has a view address under the board address, with the ticket id URL-encoded. A move between the board and a ticket view happens inside the page. The drawer under the board stays as it is, and its header gets a link that opens the full view. An address that names no ticket opens a page that says so. Review this if people open the full view so often that the drawer is no longer used."
+  },
+  {
+    "id": "ui-board-plan-events",
+    "title": "A plan records its start, its current step and its end as events in the board log",
+    "why": "The plan card needs a state while no ticket exists yet and a reason when a plan stops, and the board log is what the board folds on every read.",
+    "body": "Every plan, from the Build press or from the command line, writes a plan start with the subtree, a plan id, its process id and the pipeline stamp; a plan step each time the current step changes (spec writer, ticket writer, placing the tickets); and a plan end with ok, failed or stopped and the reason. The run that the same process starts names the plan id, and each placed ticket keeps the plan id that placed it. A plan with a start, no end and a dead process shows as stopped. Review this if the pipeline log alone gives the same states with no extra board events."
+  },
+  {
+    "id": "ui-board-plan-replaces-line",
+    "title": "The plan card replaces the line above the columns and carries Resume, Restart and the digest",
+    "why": "One subtree with two rows above the columns, one for the plan and one for its run, says the same state twice and can disagree.",
+    "body": "Each subtree with tickets or a plan gets one plan card in the row above the columns. The Resume and Restart controls, the blocking-run note and the digest link move onto that card. No separate run line remains. Review this if the gate state of a run needs a place that a plan card cannot give."
+  },
+  {
+    "id": "ui-board-build-process",
+    "title": "The Build press starts one detached command-line process that plans and then runs the merge loop",
+    "why": "The press must outlive the server and need nobody between the plan and the run, and an agent must be able to start exactly the same thing.",
+    "body": "The press is a write with the server's token. It checks the run guard and the target, then starts one detached command-line process through the same spawner as Resume and Restart. The process plans the subtree, and when the plan ends ok it runs the merge loop over the new tickets in the same process. A plan that ends failed or stopped runs nothing. The command line offers the same operation as a flag on the plan operation. Review this if one process for the plan and the run makes a stuck plan hard to tell from a stuck run."
+  },
+  {
+    "id": "ui-board-build-enable",
+    "title": "The Build button uses the plan's own first-tier check to decide whether it is enabled",
+    "why": "A button that checks a different scope than the plan would let a press start a plan that stops at once, or block a plan that would run.",
+    "body": "Build is enabled only when the first tier of the plan scope holds no open and no proto card. The button and the plan call the same check. A disabled Build names each blocking card and links to it. Build shows only on a real decided card whose subtree has no unfinished work. Review this if a second-tier open card often makes a plan invent a decision."
+  },
+  {
+    "id": "ui-board-plan-stop",
+    "title": "The stop on a plan card ends the process group of the plan and its run",
+    "why": "The plan, the run and their builders are one detached process tree, so ending only the top process would leave builders running.",
+    "body": "The stop is a write with the server's token. It ends the whole process group of the plan or run process. The process records a stopped end with the reason that a person stopped it. When the process dies before it writes that end, the plan card shows stopped through the process-alive check. Review this if a stop leaves a builder or a check running."
+  },
+  {
+    "id": "ui-board-pass-number",
+    "title": "Every step that a builder pass starts names its pass number in the pipeline log",
+    "why": "The pass tabs group steps by build and pass, and an agent session step has no other field that says which pass it belongs to.",
+    "body": "The started event of each step inside a builder pass carries the pass number: the builder session, each check, the grader, the reviewer, the visual judge and the held-out steps. A step recorded before this field existed falls back to the pass number in a check's step id, and otherwise to the pass whose time window holds it. Review this if a step can belong to more than one pass."
+  },
+  {
+    "id": "ui-board-box-columns",
+    "title": "The boxes of a pass go in columns by start time: steps that overlap share a column",
+    "why": "The columns must come from what the log records so a new pipeline layout draws with no change to the view, and overlap in time is the only order the log gives.",
+    "body": "The view sorts a pass's steps by start time. A step that started before the previous column's steps ended joins that column; otherwise it opens a new column to the right. A step that an earlier pass of the same build reached but this pass did not draws dashed in the place it had there. Review this if a layout shows parallel steps as a chain or a chain as parallel steps."
+  },
+  {
+    "id": "ui-board-failed-state",
+    "title": "A ticket counts as failed for its status line when its latest build ended capped, broken or stuck",
+    "why": "Failed is not a board column, so the status line needs a rule for when a ticket in a column shows red.",
+    "body": "The status line is red when the latest build of the ticket ended capped, broken or stuck, and the ticket has not started a new build since. The ticket stays in its column. A ticket whose latest pass is red but whose build still runs shows blue with the running stage. Review this if a person reads a red status line as a column move."
+  },
+  {
+    "id": "ui-board-card-row",
+    "title": "The blocked reason and the archived note leave the ticket card body for the hover and the status line",
+    "why": "A ticket card has two rows of one fixed size, so a third line for a reason would break the size rule.",
+    "body": "The ticket card shows no blocked reason and no archived line. The blocked reason shows in the hover text and in the ticket's status line. An archived ticket shows a small icon in the first row. Review this if people miss why a ticket is blocked without opening it."
+  }
+]

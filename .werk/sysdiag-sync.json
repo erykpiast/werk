@@ -1,10 +1,10 @@
 {
-  "seq": 14180,
+  "seq": 7910,
   "state": "idle",
   "last": {
-    "at": "2026-10-26T22:59:18.740Z",
+    "at": "2026-11-14T13:08:04.361Z",
     "result": "updated",
     "kind": "local",
-    "reason": "one citation is appended to the existing `check` node, and no component, edge or group changes."
+    "reason": "The change only adds citations to existing nodes and edges; no box, edge or group moves."
   }
 }
