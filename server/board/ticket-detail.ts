@@ -23,7 +23,10 @@ export type TicketDetail = {
   /** The brief from the ticket file; absent when the file is missing. */
   brief?: { what: string; criteria: { text: string; done: boolean }[] };
   cites: DetailCard[];
+  /** The tickets that block this one, each with its column; the column is absent for a ticket not on the board. */
   blockers: { id: string; column?: Column }[];
+  /** The tickets that name this one as a blocker, each with its column. */
+  blocks: { id: string; column: Column }[];
   /** The failed passes that count, and the cap of the latest build; absent before any build. */
   retries: { spent: number; cap?: number };
   touches: string[];
@@ -106,6 +109,10 @@ export function ticketDetail(input: {
       const found = board.tickets.get(blocker);
       return found ? { id: blocker, column: found.column } : { id: blocker };
     }),
+    blocks: [...board.tickets.values()]
+      .filter((other) => other.blockedBy.includes(id))
+      .sort((a, b) => a.rank - b.rank)
+      .map((other) => ({ id: other.id, column: other.column })),
     retries: {
       spent: countedPasses(records.slice(resetAfter)).length,
       ...(cap === undefined ? {} : { cap }),

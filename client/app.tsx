@@ -16,6 +16,7 @@ import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import { Board } from "./board/board";
 import { SubtreeRunIsland } from "./board/subtree-run-island";
+import { TicketView } from "./board/ticket-view";
 import { loadBoard, loadSubtree, loadTicket, ticketArchivePath, ticketTriggerPath } from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
@@ -93,8 +94,9 @@ export function App(props: AppProps) {
   const bus = useRef<ChatBus>(undefined as never);
   bus.current ??= makeChatBus();
   // Until the read of this place lands, the view is a placeholder, never a blank.
-  const onBoard = place.kind === "board";
-  const loading = !onBoard && (html === "" || drawn !== pathOf(place));
+  // The board and a ticket view read their own data as JSON; the reader only reads the HTML views.
+  const jsonPlace = place.kind === "board" || place.kind === "ticket";
+  const loading = !jsonPlace && (html === "" || drawn !== pathOf(place));
   const api = useMemo(() => props.chat ?? httpChatApi(tokenOf(document)), [props.chat]);
   const session = props.session ?? window.sessionStorage;
 
@@ -145,14 +147,14 @@ export function App(props: AppProps) {
   );
 
   useEffect(() => {
-    // The board reads its own data, as JSON; the reader only reads the HTML views.
-    if (place.kind !== "board") void reader.read(place);
+    if (place.kind !== "board" && place.kind !== "ticket") void reader.read(place);
     readIndex();
   }, [place, reader, readIndex]);
 
   useEffect(() => {
     const again = () => {
-      if (placeRef.current.kind !== "board") void reader.read(placeRef.current);
+      const now = placeRef.current;
+      if (now.kind !== "board" && now.kind !== "ticket") void reader.read(now);
       readIndex();
     };
     return latest.current.connect({
@@ -190,7 +192,8 @@ export function App(props: AppProps) {
       go(done.parent === undefined ? { ...HOME } : { kind: "card", id: done.parent });
       return;
     }
-    if (placeRef.current.kind !== "board") void reader.read(placeRef.current);
+    const now = placeRef.current;
+    if (now.kind !== "board" && now.kind !== "ticket") void reader.read(now);
     readIndex();
   }
 
@@ -294,7 +297,18 @@ export function App(props: AppProps) {
           </div>
         </header>
         {offline ? <Offline /> : null}
-        {onBoard ? (
+        {place.kind === "ticket" ? (
+          <main ref={slot} data-slot="view" className="view p-4">
+            <TicketView
+              key={place.id}
+              id={place.id}
+              load={props.loadTicket ?? ((id) => loadTicket(id))}
+              tick={boardTick}
+              archive={(id) => latest.current.send(ticketArchivePath(id))}
+              onArchived={() => go({ kind: "board" })}
+            />
+          </main>
+        ) : place.kind === "board" ? (
           <main ref={slot} data-slot="view" className="view p-4">
             <Board
               load={props.loadBoard ?? loadBoard}

@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { BOARD_PATH, cardOfPath, isViewAddress, viewPath } from "./address";
+import {
+  BOARD_PATH,
+  cardOfPath,
+  isViewAddress,
+  ticketOfPath,
+  ticketPath,
+  viewPath,
+} from "./address";
 
 test("the home and a card have addresses under one prefix, and the id is URL-encoded", () => {
   expect(viewPath()).toBe("/map");
@@ -29,6 +36,18 @@ test("the server answers the bare address and the map views, and nothing else", 
 test("the board has one address of its own, and it names no card", () => {
   expect(BOARD_PATH).toBe("/board");
   expect(isViewAddress("/board")).toBe(true);
-  expect(isViewAddress("/board/x")).toBe(false);
+  expect(isViewAddress("/board/x%2F1")).toBe(true);
+  expect(isViewAddress("/board/board.tsx")).toBe(false);
+  expect(isViewAddress("/board/a/b")).toBe(false);
   expect(cardOfPath("/board")).toBeUndefined();
+});
+
+test("a ticket view address holds the URL-encoded ticket id under the board address", () => {
+  expect(ticketPath("fx/6")).toBe("/board/fx%2F6");
+  expect(ticketOfPath("/board/fx%2F6")).toBe("fx/6");
+  expect(ticketOfPath("/board")).toBeUndefined();
+  expect(ticketOfPath("/board/")).toBeUndefined();
+  expect(ticketOfPath("/board/fx/6")).toBeUndefined();
+  expect(ticketOfPath("/board/%E0")).toBeUndefined();
+  expect(ticketOfPath("/board/drawer.tsx")).toBeUndefined();
 });

@@ -47,6 +47,7 @@ const detail = (id: string, more: Partial<TicketDetail> = {}): TicketDetail => (
   brief: { what: "Build it.", criteria: [{ text: "It works.", done: false }] },
   cites: [{ id: "card-a", title: "Card A" }],
   blockers: [{ id: "t/0", column: "done" }],
+  blocks: [],
   retries: { spent: 2, cap: 5 },
   touches: ["board view"],
   checks: ["make test"],
@@ -336,4 +337,11 @@ test("a ticket that leaves the board closes its drawer", async () => {
   expect(part("drawer")).not.toBeNull();
   await draw({ tickets: [ticket("t/2", "ready")], tick: 1 });
   expect(part("drawer")).toBeNull();
+});
+
+test("the drawer header links to the ticket's full view at its own address", async () => {
+  await draw();
+  await open("t/1");
+  const link = part("drawer")?.querySelector('[data-part="open-full"]') as HTMLAnchorElement;
+  expect(link.getAttribute("href")).toBe("/board/t%2F1");
 });
