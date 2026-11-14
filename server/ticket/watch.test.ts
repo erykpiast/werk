@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { freshProject } from "../../test/project";
+import { freshProject, makeProject } from "../../test/project";
 import { openBoard } from "../board/store";
 import { loadEventTypes } from "../map/load-events";
 import { scanLog } from "./card-version";
@@ -35,13 +35,14 @@ Text.
 - \`make test\`
 `;
 
-function planned() {
+function planned(p = project) {
+  const run = (...argv: string[]) => p.run(argv);
   run("add", "sub", "--title", "Sub", "--why", "w", "--parent", "what", "--who", "me");
   run("accept", "sub", "--actor", "you");
   run("kill", "sub", "--form", "revisit");
   run("status", "sub", "decided");
-  const folder = project.sub("tickets");
-  const spec = join(project.dir, "spec.md");
+  const folder = p.sub("tickets");
+  const spec = join(p.dir, "spec.md");
   writeFileSync(spec, "# Spec\n\n## User stories\n\n5. As an agent\n");
   writeFileSync(join(folder, "01-a.md"), TICKET);
   run("ticket", "place", folder, "--spec", spec, "--subtree", "sub");
@@ -133,6 +134,47 @@ describe("ticket watch", () => {
     writeFileSync(join(scratch, "board.jsonl"), readFileSync(join(mapDir(), "board.jsonl")));
     await runTicketWatch(scratch);
     expect(readFileSync(join(scratch, "board.jsonl"), "utf8")).not.toContain("ticket_marked");
+  });
+
+  test("a scratch log that inherited the real project's settings still marks nothing", async () => {
+    planned();
+    retitle();
+    const scratch = join(project.dir, "scratch");
+    mkdirSync(scratch);
+    writeFileSync(join(scratch, "log.jsonl"), readFileSync(join(mapDir(), "log.jsonl")));
+    const saved = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD };
+    process.env.WERK_LOG = join(mapDir(), "log.jsonl");
+    process.env.WERK_BOARD = join(mapDir(), "board.jsonl");
+    try {
+      await runTicketWatch(scratch);
+    } finally {
+      for (const [key, value] of [
+        ["WERK_LOG", saved.log],
+        ["WERK_BOARD", saved.board],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(marks()).toHaveLength(0);
+  });
+
+  test("a change in one project's map marks no ticket of another project", async () => {
+    planned();
+    const other = await makeProject();
+    try {
+      planned(other);
+      const otherMap = join(other.dir, ".werk");
+      const before = readFileSync(join(otherMap, "board.jsonl"), "utf8");
+      retitle();
+      await runTicketWatch(otherMap);
+      expect(readFileSync(join(otherMap, "board.jsonl"), "utf8")).toBe(before);
+      expect(marks()).toHaveLength(0);
+      await runTicketWatch(mapDir());
+      expect(marks()).toHaveLength(1);
+    } finally {
+      rmSync(other.dir, { recursive: true, force: true });
+    }
   });
 
   test("a failed run writes an error, marks nothing and does not throw", async () => {
