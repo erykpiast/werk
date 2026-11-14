@@ -419,11 +419,16 @@ test("a subtree with a stopped run offers Resume and Restart… on its card and 
     await width(line.locator('[data-action="restart"]')),
   );
 
+  await shoot(page, "resume-plan-card");
   // The confirmation lists what a restart ends before anything changes.
   await line.locator('[data-action="restart"]').click();
   const confirm = page.locator('[data-part="restart-confirm"]');
   await expect(confirm.locator('[data-end="ticket"]')).toHaveCount(2);
   await expect(confirm).toContainText("Archive retry-delay/1");
+  await shoot(page, "restart-confirm");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
   await expect(column(page, "ready").locator('[data-ticket="retry-delay/1"]')).toHaveCount(1);
   await confirm.locator('[data-answer="cancel"]').click();
   await expect(confirm).toHaveCount(0);
