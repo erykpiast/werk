@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { freshProject } from "../../test/project";
 import { BOARD_FILE } from "../board/store";
 import { openStore } from "../map/store";
-import { type RunStart, setRunSpawner } from "../pipeline/run-spawn";
+import { type RunStart, runArgv, setRunSpawner } from "../pipeline/run-spawn";
 import { makeHandler } from "../serve/handler";
 import { startLive } from "../serve/live";
 import { TOKEN_HEADER } from "../serve/trust";
@@ -22,6 +22,17 @@ const stamp = { commit: "c" };
 async function start() {
   project.run(["add", "sub", "--title", "Sub", "--why", "w", "--parent", "what", "--who", "me"]);
   project.run(["accept", "sub", "--actor", "you"]);
+  // The card is decided, so its Build gate is read.
+  appendFileSync(
+    `${project.dir}/.werk/log.jsonl`,
+    [
+      { type: "who_set", id: "sub", who: "me" },
+      { type: "killed", id: "sub", form: "revisit" },
+      { type: "status_set", id: "sub", status: "decided" },
+    ]
+      .map((e) => `${JSON.stringify(e)}\n`)
+      .join(""),
+  );
   const store = await openStore(`${project.dir}/.werk`);
   const live = startLive(store.dir);
   const server = Bun.serve({
@@ -121,4 +132,47 @@ test("the subtree read gives the state that the card hero draws, and the board r
     subtrees: { subtree: string; run: { state: string } }[];
   };
   expect(view.subtrees).toMatchObject([{ subtree: "sub", run: { state: "stopped" } }]);
+});
+
+test("a Build press without the token is refused and starts nothing", async () => {
+  const { post, spawned } = await start();
+  expect((await post("/api/subtree-build/sub", false)).status).toBe(403);
+  expect(spawned).toEqual([]);
+});
+
+test("a Build press on a decided card with no open first-tier card starts one plan process", async () => {
+  const { post, spawned, board } = await start();
+  board({ type: "ticket_moved", id: "sub/1", to: "building", reason: "r" });
+  board({ type: "ticket_moved", id: "sub/1", to: "merging", reason: "r" });
+  board({ type: "ticket_moved", id: "sub/1", to: "done", reason: "r" });
+  const res = await post("/api/subtree-build/sub");
+  expect(res.status).toBe(200);
+  expect(spawned).toEqual([{ kind: "build", subtree: "sub", projectDir: project.dir }]);
+  expect(runArgv(spawned[0] as RunStart)).toEqual(["plan", "sub", "--run"]);
+});
+
+test("a Build press while a run is in progress on an ancestor is refused with the guard's message", async () => {
+  const { post, board, spawned } = await start();
+  board({ type: "run_started", run: "r9", subtree: "what", pid: process.pid, stamp });
+  const res = await post("/api/subtree-build/sub");
+  expect(res.status).toBe(409);
+  expect(((await res.json()) as { error: string }).error).toContain("run r9");
+  expect(spawned).toEqual([]);
+});
+
+test("a Build press on a card whose first tier holds an open card is refused and the read names it", async () => {
+  const { post, read, spawned, board } = await start();
+  board({ type: "ticket_moved", id: "sub/1", to: "building", reason: "r" });
+  board({ type: "ticket_moved", id: "sub/1", to: "merging", reason: "r" });
+  board({ type: "ticket_moved", id: "sub/1", to: "done", reason: "r" });
+  project.run(["add", "wip", "--title", "Wip", "--why", "w", "--parent", "sub", "--who", "me"]);
+  project.run(["accept", "wip", "--actor", "you"]);
+  const res = await post("/api/subtree-build/sub");
+  expect(res.status).toBe(409);
+  expect(spawned).toEqual([]);
+  const state = (await (await read("/api/subtree/sub")).json()) as {
+    build: { enabled: boolean; blockers: { id: string }[] };
+  };
+  expect(state.build.enabled).toBe(false);
+  expect(state.build.blockers.map((b) => b.id)).toEqual(["wip"]);
 });

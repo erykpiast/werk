@@ -1,7 +1,9 @@
 // The hero island of a subtree's map card: reads the subtree's run state and draws the same controls
-// as the board plan card. It draws nothing for a subtree with no unfinished work. See #ui-build-resume.
+// as the board plan card. A subtree with no unfinished work gets the Build button when its card is
+// decided, and nothing otherwise. See #ui-build-resume and #ui-build-button.
 import { useEffect, useState } from "react";
 import type { SubtreeState } from "../../server/board/subtree-run";
+import { BuildControl } from "./build-button";
 import { type Send, SubtreeRunControls } from "./subtree-run";
 
 export function SubtreeRunIsland({
@@ -28,6 +30,11 @@ export function SubtreeRunIsland({
       live = false;
     };
   }, [subtree, tick]);
-  if (state === undefined || state.unfinished === 0) return null;
+  if (state === undefined) return null;
+  if (state.unfinished === 0) {
+    return state.build === undefined ? null : (
+      <BuildControl subtree={state.subtree} gate={state.build} send={send} />
+    );
+  }
   return <SubtreeRunControls state={state} send={send} where="hero" />;
 }

@@ -2,6 +2,7 @@
 // work, how its latest run stands, what blocks a start, and what a restart would end.
 // See #ui-build-resume and #build-run-guard.
 import { type BlockingRun, blockingRun } from "../pipeline/run-guard";
+import type { BuildGate } from "../ticket/build-gate";
 import type { BoardState, DigestSection } from "./fold";
 import { type PlanCard, planCard, plannedSubtrees, subtreeOf } from "./plan-card";
 import { processAlive } from "./running";
@@ -40,6 +41,8 @@ export type SubtreeState = {
   /** The run in progress on the subtree or an ancestor; both start actions stay disabled. */
   blocked?: Pick<BlockingRun, "run" | "subtree" | "same">;
   restart: RestartPreview;
+  /** The Build gate of a decided card; only the subtree read adds it. See #ui-build-button. */
+  build?: BuildGate;
 };
 
 /** The unfinished tickets, the live builds and the done count that a restart of the subtree touches. */

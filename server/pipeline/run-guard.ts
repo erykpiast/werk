@@ -28,6 +28,12 @@ export function blockingRun(
     if (!alive(found.pid)) continue;
     return { run, subtree: found.subtree, pid: found.pid, same: found.subtree === subtree };
   }
+  // A plan whose agents still work holds its subtree as a run does: its process may start the run next.
+  for (const [plan, found] of Object.entries(board.plans ?? {})) {
+    if (found.ended !== undefined || !covered.includes(found.subtree)) continue;
+    if (!alive(found.pid)) continue;
+    return { run: plan, subtree: found.subtree, pid: found.pid, same: found.subtree === subtree };
+  }
   return undefined;
 }
 

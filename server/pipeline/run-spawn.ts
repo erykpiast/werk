@@ -1,10 +1,10 @@
 // Starts a run of a subtree as a detached command-line process that the server does not wait for.
 // The process is the run: it records the start, holds the run while it lives and records the end.
-// See #build-run-guard and #ui-build-resume.
+// See #build-run-guard, #ui-build-resume and #ui-build-button.
 import { dirname, join } from "node:path";
 
 export type RunStart = {
-  kind: "resume" | "restart";
+  kind: "resume" | "restart" | "build";
   subtree: string;
   /** The project folder, where the command line finds the map. */
   projectDir: string;
@@ -18,9 +18,19 @@ const EARLY_MS = 2000;
 
 const main = join(import.meta.dirname, "..", "cli", "main.ts");
 
-/** The command line of a start: a resume is a run, a restart is a confirmed restart. */
+/**
+ * The command line of a start: a resume is a run, a restart is a confirmed restart, and a build is a
+ * plan that runs its tickets in the same process. See #ui-build-button.
+ */
 export function runArgv(start: Pick<RunStart, "kind" | "subtree">): string[] {
-  return start.kind === "resume" ? ["run", start.subtree] : ["restart", start.subtree, "--confirm"];
+  switch (start.kind) {
+    case "resume":
+      return ["run", start.subtree];
+    case "restart":
+      return ["restart", start.subtree, "--confirm"];
+    case "build":
+      return ["plan", start.subtree, "--run"];
+  }
 }
 
 const detached: RunSpawner = async (start) => {
