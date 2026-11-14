@@ -51,16 +51,16 @@ const tickets = (
   files: Record<string, string> = { "tickets/01-thing.md": ticket() },
   dropped: unknown[] | null = [],
   answers: unknown[] | undefined = [],
-) => ({
-  replies: [
-    [
-      ...Object.entries(files).map(([path, content]) => edit(path, content)),
-      ...(answers === undefined ? [] : [edit("answers.json", JSON.stringify(answers))]),
-      ...(dropped === null ? [] : [edit("dropped.json", JSON.stringify(dropped))]),
-      { event: result },
-    ],
-  ],
-});
+) => {
+  const reply = [
+    ...Object.entries(files).map(([path, content]) => edit(path, content)),
+    ...(answers === undefined ? [] : [edit("answers.json", JSON.stringify(answers))]),
+    ...(dropped === null ? [] : [edit("dropped.json", JSON.stringify(dropped))]),
+    { event: result },
+  ];
+  // A failing set goes back to a fresh writer, so every launch plays the same reply.
+  return { replies: [reply, reply, reply] };
+};
 const writer = (
   spec: string | undefined,
   answers: unknown[] | undefined,
@@ -330,6 +330,72 @@ describe("plan", () => {
     expect(project.run(["plan", "app"]).code).toBe(0);
     const { map } = (await openStore(dir())).read();
     expect(map.nodes.get("t1")).toMatchObject({ ghost: true, parent: "app" });
+  });
+
+  const chainOf = (n: number) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [
+        `tickets/0${i + 1}-t.md`,
+        ticket({ blocked: i === 0 ? "" : String(i) }),
+      ]),
+    );
+  const reply = (files: Record<string, string>, answers: unknown[] = []) =>
+    tickets(files, [], answers).replies[0] as object[];
+  const writerLaunches = () =>
+    launches().filter((l) => l.type === "message" && l.role === "ticket-writer");
+
+  test("a chain of seven starts a second ticket writer that names the chain", () => {
+    // The fake writer cannot delete files, so the good set rewrites all seven.
+    const good = Object.fromEntries(Object.keys(chainOf(7)).map((f) => [f, ticket()]));
+    play(writer(SPEC, [], [], { replies: [reply(chainOf(7)), reply(good)] }));
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    const sent = writerLaunches();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].text).toContain("blocked_by chain is 7 tickets long");
+  });
+
+  test("a non-root ticket that holds back five of eight starts a rewrite that names it", () => {
+    const files: Record<string, string> = {
+      "tickets/01-t.md": ticket(),
+      "tickets/02-t.md": ticket({ blocked: "1" }),
+    };
+    for (let i = 3; i <= 7; i++) files[`tickets/0${i}-t.md`] = ticket({ blocked: "2" });
+    files["tickets/08-t.md"] = ticket();
+    play(writer(SPEC, [], [], { replies: [reply(files), reply(files)] }));
+    project.run(["plan", "app"]);
+    const sent = writerLaunches();
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(sent[1].text).toContain("ticket #2 holds back 5");
+  });
+
+  test("a root that every other ticket waits on starts no rewrite", () => {
+    const files: Record<string, string> = { "tickets/01-t.md": ticket() };
+    for (let i = 2; i <= 8; i++) files[`tickets/0${i}-t.md`] = ticket({ blocked: "1" });
+    play(writer(SPEC, [], [], tickets(files)));
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    expect(writerLaunches()).toHaveLength(1);
+  });
+
+  test("three bad attempts give three ticket writer launches, then the tickets are placed", async () => {
+    const bad = reply(chainOf(7));
+    play(writer(SPEC, [], [], { replies: [bad, bad, bad] }));
+    project.run(["plan", "app"]);
+    expect(writerLaunches()).toHaveLength(3);
+    expect((await board()).tickets.size).toBe(7);
+  });
+
+  test("only the answers of the placed attempt become ghost cards", async () => {
+    // The fake writer cannot delete files, so the good set rewrites all seven.
+    const good = Object.fromEntries(Object.keys(chainOf(7)).map((f) => [f, ticket()]));
+    play(
+      writer(SPEC, [], [], {
+        replies: [reply(chainOf(7), [ANSWER("first")]), reply(good, [ANSWER("second")])],
+      }),
+    );
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    const { map } = (await openStore(dir())).read();
+    expect(map.nodes.has("first")).toBe(false);
+    expect(map.nodes.get("second")).toMatchObject({ ghost: true });
   });
 
   test("the help lists the plan verb with its flags", () => {

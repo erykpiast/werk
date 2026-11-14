@@ -10,16 +10,31 @@ import { proposeAnswers } from "../map/propose-answers";
 import type { MapStore } from "../map/store";
 import { LOG_FILE } from "../map/store";
 import { cardVersions, versionOf } from "../ticket/card-version";
-import { checkFolder, failureLines } from "../ticket/folder-checks";
-import { ticketNumber } from "../ticket/parse";
+import { checkFolder, type FolderChecks, failureLines } from "../ticket/folder-checks";
+import { numbersOf, type Ticket, ticketNumber } from "../ticket/parse";
 import { placeEvents } from "../ticket/place-plan";
 import { type ExistingTicket, ticketPrompt } from "../ticket/plan-prompt";
 import type { ScopeCard } from "../ticket/plan-scope";
+import { ticketShape } from "../ticket/shape";
 import { parseAnswers, parseDropped } from "../ticket/writer-lists";
 import { ANSWERS_FILE, planFolder, runWriter, SPEC_FILE, Stop, scopePrompt } from "./spec-stage";
 
 export const TICKETS_FOLDER = "tickets";
 export const DROPPED_FILE = "dropped.json";
+
+/** How many times a fresh ticket writer may redo a badly shaped or failing set. See #plan-shape. */
+const MAX_REWRITES = 2;
+
+/** The shape problems of the tickets that have a number. */
+function shapeProblems(tickets: Ticket[]): string[] {
+  const shaped = tickets.flatMap((t) => {
+    const number = ticketNumber(t.name);
+    return number === undefined
+      ? []
+      : [{ number, blockedBy: numbersOf(t.header.blocked_by) ?? [] }];
+  });
+  return ticketShape(shaped).problems;
+}
 
 /** The make targets a ticket may name when the target has no Makefile to read them from. */
 const DEFAULT_CHECKS = ["test", "typecheck", "lint"];
@@ -99,63 +114,78 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
   mkdirSync(folder, { recursive: true });
   const answersPath = join(planDir, ANSWERS_FILE);
   const droppedPath = join(planDir, DROPPED_FILE);
-  rmSync(answersPath, { force: true });
-  rmSync(droppedPath, { force: true });
-
-  const prompt = ticketPrompt({
-    subtree,
-    scope: promptScope,
-    index,
-    ...(board.target === undefined ? {} : { target: board.target }),
-    outputFile: folder,
-    answersFile: answersPath,
-    droppedFile: droppedPath,
-    spec: input.spec,
-    ticketFolder: folder,
-    existingTickets: existingTickets(folder, subtree, board),
-    nextNumber: nextNumber(folder, subtree, board),
-    mustCite,
-    checks: checkTargets(board.target),
-  });
-
-  say(`plan: ticket writer starts in ${planDir}`);
-  await runWriter({
-    role: "ticket-writer",
-    folder: planDir,
-    prompt,
-    subtree,
-    mapDir: store.dir,
-    writes: [join(folder, "**"), answersPath, droppedPath],
-    timeout: input.timeout,
-    silence: input.silence,
-  });
 
   const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
-  const answers = parseAnswers(read(answersPath));
-  if (answers.error !== undefined) {
-    throw new Stop(`plan: the ticket writer's answers: ${answers.error}`);
-  }
-  const dropped = parseDropped(read(droppedPath));
-  if (dropped.error !== undefined) {
-    throw new Stop(`plan: the ticket writer's dropped list: ${dropped.error}`);
-  }
-  const known = store.read().map.nodes;
-  for (const answer of answers.entries) {
-    if (known.has(answer.id)) {
-      throw new Stop(`plan: the answer id ${answer.id} exists in the map, so nothing is proposed`);
-    }
-  }
+  let problems: string[] = [];
+  let attempt = 0;
+  let answers: ReturnType<typeof parseAnswers>;
+  let dropped: ReturnType<typeof parseDropped>;
+  let checks: FolderChecks;
+  for (;;) {
+    attempt++;
+    rmSync(answersPath, { force: true });
+    rmSync(droppedPath, { force: true });
+    const prompt = ticketPrompt({
+      subtree,
+      scope: promptScope,
+      index,
+      ...(board.target === undefined ? {} : { target: board.target }),
+      outputFile: folder,
+      answersFile: answersPath,
+      droppedFile: droppedPath,
+      spec: input.spec,
+      ticketFolder: folder,
+      existingTickets: existingTickets(folder, subtree, board),
+      nextNumber: nextNumber(folder, subtree, board),
+      mustCite,
+      checks: checkTargets(board.target),
+      ...(problems.length > 0 ? { problems } : {}),
+    });
 
-  const checks = checkFolder(
-    "plan",
-    folder,
-    join(planDir, SPEC_FILE),
-    map as MapState,
-    subtree,
-    mustCite,
-    board,
-  );
-  if (typeof checks === "string") throw new Stop(checks);
+    say(`plan: ticket writer starts in ${planDir}`);
+    await runWriter({
+      role: "ticket-writer",
+      folder: planDir,
+      prompt,
+      subtree,
+      mapDir: store.dir,
+      writes: [join(folder, "**"), answersPath, droppedPath],
+      timeout: input.timeout,
+      silence: input.silence,
+    });
+
+    answers = parseAnswers(read(answersPath));
+    if (answers.error !== undefined) {
+      throw new Stop(`plan: the ticket writer's answers: ${answers.error}`);
+    }
+    dropped = parseDropped(read(droppedPath));
+    if (dropped.error !== undefined) {
+      throw new Stop(`plan: the ticket writer's dropped list: ${dropped.error}`);
+    }
+    const known = store.read().map.nodes;
+    for (const answer of answers.entries) {
+      if (known.has(answer.id)) {
+        throw new Stop(
+          `plan: the answer id ${answer.id} exists in the map, so nothing is proposed`,
+        );
+      }
+    }
+
+    const result = checkFolder(
+      "plan",
+      folder,
+      join(planDir, SPEC_FILE),
+      map as MapState,
+      subtree,
+      mustCite,
+      board,
+    );
+    if (typeof result === "string") throw new Stop(result);
+    checks = result;
+    problems = [...shapeProblems(checks.tickets), ...failureLines(checks)];
+    if (problems.length === 0 || attempt > MAX_REWRITES) break;
+    say(`plan: ${problems.length} problems, a fresh ticket writer rewrites (rewrite ${attempt})`);
+  }
 
   let proposed: string[];
   try {
