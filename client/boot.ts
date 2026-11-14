@@ -4,6 +4,7 @@
 import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
+import { TicketMissing } from "./board/ticket-missing";
 import type { WriteResult } from "./card-actions";
 import type { HeaderIndex } from "./header-index";
 import { BOARD_READ_PATH, type Place, pathOf, readPathOf, startPlace, storageKey } from "./place";
@@ -89,6 +90,7 @@ export const ticketArchivePath = (id: string) => `/api/ticket-archive/${encodeUR
 /** Reads one ticket for its drawer. It changes nothing, so it carries no token. See #ui-board-drawer. */
 export async function loadTicket(id: string, get: typeof fetch = fetch): Promise<TicketDetail> {
   const res = await get(ticketReadPath(id), { headers: { accept: "application/json" } });
+  if (res.status === 404) throw new TicketMissing(`no ticket ${id} is on the board`);
   if (res.status !== 200) throw new Error(`the ticket read failed: ${res.status}`);
   return (await res.json()) as TicketDetail;
 }

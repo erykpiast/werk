@@ -1,7 +1,11 @@
 // The place the browser shows: the home, one card, or the board. See #ui-routes, #ui-home and #ui-tabs.
-import { BOARD_PATH, cardOfPath, viewPath } from "../server/view/address";
+import { BOARD_PATH, cardOfPath, ticketOfPath, ticketPath, viewPath } from "../server/view/address";
 
-export type Place = { kind: "home" } | { kind: "card"; id: string } | { kind: "board" };
+export type Place =
+  | { kind: "home" }
+  | { kind: "card"; id: string }
+  | { kind: "board" }
+  | { kind: "ticket"; id: string };
 
 export const HOME: Place = { kind: "home" };
 export const BOARD: Place = { kind: "board" };
@@ -9,6 +13,7 @@ export const BOARD: Place = { kind: "board" };
 /** The address of a place. */
 export function pathOf(place: Place): string {
   if (place.kind === "board") return BOARD_PATH;
+  if (place.kind === "ticket") return ticketPath(place.id);
   return place.kind === "home" ? viewPath() : viewPath(place.id);
 }
 
@@ -16,6 +21,8 @@ export function pathOf(place: Place): string {
 export function placeOf(pathname: string): Place | "bare" | undefined {
   if (pathname === "/") return "bare";
   if (pathname === BOARD_PATH) return BOARD;
+  const ticket = ticketOfPath(pathname);
+  if (ticket !== undefined) return { kind: "ticket", id: ticket };
   const id = cardOfPath(pathname);
   if (id === undefined) return undefined;
   return id === "" ? HOME : { kind: "card", id };
@@ -27,6 +34,7 @@ export const BOARD_READ_PATH = "/api/board";
 /** The address the client reads to draw a place. */
 export function readPathOf(place: Place): string {
   if (place.kind === "board") return BOARD_READ_PATH;
+  if (place.kind === "ticket") return `/api/ticket/${encodeURIComponent(place.id)}`;
   return place.kind === "home" ? "/api/home" : `/api/card/${encodeURIComponent(place.id)}`;
 }
 

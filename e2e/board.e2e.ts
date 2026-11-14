@@ -444,3 +444,118 @@ test("a Resume request without the token is refused", async ({ page }) => {
   const restart = await page.request.post("/api/subtree-restart/retry-delay");
   expect(restart.status()).toBe(403);
 });
+
+// The ticket view tests plan their own tickets, in a subtree that no other test reads.
+// See #ui-board-ticket-view.
+function planView(number: number, title: string) {
+  const folder = join(MAP_DIR, "plans", "tv", "tickets");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${number}-view.md`), BRIEF(title));
+}
+
+test("a ticket opens in a full view at its own address, with the brief and the blocker graph in a rail", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  planView(1, "A blocker that builds");
+  planView(2, "A blocker that waits");
+  planView(3, "A ticket with two blockers");
+  planView(4, "A ticket that waits on the third");
+  append(
+    { type: "ticket_planned", id: "tv/1", title: "A blocker that builds" },
+    { type: "ticket_planned", id: "tv/2", title: "A blocker that waits" },
+    {
+      type: "ticket_planned",
+      id: "tv/3",
+      title: "A ticket with two blockers",
+      blocked_by: ["tv/1", "tv/2"],
+    },
+    {
+      type: "ticket_planned",
+      id: "tv/4",
+      title: "A ticket that waits on the third",
+      blocked_by: ["tv/3"],
+    },
+    { type: "ticket_moved", id: "tv/1", to: "building" },
+    { type: "ticket_moved", id: "tv/3", to: "blocked", reason: "waits on tv/1 and tv/2" },
+  );
+  await page.goto("/board");
+  await ticket(page, "tv/3").locator("button").click();
+  await drawer(page).locator('[data-part="open-full"]').click();
+  await expect(page).toHaveURL(/\/board\/tv%2F3$/);
+  const view = page.locator('[data-view="ticket"]');
+  await expect(view.locator('[data-part="ticket-title"]')).toHaveText("A ticket with two blockers");
+  await expect(view.locator('[data-part="state-chip"]')).toHaveText("blocked");
+  await expect(view.locator('[data-part="brief"]')).toContainText("The drawer brief of");
+  await expect(view.locator('[data-part="criteria"] li')).toHaveCount(2);
+  const left = view.locator('[data-part="blocked-by"] [data-ticket-chip]');
+  await expect(left).toHaveCount(2);
+  await expect(left.filter({ hasText: "tv/1" })).toContainText("building");
+  await expect(left.filter({ hasText: "tv/2" })).toContainText("ready");
+  await expect(view.locator('[data-part="blocks"] [data-ticket-chip="tv/4"]')).toBeVisible();
+  await shoot(page, "ticket-view");
+  await expectPrinciples(page);
+
+  // Reload keeps the ticket.
+  await page.reload();
+  await expect(view.locator('[data-part="ticket-id"]')).toHaveText("tv/3");
+
+  // A click on a blocker chip opens that ticket inside the page, and the chat pane stays.
+  const chat = page.locator('[data-slot="chat"]');
+  await expect(chat).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  await view.locator('[data-ticket-chip="tv/1"]').click();
+  await expect(page).toHaveURL(/\/board\/tv%2F1$/);
+  await expect(view.locator('[data-part="ticket-id"]')).toHaveText("tv/1");
+  await expect(view.locator('[data-part="blocked-by"] [data-part="empty-slot"]')).toHaveText(
+    "none",
+  );
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await expect(chat).toBeVisible();
+
+  // Back returns to the first ticket.
+  await page.goBack();
+  await expect(view.locator('[data-part="ticket-id"]')).toHaveText("tv/3");
+
+  // A click on a cited card opens it on the map; Close goes back to the board.
+  await view.locator('[data-card-link="checkout"]').click();
+  await expect(page).toHaveURL(/\/map\/checkout$/);
+  await page.goto("/board/tv%2F3");
+  await view.locator('[data-part="ticket-close"]').click();
+  await expect(page).toHaveURL(/\/board$/);
+});
+
+test("the rail stays in view while the wide pane scrolls, and a narrow pane keeps every control whole", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  planView(5, "A ticket with a tall wide pane");
+  append({ type: "ticket_planned", id: "tv/5", title: "A ticket with a tall wide pane" });
+  await page.goto("/board/tv%2F5");
+  const rail = page.locator('[data-part="rail"]');
+  await expect(rail).toBeVisible();
+  await page.locator('[data-part="wide-pane"]').evaluate((el) => {
+    el.style.minHeight = "3000px";
+  });
+  const before = await rail.boundingBox();
+  await page.locator('[data-pane="left"]').evaluate((el) => {
+    el.scrollTop = 600;
+  });
+  const after = await rail.boundingBox();
+  // The rail moved up with the page only until it met the header, and then it stayed in view.
+  expect(before?.y ?? 0).toBeGreaterThan(after?.y ?? 0);
+  expect(after?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect(after?.y ?? 9999).toBeLessThan(200);
+  await expectPrinciples(page);
+});
+
+test("an address with an unknown ticket id shows the not-found page", async ({ page }) => {
+  await page.goto("/board/nope%2F99");
+  const view = page.locator('[data-view="ticket-notfound"]');
+  await expect(view).toBeVisible();
+  await expect(view).toContainText("nope/99");
+  await shoot(page, "ticket-notfound");
+  await expectPrinciples(page);
+});

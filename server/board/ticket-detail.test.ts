@@ -205,3 +205,28 @@ test("with no decision card, the followed cards of the closed obligations are na
   });
   expect(detail?.decisions).toEqual({ cards: [], followed: ["a", "b"] });
 });
+
+test("the tickets that name a ticket as a blocker are the tickets it blocks, with their columns", () => {
+  const detail = ticketDetail({
+    board: board(
+      planned(1),
+      planned(2, { blocked_by: ["t/1"] }),
+      planned(3, { blocked_by: ["t/1", "t/2"] }),
+      planned(4),
+    ),
+    map: emptyMap(),
+    id: "t/1",
+    running: false,
+  });
+  expect(detail?.blocks).toEqual([
+    { id: "t/2", column: "ready" },
+    { id: "t/3", column: "ready" },
+  ]);
+  const none = ticketDetail({
+    board: board(planned(1)),
+    map: emptyMap(),
+    id: "t/1",
+    running: false,
+  });
+  expect(none?.blocks).toEqual([]);
+});

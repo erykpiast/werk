@@ -64,3 +64,11 @@ test("the board is a place with its own address and its own JSON read", () => {
   expect(readPathOf(BOARD)).toBe("/api/board");
   expect(startPlace("/board", "stored")).toEqual({ place: BOARD, restored: false });
 });
+
+test("a ticket place and its address go both ways, and its read address is the ticket read", () => {
+  const ticket: Place = { kind: "ticket", id: "fx/6" };
+  expect(pathOf(ticket)).toBe("/board/fx%2F6");
+  expect(placeOf("/board/fx%2F6")).toEqual(ticket);
+  expect(readPathOf(ticket)).toBe("/api/ticket/fx%2F6");
+  expect(startPlace("/board/fx%2F6", null)).toEqual({ place: ticket, restored: false });
+});

@@ -3,7 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import type { BoardViewTicket } from "../../server/board/view";
-import { viewPath } from "../../server/view/address";
+import { ticketPath, viewPath } from "../../server/view/address";
 import type { WriteResult } from "../card-actions";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -112,6 +112,9 @@ export function Drawer({ ticket, load, tick, archive, onClose, storage, pollMs }
             />
           ) : null}
           <span className="flex-1" />
+          <a data-part="open-full" href={ticketPath(ticket.id)} className="shrink-0 text-xs">
+            Open full view
+          </a>
           {canArchive ? (
             <Button data-part="archive" size="sm" variant="ghost" onClick={doArchive}>
               Archive
