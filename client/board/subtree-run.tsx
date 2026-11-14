@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import type { SubtreeState } from "../../server/board/subtree-run";
 import type { WriteResult } from "../card-actions";
-import { BOARD, pathOf } from "../place";
+import { BOARD, pathOf, planPath } from "../place";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -14,6 +14,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+
+/** The one line that names the run blocking a start; its link opens that run's plan card on the board. */
+export function BlockedBy({ blocked }: { blocked: NonNullable<SubtreeState["blocked"]> }) {
+  return (
+    <span data-part="blocked-by" className="min-w-0 break-words text-mark-stale">
+      Blocked by the run on{" "}
+      <a
+        href={planPath(blocked.subtree)}
+        data-blocker={blocked.subtree}
+        title={blocked.run}
+        className="underline"
+      >
+        {blocked.subtree}
+      </a>
+    </span>
+  );
+}
 
 export type Send = (path: string) => Promise<WriteResult>;
 
@@ -124,6 +141,7 @@ export function SubtreeRunControls({
         type="button"
         size="sm"
         data-action="resume"
+        className="px-3 font-semibold"
         disabled={disabled}
         onClick={() => start(resumePath(state.subtree))}
       >
@@ -133,20 +151,14 @@ export function SubtreeRunControls({
         type="button"
         size="sm"
         variant="ghost"
+        className="px-1.5 text-xs"
         data-action="restart"
         disabled={disabled}
         onClick={() => setConfirming(true)}
       >
         Restart…
       </Button>
-      {blocker === undefined ? null : (
-        <span data-part="blocked-by" className="min-w-0 break-words text-mark-stale">
-          Blocked by the run on{" "}
-          <a href={pathOf({ kind: "card", id: blocker.subtree })} data-blocker={blocker.subtree}>
-            {blocker.subtree}
-          </a>
-        </span>
-      )}
+      {blocker === undefined ? null : <BlockedBy blocked={blocker} />}
       <Dialog open={confirming && !disabled} onOpenChange={setConfirming} modal={false}>
         <DialogContent inline data-part="restart-confirm" className="basis-full text-sm">
           <DialogHeader>

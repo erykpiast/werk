@@ -56,3 +56,20 @@ test("a refusal shows beside the button", async () => {
   expect(host.querySelector('[data-part="error"]')?.textContent).toContain("run r1");
   expect(button().disabled).toBe(false);
 });
+
+test("under a running ancestor Build stays visible, disabled, and names the blocking run", async () => {
+  await act(async () =>
+    root.render(
+      <BuildControl
+        subtree="sub"
+        gate={{ enabled: true, blockers: [] }}
+        send={async () => ({ ok: true })}
+        blocked={{ run: "r9", subtree: "parent", same: false }}
+      />,
+    ),
+  );
+  expect(button().disabled).toBe(true);
+  const by = host.querySelector('[data-part="blocked-by"]') as HTMLElement;
+  expect(by.textContent).toContain("Blocked by the run on parent");
+  expect(by.querySelector("a")?.getAttribute("href")).toBe("/board#plan-parent");
+});

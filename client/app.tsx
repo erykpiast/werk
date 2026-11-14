@@ -234,7 +234,7 @@ export function App(props: AppProps) {
     const next = placeOf(url.pathname);
     if (next === undefined || next === "bare") return;
     event.preventDefault();
-    go(next);
+    go(next, url.hash);
   }
 
   /** A drag of the border: the chat pane takes the distance the pointer moved, within its limits. */
@@ -261,9 +261,12 @@ export function App(props: AppProps) {
     handle.addEventListener("pointercancel", end);
   }
 
-  function go(next: Place) {
-    if (pathOf(next) !== window.location.pathname) {
-      window.history.pushState(null, "", pathOf(next));
+  function go(next: Place, hash = "") {
+    const address = `${pathOf(next)}${hash}`;
+    if (address !== window.location.pathname + window.location.hash) {
+      window.history.pushState(null, "", address);
+      // A push raises no event; the board listens for a picked plan card.
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
     }
     setPlace(next);
   }
