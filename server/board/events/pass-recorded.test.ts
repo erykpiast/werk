@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { foldBoard } from "../fold";
+import { foldBoard, planBoardWrite } from "../fold";
 import { loadBoardEventTypes } from "../load-events";
 
 await loadBoardEventTypes();
@@ -133,15 +133,26 @@ test("a red pass names a known gate, and its cause is its failure class", () => 
   }
 });
 
-test("a red pass with no gate or an unknown gate is refused, and only a red pass names one", () => {
+test("a red pass with no gate or an unknown gate is refused when written, and only a red pass names one", () => {
   const { gate: _gate, ...bare } = pass(1) as Record<string, unknown>;
   const bad = [
-    bare,
+    { type: "pass_recorded", ...bare },
     { ...pass(1), gate: { kind: "luck" } },
     { ...pass(1), gate: { kind: "check" } },
     { ...pass(1, "green"), gate: { kind: "merge" } },
   ];
-  for (const event of bad) expect(fold(planned, started, event).setAside).toHaveLength(1);
+  const log = [planned, started].map(line).join("\n");
+  for (const event of bad) expect(planBoardWrite(log, [event]).ok).toBe(false);
+  expect(planBoardWrite(log, [pass(1)]).ok).toBe(true);
+});
+
+test("a red pass with no gate that is already in the log still folds and counts", () => {
+  const { gate: _gate, ...old } = pass(1) as Record<string, unknown>;
+  const folded = fold(planned, started, old);
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.passLog).toHaveLength(1);
+  expect(folded.board.builds?.b1?.passes).toBe(1);
+  expect(fold(planned, started, { ...pass(1), gate: { kind: "luck" } }).setAside).toHaveLength(1);
 });
 
 test("a pass that an archive stopped stays marked in the pass log and names no gate", () => {

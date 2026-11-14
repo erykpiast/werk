@@ -86,12 +86,11 @@ export const passRecorded: BoardEventType = {
       }
       if (result !== "red") return "only a red pass has a cause";
     }
-    // A red pass names the gate that failed it; its cause is the failure class. See #ms-fail.
-    if (result === "red") {
+    // A gate, when present, is a known one. A red pass already in the log may have none.
+    if (event.gate !== undefined) {
+      if (result !== "red") return "only a red pass names a gate";
       const bad = gateError(event.gate);
       if (bad !== undefined) return bad;
-    } else if (event.gate !== undefined) {
-      return "only a red pass names a gate";
     }
     if (event.class !== undefined) {
       if (!(FAILURE_CLASSES as readonly string[]).includes(event.class as string)) {
@@ -116,6 +115,10 @@ export const passRecorded: BoardEventType = {
       return "a review holds its findings, each with an area, a severity, a file, an impact and a fix";
     }
     return undefined;
+  },
+  // A new red pass names the gate that failed it; its cause is the failure class. See #ms-fail.
+  checkWrite(_board, event) {
+    return event.result === "red" ? gateError(event.gate) : undefined;
   },
   apply(board, event) {
     const found = board.builds?.[event.build as string];

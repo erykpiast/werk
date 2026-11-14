@@ -217,6 +217,8 @@ export type BoardEventType = {
   type: string;
   /** Returns the rule that the event breaks against the board, or undefined when it holds. */
   check: (board: BoardState, event: Event) => string | undefined;
+  /** Extra rules for a new write only. A line already in the log is folded without them. */
+  checkWrite?: (board: BoardState, event: Event) => string | undefined;
   apply: (board: BoardState, event: Event) => void;
 };
 
@@ -266,7 +268,7 @@ export function planBoardWrite(
   for (const [index, event] of events.entries()) {
     const eventType = eventTypes.get(event.type);
     const rule = eventType
-      ? eventType.check(board, event)
+      ? (eventType.check(board, event) ?? eventType.checkWrite?.(board, event))
       : `unknown event type ${JSON.stringify(event.type)}`;
     if (rule !== undefined) {
       const where = events.length > 1 ? `event ${index + 1} of ${events.length}: ` : "";
