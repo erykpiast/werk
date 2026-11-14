@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   countedPasses,
   freeInARow,
+  lastFailure,
   type PassRecord,
   repeatsOf,
   standing,
@@ -104,5 +105,15 @@ describe("repeats", () => {
     expect(repeatsOf([red("b", "env"), red("b", "env")])).toBe(0);
     expect(repeatsOf([red("b", "code", "t1"), red("b", "code", "t2")])).toBe(0);
     expect(repeatsOf([red("b", "code", "t", ["a"]), red("b", "code", "t", ["b"])])).toBe(0);
+  });
+});
+
+describe("a pass that an archive stopped", () => {
+  const stopped: PassRecord = { build: "b", result: "stopped", stoppedBy: "archive" };
+  test("counts no retry and is never the last failure", () => {
+    const earlier = red("b", "code", "t1");
+    expect(countedPasses([earlier, stopped])).toHaveLength(1);
+    expect(lastFailure([earlier, stopped])).toBe(earlier);
+    expect(lastFailure([stopped])).toBeUndefined();
   });
 });

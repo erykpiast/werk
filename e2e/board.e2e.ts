@@ -229,8 +229,22 @@ test("a click on a ticket opens its drawer with the brief, the relations and the
       blocked_by: ["fx/5"],
     },
     build("dr/1", "dr-b1"),
-    { type: "pass_recorded", build: "dr-b1", pass: 1, result: "red", class: "code" },
-    { type: "pass_recorded", build: "dr-b1", pass: 2, result: "red", class: "code" },
+    {
+      type: "pass_recorded",
+      build: "dr-b1",
+      pass: 1,
+      result: "red",
+      class: "code",
+      gate: { kind: "check", name: "test" },
+    },
+    {
+      type: "pass_recorded",
+      build: "dr-b1",
+      pass: 2,
+      result: "red",
+      class: "code",
+      gate: { kind: "check", name: "test" },
+    },
   );
   mapEvent({
     type: "obligation_opened",

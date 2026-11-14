@@ -1,6 +1,7 @@
 // The event that records one builder pass of a build: its number and the loop's own verdict.
 // See #build-stateless and #build-ticket.
 import { FAILURE_CLASSES } from "../../pipeline/failure-class";
+import { gateError } from "../../pipeline/gate";
 import {
   type BoardEventType,
   type BoardGrade,
@@ -85,6 +86,13 @@ export const passRecorded: BoardEventType = {
       }
       if (result !== "red") return "only a red pass has a cause";
     }
+    // A red pass names the gate that failed it; its cause is the failure class. See #ms-fail.
+    if (result === "red") {
+      const bad = gateError(event.gate);
+      if (bad !== undefined) return bad;
+    } else if (event.gate !== undefined) {
+      return "only a red pass names a gate";
+    }
     if (event.class !== undefined) {
       if (!(FAILURE_CLASSES as readonly string[]).includes(event.class as string)) {
         return `a failure class is ${FAILURE_CLASSES.join(", ")}`;
@@ -120,6 +128,8 @@ export const passRecorded: BoardEventType = {
       build: event.build as string,
       pass: event.pass as number,
       result: event.result as string,
+      ...(event.gate ? { gate: event.gate as BoardPass["gate"] } : {}),
+      ...(typeof event.stoppedBy === "string" ? { stoppedBy: event.stoppedBy } : {}),
       ...(typeof event.class === "string" ? { class: event.class } : {}),
       ...(event.fingerprint ? { fingerprint: event.fingerprint as BoardPass["fingerprint"] } : {}),
       ...(Array.isArray(event.masked) && event.masked.length > 0

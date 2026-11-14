@@ -223,6 +223,12 @@ describe("build", () => {
     expect(run.out).toContain("retry cap (2)");
     expect(launches().filter((l) => l.type === "launch")).toHaveLength(2);
     expect(await column()).toBe("ready");
+    // A red check names itself as the gate, and its cause is the failure class.
+    expect(passRecords()[0]).toMatchObject({
+      result: "red",
+      class: "code",
+      gate: { kind: "check" },
+    });
     const board = foldBoard(readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")).board;
     expect(board.tickets.get("app/1")?.reason).toContain("retry cap (2)");
     expect(Object.values(board.builds ?? {})[0]).toMatchObject({ passes: 2, ended: "capped" });
@@ -336,7 +342,11 @@ describe("the grader", () => {
     expect(builderMessages()).toHaveLength(2);
     expect(builderMessages()[1]?.text).toContain("ok.txt holds no newline test in ok.test.ts");
     const [first, second] = passRecords();
-    expect(first).toMatchObject({ result: "red", cause: "judge" });
+    expect(first).toMatchObject({
+      result: "red",
+      cause: "judge",
+      gate: { kind: "grader", card: "c1" },
+    });
     expect(first.grade.lines.find((l: { id: string }) => l.id === "c1")).toMatchObject({
       pass: false,
       score: 2,
@@ -393,7 +403,11 @@ describe("the grader", () => {
     const run = project.run(["build", "app/1", "--cap", "1"]);
     expect(run.code).toBe(0);
     const [first, second] = passRecords();
-    expect(first).toMatchObject({ result: "red", cause: "judge-defect" });
+    expect(first).toMatchObject({
+      result: "red",
+      cause: "judge-defect",
+      gate: { kind: "broken" },
+    });
     expect(first.grade).toBeUndefined();
     expect(second.result).toBe("green");
     expect(builderMessages()[1]?.text).toContain("no readable");
@@ -466,7 +480,11 @@ describe("the reviewer", () => {
     expect(project.run(["build", "app/1"]).code).toBe(0);
     expect(builderMessages()[1]?.text).toContain("the loop never ends");
     const [first, second] = passRecords();
-    expect(first).toMatchObject({ result: "red", cause: "review" });
+    expect(first).toMatchObject({
+      result: "red",
+      cause: "review",
+      gate: { kind: "review", area: "design", severity: "HIGH" },
+    });
     expect(first.review.findings[0]).toMatchObject({ severity: "HIGH", area: "design" });
     expect(second.result).toBe("green");
   });

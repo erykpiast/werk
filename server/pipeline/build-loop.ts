@@ -22,6 +22,7 @@ import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
 import { redIds, redTestsOf } from "./fingerprint";
 import { fileFollowUp } from "./follow-up";
+import { causelessGateOf, type Gate } from "./gate";
 import { readMainLine } from "./git";
 import {
   applyRulings,
@@ -41,7 +42,7 @@ import { openPipelineLog } from "./log";
 import { portEnv, treePorts } from "./ports";
 import { blockingFindings, type Finding, REVIEW_LIMIT, reviewFailureText } from "./review";
 import { reviewCandidate } from "./reviewer";
-import { cardOfLine, failsOnlySmall, usesUpCap } from "./small-gap";
+import { CARD_LINE, cardOfLine, failsOnlySmall, usesUpCap } from "./small-gap";
 import { takeStamp } from "./stamp";
 import { authorSteps, freshenSteps, readSteps, writeSteps } from "./step-author";
 import type { Step } from "./steps";
@@ -236,6 +237,7 @@ async function runBuilderLoop(
   const redPass = async (
     commit: string,
     facts: Omit<FailureFacts, "elsewhere"> & { red: string[] },
+    gate: Gate,
     extra: Record<string, unknown>,
   ): Promise<BuildOutcome | undefined> => {
     const at = new Date();
@@ -254,6 +256,8 @@ async function runBuilderLoop(
         build: buildId,
         pass: passes,
         result: "red",
+        // A silent, looping or dead pass judged nothing, so its gate has no cause. See #ms-fail.
+        gate: causelessGateOf(failureClass) ?? gate,
         ...extra,
         ...(hint === "" ? {} : { hint }),
         class: failureClass,
@@ -311,6 +315,13 @@ async function runBuilderLoop(
       branch: worktree.branch,
       passes,
     };
+  };
+  /** The gate of a pass that the grader, the review or a held-out step failed, in that order. */
+  const failedGate = (line: GradedLine | undefined, finding: Finding | undefined): Gate => {
+    if (line)
+      return { kind: "grader", card: line.id.startsWith(CARD_LINE) ? cardOfLine(line) : line.id };
+    if (finding) return { kind: "review", area: finding.area, severity: finding.severity };
+    return { kind: "check", name: "held-out" };
   };
   /** Keeps a question no option could answer on the board and ends the build on it. See #build-arbiter. */
   const keepQuestion = (gap: GapDecision, why: string): BuildOutcome => {
@@ -478,6 +489,7 @@ async function runBuilderLoop(
         const ended = await redPass(
           commit.commit,
           { conflict: true, red: redIds({ checks: ["merge"] }), output: tip.output },
+          { kind: "merge" },
           {},
         );
         if (ended) return ended;
@@ -538,6 +550,7 @@ async function runBuilderLoop(
             ...(red.baseRed ? { baseRed: redIds({ tests: red.baseRed }) } : {}),
             masked: masked.length > 0,
           },
+          { kind: "check", name: red.target },
           masked.length > 0 ? { masked } : {},
         );
         if (ended) return ended;
@@ -579,6 +592,7 @@ async function runBuilderLoop(
           const ended = await redPass(
             commit.commit,
             { judgeDefect: true, red: redIds({ checks: ["grader"] }) },
+            { kind: "broken" },
             { cause: "judge-defect" },
           );
           if (ended) return ended;
@@ -724,6 +738,7 @@ async function runBuilderLoop(
               findings: blocking.map((f) => `${f.area}:${f.file}`),
             }),
           },
+          failedGate(failed[0], blocking[0]),
           record,
         );
         if (ended) return ended;
