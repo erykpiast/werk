@@ -37,3 +37,17 @@ test('the test panel counts the runs, the runs with a timeout, and names each fa
   // The rail marks the panel: a timeout is a mark outside its band.
   await expect(page.locator('.mr-q[data-goto="tests"] .mr-dot')).toHaveCount(1)
 })
+
+// #ms-visual-cost: serve-fixture.ts writes two judged tickets and one ticket with no judge.
+test('the stage panel shows the visual judge as a series of its own, and a ⌘-click shows it alone', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('#view-switch [data-view="measure"], [data-view="measure"]').first().click()
+  const panel = page.locator('#ms-stage')
+  const visual = panel.locator('.ms-key[data-series="visual"]')
+  await expect(visual).toBeVisible()
+  await expect(visual).toContainText('$0.40')
+  await visual.click({ modifiers: ['ControlOrMeta'] })
+  await expect(panel.locator('.ms-key[aria-pressed="true"]')).toHaveCount(1)
+  await expect(panel.locator('.ms-key[aria-pressed="true"]')).toHaveAttribute('data-series', 'visual')
+  await panel.screenshot({ path: 'e2e/evidence/measure-stage-visual.png' })
+})

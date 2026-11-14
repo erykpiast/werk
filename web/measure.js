@@ -6,7 +6,7 @@
 // groups. A rail on the left lists the panel questions, with a red dot on a panel that has a
 // mark outside its band.
 
-import { checksHtml, costHtml, effortHtml, judgeHtml, msClick, msWindowChanged, stageHtml, stopsHtml } from './measure-panels.js'
+import { checksHtml, costHtml, effortHtml, judgeHtml, msClick, msSelect, msWindowChanged, nextHtml, stageHtml, stopsHtml } from './measure-panels.js'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
@@ -67,10 +67,16 @@ function dur(ms) {
 
 // ---------- the kill-criterion gauges (#vi-measure-kill) ----------
 
-/** "> 80%", "< 0.8", "> 100 ms": the direction and the number of a threshold. */
+/** "> 80%", "< 0.8", "> 100 ms", "above 20%": the direction and the number of a threshold. */
 function parseThreshold(s) {
-  const m = /([<>])\s*=?\s*([\d.]+)/.exec(s ?? '')
-  return m ? { dir: m[1], value: parseFloat(m[2]) } : null
+  const m = /([<>]|above|below)\s*=?\s*([\d.]+)/.exec(s ?? '')
+  return m ? { dir: m[1] === 'above' ? '>' : m[1] === 'below' ? '<' : m[1], value: parseFloat(m[2]) } : null
+}
+
+/** "the last 10 judged tickets": a window counted in items, not in days. */
+const countWindow = (k) => {
+  const m = /last\s+(\d+)/.exec(k?.window ?? '')
+  return m ? parseInt(m[1], 10) : null
 }
 
 const days = (k) => parseInt(k?.window ?? '30', 10) || 30
@@ -86,6 +92,44 @@ const READERS = {
   'rederive-reason': reviewsReader,
   'lp-overseer-psfail': probesReader,
   'pr-log-snapshot': foldReader,
+  'chat-next-button': nextReader,
+  'pipe-visual-review': visualReader,
+}
+
+/**
+ * #ms-visual-cost: the visual judge's share of a judged ticket's cost, at the median of the
+ * criterion's last judged tickets. A click opens the stage panel, where the visual series
+ * shows alone on a ⌘-click.
+ */
+function visualReader(k) {
+  const last = countWindow(k) ?? 10
+  const rows = (data.measures?.visualCost?.tickets ?? []).slice(-last)
+  const mid = median(rows.map((t) => t.costShare))
+  const value = mid == null ? 0 : Math.round(mid * 1000) / 10
+  return { value, text: mid == null ? '—' : `${value}%`, n: rows.length, unit: 'judged tickets', span: `the last ${last}`, goto: 'stage' }
+}
+
+/**
+ * #ui-measure-next-gauges: of the next-action offers the person answered, the share that a
+ * click answered (#chat-next-clicks), or that the person answered by typing an offered reply
+ * (#chat-next-typed). One card holds both criteria, so the metric names the share it reads.
+ * A click opens the answers panel with that kind of answer selected.
+ */
+function nextReader(k) {
+  const kind = /chat-next-typed/.test(k.metric ?? '') ? 'offered' : 'click'
+  const from = Date.now() - days(k) * 864e5
+  const answered = (data.offers ?? []).filter((o) => o.answer && Date.parse(o.at) >= from)
+  const hits = answered.filter((o) => o.answer.kind === kind).length
+  const value = answered.length ? Math.round((hits / answered.length) * 100) : 0
+  return {
+    value,
+    text: `${value}%`,
+    n: answered.length,
+    unit: 'answered offers',
+    hits: `${hits} ${kind === 'click' ? 'clicked' : 'typed an offered reply'}`,
+    goto: 'next',
+    select: `next|*|${kind}`,
+  }
 }
 
 /** #vi-prop-metric: of your reviews that cleared a stale mark, the share that changed nothing. */
@@ -153,41 +197,46 @@ function barDetail(total, segs, k, extra = '') {
     </div>`
 }
 
-/** Every metric kill criterion on a map card, in map order. */
+/** Every metric kill criterion on a map card, in map order. A card can hold more than one, so
+ *  each gauge is keyed by its card and its place among the card's criteria. An id never holds `~`. */
 function criteria(G) {
   const out = []
   for (const n of G.nodes) {
     if (n.kind !== 'card' || n.proposed || !G.byId.has(n.id)) continue
-    for (const k of n.kill ?? []) if (k.form === 'metric') out.push({ card: n, k })
+    ;(n.kill ?? []).forEach((k, i) => {
+      if (k.form === 'metric') out.push({ card: n, k, key: `${n.id}~${i}` })
+    })
   }
   return out
 }
 
 /** red fires, green holds, grey not enough data or not readable. */
-function gaugeOf({ card, k }) {
+function gaugeOf({ card, k, key }) {
   const read = READERS[card.id]
-  if (!read) return { card, k, state: 'unread' }
+  if (!read) return { card, k, key, state: 'unread' }
   const r = read(k)
   const t = parseThreshold(k.threshold)
   const min = k.minSample ?? 0
   const state = r.n < min ? 'thin' : !t ? 'none' : (t.dir === '>' ? r.value > t.value : r.value < t.value) ? 'fires' : 'holds'
-  return { card, k, r, state }
+  return { card, k, key, r, state }
 }
 
 const STATE_COLOR = { fires: 'stale', holds: 'decided', thin: 'postponed', unread: 'postponed', none: 'postponed' }
 
 function gaugeHtml(g) {
-  const { card, k, r, state } = g
+  const { card, k, key, r, state } = g
   const crit = `revisit <span class="flow-link" data-open="${esc(card.id)}">#${esc(card.id)}</span> ${esc(k.threshold ?? '')}`
+  // A reader that names its hits shows them before the sample, so the share's base is in view.
+  const hits = r?.hits ? `${esc(r.hits)} · ` : ''
   const foot =
     state === 'unread'
       ? `<span class="mg-src">source not read by the tool: ${esc(k.source ?? 'none named')}</span>`
       : state === 'thin'
-        ? `<span class="mg-src">${r.n} of ${k.minSample} ${esc(r.unit)} in ${days(k)}d</span>`
-        : `<span class="mg-src">${r.n} ${esc(r.unit)} in ${days(k)}d</span>`
+        ? `<span class="mg-src">${hits}${r.n} of ${k.minSample} ${esc(r.unit)} in ${esc(r.span ?? `${days(k)}d`)}, ${k.minSample - r.n} missing</span>`
+        : `<span class="mg-src">${hits}${r.n} ${esc(r.unit)} in ${esc(r.span ?? `${days(k)}d`)}</span>`
   const value = state === 'unread' || state === 'thin' ? (state === 'thin' && r ? r.text : '—') : r.text
-  const click = r ? ` data-gauge="${esc(card.id)}"` : ''
-  return `<div class="mg mg-${state}${gaugeOpen === card.id ? ' on' : ''}" style="--c:var(--${STATE_COLOR[state]})"${click}${r ? ' role="button" tabindex="0"' : ''}>
+  const click = r ? ` data-gauge="${esc(key)}"` : ''
+  return `<div class="mg mg-${state}${gaugeOpen === key ? ' on' : ''}" style="--c:var(--${STATE_COLOR[state]})"${click}${r ? ' role="button" tabindex="0"' : ''}>
       <span class="mg-v">${esc(value)}</span>
       <span class="mg-m">${esc(k.metric ?? '')}</span>
       <span class="mg-c">${crit}</span>
@@ -225,6 +274,12 @@ const GROUPS = [
     ],
   },
   {
+    title: 'Chat',
+    panels: [
+      { key: 'next', card: 'ui-measure-next-answers', q: 'How does the person answer a next-action offer?', draw: () => nextHtml(data.offers, since(), win) },
+    ],
+  },
+  {
     title: 'Tool',
     panels: [
       { key: 'fold', card: 'vi-flow-ms-fold', q: 'Is the fold still fast enough to run on every read?', draw: () => foldPanel() },
@@ -253,7 +308,10 @@ function testsPanel() {
       row.runs++
       if (f.timeout) row.timeouts++
       row.ms.push(f.ms)
-      if (r.at >= row.last) (row.last = r.at), (row.message = f.message)
+      if (r.at >= row.last) {
+        row.last = r.at
+        row.message = f.message
+      }
       byTest.set(key, row)
     }
   const rows = [...byTest.values()].sort((a, b) => b.timeouts - a.timeouts || b.runs - a.runs || (a.last < b.last ? 1 : -1))
@@ -370,7 +428,10 @@ function foldPanel() {
   const W = 600, H = 170, L = 40, R = 10, T = 12, B = 22
   const xs = rows.map((f) => f.events)
   let x0 = Math.min(...xs), x1 = Math.max(...xs)
-  if (x0 === x1) (x0 -= 1), (x1 += 1)
+  if (x0 === x1) {
+    x0 -= 1
+    x1 += 1
+  }
   // The y axis always reaches the threshold, so the distance to it reads at a glance.
   const y1 = Math.max(threshold * 1.15, ...rows.map((f) => f.ms))
   const px = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R)
@@ -408,7 +469,7 @@ function render() {
   const gauges = criteria(G).map(gaugeOf)
   const fires = gauges.filter((g) => g.state === 'fires').length
   const drawn = GROUPS.map((grp) => ({ ...grp, panels: grp.panels.map((p) => ({ ...p, ...p.draw() })) }))
-  const open = gauges.find((g) => g.card.id === gaugeOpen && g.r?.detail)
+  const open = gauges.find((g) => g.key === gaugeOpen && g.r?.detail)
 
   const dot = (on) => (on ? '<i class="mr-dot" title="a mark outside its band"></i>' : '')
   const rail = `<nav class="mr" aria-label="Panels">
@@ -466,8 +527,15 @@ function onClick(e) {
   }
   if (t.dataset.goto) return document.getElementById(`ms-${t.dataset.goto}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   if (t.dataset.gauge) {
-    const g = criteria(opts.graph()).map(gaugeOf).find((x) => x.card.id === t.dataset.gauge)
-    if (g?.r?.goto) return document.getElementById(`ms-${g.r.goto}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const g = criteria(opts.graph()).map(gaugeOf).find((x) => x.key === t.dataset.gauge)
+    if (g?.r?.goto) {
+      // #ui-measure-next-gauges: the panel opens with the gauge's kind of answer selected.
+      if (g.r.select) {
+        msSelect(g.r.select)
+        render()
+      }
+      return document.getElementById(`ms-${g.r.goto}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
     gaugeOpen = gaugeOpen === t.dataset.gauge ? null : t.dataset.gauge
     render()
   }

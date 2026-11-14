@@ -12,6 +12,12 @@ describe('stageOf', () => {
     expect(stageOf('grade-2')).toBe('grader')
     expect(stageOf('review-design')).toBe('review-design')
   })
+
+  test('every held-out binder is one stage, whatever its label', () => {
+    for (const name of ['heldout-binder', 'heldout-binder-12', 'heldout-binder-own-10-1', 'heldout-binder-gate-51', 'heldout-binder-final-1793482753541'])
+      expect(stageOf(name)).toBe('heldout-binder')
+    expect(stageOf('heldout-author-07')).toBe('heldout-author')
+  })
 })
 
 describe('measures', () => {

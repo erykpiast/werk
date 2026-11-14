@@ -10,7 +10,7 @@
 // learned from the measure's whole history (#vi-flow-ms-ref), so a short window does not
 // shrink it.
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 /** The base window and the alert rise of #lp-trend-alert, which #vi-flow-ms-ref reuses. */
 const BASE = 10
@@ -28,7 +28,8 @@ const median = (xs) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 const usd = (v) => (v == null ? '—' : v >= 100 ? `$${Math.round(v)}` : v >= 10 ? `$${v.toFixed(1)}` : `$${v.toFixed(2)}`)
-const tok = (v) => (v == null ? '—' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v)))
+const tok = (v) =>
+  v == null ? '—' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v))
 const dur = (ms) => {
   if (ms == null) return '—'
   const min = ms / 6e4
@@ -47,10 +48,11 @@ const units = Object.fromEntries(['stage', 'effort'].map((p) => [p, localStorage
 
 const tokenSum = (t) => (t ? t.input + t.output + t.cacheRead + t.cacheWrite : 0)
 /** A mark's value in a unit. A mark is anything with costUsd, tokens and ms. */
-const valueIn = (unit, x) => (unit === 'tokens' ? tokenSum(x.tokens) : unit === 'time' ? x.ms ?? 0 : x.costUsd ?? 0)
+const valueIn = (unit, x) => (unit === 'tokens' ? tokenSum(x.tokens) : unit === 'time' ? (x.ms ?? 0) : (x.costUsd ?? 0))
 const fmtIn = (unit, v) => (unit === 'tokens' ? tok(v) : unit === 'time' ? dur(v) : v === 0 ? '$0' : usd(v))
 /** The token kinds, for a hover title: a cache read costs about a tenth of a fresh input token. */
-const breakdown = (t) => (t ? `input ${tok(t.input)}, output ${tok(t.output)}, cache read ${tok(t.cacheRead)}, cache write ${tok(t.cacheWrite)}` : '')
+const breakdown = (t) =>
+  t ? `input ${tok(t.input)}, output ${tok(t.output)}, cache read ${tok(t.cacheRead)}, cache write ${tok(t.cacheWrite)}` : ''
 
 function unitSwitch(panel) {
   return `<span class="flow-seg ms-unit" role="group" aria-label="Unit">${UNITS.map((u) => `<button data-unit="${panel}|${u.key}" class="${units[panel] === u.key ? 'on' : ''}" aria-pressed="${units[panel] === u.key}">${u.label}</button>`).join('')}</span>`
@@ -64,7 +66,12 @@ const VIEWS = [
   { key: 'pie', label: 'pie' },
 ]
 /** The view each switchable panel draws. Lines until the person picks another. */
-const views = Object.fromEntries([['stage', 'lines'], ['cost', 'role']].map(([p, d]) => [p, localStorage.getItem(`werk-ms-view-${p}`) ?? d]))
+const views = Object.fromEntries(
+  [
+    ['stage', 'lines'],
+    ['cost', 'role'],
+  ].map(([p, d]) => [p, localStorage.getItem(`werk-ms-view-${p}`) ?? d]),
+)
 
 function viewSwitch(panel) {
   return `<span class="flow-seg ms-unit" role="group" aria-label="View">${VIEWS.map((v) => `<button data-view="${panel}|${v.key}" class="${views[panel] === v.key ? 'on' : ''}" aria-pressed="${views[panel] === v.key}">${v.label}</button>`).join('')}</span>`
@@ -173,13 +180,22 @@ export function effortHtml(m, since) {
   const hot = state === 'fires' || far > 0
   const then =
     state === 'thin'
-      ? `the alert needs ${BASE + 1 - pts.length > 0 ? BASE + 1 - pts.length : 0} more builds before the current window leaves the base.`
+      ? `the alert needs ${Math.max(BASE + 1 - pts.length, 0)} more builds before the current window leaves the base.`
       : state === 'fires'
         ? `the median of the last ${BASE} builds, ${f(cur)}, is ${Math.round((cur / lo - 1) * 100)}% above the base. Look at ticket size and spec quality${far ? `, and open the ${far} red builds` : ''}.`
         : `the median of the last ${BASE} builds, ${f(cur)}, is below the alert line${far ? `. Open the ${far} red builds` : ''}.`
-  if (!shown.length) return { html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, chip, 'effort')}<p class="flow-note">No build finished in this window.</p></div>`, hot }
+  if (!shown.length)
+    return {
+      html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, chip, 'effort')}<p class="flow-note">No build finished in this window.</p></div>`,
+      hot,
+    }
 
-  const W = 640, H = 190, L = 44, R = 12, T = 14, B = 24
+  const W = 640,
+    H = 190,
+    L = 44,
+    R = 12,
+    T = 14,
+    B = 24
   const y1 = Math.max(...shown.map(eff), alert ?? 0) * 1.08
   const n = pts.length
   // x is the build number, so a shorter window shows the same builds at the same numbers.
@@ -218,9 +234,22 @@ export function effortHtml(m, since) {
     </div>`
   const p = open && pts.find((x) => x.build === open)
   const box = p
-    ? drillBox(`Build ${p.build}`, [
-        `<tr><td>${esc(p.ticket)}</td><td class="num">${p.passes}</td><td class="num">${usd(p.costUsd)}</td><td class="num" title="${esc(breakdown(p.tokens))}">${tok(tokenSum(p.tokens))}</td><td class="num">${dur(p.ms)}</td><td class="num">${p.sized ? p.size : '1 (unknown)'}</td><td class="num">${f(eff(p))}</td><td class="num">${esc(p.at.slice(0, 16).replace('T', ' '))}</td></tr>`,
-      ], [{ label: 'ticket' }, { label: 'passes', num: 1 }, { label: 'cost', num: 1 }, { label: 'tokens', num: 1 }, { label: 'time', num: 1 }, { label: 'stories', num: 1 }, { label: 'per story', num: 1 }, { label: 'finished', num: 1 }])
+    ? drillBox(
+        `Build ${p.build}`,
+        [
+          `<tr><td>${esc(p.ticket)}</td><td class="num">${p.passes}</td><td class="num">${usd(p.costUsd)}</td><td class="num" title="${esc(breakdown(p.tokens))}">${tok(tokenSum(p.tokens))}</td><td class="num">${dur(p.ms)}</td><td class="num">${p.sized ? p.size : '1 (unknown)'}</td><td class="num">${f(eff(p))}</td><td class="num">${esc(p.at.slice(0, 16).replace('T', ' '))}</td></tr>`,
+        ],
+        [
+          { label: 'ticket' },
+          { label: 'passes', num: 1 },
+          { label: 'cost', num: 1 },
+          { label: 'tokens', num: 1 },
+          { label: 'time', num: 1 },
+          { label: 'stories', num: 1 },
+          { label: 'per story', num: 1 },
+          { label: 'finished', num: 1 },
+        ],
+      )
     : ''
   return { html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, chip, 'effort')}${svg}${foot}${box}</div>`, hot }
 }
@@ -267,12 +296,28 @@ export function costHtml(m, since) {
     const sorted = [...rows.values()].sort((a, b) => b.costUsd - a.costUsd)
     const head = sorted.slice(0, COST_ROWS)
     const rest = sorted.slice(COST_ROWS)
-    if (rest.length) head.push({ key: '\u0000other', costUsd: rest.reduce((n, r) => n + r.costUsd, 0), n: rest.reduce((n, r) => n + r.n, 0), ids: new Map(rest.flatMap((r) => [...r.ids])), other: rest.length })
+    if (rest.length)
+      head.push({
+        key: '\u0000other',
+        costUsd: rest.reduce((n, r) => n + r.costUsd, 0),
+        n: rest.reduce((n, r) => n + r.n, 0),
+        ids: new Map(rest.flatMap((r) => [...r.ids])),
+        other: rest.length,
+      })
     return { ...g, costUsd: mine.reduce((n, x) => n + x.costUsd, 0), n: mine.length, rows: head }
   }).filter((g) => g.n)
   const biggest = Math.max(...groups.map((g) => g.costUsd), 1e-9)
   const open = drillOf('cost')
-  const label = (r) => (r.other ? `${r.other} other${by === 'role' ? ' roles' : by === 'chat' ? ' chats' : by === 'ticket' ? ' tickets' : by === 'spec' ? ' specs' : ' cards'}` : r.key === '' ? `no ${by}` : by === 'card' ? `#${r.key}` : by === 'chat' ? r.key.slice(0, 8) : r.key)
+  const label = (r) =>
+    r.other
+      ? `${r.other} other${by === 'role' ? ' roles' : by === 'chat' ? ' chats' : by === 'ticket' ? ' tickets' : by === 'spec' ? ' specs' : ' cards'}`
+      : r.key === ''
+        ? `no ${by}`
+        : by === 'card'
+          ? `#${r.key}`
+          : by === 'chat'
+            ? r.key.slice(0, 8)
+            : r.key
   const html = groups
     .map((g) => {
       const rows = g.rows
@@ -291,8 +336,16 @@ export function costHtml(m, since) {
     const g = groups.find((x) => x.kind === kind)
     const r = g?.rows.find((x) => x.key === key)
     if (r) {
-      const rows = [...r.ids].sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${by === 'card' || kind === 'chat' && by !== 'chat' ? `<span class="flow-link" data-open="${esc(id)}">#${esc(id)}</span>` : esc(id)}</td><td class="num">${usd(v)}</td></tr>`)
-      box = drillBox(`${g.title}, ${label(r)}: ${usd(r.costUsd)}`, rows, [{ label: 'chat, card or ticket' }, { label: 'dollars', num: true }])
+      const rows = [...r.ids]
+        .sort((a, b) => b[1] - a[1])
+        .map(
+          ([id, v]) =>
+            `<tr><td>${by === 'card' || (kind === 'chat' && by !== 'chat') ? `<span class="flow-link" data-open="${esc(id)}">#${esc(id)}</span>` : esc(id)}</td><td class="num">${usd(v)}</td></tr>`,
+        )
+      box = drillBox(`${g.title}, ${label(r)}: ${usd(r.costUsd)}`, rows, [
+        { label: 'chat, card or ticket' },
+        { label: 'dollars', num: true },
+      ])
     }
   }
   return {
@@ -303,7 +356,16 @@ export function costHtml(m, since) {
 
 // ---------- which stage costs the most, and is it growing? (#vi-flow-ms-stage) ----------
 
-const STAGE_COLORS = ['#58a6ff', '#d29922', '#a371f7', '#ff9e64', '#3fb950', '#f778ba', '#39c5cf', '#8b98a8']
+const STAGE_COLORS = [
+  'var(--proto)',
+  'var(--open)',
+  'var(--src)',
+  'var(--opt)',
+  'var(--decided)',
+  'var(--chart-pink)',
+  'var(--chart-cyan)',
+  'var(--postponed)',
+]
 
 const HOUR = 36e5
 /** The width of one point of the stage panel in each window of the tab. */
@@ -334,7 +396,11 @@ function mergeCells(row) {
 }
 const sumTokens = (row) => mergeCells(row).tokens
 
-const bucketLabel = (t, step) => new Date(t).toISOString().slice(step < 24 * HOUR ? 5 : 5, step < 24 * HOUR ? 13 : 10).replace('T', ' ') + (step < 24 * HOUR ? ':00' : '')
+const bucketLabel = (t, step) =>
+  new Date(t)
+    .toISOString()
+    .slice(step < 24 * HOUR ? 5 : 5, step < 24 * HOUR ? 13 : 10)
+    .replace('T', ' ') + (step < 24 * HOUR ? ':00' : '')
 
 /**
  * One line per stage, its dollars, tokens or wall time per bucket, by the panel's unit switch.
@@ -378,10 +444,20 @@ export function stageHtml(m, win) {
   const stages = [...byStage.keys()].sort((a, b) => byDollars(b) - byDollars(a))
   stageNames = stages
   const all = stages.map((s, i) => {
-    const vals = buckets.map((t) => { const c = byStage.get(s).get(t); return c ? valueIn(unit, c) : 0 })
+    const vals = buckets.map((t) => {
+      const c = byStage.get(s).get(t)
+      return c ? valueIn(unit, c) : 0
+    })
     const earlier = vals.slice(0, -1)
     const hi = earlier.length >= BASE ? quantile(earlier, 0.9) : null
-    return { stage: s, color: STAGE_COLORS[i % STAGE_COLORS.length], vals, sum: total(s), hot: hi != null && vals.at(-1) > hi, off: hidden.has(s) }
+    return {
+      stage: s,
+      color: STAGE_COLORS[i % STAGE_COLORS.length],
+      vals,
+      sum: total(s),
+      hot: hi != null && vals.at(-1) > hi,
+      off: hidden.has(s),
+    }
   })
   const series = all.filter((s) => !s.off)
   const last = buckets.length - 1
@@ -405,7 +481,12 @@ export function stageHtml(m, win) {
       ? `${esc(hot.map((s) => s.stage).join(', '))} ${view === 'share' ? `take${hot.length === 1 ? 's' : ''} a larger share` : unit === 'time' ? 'took longer' : `cost${hot.length === 1 ? 's' : ''} more`} in the last ${per.unit} than ${hot.length === 1 ? 'its' : 'their'} own band. Open the points.`
       : `${esc(top.stage)} ${unit === 'time' ? 'takes the most time' : unit === 'tokens' ? 'uses the most tokens' : 'costs the most'} in this window, ${f(top.sum)}.${missing ? ` A stage gets a band after ${BASE} earlier points; ${missing} more to go.` : ''}`
 
-  const W = 520, H = 220, L = 44, R = 14, T = 14, B = 24
+  const W = 520,
+    H = 220,
+    L = 44,
+    R = 14,
+    T = 14,
+    B = 24
   const y1 = Math.max(...series.flatMap((s) => s.vals), 0) * 1.08 || 1
   const px = (i) => L + (buckets.length === 1 ? 0.5 : i / (buckets.length - 1)) * (W - L - R)
   const py = (v) => T + (1 - v / y1) * (H - T - B)
@@ -446,7 +527,9 @@ export function stageHtml(m, win) {
     return parts.join('')
   }
   const pie = () => {
-    const cx = 130, cy = 110, r = 90
+    const cx = 130,
+      cy = 110,
+      r = 90
     let a = -Math.PI / 2
     const slices = series.filter((s) => s.sum > 0).sort((x, y) => y.sum - x.sum)
     if (slices.length === 1) {
@@ -459,7 +542,10 @@ export function stageHtml(m, win) {
         const b = a + frac * 2 * Math.PI
         const p = (t, k = r) => `${(cx + k * Math.cos(t)).toFixed(1)},${(cy + k * Math.sin(t)).toFixed(1)}`
         const key = `${s.stage}|all`
-        const label = frac >= 0.05 ? `<text class="ms-slice" x="${p((a + b) / 2, r * 0.68).split(',')[0]}" y="${p((a + b) / 2, r * 0.68).split(',')[1]}" text-anchor="middle" dominant-baseline="middle">${Math.round(frac * 100)}%</text>` : ''
+        const label =
+          frac >= 0.05
+            ? `<text class="ms-slice" x="${p((a + b) / 2, r * 0.68).split(',')[0]}" y="${p((a + b) / 2, r * 0.68).split(',')[1]}" text-anchor="middle" dominant-baseline="middle">${Math.round(frac * 100)}%</text>`
+            : ''
         const d = `M${cx},${cy} L${p(a)} A${r},${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${p(b)} Z`
         a = b
         const kinds = unit === 'tokens' ? ` (${breakdown(sumTokens(byStage.get(s.stage)))})` : ''
@@ -467,7 +553,8 @@ export function stageHtml(m, win) {
       })
       .join('')
   }
-  const tick = (i, anchor) => `<text class="fd-tick" x="${px(i)}" y="${H - 6}" text-anchor="${anchor}">${bucketLabel(buckets[i], per.step)}</text>`
+  const tick = (i, anchor) =>
+    `<text class="fd-tick" x="${px(i)}" y="${H - 6}" text-anchor="${anchor}">${bucketLabel(buckets[i], per.step)}</text>`
   const axes = `<line class="fd-axis" x1="${L}" x2="${L}" y1="${T}" y2="${H - B}"/><line class="fd-axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>`
   const svg =
     view === 'pie'
@@ -500,8 +587,13 @@ export function stageHtml(m, win) {
     const c = b === 'all' ? mergeCells(byStage.get(stage)) : byStage.get(stage)?.get(Number(b))
     const items = c?.items ?? []
     // A plan item is the card the turn was on; a build item is a ticket.
-    const cell = (x) => (stage === 'plan' && !/^[0-9a-f]{8}-/.test(x) ? `<span class="flow-link" data-open="${esc(x)}">#${esc(x)}</span>` : esc(x))
-    box = drillBox(`${stage}, ${b === 'all' ? per0.label : bucketLabel(Number(b), per.step)}: ${usd(c?.costUsd ?? 0)} · ${tok(tokenSum(c?.tokens))} tokens · ${dur(c?.ms ?? 0)}`, items.map((x) => `<tr><td>${cell(x)}</td></tr>`), [{ label: stage === 'plan' ? 'card or session' : 'ticket' }])
+    const cell = (x) =>
+      stage === 'plan' && !/^[0-9a-f]{8}-/.test(x) ? `<span class="flow-link" data-open="${esc(x)}">#${esc(x)}</span>` : esc(x)
+    box = drillBox(
+      `${stage}, ${b === 'all' ? per0.label : bucketLabel(Number(b), per.step)}: ${usd(c?.costUsd ?? 0)} · ${tok(tokenSum(c?.tokens))} tokens · ${dur(c?.ms ?? 0)}`,
+      items.map((x) => `<tr><td>${cell(x)}</td></tr>`),
+      [{ label: stage === 'plan' ? 'card or session' : 'ticket' }],
+    )
   }
   return {
     html: `<div class="kill-gauge" style="--c:var(--${hot.length ? 'stale' : 'proto'})">${head(then, hot.length ? 'growing' : '', 'stage', 'stage')}
@@ -513,14 +605,14 @@ export function stageHtml(m, win) {
 // ---------- why do checks fail? why do the grader and the reviews fail? ----------
 
 const CAUSES = {
-  'builder-error': { check: 'code breaks the check', judge: 'diff misses the spec', color: '#c9d1d9' },
-  'test-wrong': { check: 'test is wrong', judge: 'test is wrong', color: '#b4a7f5' },
-  'spec-gap': { check: 'spec gap', judge: 'spec gap', color: '#79c0ff' },
-  'false-finding': { check: 'false finding', judge: 'false finding', color: '#e3b341' },
-  'check-infra': { check: 'check infrastructure', judge: 'check infrastructure', color: '#ff9e64' },
-  'flaky-check': { check: 'flaky', judge: 'flaky', color: '#f2cc60' },
-  conflict: { check: 'conflict', judge: 'conflict', color: '#f778ba' },
-  unknown: { check: 'no cause named', judge: 'no cause named', color: '#3a4557', text: '#e6edf3' },
+  'builder-error': { check: 'code breaks the check', judge: 'diff misses the spec', color: 'var(--cause-builder)' },
+  'test-wrong': { check: 'test is wrong', judge: 'test is wrong', color: 'var(--cause-test)' },
+  'spec-gap': { check: 'spec gap', judge: 'spec gap', color: 'var(--link)' },
+  'false-finding': { check: 'false finding', judge: 'false finding', color: 'var(--cause-false-finding)' },
+  'check-infra': { check: 'check infrastructure', judge: 'check infrastructure', color: 'var(--opt)' },
+  'flaky-check': { check: 'flaky', judge: 'flaky', color: 'var(--cause-flaky)' },
+  conflict: { check: 'conflict', judge: 'conflict', color: 'var(--chart-pink)' },
+  unknown: { check: 'no cause named', judge: 'no cause named', color: 'var(--line2)', text: 'var(--ink)' },
 }
 
 /** The judge a fail key belongs to: the grader, or one review area. The same rule as #ms-fail's report. */
@@ -558,7 +650,8 @@ function barsHtml(panel, rows, kind, fails, matches) {
     box = drillBox(
       `${label}: ${CAUSES[cause]?.[kind] ?? cause}`,
       list.map(
-        (f) => `<tr><td>${esc(f.ticket)}</td><td class="num">${f.pass === 0 ? 'merge' : f.pass}</td><td>${cardLinks(f.keys.join(', '))}</td><td class="ms-why">${cardLinks(f.why ?? '')}</td></tr>`,
+        (f) =>
+          `<tr><td>${esc(f.ticket)}</td><td class="num">${f.pass === 0 ? 'merge' : f.pass}</td><td>${cardLinks(f.keys.join(', '))}</td><td class="ms-why">${cardLinks(f.why ?? '')}</td></tr>`,
       ),
       [{ label: 'ticket' }, { label: 'pass', num: 1 }, { label: 'what failed' }, { label: 'why' }],
     )
@@ -586,7 +679,14 @@ export function checksHtml(m, since) {
     .sort((a, b) => b.total - a.total || a.key.localeCompare(b.key))
     .map((g) => {
       const bad = (g.causes['flaky-check'] ?? 0) + (g.causes['check-infra'] ?? 0)
-      return { key: g.key, label: g.key.slice(7), total: g.total, causes: g.causes, bad, note: bad ? `${bad} not the code's fault — fix the check` : null }
+      return {
+        key: g.key,
+        label: g.key.slice(7),
+        total: g.total,
+        causes: g.causes,
+        bad,
+        note: bad ? `${bad} not the code's fault — fix the check` : null,
+      }
     })
   if (!rows.length) return { html: '<p class="flow-note">No check failed in this window.</p>', hot: false }
   const bad = rows.filter((r) => r.bad)
@@ -622,11 +722,19 @@ export function judgeHtml(m, since) {
     const ff = r.causes['false-finding'] ?? 0
     r.share = ff / r.total
     r.over = r.total >= minFails && r.share > share
-    r.note = r.over ? `false findings ${Math.round(r.share * 100)}% > ${share * 100}%` : r.total < minFails && ff ? `${r.total} of ${minFails} fails needed` : null
+    r.note = r.over
+      ? `false findings ${Math.round(r.share * 100)}% > ${share * 100}%`
+      : r.total < minFails && ff
+        ? `${r.total} of ${minFails} fails needed`
+        : null
   }
   const over = rows.filter((r) => r.over)
   const then = over.length
-    ? over.map((r) => `${esc(r.label)} has ${r.causes['false-finding']} false findings out of ${r.total} fails (${Math.round(r.share * 100)}%)`).join('; ') + '. Fix its prompt.'
+    ? over
+        .map(
+          (r) => `${esc(r.label)} has ${r.causes['false-finding']} false findings out of ${r.total} fails (${Math.round(r.share * 100)}%)`,
+        )
+        .join('; ') + '. Fix its prompt.'
     : `no judge has more than ${share * 100}% false findings.`
   return {
     html: `<div class="kill-gauge" style="--c:var(--${over.length ? 'open' : 'decided'})">${head(then, over.length ? 'fix the prompt' : '')}${barsHtml('judge', rows, 'judge', fails, (f, key) => f.keys.some((k) => judgeOf(k) === key))}</div>`,
@@ -650,8 +758,22 @@ const STOP_KINDS = {
 }
 
 const MIN = 6e4
-const span = (ms) => (ms < MIN ? '<1m' : ms < 60 * MIN ? `${Math.round(ms / MIN)}m` : ms < 48 * 60 * MIN ? `${(ms / 60 / MIN).toFixed(1)}h` : `${(ms / 24 / 60 / MIN).toFixed(1)}d`)
-const AXIS = [[1, '1m'], [10, '10m'], [60, '1h'], [360, '6h'], [1440, '1d'], [10080, '1w']]
+const span = (ms) =>
+  ms < MIN
+    ? '<1m'
+    : ms < 60 * MIN
+      ? `${Math.round(ms / MIN)}m`
+      : ms < 48 * 60 * MIN
+        ? `${(ms / 60 / MIN).toFixed(1)}h`
+        : `${(ms / 24 / 60 / MIN).toFixed(1)}d`
+const AXIS = [
+  [1, '1m'],
+  [10, '10m'],
+  [60, '1h'],
+  [360, '6h'],
+  [1440, '1d'],
+  [10080, '1w'],
+]
 
 /**
  * One row per kind of stop, one dot per stop at the length of the wait, on a log axis because a
@@ -664,7 +786,11 @@ export function stopsHtml(m, since) {
   const now = Date.now()
   const ever = (m?.stops ?? []).map((s) => ({ ...s, ms: Math.max(0, (s.end ? Date.parse(s.end) : now) - Date.parse(s.at)) }))
   const all = ever.filter((s) => (s.end ? Date.parse(s.end) : now) >= since)
-  if (!all.length) return { html: `<p class="flow-note">${ever.length ? 'The build did not stop in this window.' : 'The build has not stopped yet.'}</p>`, hot: false }
+  if (!all.length)
+    return {
+      html: `<p class="flow-note">${ever.length ? 'The build did not stop in this window.' : 'The build has not stopped yet.'}</p>`,
+      hot: false,
+    }
   const kinds = Object.keys(STOP_KINDS).filter((k) => all.some((s) => s.kind === k))
   const rows = kinds.map((k) => {
     const hist = ever.filter((s) => s.kind === k)
@@ -682,20 +808,34 @@ export function stopsHtml(m, since) {
     ? `open the ${far.length} red stop${far.length === 1 ? '' : 's'}. Check whether the map or a check could have prevented them.`
     : `${esc(STOP_KINDS[longest.kind])} lasts longest, a median of ${span(median(longest.list.map((s) => s.ms)))}. ${openN ? `${openN} stop${openN === 1 ? ' is' : 's are'} still open.` : 'No stop is open.'}`
 
-  const W = 720, L = 270, R = 14, T = 8, RH = 44, B = 26
+  const W = 720,
+    L = 270,
+    R = 14,
+    T = 8,
+    RH = 44,
+    B = 26
   const H = T + rows.length * RH + B
-  const lo = Math.log(1), hi = Math.log(Math.max(10080, ...all.map((s) => s.ms / MIN)))
+  const lo = Math.log(1),
+    hi = Math.log(Math.max(10080, ...all.map((s) => s.ms / MIN)))
   const px = (ms) => L + ((Math.log(Math.max(1, ms / MIN)) - lo) / (hi - lo)) * (W - L - R)
   const open = drillOf('stops')
-  const grid = AXIS.filter(([v]) => Math.log(v) <= hi).map(([v, t]) => `<line class="ms-grid" x1="${px(v * MIN)}" x2="${px(v * MIN)}" y1="${T}" y2="${H - B}"/><text class="fd-tick" x="${px(v * MIN)}" y="${H - 8}" text-anchor="middle">${t}</text>`).join('')
+  const grid = AXIS.filter(([v]) => Math.log(v) <= hi)
+    .map(
+      ([v, t]) =>
+        `<line class="ms-grid" x1="${px(v * MIN)}" x2="${px(v * MIN)}" y1="${T}" y2="${H - B}"/><text class="fd-tick" x="${px(v * MIN)}" y="${H - 8}" text-anchor="middle">${t}</text>`,
+    )
+    .join('')
   const svg = `<svg class="fd-plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="Length of each stop, per kind">${grid}${rows
     .map((r, i) => {
       const y = T + i * RH + RH / 2
-      const bandEl = r.band ? `<rect class="ms-band" x="${px(r.band[0])}" width="${Math.max(2, px(r.band[1]) - px(r.band[0]))}" y="${y - RH / 2 + 5}" height="${RH - 10}"/>` : ''
-      const curEl = r.cur != null ? `<line class="ms-cur" x1="${px(r.cur)}" x2="${px(r.cur)}" y1="${y - RH / 2 + 6}" y2="${y + RH / 2 - 6}"/>` : ''
+      const bandEl = r.band
+        ? `<rect class="ms-band" x="${px(r.band[0])}" width="${Math.max(2, px(r.band[1]) - px(r.band[0]))}" y="${y - RH / 2 + 5}" height="${RH - 10}"/>`
+        : ''
+      const curEl =
+        r.cur != null ? `<line class="ms-cur" x1="${px(r.cur)}" x2="${px(r.cur)}" y1="${y - RH / 2 + 6}" y2="${y + RH / 2 - 6}"/>` : ''
       const dots = r.list
         .map((s, j) => {
-          const jitter = ((j * 37) % 11) / 10 * (RH - 22) - (RH - 22) / 2 // a fixed spread, so a redraw does not move a dot
+          const jitter = (((j * 37) % 11) / 10) * (RH - 22) - (RH - 22) / 2 // a fixed spread, so a redraw does not move a dot
           const key = `${s.kind}|${s.at}|${s.item}`
           const tip = `${s.item} · ${span(s.ms)}${s.end ? '' : ' so far'} · ${s.at.slice(0, 16).replace('T', ' ')}`
           return `<circle class="ms-dot${level(r, s)}${s.end ? '' : ' ms-open'}${open === key ? ' ms-on' : ''}" data-drill="stops|${esc(key)}" cx="${px(s.ms).toFixed(1)}" cy="${(y + jitter).toFixed(1)}" r="3.6"><title>${esc(tip)}</title></circle>`
@@ -716,10 +856,115 @@ export function stopsHtml(m, since) {
   let box = ''
   const hit = open && all.find((s) => `${s.kind}|${s.at}|${s.item}` === open)
   if (hit) {
-    box = drillBox(`${STOP_KINDS[hit.kind]}: ${hit.item}`, [
-      `<tr><td>${cardLinks(hit.item)}</td><td class="num">${esc(hit.at.slice(0, 16).replace('T', ' '))}</td><td class="num">${span(hit.ms)}${hit.end ? '' : ' so far'}</td><td class="ms-why">${cardLinks(hit.reason)}</td></tr>`,
-    ], [{ label: 'where' }, { label: 'stopped', num: 1 }, { label: 'length', num: 1 }, { label: 'reason' }])
+    box = drillBox(
+      `${STOP_KINDS[hit.kind]}: ${hit.item}`,
+      [
+        `<tr><td>${cardLinks(hit.item)}</td><td class="num">${esc(hit.at.slice(0, 16).replace('T', ' '))}</td><td class="num">${span(hit.ms)}${hit.end ? '' : ' so far'}</td><td class="ms-why">${cardLinks(hit.reason)}</td></tr>`,
+      ],
+      [{ label: 'where' }, { label: 'stopped', num: 1 }, { label: 'length', num: 1 }, { label: 'reason' }],
+    )
   }
   const color = far.length ? 'stale' : openN ? 'open' : 'decided'
-  return { html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, far.length ? 'look at these' : openN ? 'open stops' : '')}${svg}${foot}${box}</div>`, hot: far.length > 0 }
+  return {
+    html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, far.length ? 'look at these' : openN ? 'open stops' : '')}${svg}${foot}${box}</div>`,
+    hot: far.length > 0,
+  }
+}
+
+// ---------- how does the person answer a next-action offer? (#ui-measure-next-answers) ----------
+
+/** The four ends of an offer, in bar order. A typed offered reply is a button the person did
+ *  not use; other typed text is an offer that missed (#chat-next-typed). */
+const ANSWERS = {
+  click: { label: 'answered with a click', color: 'var(--decided)' },
+  offered: { label: 'typed an offered reply', color: 'var(--open)' },
+  other: { label: 'typed other text', color: 'var(--proto)' },
+  open: { label: 'not answered yet', color: 'var(--line2)' },
+}
+const answerOf = (o) => o.answer?.kind ?? 'open'
+
+/** The local day of a time, or the Monday that starts its week. */
+function dayOf(at, week) {
+  const d = new Date(at)
+  if (week) d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d.toLocaleDateString('en-CA')
+}
+
+/** A gauge of a next-button share opens this panel with one kind of answer selected. */
+export function msSelect(key) {
+  drill = key
+}
+
+/**
+ * One stacked bar per day of the window, or per week when the window is all, newest first. A
+ * bar splits that day's offers by how the person answered. A segment, or a legend item for the
+ * whole window, opens the offers behind it: the agent's last line, its buttons and the answer.
+ */
+export function nextHtml(offers, since, win) {
+  const all = (offers ?? []).filter((o) => Date.parse(o.at) >= since)
+  if (!all.length)
+    return {
+      html: '<p class="flow-note">No next-action offer in this window. An agent message whose last line offers a reply is one.</p>',
+      hot: false,
+    }
+  const week = win === 'all'
+  const byDay = new Map()
+  for (const o of all) {
+    const d = dayOf(o.at, week)
+    byDay.set(d, [...(byDay.get(d) ?? []), o])
+  }
+  const count = (list) => Object.fromEntries(Object.keys(ANSWERS).map((k) => [k, list.filter((o) => answerOf(o) === k).length]))
+  const total = count(all)
+  const answered = all.length - total.open
+  const pct = (n) => (answered ? `${Math.round((n / answered) * 100)}%` : '—')
+  const open = drillOf('next')
+  const max = Math.max(...[...byDay.values()].map((l) => l.length), 1)
+  const bars = [...byDay]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([d, list]) => {
+      const c = count(list)
+      const segs = Object.keys(ANSWERS)
+        .filter((k) => c[k])
+        .map((k) => {
+          const key = `${d}|${k}`
+          return `<button class="ms-seg${open === key ? ' ms-on' : ''}" data-drill="next|${esc(key)}" style="flex:${c[k]} 0 0;background:${ANSWERS[k].color}" title="${esc(`${d}: ${c[k]} ${ANSWERS[k].label}`)}">${c[k]}</button>`
+        })
+        .join('')
+      return `<div class="ms-row"><span class="ms-label">${week ? `week of ${d}` : d}</span>
+        <span class="ms-track"><span class="ms-bar" style="width:${(list.length / max) * 100}%">${segs}</span></span>
+        <span class="ms-note">${list.length} offer${list.length === 1 ? '' : 's'}</span></div>`
+    })
+    .join('')
+  const legend = `<div class="kg-legend">${Object.entries(ANSWERS)
+    .map(
+      ([k, a]) =>
+        `<button class="ms-key ms-ans${open === `*|${k}` ? ' on' : ''}" data-drill="next|*|${k}" title="open every offer of this kind in the window"><i style="background:${a.color}"></i><span>${a.label}</span><b class="ms-num">${total[k]}</b></button>`,
+    )
+    .join('')}</div>`
+  let box = ''
+  if (open) {
+    const [d, k] = open.split('|')
+    const list = all.filter((o) => answerOf(o) === k && (d === '*' || dayOf(o.at, week) === d)).reverse()
+    box = drillBox(
+      `${d === '*' ? 'This window' : week ? `Week of ${d}` : d}: ${ANSWERS[k]?.label ?? k}`,
+      list.map(
+        (o) =>
+          `<tr><td class="num">${esc(o.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(o.convo)}</td><td class="ms-why">${cardLinks(o.line)}</td><td>${o.replies.map(esc).join(' · ')}</td><td>${o.answer ? esc(o.answer.text) : ''}</td></tr>`,
+      ),
+      [
+        { label: 'offered', num: 1 },
+        { label: 'conversation' },
+        { label: 'the agent’s last line' },
+        { label: 'the buttons' },
+        { label: 'the answer' },
+      ],
+    )
+  }
+  const then = answered
+    ? `${pct(total.click)} of ${answered} answered offers were a click. Open “typed an offered reply” for buttons that were missed, and “typed other text” for replies that got no button.`
+    : 'no offer has an answer yet.'
+  return {
+    html: `<div class="kill-gauge" style="--c:var(--decided)">${head(then, '')}${legend}<div class="ms-bars">${bars}</div>${box}</div>`,
+    hot: false,
+  }
 }

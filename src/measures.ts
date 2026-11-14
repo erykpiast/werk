@@ -5,6 +5,7 @@
  */
 import { reviewActed, reviewOnRed } from './review-waste.ts'
 import type { ReviewActed, ReviewOnRed } from './review-waste.ts'
+import { visualCost, type VisualCost } from './visual-cost.ts'
 import { failReport, THRESHOLDS, type Fail, type GateRow } from './fails.ts'
 import { CITED_CHANGED, type BoardEvent, type BoardEventMap } from './board.ts'
 import { STUCK_HOLD } from './run-state.ts'
@@ -16,9 +17,12 @@ import type { Event } from './types.ts'
 
 /**
  * The stage a build session's cost belongs to. A session name carries its pass number
- * (`review-tests-3`), and a panel line is one stage over every pass, so the number goes.
+ * (`review-tests-3`), and a panel line is one stage over every pass, so the number goes. A held-out
+ * binder is named by its label (`heldout-binder-own-10-1`, `-gate-51`, `-final-<time>`), one per
+ * ticket and run, so every binder is the one stage `heldout-binder`.
  */
 export function stageOf(name: string): string {
+  if (name.startsWith('heldout-binder')) return 'heldout-binder'
   const base = name.replace(/-\d+$/, '')
   return base === 'pass' ? 'build' : base === 'grade' ? 'grader' : base
 }
@@ -161,6 +165,8 @@ export type Measures = {
   reviewOnRed: ReviewOnRed
   /** The blocking review findings the next pass acted on (#ms-review-acted). */
   reviewActed: ReviewActed
+  /** The visual judge's share of each judged ticket's cost and time (#ms-visual-cost). */
+  visualCost: VisualCost
 }
 
 /**
@@ -191,6 +197,7 @@ export function measures(
     const ms = list.reduce((n, p) => n + p.ms, 0)
     const known = sizeOf(last.ticket)
     const size = known && known > 0 ? known : 1
+    // biome-ignore lint/complexity/useMathMinMax: `at` is an ISO timestamp string, and Math.max would return NaN
     const at = list.reduce((a, p) => (p.at > a ? p.at : a), '')
     const tokens = buildTokens.get(build) ?? ZERO_TOKENS
     effort.push({ ticket: last.ticket, build, at, costUsd, tokens, ms, passes: list.length, size, sized: !!known, effort: costUsd / size })
@@ -204,9 +211,15 @@ export function measures(
     if (e.type !== 'step.ended') continue
     const p = e.payload as BuildStepEnded | PlanTurnEnded
     let stage: string, item: string, tokens: Tokens
-    if (p.step === 'turn') (stage = 'plan'), (item = (p as PlanTurnEnded).card ?? (p as PlanTurnEnded).session), (tokens = (p as PlanTurnEnded).tokens)
-    else if (p.step === 'session') (stage = stageOf((p as BuildStepEnded).name ?? 'session')), (item = (p as BuildStepEnded).ticket), (tokens = tokensOf(p as BuildStepEnded))
-    else continue
+    if (p.step === 'turn') {
+      stage = 'plan'
+      item = (p as PlanTurnEnded).card ?? (p as PlanTurnEnded).session
+      tokens = (p as PlanTurnEnded).tokens
+    } else if (p.step === 'session') {
+      stage = stageOf((p as BuildStepEnded).name ?? 'session')
+      item = (p as BuildStepEnded).ticket
+      tokens = tokensOf(p as BuildStepEnded)
+    } else continue
     const hour = new Date(e.at).toISOString().slice(0, 13)
     const key = `${stage}\u0000${hour}`
     const c = cells.get(key) ?? { stage, hour, costUsd: 0, tokens: ZERO_TOKENS, ms: 0, items: [] }
@@ -244,5 +257,6 @@ export function measures(
     spend,
     reviewOnRed: reviewOnRed(events),
     reviewActed: reviewActed(events),
+    visualCost: visualCost(events),
   }
 }

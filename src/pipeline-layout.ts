@@ -13,13 +13,13 @@
  * everything else together after that.
  */
 
-export type StepKind = 'implement' | 'static' | 'check' | 'grader' | 'review'
+export type StepKind = 'implement' | 'static' | 'check' | 'grader' | 'review' | 'heldout'
 
 /** When a step ran, in ms since the epoch. `e` is Infinity while it runs. */
 export type Interval = { s: number; e: number }
 
-const KIND_ORDER: StepKind[] = ['implement', 'static', 'check', 'grader', 'review']
-const KIND_NAME: Record<StepKind, string> = { implement: 'Implement', static: 'Static checks', check: 'Checks', grader: 'Grader', review: 'Review' }
+const KIND_ORDER: StepKind[] = ['implement', 'static', 'check', 'grader', 'review', 'heldout']
+const KIND_NAME: Record<StepKind, string> = { implement: 'Implement', static: 'Static checks', check: 'Checks', grader: 'Grader', review: 'Review', heldout: 'Held-out' }
 
 /** A column's title, from the kinds of the steps in it: "Static checks", "Checks + Grader + Review". */
 export function columnTitle(kinds: Iterable<StepKind>): string {
@@ -30,14 +30,14 @@ export function columnTitle(kinds: Iterable<StepKind>): string {
 type Step = { key: string; kind: StepKind }
 
 /** The stage a step belongs to when nothing was recorded for it (#build-stages). */
-const stageOf = (k: StepKind) => (k === 'implement' ? 0 : k === 'static' ? 1 : 2)
+const stageOf = (k: StepKind) => (k === 'implement' ? 0 : k === 'static' ? 1 : k === 'heldout' ? 3 : 2)
 
 /** True when the reference puts the static checks in one column that comes before every column
  *  holding another check, the grader or the review (#build-stages). */
 function followsStages(reference: string[][], kind: Map<string, StepKind>): boolean {
   const colsOf = (pred: (k: StepKind) => boolean) => new Set(reference.flatMap((c, i) => (c.some((key) => kind.has(key) && pred(kind.get(key)!)) ? [i] : [])))
   const stat = colsOf((k) => k === 'static')
-  const rest = colsOf((k) => k !== 'static' && k !== 'implement')
+  const rest = colsOf((k) => k !== 'static' && k !== 'implement' && k !== 'heldout')
   if (stat.size > 1 || rest.size > 1) return false
   return !stat.size || !rest.size || Math.max(...stat) < Math.min(...rest)
 }
