@@ -1,5 +1,6 @@
 // Checks a folder of ticket files against a spec and a subtree. See #agents-cli-tickets and #plan-ticket-checks.
 // Exit 0 when every check passes, 1 when a check fails, 2 when the checks could not run.
+import { openBoard } from "../../board/store";
 import { cardsFlag, checkFolder, failureLines } from "../../ticket/folder-checks";
 import { register } from "../registry";
 
@@ -13,8 +14,9 @@ register({
     { name: "subtree", kind: "id", required: true },
     { name: "cards", kind: "text" },
   ],
-  run(call, io, ctx) {
+  async run(call, io, ctx) {
     const { map } = ctx.read();
+    const board = (await openBoard(ctx.map.dir)).read().board;
     const checks = checkFolder(
       "ticket check",
       call.positionals.folder as string,
@@ -22,6 +24,7 @@ register({
       map,
       call.flags.subtree as string,
       cardsFlag(call.flags.cards),
+      board,
     );
     if (typeof checks === "string") {
       io.err(checks);

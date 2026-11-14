@@ -10,6 +10,8 @@ export type SetInput = {
   cards: string[];
   /** The story numbers of the spec. */
   stories: number[];
+  /** The numbers of archived tickets: known blockers that are not in the set. */
+  archived?: number[];
 };
 
 const SET = "set";
@@ -93,7 +95,7 @@ function cycles(edges: Map<string, string[]>): string[][] {
 }
 
 /** Only the ticket with a missing blocker and the tickets on a cycle are named. */
-export function blockedBy(tickets: Ticket[]): Failure[] {
+export function blockedBy(tickets: Ticket[], archived: number[] = []): Failure[] {
   const out: Failure[] = [];
   const byNumber = new Map<number, Ticket>();
   for (const t of tickets) {
@@ -106,6 +108,7 @@ export function blockedBy(tickets: Ticket[]): Failure[] {
     for (const n of numbersOf(t.header.blocked_by) ?? []) {
       const blocker = byNumber.get(n);
       if (blocker === undefined) {
+        if (archived.includes(n)) continue;
         out.push({
           ticket: t.name,
           check: "blocked-by",
@@ -131,6 +134,6 @@ export function setChecks(input: SetInput): Failure[] {
   return [
     ...cardsCited(input.tickets, input.cards),
     ...storiesDelivered(input.tickets, input.stories),
-    ...blockedBy(input.tickets),
+    ...blockedBy(input.tickets, input.archived),
   ];
 }

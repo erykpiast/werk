@@ -103,4 +103,36 @@ describe("ticket place", () => {
     expect(r.code).toBe(2);
     expect(r.err).toContain("no folder");
   });
+
+  test("an archived ticket's file is skipped by the place, the cover checks and the blocker check", () => {
+    const { folder, spec } = setup();
+    writeFileSync(join(folder, "01-a.md"), ticket("A"));
+    writeFileSync(join(folder, "02-b.md"), ticket("B", "1"));
+    expect(place(folder, spec).code).toBe(0);
+    run("ticket", "archive", "sub/1", "--reason", "stop");
+    writeFileSync(join(folder, "01-a.md"), ticket("A renamed"));
+    const before = boardLines().length;
+    const r = place(folder, spec);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("sub/1");
+    expect(r.out).not.toContain("blocker 1");
+    expect(
+      boardLines().filter((e) => e.type === "ticket_planned" && e.title === "A renamed"),
+    ).toEqual([]);
+    expect(boardLines().length).toBeGreaterThanOrEqual(before);
+    expect(run("ticket", "check", folder, "--spec", spec, "--subtree", "sub").out).not.toContain(
+      "blocker 1",
+    );
+  });
+
+  test("a card cited only by an archived ticket is uncited, and its story is undelivered", () => {
+    const { folder, spec } = setup();
+    writeFileSync(join(folder, "01-a.md"), ticket("A"));
+    expect(place(folder, spec).code).toBe(0);
+    run("ticket", "archive", "sub/1", "--reason", "stop");
+    const r = run("ticket", "check", folder, "--spec", spec, "--subtree", "sub");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("no ticket cites #sub");
+    expect(r.out).toContain("no ticket delivers story 5");
+  });
 });
