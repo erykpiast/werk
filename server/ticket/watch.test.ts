@@ -41,11 +41,12 @@ function planned(p = project) {
   run("accept", "sub", "--actor", "you");
   run("kill", "sub", "--form", "revisit");
   run("status", "sub", "decided");
-  const folder = p.sub("tickets");
-  const spec = join(p.dir, "spec.md");
-  writeFileSync(spec, "# Spec\n\n## User stories\n\n5. As an agent\n");
+  const plan = join(p.dir, ".werk", "plans", "sub");
+  const folder = join(plan, "tickets");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(plan, "spec.md"), "# Spec\n\n## User stories\n\n5. As an agent\n");
   writeFileSync(join(folder, "01-a.md"), TICKET);
-  run("ticket", "place", folder, "--spec", spec, "--subtree", "sub");
+  run("ticket", "place", "sub");
 }
 const retitle = () => {
   run("reopen", "sub");
@@ -81,7 +82,7 @@ describe("ticket watch", () => {
     planned();
     retitle();
     await runTicketWatch(mapDir());
-    const r = run("ticket", "move", "sub/1", "--to", "ready", "--reason", "fine");
+    const r = run("ticket", "move", "sub/1", "ready", "--reason", "fine");
     expect(r.code).not.toBe(0);
     expect(run("ticket", "list").out).toContain("sub/1  blocked");
   });

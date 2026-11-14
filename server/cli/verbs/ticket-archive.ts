@@ -10,8 +10,9 @@ register({
   async run(call, io, ctx) {
     const id = call.positionals.id as string;
     const store = await openBoard(ctx.map.dir);
+    const column = store.read().board.tickets.get(id)?.column;
     store.write([{ type: "ticket_archived", id, reason: call.flags.reason, actor: call.actor }]);
-    io.out(`${id} is archived`);
+    io.out(`${id} archived from ${column}`);
     return 0;
   },
 });

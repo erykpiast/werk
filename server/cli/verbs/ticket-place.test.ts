@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshProject } from "../../../test/project";
 
@@ -30,14 +30,15 @@ function setup() {
   run("accept", "sub", "--actor", "you");
   run("kill", "sub", "--form", "revisit");
   run("status", "sub", "decided");
-  const folder = project.sub("tickets");
-  const spec = join(project.dir, "spec.md");
+  const plan = join(project.dir, ".werk", "plans", "sub");
+  const folder = join(plan, "tickets");
+  mkdirSync(folder, { recursive: true });
+  const spec = join(plan, "spec.md");
   writeFileSync(spec, "# Spec\n\n## User stories\n\n5. As an agent\n");
   return { folder, spec };
 }
 
-const place = (folder: string, spec: string) =>
-  run("ticket", "place", folder, "--spec", spec, "--subtree", "sub");
+const place = (subtree = "sub") => run("ticket", "place", subtree);
 const boardLines = () =>
   readFileSync(join(project.dir, ".werk", "board.jsonl"), "utf8")
     .trim()
@@ -46,11 +47,11 @@ const boardLines = () =>
 
 describe("ticket place", () => {
   test("three tickets go on the board, each planned event holds the cited card versions", () => {
-    const { folder, spec } = setup();
+    const { folder } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A"));
     writeFileSync(join(folder, "02-b.md"), ticket("B", "1"));
     writeFileSync(join(folder, "03-c.md"), ticket("C"));
-    const r = place(folder, spec);
+    const r = place();
     expect(r.code).toBe(0);
     const planned = boardLines().filter((e) => e.type === "ticket_planned");
     expect(planned.map((e) => e.id)).toEqual(["sub/1", "sub/2", "sub/3"]);
@@ -62,11 +63,11 @@ describe("ticket place", () => {
   });
 
   test("a ticket with a path stays off the board, and a missing blocker blocks only its ticket", () => {
-    const { folder, spec } = setup();
+    const { folder } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A", "", " See server/map/fold.ts."));
     writeFileSync(join(folder, "02-b.md"), ticket("B", "9"));
     writeFileSync(join(folder, "03-c.md"), ticket("C"));
-    const r = place(folder, spec);
+    const r = place();
     expect(r.code).toBe(1);
     expect(r.out).toContain("01-a.md: no-paths");
     const list = run("ticket", "list").out;
@@ -76,10 +77,10 @@ describe("ticket place", () => {
   });
 
   test("a ticket that fails only its own checks exits 1 after the others are placed", () => {
-    const { folder, spec } = setup();
+    const { folder } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A", "", " See server/map/fold.ts."));
     writeFileSync(join(folder, "02-b.md"), ticket("B"));
-    const r = place(folder, spec);
+    const r = place();
     expect(r.code).toBe(1);
     const list = run("ticket", "list").out;
     expect(list).not.toContain("sub/1");
@@ -87,19 +88,19 @@ describe("ticket place", () => {
   });
 
   test("placing again rewrites the open ticket in place and leaves no second copy", () => {
-    const { folder, spec } = setup();
+    const { folder } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A"));
-    expect(place(folder, spec).code).toBe(0);
-    run("ticket", "move", "sub/1", "--to", "blocked", "--reason", "hold");
+    expect(place().code).toBe(0);
+    run("ticket", "move", "sub/1", "blocked", "--reason", "hold");
     writeFileSync(join(folder, "01-a.md"), ticket("A renamed"));
-    expect(place(folder, spec).code).toBe(0);
+    expect(place().code).toBe(0);
     const list = run("ticket", "list").out.trim().split("\n");
     expect(list).toEqual(["sub/1  blocked  hold  A renamed"]);
   });
 
   test("a broken call exits 2 and writes nothing", () => {
-    const { spec } = setup();
-    const r = place(join(project.dir, "nowhere"), spec);
+    setup();
+    const r = place("nowhere");
     expect(r.code).toBe(2);
     expect(r.err).toContain("no folder");
   });
@@ -108,11 +109,11 @@ describe("ticket place", () => {
     const { folder, spec } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A"));
     writeFileSync(join(folder, "02-b.md"), ticket("B", "1"));
-    expect(place(folder, spec).code).toBe(0);
+    expect(place().code).toBe(0);
     run("ticket", "archive", "sub/1", "--reason", "stop");
     writeFileSync(join(folder, "01-a.md"), ticket("A renamed"));
     const before = boardLines().length;
-    const r = place(folder, spec);
+    const r = place();
     expect(r.code).toBe(0);
     expect(r.out).not.toContain("sub/1");
     expect(r.out).not.toContain("blocker 1");
@@ -120,17 +121,15 @@ describe("ticket place", () => {
       boardLines().filter((e) => e.type === "ticket_planned" && e.title === "A renamed"),
     ).toEqual([]);
     expect(boardLines().length).toBeGreaterThanOrEqual(before);
-    expect(run("ticket", "check", folder, "--spec", spec, "--subtree", "sub").out).not.toContain(
-      "blocker 1",
-    );
+    expect(run("ticket", "check", folder, "--spec", spec).out).not.toContain("blocker 1");
   });
 
   test("a card cited only by an archived ticket is uncited, and its story is undelivered", () => {
     const { folder, spec } = setup();
     writeFileSync(join(folder, "01-a.md"), ticket("A"));
-    expect(place(folder, spec).code).toBe(0);
+    expect(place().code).toBe(0);
     run("ticket", "archive", "sub/1", "--reason", "stop");
-    const r = run("ticket", "check", folder, "--spec", spec, "--subtree", "sub");
+    const r = run("ticket", "check", folder, "--spec", spec);
     expect(r.code).toBe(1);
     expect(r.out).toContain("no ticket cites #sub");
     expect(r.out).toContain("no ticket delivers story 5");

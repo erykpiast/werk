@@ -5,32 +5,30 @@ import { join } from "node:path";
 import { openBoard } from "../../board/store";
 import { LOG_FILE } from "../../map/store";
 import { runGuard } from "../../pipeline/run-guard";
+import { planFolder, SPEC_FILE } from "../../plan/spec-stage";
+import { TICKETS_FOLDER } from "../../plan/ticket-stage";
 import { cardVersions, versionOf } from "../../ticket/card-version";
-import { cardsFlag, checkFolder, failureLines } from "../../ticket/folder-checks";
+import { checkFolder, failureLines } from "../../ticket/folder-checks";
 import { placeEvents } from "../../ticket/place-plan";
 import { Refused, register } from "../registry";
 
 register({
   verb: "ticket place",
   summary:
-    "Place a folder of ticket files on the board, with an optional --cards list of card ids that must be cited; exit 0 pass, 1 failed check, 2 broken call",
-  positionals: [{ name: "folder", kind: "text" }],
-  flags: [
-    { name: "spec", kind: "text", required: true },
-    { name: "subtree", kind: "id", required: true },
-    { name: "cards", kind: "text" },
-  ],
+    "Place the tickets of a subtree's plan folder on the board; exit 0 pass, 1 failed check, 2 broken call",
+  positionals: [{ name: "subtree", kind: "id" }],
   async run(call, io, ctx) {
     const { map } = ctx.read();
-    const subtree = call.flags.subtree as string;
+    const subtree = call.positionals.subtree as string;
     const store = await openBoard(ctx.map.dir);
+    const plan = planFolder(ctx.map.dir, subtree);
     const checks = checkFolder(
       "ticket place",
-      call.positionals.folder as string,
-      call.flags.spec as string,
+      join(plan, TICKETS_FOLDER),
+      join(plan, SPEC_FILE),
       map,
       subtree,
-      cardsFlag(call.flags.cards),
+      undefined,
       store.read().board,
     );
     if (typeof checks === "string") {
