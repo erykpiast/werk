@@ -291,8 +291,8 @@ describe("the open card", () => {
     await until(ended(seen, 1));
     send(chat, "And log each try", "t2", "retry");
     await until(ended(seen, 2));
-    // The scripted crash after reply two ends the first agent; give its exit time to be seen.
-    await Bun.sleep(300);
+    // The scripted crash after reply two ends the first agent; wait until its exit is seen.
+    await until(() => chat.read().dead !== undefined);
     send(chat, "Why did it stop?", "t3", "retry");
     await until(() => launches().length === 2);
     const sent = messages();
