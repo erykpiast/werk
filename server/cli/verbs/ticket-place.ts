@@ -23,6 +23,7 @@ register({
   async run(call, io, ctx) {
     const { map } = ctx.read();
     const subtree = call.flags.subtree as string;
+    const store = await openBoard(ctx.map.dir);
     const checks = checkFolder(
       "ticket place",
       call.positionals.folder as string,
@@ -30,12 +31,12 @@ register({
       map,
       subtree,
       cardsFlag(call.flags.cards),
+      store.read().board,
     );
     if (typeof checks === "string") {
       io.err(checks);
       return 2;
     }
-    const store = await openBoard(ctx.map.dir);
     const blocked = runGuard(store.read().board, (id) => map.nodes.get(id)?.parent, subtree);
     if (blocked !== undefined) throw new Refused(`ticket place: ${blocked}`);
     const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
