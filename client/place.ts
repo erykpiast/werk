@@ -81,3 +81,19 @@ export function isPlainClick(click: ClickInfo): boolean {
 export function samePlace(a: Place, b: Place): boolean {
   return pathOf(a) === pathOf(b);
 }
+
+const PLAN_HASH = "#plan-";
+
+/** The address of the board with one subtree's plan card picked. See #ui-board-plan. */
+export const planPath = (subtree: string) =>
+  `${BOARD_PATH}${PLAN_HASH}${encodeURIComponent(subtree)}`;
+
+/** The subtree whose plan card an address hash picks, or undefined. */
+export function planOfHash(hash: string): string | undefined {
+  if (!hash.startsWith(PLAN_HASH) || hash.length === PLAN_HASH.length) return undefined;
+  try {
+    return decodeURIComponent(hash.slice(PLAN_HASH.length));
+  } catch {
+    return undefined;
+  }
+}

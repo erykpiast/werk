@@ -2,10 +2,11 @@
 // no open and no proto card; otherwise it stays visible, grey, and links each blocking card. A press is a
 // write with the server's token. See #ui-build-button.
 import { useEffect, useState } from "react";
+import type { SubtreeState } from "../../server/board/subtree-run";
 import type { BuildGate } from "../../server/ticket/build-gate";
 import { pathOf } from "../place";
 import { Button } from "../ui/button";
-import type { Send } from "./subtree-run";
+import { BlockedBy, type Send } from "./subtree-run";
 
 export const buildPath = (subtree: string) => `/api/subtree-build/${encodeURIComponent(subtree)}`;
 
@@ -16,10 +17,13 @@ export function BuildControl({
   subtree,
   gate,
   send,
+  blocked,
 }: {
   subtree: string;
   gate: BuildGate;
   send: Send;
+  /** The run in progress on the subtree or an ancestor; the button stays visible and disabled. */
+  blocked?: SubtreeState["blocked"];
 }) {
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -55,7 +59,7 @@ export function BuildControl({
         type="button"
         size="sm"
         data-action="build"
-        disabled={!gate.enabled || busy || asked}
+        disabled={!gate.enabled || busy || asked || blocked !== undefined}
         onClick={press}
       >
         Build
@@ -65,6 +69,7 @@ export function BuildControl({
           The build started.
         </span>
       ) : null}
+      {blocked === undefined ? null : <BlockedBy blocked={blocked} />}
       {gate.blockers.length === 0 ? null : (
         <span data-part="build-blockers" className="min-w-0 break-words text-mark-stale">
           Decide first:{" "}

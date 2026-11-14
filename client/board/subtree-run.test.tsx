@@ -91,7 +91,13 @@ test("under a running ancestor both controls are visible and disabled, and the b
   expect(button("restart").disabled).toBe(true);
   const by = host.querySelector('[data-part="blocked-by"]') as HTMLElement;
   expect(by.textContent).toContain("Blocked by the run on parent");
-  expect(by.querySelector("a")?.getAttribute("href")).toBe("/map/parent");
+  expect(by.querySelector("a")?.getAttribute("href")).toBe("/board#plan-parent");
+});
+
+test("Resume is the larger control and Restart… the smaller one", async () => {
+  await draw(state(), async () => ({ ok: true }));
+  expect(button("resume").className).toContain("font-semibold");
+  expect(button("restart").className).not.toContain("font-semibold");
 });
 
 test("a refused write shows the server's reason", async () => {

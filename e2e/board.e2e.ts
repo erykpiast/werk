@@ -414,6 +414,10 @@ test("a subtree with a stopped run offers Resume and Restart… on its card and 
   await expect(line.locator('[data-part="plan-detail"]')).toContainText("stopped by SIGINT");
   await expect(line.locator('[data-action="resume"]')).toBeEnabled();
   await expect(line.locator('[data-action="restart"]')).toBeEnabled();
+  const width = async (loc: ReturnType<Page["locator"]>) => (await loc.boundingBox())?.width ?? 0;
+  expect(await width(line.locator('[data-action="resume"]'))).toBeGreaterThan(
+    await width(line.locator('[data-action="restart"]')),
+  );
 
   // The confirmation lists what a restart ends before anything changes.
   await line.locator('[data-action="restart"]').click();
@@ -431,9 +435,25 @@ test("a subtree with a stopped run offers Resume and Restart… on its card and 
   await expect(hero.locator('[data-action="resume"]')).toBeEnabled();
   await expect(hero.locator('[data-action="restart"]')).toBeEnabled();
   await expect(hero.locator('[data-part="board-link"]')).toHaveAttribute("href", "/board");
+  await expect(hero.locator('[data-action="build"]')).toHaveCount(0);
+  await expect(page.locator('[data-part="build"]')).toHaveCount(0);
+  // Resume is the larger control, on the card and on the plan card.
+  expect(await width(hero.locator('[data-action="resume"]'))).toBeGreaterThan(
+    await width(hero.locator('[data-action="restart"]')),
+  );
   await shoot(page, "resume-hero");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
 
   // A run in progress on an ancestor disables both and names that run.
+  append({
+    type: "plan_started",
+    plan: "plan-checkout",
+    subtree: "checkout",
+    pid: process.pid,
+    stamp: stampOf,
+  });
   append({
     type: "run_started",
     run: "rd2",
@@ -444,12 +464,33 @@ test("a subtree with a stopped run offers Resume and Restart… on its card and 
   await expect(hero.locator('[data-action="resume"]')).toBeDisabled();
   await expect(hero.locator('[data-action="restart"]')).toBeDisabled();
   await expect(hero.locator('[data-part="blocked-by"]')).toContainText("checkout");
-  await expect(hero.locator('[data-part="blocked-by"] a')).toHaveAttribute("href", "/map/checkout");
-  await page.goto("/board");
+  await expect(hero.locator('[data-part="blocked-by"] a')).toHaveAttribute(
+    "href",
+    "/board#plan-checkout",
+  );
+  await shoot(page, "resume-blocked-hero");
+  // At the minimum pane width every control stays whole.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(hero.locator('[data-action="resume"]')).toBeVisible();
+  await expectPrinciples(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  // The link opens the blocking run's plan card on the board.
+  await hero.locator('[data-part="blocked-by"] a').click();
+  await expect(page.locator('[data-plan-card="checkout"]')).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
   await expect(line.locator('[data-action="resume"]')).toBeDisabled();
+  await expect(line.locator('[data-action="restart"]')).toBeDisabled();
   await expect(line.locator('[data-part="blocked-by"]')).toContainText("checkout");
   await shoot(page, "resume-blocked");
-  append({ type: "run_ended", run: "rd2", how: "stopped", reason: "test over" });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  append(
+    { type: "run_ended", run: "rd2", how: "stopped", reason: "test over" },
+    { type: "plan_ended", plan: "plan-checkout", how: "ok", reason: "test over" },
+  );
 });
 
 test("a Resume request without the token is refused", async ({ page }) => {
@@ -499,6 +540,20 @@ test("a decided card shows Build enabled, and one whose first tier holds an open
   await page.setViewportSize({ width: 800, height: 900 });
   await expect(stuck.locator('[data-action="build"]')).toBeVisible();
   await expectPrinciples(page);
+});
+
+test("a subtree whose tickets are all done shows Build again on its map card", async ({ page }) => {
+  append(
+    { type: "ticket_planned", id: "bld-ok/1", title: "A merged ticket" },
+    { type: "ticket_moved", id: "bld-ok/1", to: "building" },
+    { type: "ticket_moved", id: "bld-ok/1", to: "merging" },
+    { type: "ticket_moved", id: "bld-ok/1", to: "done" },
+  );
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/map/bld-ok");
+  await expect(page.locator('[data-part="build"] [data-action="build"]')).toBeEnabled();
+  await expect(page.locator('[data-action="resume"]')).toHaveCount(0);
+  await shoot(page, "build-all-done");
 });
 
 test("a Build request without the token is refused", async ({ page }) => {

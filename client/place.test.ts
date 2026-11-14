@@ -6,6 +6,8 @@ import {
   type Place,
   pathOf,
   placeOf,
+  planOfHash,
+  planPath,
   readPathOf,
   samePlace,
   startPlace,
@@ -71,4 +73,11 @@ test("a ticket place and its address go both ways, and its read address is the t
   expect(placeOf("/board/fx%2F6")).toEqual(ticket);
   expect(readPathOf(ticket)).toBe("/api/ticket/fx%2F6");
   expect(startPlace("/board/fx%2F6", null)).toEqual({ place: ticket, restored: false });
+});
+
+test("a plan address names its subtree and reads back", () => {
+  expect(planPath("a b")).toBe("/board#plan-a%20b");
+  expect(planOfHash("#plan-a%20b")).toBe("a b");
+  expect(planOfHash("#plan-")).toBeUndefined();
+  expect(planOfHash("#other")).toBeUndefined();
 });
