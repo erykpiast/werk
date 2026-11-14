@@ -120,6 +120,15 @@ describe("plan", () => {
     expect(launches()).toEqual([]);
   });
 
+  test("a plan that stops on an open card writes a stopped end with the reason", async () => {
+    (await openStore(dir())).write(openCard("app-open", "app"));
+    play(writer(SPEC, []));
+    expect(project.run(["plan", "app"]).code).toBe(2);
+    const { plans } = (await openBoard(dir())).read().board;
+    expect(plans?.["plan-app"]).toMatchObject({ ended: "stopped" });
+    expect(plans?.["plan-app"]?.reason).toContain("#app-open");
+  });
+
   test("an open second-tier card does not stop the plan and is not in the prompt", async () => {
     (await openStore(dir())).write(openCard("base-open", "base"));
     play(writer(SPEC, []));
@@ -249,6 +258,30 @@ describe("plan", () => {
     expect(held.get("app/2")?.column).toBe("ready");
   });
 
+  test("a plan writes a start, its steps and an ok end, and each placed ticket carries the plan id", async () => {
+    play(writer(SPEC, []));
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    const log = readFileSync((await openBoard(dir())).path, "utf8")
+      .split("\n")
+      .filter((l) => l !== "")
+      .map((l) => JSON.parse(l) as { type: string; plan?: string; step?: string; how?: string });
+    const plan = log.filter((e) => e.type.startsWith("plan_"));
+    expect(plan.map((e) => e.type)).toEqual([
+      "plan_started",
+      "plan_stepped",
+      "plan_stepped",
+      "plan_stepped",
+      "plan_ended",
+    ]);
+    expect(plan.filter((e) => e.step).map((e) => e.step)).toEqual([
+      "spec writer",
+      "ticket writer",
+      "placing the tickets",
+    ]);
+    expect(plan.at(-1)?.how).toBe("ok");
+    expect((await board()).tickets.get("app/1")?.plan).toBe("plan-app");
+  });
+
   test("each placed ticket records the current version of each card it cites", async () => {
     play(writer(SPEC, []));
     expect(project.run(["plan", "app"]).code).toBe(0);
@@ -374,6 +407,9 @@ describe("plan", () => {
     });
     expect(held.get("app/1")?.archived).toBe(false);
     expect(held.has("app/9")).toBe(false);
+    // The second plan reuses the plan id, so the board holds one plan for the subtree.
+    expect(Object.keys((await board()).plans ?? {})).toEqual(["plan-app"]);
+    expect((await board()).plans?.["plan-app"]?.ended).toBe("ok");
   });
 
   const chainOf = (n: number) =>

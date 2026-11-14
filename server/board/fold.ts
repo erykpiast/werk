@@ -2,6 +2,7 @@
 // It holds no list of event types: each type module registers its own fold rule and write check.
 // A line of a type it does not know is passed over; a line that breaks a rule is set aside.
 import { type Event, parseLine, type SetAside } from "../map/fold";
+import type { Gate } from "../pipeline/gate";
 import type { Column } from "./ticket-moves";
 
 /** One ticket as the board log folds it. The ticket's text stays in its file. */
@@ -10,6 +11,8 @@ export type BoardTicket = {
   title: string;
   /** Ids of the tickets that block it. A ticket that is not done, or not on the board, is open. */
   blockedBy: string[];
+  /** The plan that placed the ticket, or the latest plan that replanned it. See #ui-board-plan. */
+  plan?: string;
   /** The ticket whose build filed this one as a follow-up. See #build-grade-defer. */
   source?: string;
   /** The version of each card the ticket cites, as of the plan that last wrote it. */
@@ -54,6 +57,8 @@ export type BoardState = {
   heldOut?: BoardHeldOut[];
   /** Every gate that a run opened, with the digest it opened on. See #build-run-digest. */
   gates?: BoardGate[];
+  /** Every plan by id, in the order its subtree was first planned. See #ui-board-plan. */
+  plans?: Record<string, BoardPlan>;
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
 };
@@ -71,6 +76,17 @@ export type BoardGate = {
   sections: DigestSection[];
 };
 
+/** One plan of a subtree: the process that holds it, the step it reached and how it ended. */
+export type BoardPlan = {
+  subtree: string;
+  pid: number;
+  /** How many runs the board held when the plan started; a later run supersedes a failed plan. */
+  runsBefore: number;
+  step?: string;
+  ended?: string;
+  reason?: string;
+};
+
 /** One run of the merge loop: the process that holds it, and how it ended. Absent while it runs. */
 export type BoardRun = {
   subtree: string;
@@ -86,8 +102,12 @@ export type BoardPass = {
   build: string;
   pass: number;
   result: string;
-  /** The failure class of a red pass. */
+  /** The failure class of a red pass: its cause. */
   class?: string;
+  /** The gate that failed a red pass. See #ms-fail. */
+  gate?: Gate;
+  /** What stopped a pass that no verdict ended; such a pass is no evidence about its ticket. */
+  stoppedBy?: string;
   fingerprint?: { tree: string; red: string[] };
   /** The red tests of a check that were red on the base commit too, so the check counted green. */
   masked?: string[];
@@ -212,6 +232,8 @@ export type BoardEventType = {
   type: string;
   /** Returns the rule that the event breaks against the board, or undefined when it holds. */
   check: (board: BoardState, event: Event) => string | undefined;
+  /** Extra rules for a new write only. A line already in the log is folded without them. */
+  checkWrite?: (board: BoardState, event: Event) => string | undefined;
   apply: (board: BoardState, event: Event) => void;
 };
 
@@ -261,7 +283,7 @@ export function planBoardWrite(
   for (const [index, event] of events.entries()) {
     const eventType = eventTypes.get(event.type);
     const rule = eventType
-      ? eventType.check(board, event)
+      ? (eventType.check(board, event) ?? eventType.checkWrite?.(board, event))
       : `unknown event type ${JSON.stringify(event.type)}`;
     if (rule !== undefined) {
       const where = events.length > 1 ? `event ${index + 1} of ${events.length}: ` : "";

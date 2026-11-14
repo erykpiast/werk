@@ -19,6 +19,7 @@ afterEach(() => {
 
 const state = (more: Partial<SubtreeState> = {}): SubtreeState => ({
   subtree: "sub",
+  plan: { subtree: "sub", state: "stopped", reason: "stopped by SIGINT", tickets: 2 },
   tickets: 2,
   unfinished: 2,
   run: { state: "stopped", id: "r1", reason: "stopped by SIGINT" },

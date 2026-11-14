@@ -101,7 +101,14 @@ describe("the cap reset", () => {
     stamp: { commit: "abc" },
   });
   const pass = (n: number) =>
-    line({ type: "pass_recorded", build: "b1", pass: n, result: "red", class: "code" });
+    line({
+      type: "pass_recorded",
+      build: "b1",
+      pass: n,
+      result: "red",
+      class: "code",
+      gate: { kind: "check", name: "test" },
+    });
 
   test("a person's move to ready marks the passes spent, and the passes stay", () => {
     const { board } = fold(

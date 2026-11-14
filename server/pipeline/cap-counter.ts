@@ -12,7 +12,13 @@ export type PassRecord = {
   result: string;
   class?: string;
   fingerprint?: Fingerprint;
+  /** Set on a pass that an archive stopped. See #ms-fail. */
+  stoppedBy?: string;
 };
+
+/** The last red pass of the records. A stopped pass is no evidence about the ticket, so it is never the last failure. */
+export const lastFailure = (records: PassRecord[]): PassRecord | undefined =>
+  records.filter((r) => r.result === "red" && r.stoppedBy === undefined).at(-1);
 
 /** The red passes of the records that cost a pass of the cap. A pass with no class is not counted. */
 export const countedPasses = (records: PassRecord[]): PassRecord[] =>

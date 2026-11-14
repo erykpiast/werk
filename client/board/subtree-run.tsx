@@ -1,4 +1,4 @@
-// The Resume and Restart controls of a subtree, drawn on its map card and on its board line from the
+// The Resume and Restart controls of a subtree, drawn on its map card and on its board plan card from the
 // same state. See #ui-build-resume. Both are writes with the server's token; while a run is in
 // progress on the subtree or an ancestor they stay visible, disabled, and name the blocking run.
 import { useEffect, useState } from "react";
@@ -44,12 +44,15 @@ export function SubtreeRunControls({
   state,
   send,
   where,
+  compact,
   onOpenDigest,
 }: {
   state: SubtreeState;
   send: Send;
-  /** Where the controls sit: the card hero or the board line. */
+  /** Where the controls sit: the card hero or the board plan card. */
   where: "hero" | "board";
+  /** Leaves out the run sentence, where the plan card already says how the plan stands. */
+  compact?: boolean;
   onOpenDigest?: (run: string) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -97,9 +100,11 @@ export function SubtreeRunControls({
       data-run={state.run.state}
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm"
     >
-      <span data-part="run-state" className="min-w-0 break-words text-muted">
-        {runLine(state)}
-      </span>
+      {compact ? null : (
+        <span data-part="run-state" className="min-w-0 break-words text-muted">
+          {runLine(state)}
+        </span>
+      )}
       {state.digest !== undefined && state.run.state !== "running" && onOpenDigest !== undefined ? (
         <button
           type="button"

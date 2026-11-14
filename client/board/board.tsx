@@ -1,5 +1,6 @@
-// The board view: one column per ticket state, each ticket as a small card, and a pulse on a
-// building ticket whose session runs. See #ui-board-columns and #pipe-builder-running.
+// The board view: a row of plan cards, then one column per ticket state with each ticket as a small
+// card, and a pulse on a building ticket whose session runs. See #ui-board-plan, #ui-board-columns
+// and #pipe-builder-running.
 // The page reads the board on load and again on each signal; it never patches from a signal.
 import { useEffect, useRef, useState } from "react";
 import type { TicketDetail } from "../../server/board/ticket-detail";
@@ -10,7 +11,8 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Drawer } from "./drawer";
-import { runLine, type Send, SubtreeRunControls } from "./subtree-run";
+import { PlanCard } from "./plan-card";
+import type { Send } from "./subtree-run";
 
 export type BoardProps = {
   /** Reads the board from the server. */
@@ -21,7 +23,7 @@ export type BoardProps = {
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Archives a ticket with the server's token. Without it the drawer has no Archive button. */
   archive?: (id: string) => Promise<WriteResult>;
-  /** Sends a write with the server's token: Resume and Restart. Without it the board line has no controls. */
+  /** Sends a write with the server's token: Resume and Restart. Without it the plan card has no controls. */
   send?: Send;
   /** The browser store of the drawer's two layout choices. */
   storage?: Pick<Storage, "getItem" | "setItem">;
@@ -97,31 +99,15 @@ function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: Col
         </p>
       ) : null}
       {lines.length === 0 ? null : (
-        <section data-part="subtree-lines" aria-label="Subtrees" className="grid gap-1">
+        <ul
+          data-part="plan-cards"
+          aria-label="Plans"
+          className="m-0 flex min-w-0 list-none items-start gap-2 overflow-x-auto p-0 pb-1"
+        >
           {lines.map((line) => (
-            <div
-              key={line.subtree}
-              data-subtree-line={line.subtree}
-              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-2 py-1"
-            >
-              <span title={line.subtree} className="min-w-0 truncate text-sm font-medium">
-                {line.subtree}
-              </span>
-              {line.unfinished > 0 && send ? (
-                <SubtreeRunControls
-                  state={line}
-                  send={send}
-                  where="board"
-                  onOpenDigest={setDigestRun}
-                />
-              ) : (
-                <span data-part="run-state" className="text-sm text-muted">
-                  {line.unfinished > 0 ? runLine(line) : "No unfinished tickets."}
-                </span>
-              )}
-            </div>
+            <PlanCard key={line.subtree} state={line} send={send} onOpenDigest={setDigestRun} />
           ))}
-        </section>
+        </ul>
       )}
       {digest === undefined ? null : (
         <section data-part="digest" aria-label="Run digest" className="grid gap-1 text-sm">
