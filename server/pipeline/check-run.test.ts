@@ -123,3 +123,16 @@ test("extra make arguments and extra settings reach the recipe, after the projec
   });
   expect(out).toMatchObject({ result: "green", attempts: 1 });
 });
+
+test("a check step names the pass that ran it, and a step with no pass names none", async () => {
+  const dir = tree("t:\n\t@true\n");
+  const out = await runCheck({ target: "t", tree: dir, env: {} });
+  const logDir = mkdtempSync(join(tmpdir(), "werk-check-log-"));
+  dirs.push(logDir);
+  const log = openPipelineLog(logDir);
+  recordCheck(log, { run: "r", stepId: "a", pass: 2 }, out);
+  recordCheck(log, { run: "r", stepId: "b" }, out);
+  const [a, b] = log.read().steps;
+  expect(a?.pass).toBe(2);
+  expect(b?.pass).toBeUndefined();
+});

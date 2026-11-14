@@ -46,6 +46,8 @@ export type RunRequest = {
   onStart?: (agent: Agent, session: string) => void;
   /** Why a step started, for a role that has more than one cause: the arbiter's gap or dispute. */
   cause?: string;
+  /** The builder pass the session belongs to, written in its started event. */
+  pass?: number;
   /** The files a plan writer may write. Every other write is refused. */
   writes?: string[];
   /** A plan writer's silence cap in milliseconds, from the caller. Default: the policy's. */
@@ -163,6 +165,7 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
       stepId: session,
       step: role,
       ...(request.cause === undefined ? {} : { cause: request.cause }),
+      ...(request.pass === undefined ? {} : { pass: request.pass }),
       at: stamp(),
     },
   ]);

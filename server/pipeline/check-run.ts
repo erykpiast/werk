@@ -126,7 +126,7 @@ const NO_COST = { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrit
 /** Writes the check's step to the pipeline log and its full output to a detail file beside it. */
 export function recordCheck(
   log: PipelineLog,
-  ids: { run: string; stepId: string },
+  ids: { run: string; stepId: string; pass?: number },
   outcome: CheckOutcome,
   now: () => Date = () => new Date(),
 ): void {
@@ -138,6 +138,7 @@ export function recordCheck(
       type: "step_started",
       ...base,
       step: `check ${outcome.target}`,
+      ...(ids.pass === undefined ? {} : { pass: ids.pass }),
       at: new Date(ended.getTime() - outcome.wallMs).toISOString(),
     },
     {

@@ -17,6 +17,8 @@ export type Step = {
   /** What the step is: a plan, a build, a builder pass, a check, a grader. */
   step: string;
   startedAt: string;
+  /** The builder pass the step belongs to, 1 or more; absent on a step that no pass started. */
+  pass?: number;
   stamp?: Stamp;
   /** Why the step started, for a role with more than one cause: the arbiter's gap or dispute. */
   startCause?: string;
@@ -79,6 +81,12 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
       if (step) return `${where} already started`;
       if (!isText(event.step)) return "a started event needs a step name";
       if (!isText(event.at)) return "a started event needs a time";
+      if (
+        event.pass !== undefined &&
+        !(typeof event.pass === "number" && Number.isInteger(event.pass) && event.pass >= 1)
+      ) {
+        return "a pass number is a whole number of 1 or more";
+      }
       const raw = event.stamp as { commit?: unknown; hash?: unknown } | null | undefined;
       let stamp: Stamp | undefined;
       if (raw !== undefined) {
@@ -94,6 +102,7 @@ export function applyPipelineEvent(state: PipelineState, event: Event): string |
         stepId,
         step: event.step,
         startedAt: event.at,
+        ...(typeof event.pass === "number" ? { pass: event.pass } : {}),
         stamp,
         ...(isText(event.cause) ? { startCause: event.cause } : {}),
       });
