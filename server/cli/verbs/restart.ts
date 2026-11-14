@@ -61,7 +61,15 @@ register({
 
     const plan = join(ctx.map.dir, "plans", subtree);
     const spec = join(plan, "spec.md");
-    const checks = checkFolder("restart", join(plan, "tickets"), spec, map, subtree);
+    const checks = checkFolder(
+      "restart",
+      join(plan, "tickets"),
+      spec,
+      map,
+      subtree,
+      undefined,
+      folded,
+    );
     if (typeof checks === "string") throw new Refused(checks);
 
     const events = [];
@@ -96,7 +104,15 @@ register({
     const moves = renumber(files, keep, after);
     for (const moved of moves) rmSync(join(tickets, moved.from));
     for (const moved of moves) writeFileSync(join(tickets, moved.file.name), moved.file.text);
-    const again = checkFolder("restart", tickets, spec, map, subtree);
+    const again = checkFolder(
+      "restart",
+      tickets,
+      spec,
+      map,
+      subtree,
+      undefined,
+      store.read().board,
+    );
     if (typeof again === "string") throw new Refused(again);
 
     const versions = cardVersions(readFileSync(join(ctx.map.dir, LOG_FILE), "utf8"));
