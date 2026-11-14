@@ -23,9 +23,12 @@ export function decidedCards(map: MapState, root: string): string[] {
   });
 }
 
-/** A given list of card ids without its proposed cards: a ghost never has to be cited. */
+/** A given list of card ids without its proposed cards and unknown ids: neither has to be cited. */
 export function realCards(map: MapState, ids: string[]): string[] {
-  return ids.filter((id) => map.nodes.get(id)?.ghost !== true);
+  return ids.filter((id) => {
+    const node = map.nodes.get(id);
+    return node !== undefined && node.ghost !== true;
+  });
 }
 
 /** The card ids of a cards flag, or undefined when the flag is absent. */
