@@ -16,7 +16,7 @@ import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import { Board } from "./board/board";
 import { SubtreeRunIsland } from "./board/subtree-run-island";
-import { loadBoard, loadSubtree, loadTicket, ticketArchivePath, ticketTriggerPath } from "./boot";
+import { loadBoard, loadSubtree, loadTicket, ticketArchivePath } from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
 import { Offline } from "./cards/offline";
@@ -301,7 +301,6 @@ export function App(props: AppProps) {
               tick={boardTick}
               loadTicket={props.loadTicket ?? ((id) => loadTicket(id))}
               archive={(id) => latest.current.send(ticketArchivePath(id))}
-              trigger={(id) => latest.current.send(ticketTriggerPath(id))}
               send={(path) => latest.current.send(path)}
               storage={props.storage}
             />
