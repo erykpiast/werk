@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>werk</title>
+<style>
+/* The colour roles of werk v0, copied from client/theme.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-removal: #dc2626; --mark-removal-bg: #fef2f2;
+  --mark-unchallenged: #ca8a04; --mark-stripe: rgb(115 115 115 / 0.12); --mark-dead: #52525b;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+  --code-bg: #171717; --code-fg: #fafafa;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-removal: #f87171; --mark-removal-bg: #2a1517;
+    --mark-unchallenged: #facc15; --mark-stripe: rgb(156 163 175 / 0.14); --mark-dead: #a1a1aa;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+    --code-bg: #1c1c1f; --code-fg: #ededee;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  background: var(--surface); color: var(--fg); font-size: 13px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: inherit; text-decoration: none; }
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 384px; min-width: 320px; border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+
+/* Left header: the crumbs row and the controls row. */
+.lhead { position: sticky; top: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+.crumbs { display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs .crumb { color: var(--muted); }
+.crumbs .sep { color: var(--muted); }
+.crumbs strong { font-weight: 600; }
+.controls { display: flex; min-height: 40px; align-items: center; gap: 4px 16px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; }
+.search { margin-left: auto; max-width: 288px; flex: 1; }
+.search input { height: 28px; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  padding: 4px 8px; font: inherit; font-size: 13px; color: var(--fg); }
+.search input::placeholder { color: var(--muted); }
+
+/* The view. */
+.view { padding: 16px; overflow-wrap: anywhere; }
+.view a.link { color: var(--mark-proposed); text-decoration: underline; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; color: var(--fg); position: relative; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tag { display: inline-block; max-width: 256px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; color: var(--fg); }
+.tag.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tag.removed { border-color: var(--mark-removal); background: var(--mark-removal-bg); color: var(--mark-removal); }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; line-height: 1.4; }
+h1 svg { margin-top: 5px; }
+.icon { width: 14px; height: 14px; flex-shrink: 0; }
+.why { margin-top: 4px; }
+.btn { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--border); background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+/* Removed: the last title, grey and struck through. */
+.gone { background: repeating-linear-gradient(135deg, var(--mark-stripe) 0 6px, transparent 6px 12px); }
+.gone h1, .gone .why { color: var(--muted); }
+.gone h1 span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.gone .icon { color: var(--mark-dead); }
+.gone-line { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.gone-line b { color: var(--mark-removal); font-weight: 600; }
+.gone-line .when { color: var(--muted); }
+.hint { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hint p { color: var(--muted); }
+.hint code { font-size: 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--fg); }
+.after { margin-top: 16px; color: var(--muted); font-size: 13px; display: grid; gap: 6px; }
+
+/* Unknown: nearest ids. */
+.nf h1 { font-size: 18px; }
+.nf h1 code { font-weight: 600; }
+.nf .lead { margin-top: 4px; color: var(--muted); }
+.near { margin-top: 16px; }
+.near h2 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.near ul { list-style: none; display: grid; gap: 8px; }
+.near a { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+.near a:hover { background: var(--hover); }
+.near .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.near code { font-size: 12px; color: var(--muted); }
+.near mark { background: none; color: var(--fg); font-weight: 600; }
+
+/* Chat pane. */
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: grid; align-content: start; gap: 12px; }
+.turn { display: grid; gap: 4px; }
+.msg { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; }
+.reply { font-size: 14px; }
+.reply p { margin-bottom: 8px; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.reply code { font-size: 12px; }
+.tools { font-size: 12px; color: var(--muted); }
+.end { font-size: 12px; color: var(--muted); }
+.chead { display: flex; height: 36px; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 0 12px; font-size: 12px; }
+.chead .state { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--pie-blue) 0 23%, var(--pie-track) 23% 100%); }
+.pick { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; white-space: nowrap; }
+.pick::after { content: ""; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg) translateY(-2px); margin-left: 2px; }
+textarea { width: 100%; resize: none; border-top: 1px solid var(--border); background: var(--surface); padding: 12px; font: inherit; font-size: 14px; color: var(--fg); outline: none; }
+textarea::placeholder { color: var(--muted); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header class="lhead">
+      <div class="crumbs">
+        <a class="crumb" href="#">Home</a>
+        <span class="sep">/</span>
+        <strong data-variant="removed">#v0-tracker-verbs</strong>
+        <strong data-variant="unknown" hidden>#v0-piplene</strong>
+      </div>
+      <div class="controls">
+        <div class="counts">
+          <span title="cards"><b style="font-weight:600">341</b></span>
+          <span title="open"><i class="dot" style="background:var(--status-open)"></i>48</span>
+          <span title="prototype"><i class="dot" style="background:var(--status-proto)"></i>9</span>
+          <span title="decided"><i class="dot" style="background:var(--status-decided)"></i>284</span>
+          <span title="no option weighed"><i class="ring" style="border-color:var(--mark-unchallenged)"></i>31</span>
+          <span title="stale"><i class="ring" style="border-color:var(--mark-stale)"></i>4</span>
+          <span title="postponed"><i class="ring" style="border-color:var(--mark-postponed)"></i>7</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words" aria-label="Search the map" /></div>
+      </div>
+    </header>
+
+    <main class="view">
+      <!-- A removed card: its last title, struck through, when it left, and how to bring it back. -->
+      <article data-view="removed" data-variant="removed">
+        <p class="up">Was under: <a class="link" href="#">werk v0 is a smaller werk, built from scratch by werk's own pipeline</a></p>
+        <header class="box gone">
+          <div class="tags">
+            <span class="tag mono">v0-tracker-verbs</span>
+            <span class="tag">card</span>
+            <span class="tag">decided</span>
+            <span class="tag removed">removed</span>
+          </div>
+          <h1>
+            <svg class="icon" viewBox="0 0 16 16" aria-label="decided"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>The tracker takes six verbs and no others</span>
+          </h1>
+          <p class="why">A short, closed verb list keeps every agent's writes to the board predictable, and lets the board refuse a typo instead of storing it.</p>
+          <div class="gone-line">
+            <b>Removed from the map</b>
+            <span class="when">on 3 Nov 2026, 14:12 · by you · with 2 cards under it</span>
+          </div>
+        </header>
+        <div class="hint">
+          <button class="btn primary" type="button">Restore</button>
+          <p>A restore puts the card and the 2 cards under it back where they were. Or ask the agent: <code>restore #v0-tracker-verbs</code></p>
+        </div>
+        <div class="after">
+          <p><a class="link" href="#">See every removed card</a> · <a class="link" href="#">Back to the home</a></p>
+        </div>
+      </article>
+
+      <!-- An unknown id: the failed id, and the three nearest ids as links. -->
+      <article data-view="not-found" data-variant="unknown" class="nf" hidden>
+        <h1>No card <code>#v0-piplene</code></h1>
+        <p class="lead">The map holds no card with this id, and never held one. The link may be old, or the id may hold a typo.</p>
+        <section class="near">
+          <h2>Nearest ids</h2>
+          <ul>
+            <li><a href="#"><i class="dot" style="background:var(--status-decided)"></i><span class="t">The pipeline runs a build in the ticket's own worktree</span><code>#<mark>v0-pipeline</mark></code></a></li>
+            <li><a href="#"><i class="dot" style="background:var(--status-open)"></i><span class="t">A pipeline step that fails twice parks the ticket</span><code>#<mark>v0-pipe</mark>-park</code></a></li>
+            <li><a href="#"><i class="dot" style="background:var(--status-proto)"></i><span class="t">The plan writes one ticket per decided card</span><code>#<mark>v0-p</mark>lan</code></a></li>
+          </ul>
+        </section>
+        <div class="after">
+          <p><a class="link" href="#">Back to the home</a> · or search by id or words above</p>
+        </div>
+      </article>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right">
+    <div class="log">
+      <div class="turn">
+        <p class="msg" data-variant="removed">My notes link to #v0-tracker-verbs and the page shows it as removed. Why did it go?</p>
+        <p class="msg" data-variant="unknown" hidden>The link in the ticket opens nothing: #v0-piplene</p>
+        <details class="tools"><summary>Ran 2 tools: werk removed, werk show v0</summary></details>
+        <div class="reply" data-variant="removed">
+          <p><a href="#">#v0-tracker-verbs</a> left the map on 3 Nov, with its two children. The verb list moved onto <a href="#">#v0-board</a>, which names every verb the board accepts.</p>
+          <p>Nothing is lost. If you want it back, press Restore on the page.</p>
+        </div>
+        <div class="reply" data-variant="unknown" hidden>
+          <p>The id has a typo. The card is <a href="#">#v0-pipeline</a> — the first link on the page.</p>
+          <p>I fixed the ticket text to point at it.</p>
+        </div>
+        <p class="end">Turn ended · 14s · $0.04</p>
+      </div>
+    </div>
+    <div class="chead">
+      <span class="dot" style="width:8px;height:8px;background:var(--border)"></span>
+      <span class="state">Ready</span>
+      <span class="pie" aria-label="Context 23% full"></span>
+      <span class="pick">Sonnet + Opus advisor</span>
+      <span class="pick">high</span>
+    </div>
+    <textarea rows="3" placeholder="Write to the agent"></textarea>
+  </aside>
+</div>
+<script>
+  // #unknown shows the unknown-id variant; the default is the removed-card variant.
+  if (location.hash === "#unknown") {
+    for (const el of document.querySelectorAll("[data-variant]"))
+      el.hidden = el.dataset.variant !== "unknown";
+  }
+</script>
+</body>
+</html>

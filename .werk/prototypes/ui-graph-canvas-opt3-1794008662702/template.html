@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — canvas of nested regions</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --src:#a371f7; --opt:#ff9e64; --dep:#e3b341; --rdep:#39c5cf;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+#view{position:absolute;inset:0;cursor:grab;overflow:hidden}
+#view.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+
+/* A region is a card. Its refines children sit inside it, so a subtree reads as one area.
+   The left edge carries the status; the background tint carries stale and postponed. */
+.reg{position:absolute;border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:8px;
+  background:var(--panel);cursor:pointer}
+.reg.d0{background:#11161d}.reg.d1{background:#151b24}.reg.d2{background:#1a212c}
+.reg.d3{background:#1f2733}.reg.d4{background:#242d3a}.reg.d5{background:#293342}
+.reg.leaf{display:flex;align-items:center;padding:6px 10px;font-size:12px;line-height:1.3}
+.reg.leaf .t{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.reg > .h{position:absolute;left:0;right:0;top:0;padding:0 .7em;display:flex;align-items:center;
+  font-weight:600;line-height:1.25;overflow:hidden;color:var(--ink)}
+.reg > .h .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.reg > .h code{font:500 .72em ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);margin-left:.5em}
+.reg.decided{border-left-color:var(--decided)}
+.reg.open{border-left-color:var(--open)}
+.reg.is-stale{background:#1c1114;border-color:#5d2320}
+.reg.is-postponed{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
+.reg.is-ghost{border-color:#3b82f6;border-style:dashed;border-left-style:solid}
+.reg:hover{border-color:var(--line2)}
+.reg.leaf:hover{background:var(--panel2)}
+
+.reg.focus{outline:3px solid var(--proto);outline-offset:3px;box-shadow:0 0 0 9999px rgba(0,0,0,0)}
+.reg.focus > .h, .reg.focus.leaf{color:#fff}
+.reg.tgt-dep{outline:2px solid var(--dep);outline-offset:2px}
+.reg.tgt-rdep{outline:2px solid var(--rdep);outline-offset:2px}
+
+/* Lines and options are drawn in screen space, so they keep their width at every zoom. */
+#over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#opts{position:absolute;left:0;top:0;pointer-events:none}
+.opt{position:absolute;width:220px;padding:6px 9px;border:1px dashed var(--opt);border-left:3px solid var(--opt);
+  border-radius:7px;background:#1d1712;font-size:11.5px;line-height:1.3;color:#f0d9c8;pointer-events:auto;
+  box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.opt b{display:block;font:600 9.5px/1.2 -apple-system,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--opt);margin-bottom:2px}
+
+/* Chrome */
+#bar{position:absolute;left:12px;top:10px;display:flex;gap:10px;align-items:center;z-index:5}
+.seg{display:flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button{background:none;border:0;color:var(--dim);font:inherit;padding:6px 13px;cursor:pointer}
+.seg button.on{background:#1f3a5f;color:var(--ink)}
+#crumb{color:var(--dim);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(13,17,23,.85);
+  padding:4px 8px;border-radius:5px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;z-index:5}
+#zoom button{width:34px;height:34px;border:1px solid var(--line2);border-radius:7px;background:var(--panel);
+  color:var(--ink);font:600 17px/1 inherit;cursor:pointer}
+#zoom button:hover{background:var(--panel2)}
+#zoom span{color:var(--faint);font-size:10.5px;text-align:center}
+#legend{position:absolute;right:12px;top:12px;display:flex;gap:14px;color:var(--dim);font-size:11px;
+  align-items:center;z-index:4;background:rgba(13,17,23,.85);padding:5px 9px;border-radius:6px}
+#legend svg{vertical-align:middle;margin-right:4px}
+#tree{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--faint)}
+body.tree #view,body.tree #over,body.tree #opts,body.tree #zoom,body.tree #legend{display:none}
+body.tree #tree{display:flex}
+</style>
+</head>
+<body>
+<div id="view"><div id="world"></div></div>
+<svg id="over">
+  <defs>
+    <marker id="a-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#e3b341"/></marker>
+    <marker id="a-rdep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L10,5 L0,9 z" fill="#39c5cf"/></marker>
+  </defs>
+  <g id="lines"></g>
+</svg>
+<div id="opts"></div>
+<div id="bar">
+  <div class="seg"><button id="bTree">Tree</button><button id="bCanvas" class="on">Canvas</button></div>
+  <span id="crumb"></span>
+</div>
+<div id="legend">
+  <span><svg width="28" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="#e3b341" stroke-width="2" marker-end="url(#a-dep)"/></svg>focused card depends on</span>
+  <span><svg width="28" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="#39c5cf" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a-rdep)"/></svg>depends on focused card</span>
+  <span><svg width="22" height="10"><rect x="1" y="1" width="20" height="8" rx="2" fill="#1d1712" stroke="#ff9e64" stroke-dasharray="3 2"/></svg>option</span>
+</div>
+<div id="zoom"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><span id="zpct"></span></div>
+<div id="tree">The tree view is a stub in this prototype. Switch back to Canvas.</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent)
+const N = new Map(D.nodes.map(n => [n.id, n]))
+const STALE = new Set(D.stale || [])
+const POSTPONED = new Set([...(D.postponed || []), ...(D.postponedOrigins || [])])
+const EDGES = [...D.edges, ...(D.ghostEdges || [])].filter(e => N.has(e.from) && N.has(e.to))
+const isCard = id => N.get(id)?.kind === 'card'
+
+const parentOf = new Map(), childrenOf = new Map(), depOut = new Map(), depIn = new Map(), optsOf = new Map()
+const push = (m, k, v) => { const a = m.get(k); if (a) { if (!a.includes(v)) a.push(v) } else m.set(k, [v]) }
+for (const e of EDGES) {
+  if (e.type === 'refines' && isCard(e.from) && isCard(e.to)) {
+    if (!parentOf.has(e.from)) { parentOf.set(e.from, e.to); push(childrenOf, e.to, e.from) }
+  } else if (e.type === 'depends_on' && isCard(e.from) && isCard(e.to)) {
+    push(depOut, e.from, e.to); push(depIn, e.to, e.from)
+  } else if (e.type === 'alternative_to' && N.get(e.from).kind === 'option') push(optsOf, e.to, e.from)
+}
+// A cycle in refines would hide cards: cut it, so every card reaches a root.
+for (const id of parentOf.keys()) {
+  const seen = new Set([id])
+  for (let p = parentOf.get(id); p; p = parentOf.get(p)) {
+    if (seen.has(p)) { const par = parentOf.get(id); parentOf.delete(id); childrenOf.set(par, childrenOf.get(par).filter(c => c !== id)); break }
+    seen.add(p)
+  }
+}
+const CARDS = D.nodes.filter(n => n.kind === 'card').map(n => n.id)
+const ORDER = new Map(CARDS.map((id, i) => [id, i]))
+const ROOTS = CARDS.filter(id => !parentOf.has(id))
+const kids = id => childrenOf.get(id) || []
+const titleOf = id => { const n = N.get(id); return n.title || n.text || id }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+/* ---------- Layout ----------
+   A leaf is a fixed box. A region groups its leaf children into one grid block, in map
+   order, then packs that block and its sub-regions with a skyline packer: each item, tallest
+   first, drops to the lowest free spot inside a target width that keeps the region
+   square-ish. A header on top grows with the region. */
+const LEAF_W = 200, LEAF_H = 62, GAP = 10, PAD = 10
+const R = new Map()   // id -> {x, y, w, h, hh, fs, depth, items}
+
+function pack(items, aspect) {
+  // Sets item.x/.y relative to the packed box and returns its {w, h}.
+  const area = items.reduce((s, it) => s + (it.w + GAP) * (it.h + GAP), 0)
+  const maxW = Math.max(...items.map(it => it.w))
+  const target = Math.max(maxW, Math.sqrt(area * aspect))
+  let sky = [{ x: 0, w: target + GAP, y: 0 }]   // the top edge of what is placed so far
+  const order = items.slice().sort((a, b) => b.h - a.h || b.w - a.w)
+  let W = 0, H = 0
+  for (const it of order) {
+    let best = null
+    for (const seg of sky) {
+      const x = seg.x
+      if (x + it.w > target + 0.5) continue
+      const y = Math.max(...sky.filter(s => s.x < x + it.w + GAP && s.x + s.w > x).map(s => s.y))
+      if (!best || y < best.y - 0.5 || (Math.abs(y - best.y) <= 0.5 && x < best.x)) best = { x, y }
+    }
+    it.x = best.x; it.y = best.y
+    const x0 = best.x, x1 = best.x + it.w + GAP, top = best.y + it.h + GAP
+    const next = []
+    for (const s of sky) {
+      if (s.x + s.w <= x0 || s.x >= x1) { next.push(s); continue }
+      if (s.x < x0) next.push({ x: s.x, w: x0 - s.x, y: s.y })
+      if (s.x + s.w > x1) next.push({ x: x1, w: s.x + s.w - x1, y: s.y })
+    }
+    next.push({ x: x0, w: x1 - x0, y: top }); next.sort((a, b) => a.x - b.x)
+    sky = next
+    W = Math.max(W, it.x + it.w); H = Math.max(H, it.y + it.h)
+  }
+  return { w: W, h: H }
+}
+
+function measure(id, depth) {
+  const ks = kids(id)
+  if (!ks.length) { const r = { w: LEAF_W, h: LEAF_H, depth, leaf: true }; R.set(id, r); return r }
+  const sub = ks.map(k => ({ id: k, ...measure(k, depth + 1) }))
+  const leaves = sub.filter(it => it.leaf).sort((a, b) => ORDER.get(a.id) - ORDER.get(b.id))
+  const items = sub.filter(it => !it.leaf)
+  if (leaves.length) {
+    const cols = Math.max(1, Math.min(leaves.length, Math.ceil(Math.sqrt(leaves.length * LEAF_H / LEAF_W * 2.2))))
+    const rows = Math.ceil(leaves.length / cols)
+    items.push({ block: leaves, cols, w: cols * LEAF_W + (cols - 1) * GAP, h: rows * LEAF_H + (rows - 1) * GAP })
+  }
+  const box = pack(items, 1.5)
+  const placed = []
+  for (const it of items) {
+    if (!it.block) { placed.push(it); continue }
+    it.block.forEach((lf, i) => { lf.x = it.x + (i % it.cols) * (LEAF_W + GAP); lf.y = it.y + Math.floor(i / it.cols) * (LEAF_H + GAP); placed.push(lf) })
+  }
+  // The header grows with the region, so a large area keeps a title that reads zoomed out.
+  const w = Math.max(box.w + 2 * PAD, 240)
+  const fs = Math.round(Math.min(180, Math.max(13, Math.sqrt(box.w * box.h) / 22)))
+  const textW = (titleOf(id).length + id.length + 2) * fs * 0.56
+  const lines = textW > (w - 20) ? 2 : 1
+  const hh = Math.round(fs * 1.25 * lines + fs * 0.9)
+  const r = { w, h: box.h + hh + PAD, depth, hh, fs, items: placed }
+  R.set(id, r)
+  return r
+}
+function place(id, x, y) {
+  const r = R.get(id); r.x = x; r.y = y
+  if (r.items) for (const it of r.items) place(it.id, x + PAD + it.x, y + r.hh + it.y)
+}
+const rootItems = ROOTS.map(id => ({ id, ...measure(id, 0) })).sort((a, b) => b.h - a.h)
+const ROOT_GAP = 40
+// Roots pack like children, with a wider gap so the top-level areas separate.
+const rootSlots = rootItems.map(it => ({ id: it.id, w: it.w + ROOT_GAP - GAP, h: it.h + ROOT_GAP - GAP }))
+const rootBox = pack(rootSlots, 16 / 9)
+rootSlots.forEach(c => place(c.id, c.x, c.y))
+const WORLD = { w: rootBox.w, h: rootBox.h }
+
+/* ---------- DOM ---------- */
+const world = document.getElementById('world'), view = document.getElementById('view')
+world.style.width = WORLD.w + 'px'; world.style.height = WORLD.h + 'px'
+const EL = new Map()
+function classOf(id) {
+  const n = N.get(id), r = R.get(id)
+  const parts = ['reg', n.status ?? 'open', 'd' + Math.min(5, r.depth)]
+  if (r.leaf) parts.push('leaf')
+  if (STALE.has(id)) parts.push('is-stale'); else if (POSTPONED.has(id)) parts.push('is-postponed')
+  if (n.proposed) parts.push('is-ghost')
+  return parts.join(' ')
+}
+function build(id, parentEl, px, py) {
+  const r = R.get(id), el = document.createElement('div')
+  el.className = classOf(id); el.dataset.id = id
+  el.style.cssText = `left:${r.x - px}px;top:${r.y - py}px;width:${r.w}px;height:${r.h}px`
+  el.title = id
+  if (r.leaf) el.innerHTML = `<span class="t">${esc(titleOf(id))}</span>`
+  else {
+    el.innerHTML = `<div class="h" style="height:${r.hh}px;font-size:${r.fs}px"><span class="t">${esc(titleOf(id))}<code>#${esc(id)}</code></span></div>`
+    for (const it of r.items) build(it.id, el, r.x, r.y)
+  }
+  parentEl.appendChild(el); EL.set(id, el)
+}
+for (const it of rootItems) build(it.id, world, 0, 0)
+
+/* ---------- Camera ----------
+   (tx, ty) is the screen position of world (0,0); s is the scale. */
+let cam = { tx: 0, ty: 0, s: 1 }, anim = null, focus = null
+const MIN_S = 0.02, MAX_S = 2.5
+function apply() {
+  world.style.transform = `translate(${cam.tx}px,${cam.ty}px) scale(${cam.s})`
+  document.getElementById('zpct').textContent = Math.round(cam.s * 100) + '%'
+  drawOverlay()
+}
+function camFor(id, s) {
+  const r = R.get(id)
+  return { s, tx: innerWidth / 2 - (r.x + r.w / 2) * s, ty: innerHeight / 2 - (r.y + r.h / 2) * s }
+}
+// Default zoom: the focused region fills at most about half the screen, never past 100%.
+function fitScale(id) {
+  const r = R.get(id)
+  return Math.min(1, (innerWidth * 0.5) / r.w, (innerHeight * 0.5) / r.h)
+}
+function animateTo(to, ms = 520) {
+  cancelAnimationFrame(anim)
+  const from = { ...cam }, t0 = performance.now()
+  // Interpolate in log-scale and keep the world point under the centre moving smoothly.
+  const cx = innerWidth / 2, cy = innerHeight / 2
+  const wf = { x: (cx - from.tx) / from.s, y: (cy - from.ty) / from.s }
+  const wt = { x: (cx - to.tx) / to.s, y: (cy - to.ty) / to.s }
+  const step = now => {
+    const k = Math.max(0, Math.min(1, (now - t0) / ms)), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+    const s = Math.exp(Math.log(from.s) + (Math.log(to.s) - Math.log(from.s)) * e)
+    const wx = wf.x + (wt.x - wf.x) * e, wy = wf.y + (wt.y - wf.y) * e
+    cam = { s, tx: cx - wx * s, ty: cy - wy * s }; apply()
+    if (k < 1) anim = requestAnimationFrame(step)
+  }
+  anim = requestAnimationFrame(step)
+}
+function zoomBy(f, sx = innerWidth / 2, sy = innerHeight / 2) {
+  cancelAnimationFrame(anim)
+  const s = Math.min(MAX_S, Math.max(MIN_S, cam.s * f)), k = s / cam.s
+  cam = { s, tx: sx - (sx - cam.tx) * k, ty: sy - (sy - cam.ty) * k }; apply()
+}
+
+/* ---------- Focus ---------- */
+function setFocus(id, { instant = false, keepScale = false } = {}) {
+  if (!R.has(id)) return
+  for (const el of document.querySelectorAll('.focus,.tgt-dep,.tgt-rdep')) el.classList.remove('focus', 'tgt-dep', 'tgt-rdep')
+  focus = id
+  EL.get(id).classList.add('focus')
+  for (const t of depOut.get(id) || []) EL.get(t)?.classList.add('tgt-dep')
+  for (const t of depIn.get(id) || []) EL.get(t)?.classList.add('tgt-rdep')
+  const chain = []; for (let p = id; p; p = parentOf.get(p)) chain.unshift('#' + p)
+  document.getElementById('crumb').textContent = chain.join(' › ')
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+  renderOpts()
+  const to = camFor(id, keepScale ? cam.s : fitScale(id))
+  if (instant) { cam = to; apply() } else animateTo(to)
+}
+
+/* ---------- Overlay: dependency lines and the focused card's options ---------- */
+const lines = document.getElementById('lines'), optsEl = document.getElementById('opts')
+const scr = id => { const r = R.get(id); return { x: cam.tx + r.x * cam.s, y: cam.ty + r.y * cam.s, w: r.w * cam.s, h: r.h * cam.s } }
+// The anchor on a region is its header (or the whole leaf), so a line ends at the title.
+const anchor = id => { const b = scr(id), r = R.get(id); return r.leaf ? b : { ...b, h: Math.max(6, r.hh * cam.s) } }
+function edgePoint(b, tx, ty) {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy
+  if (!dx && !dy) return { x: cx, y: cy }
+  const k = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9)))
+  return { x: cx + dx * Math.min(1, k), y: cy + dy * Math.min(1, k) }
+}
+function curve(a, b, bend) {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1
+  return `M${a.x},${a.y} Q${mx - dy / L * L * bend},${my + dx / L * L * bend} ${b.x},${b.y}`
+}
+let optItems = []
+function drawOverlay() {
+  if (!focus) return
+  const f = anchor(focus), fb = scr(focus), fc = { x: f.x + f.w / 2, y: f.y + f.h / 2 }
+  let svg = ''
+  const line = (to, cls) => {
+    const t = anchor(to), tc = { x: t.x + t.w / 2, y: t.y + t.h / 2 }
+    const out = cls === 'dep'
+    // depends_on points from the dependent card to the card it needs.
+    const a = edgePoint(out ? f : t, out ? tc.x : fc.x, out ? tc.y : fc.y)
+    const b = edgePoint(out ? t : f, out ? fc.x : tc.x, out ? fc.y : tc.y)
+    svg += out
+      ? `<path d="${curve(a, b, .18)}" fill="none" stroke="#e3b341" stroke-width="2.2" marker-end="url(#a-dep)" opacity=".95"/>`
+      : `<path d="${curve(a, b, -.18)}" fill="none" stroke="#39c5cf" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#a-rdep)" opacity=".95"/>`
+  }
+  for (const t of depOut.get(focus) || []) line(t, 'dep')
+  for (const t of depIn.get(focus) || []) line(t, 'rdep')
+  // Options: a column right of the focused card's title, in screen space so they stay readable.
+  const ids = optsOf.get(focus) || []
+  const ox = Math.min(innerWidth - 232, fb.x + fb.w + 18)
+  let oy = Math.max(52, f.y)
+  optItems.forEach((el, i) => {
+    el.style.left = ox + 'px'; el.style.top = oy + 'px'
+    const h = el.offsetHeight
+    svg += `<path d="M${Math.min(f.x + f.w, ox)},${f.y + f.h / 2} L${ox},${oy + h / 2}" stroke="#ff9e64" stroke-width="1.4" stroke-dasharray="6 4" fill="none"/>`
+    oy += h + 8
+  })
+  lines.innerHTML = svg
+}
+function renderOpts() {
+  optsEl.innerHTML = ''
+  optItems = (optsOf.get(focus) || []).map(o => {
+    const el = document.createElement('div'); el.className = 'opt'
+    el.innerHTML = `<b>option</b>${esc(titleOf(o))}`; el.title = N.get(o).why_not || ''
+    optsEl.appendChild(el); return el
+  })
+}
+
+/* ---------- Input ---------- */
+let drag = null
+view.addEventListener('pointerdown', e => {
+  cancelAnimationFrame(anim)
+  drag = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty, moved: false }
+  view.setPointerCapture(e.pointerId)
+})
+view.addEventListener('pointermove', e => {
+  if (!drag) return
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true; view.classList.add('drag')
+  cam.tx = drag.tx + dx; cam.ty = drag.ty + dy; apply()
+})
+view.addEventListener('pointerup', e => {
+  const d = drag; drag = null; view.classList.remove('drag')
+  if (!d || d.moved) return
+  const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.reg')
+  if (hit) setFocus(hit.dataset.id, { keepScale: hit.dataset.id === focus })
+})
+view.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY) }, { passive: false })
+document.getElementById('zin').onclick = () => zoomBy(1.4)
+document.getElementById('zout').onclick = () => zoomBy(1 / 1.4)
+addEventListener('keydown', e => { if (e.key === '+' || e.key === '=') zoomBy(1.4); if (e.key === '-') zoomBy(1 / 1.4) })
+addEventListener('resize', () => { cam = camFor(focus, cam.s); apply() })
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id && id !== focus) setFocus(id) })
+const bT = document.getElementById('bTree'), bC = document.getElementById('bCanvas')
+bT.onclick = () => { document.body.classList.add('tree'); bT.classList.add('on'); bC.classList.remove('on') }
+bC.onclick = () => { document.body.classList.remove('tree'); bC.classList.add('on'); bT.classList.remove('on') }
+
+const start = R.has(location.hash.slice(1)) ? location.hash.slice(1) : 'map-links'
+setFocus(start, { instant: true })
+// Zoom out as far as keeps the whole map on screen with the focused card still centred.
+window.__zoomOut = () => {
+  const r = R.get(focus), fx = r.x + r.w / 2, fy = r.y + r.h / 2
+  const s = Math.min(innerWidth / 2 / Math.max(fx, WORLD.w - fx), (innerHeight - 40) / 2 / Math.max(fy, WORLD.h - fy))
+  animateTo(camFor(focus, s), 1)
+}
+</script>
+</body>
+</html>

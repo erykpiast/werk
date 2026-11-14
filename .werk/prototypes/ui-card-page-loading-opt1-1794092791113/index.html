@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>werk — card read in progress (previous card dimmed, progress line)</title>
+<style>
+/* The colour roles of werk v0, copied from client/theme.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280; --mark-proposed: #2563eb;
+  --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04; --mark-stripe: rgb(115 115 115 / 0.12);
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+  --kind-option: #0ea5e9; --kind-source: #14b8a6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af; --mark-proposed: #60a5fa;
+    --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15; --mark-stripe: rgb(156 163 175 / 0.14);
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+    --kind-option: #38bdf8; --kind-source: #2dd4bf;
+  }
+}
+
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  background: var(--surface); color: var(--fg);
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+button { font: inherit; color: inherit; background: none; cursor: pointer; }
+.muted { color: var(--muted); }
+.xs { font-size: 12px; line-height: 16px; }
+.sm { font-size: 14px; line-height: 20px; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The screen: the left pane, the handle, the chat pane. */
+.screen { display: flex; height: 100vh; min-width: 800px; }
+.left { flex: 1; min-width: 480px; overflow-y: auto; position: relative; }
+.right { width: 384px; min-width: 320px; border-left-width: 1px; display: flex; flex-direction: column; }
+
+/* The header of the left pane: crumbs, then counts and search. */
+.head { position: sticky; top: 0; z-index: 10; border-bottom-width: 1px; background: var(--surface); }
+.row-scope { display: flex; align-items: center; padding: 0 16px; height: 40px; gap: 8px; font-size: 14px; white-space: nowrap; }
+.row-scope strong { font-weight: 600; max-width: 10rem; }
+.row-controls { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: inline-flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; flex-shrink: 0; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; flex-shrink: 0; }
+.search { margin-left: auto; flex: 1 1 10rem; max-width: 18rem; }
+.search input {
+  width: 100%; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  color: var(--fg); padding: 4px 8px; font: inherit; font-size: 13px; outline: none;
+}
+.search input::placeholder { color: var(--muted); }
+
+/* ---- The option: the progress line, and the previous card dimmed under it. ---- */
+/* The line sits on the lower edge of the sticky header, so it stays in view at any scroll. */
+.progress {
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden;
+  background: transparent; pointer-events: none;
+}
+.progress::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
+  background: var(--accent); border-radius: 1px;
+  animation: werk-progress 1.2s cubic-bezier(.45,.05,.55,.95) infinite;
+  animation-delay: -0.55s;
+}
+@keyframes werk-progress {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(290%); }
+}
+/* The card that was open: kept in place, dimmed, and not clickable until the new card lands. */
+.view[aria-busy="true"] .card-page { opacity: 0.45; pointer-events: none; transition: opacity 120ms ease-out 150ms; }
+@media (prefers-reduced-motion: reduce) {
+  .progress::before { animation: none; width: 100%; opacity: .5; }
+}
+
+/* The card page. */
+.view { padding: 16px; overflow-wrap: anywhere; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.up a { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions button { height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; max-width: 16rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.tag.id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; line-height: 28px; font-weight: 600; }
+h1 svg { margin-top: 6px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.body a { color: var(--mark-proposed); text-decoration: underline; }
+.bar { display: flex; height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-sunken); margin: 12px 0 4px; }
+.countline { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.countline span { display: inline-flex; align-items: center; gap: 4px; }
+.countline .dot, .countline .ring { width: 8px; height: 8px; }
+.countline .ring { border-width: 1.5px; }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.kill { display: grid; gap: 6px; list-style: none; }
+.kill li { border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }
+.kill .l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.kill .l2 { margin-top: 2px; color: var(--muted); }
+.kill .fallback { margin-left: auto; color: var(--mark-proposed); text-decoration: underline; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .t { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; }
+.tile .meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.tile .meta .mono { max-width: 8rem; }
+.tile.option { border-style: solid; }
+
+/* The chat pane. */
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.msg { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; line-height: 20px; }
+.reply { font-size: 14px; line-height: 20px; }
+.reply p { margin-bottom: 8px; }
+.reply code { font-size: 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.tools { font-size: 12px; color: var(--muted); }
+.turn-end { font-size: 12px; color: var(--muted); }
+.next { display: flex; flex-wrap: wrap; gap: 8px; }
+.next button { height: 28px; padding: 0 10px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 500; }
+.chat-head { display: flex; align-items: center; gap: 8px; height: 36px; border-top-width: 1px; padding: 0 12px; font-size: 12px; flex-shrink: 0; }
+.chat-head .state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 23%, var(--pie-track) 23% 100%); flex-shrink: 0; }
+.picker { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.composer { flex-shrink: 0; border-top-width: 1px; padding: 12px; font-size: 14px; color: var(--muted); height: 92px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header class="head">
+      <div class="row-scope" data-row="scope">
+        <a class="muted truncate" href="#">Home</a>
+        <span class="muted">/</span>
+        <a class="muted truncate" href="#">werk builds itself</a>
+        <span class="muted">/</span>
+        <strong class="truncate" aria-current="page">werk v0 is a smaller werk, built from scratch…</strong>
+      </div>
+      <div class="row-controls" data-row="controls">
+        <div class="counts">
+          <span style="font-weight:600">42</span>
+          <span><span class="dot" style="background:var(--status-open)"></span>11</span>
+          <span><span class="dot" style="background:var(--status-proto)"></span>4</span>
+          <span><span class="dot" style="background:var(--status-decided)"></span>27</span>
+          <span><span class="ring" style="border-color:var(--mark-unchallenged)"></span>3</span>
+          <span><span class="ring" style="border-color:var(--mark-stale)"></span>2</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words" aria-label="Search the map" /></div>
+      </div>
+      <!-- The option: one thin line on the pane's top edge while the card read runs. -->
+      <div class="progress" role="progressbar" aria-label="Opening the card" data-part="read-progress"></div>
+    </header>
+
+    <main class="view" data-slot="view" aria-busy="true">
+      <article class="card-page" data-view="card" data-card="v0">
+        <p class="up">Up: <a href="#">werk builds itself with its own pipeline</a></p>
+
+        <header class="box hero" data-part="hero">
+          <div class="actions"><button>Reopen</button><button>⋯</button></div>
+          <div class="tags">
+            <button class="tag id">v0</button>
+            <span class="tag">card</span>
+            <span class="tag">decided</span>
+            <span class="muted xs">you</span>
+          </div>
+          <h1>
+            <svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided);flex-shrink:0"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+          </h1>
+          <div class="why">A rebuild from the decided cards tests whether the map holds enough to build the product. Each gap the pipeline hits is a card that was missing or wrong, so the rebuild improves the map as it goes.</div>
+          <div class="body">
+            <p>v0 keeps the map, the card page and the chat pane, and leaves out the diagram and the measure views. It lives in its own repository, so no prototype code leaks into it.</p>
+            <p>Every ticket the pipeline builds cites the cards it builds from (see <a href="#">#pipeline-tickets</a>).</p>
+          </div>
+          <div class="bar">
+            <span style="width:58%;background:var(--status-decided)"></span>
+            <span style="width:12%;background:var(--status-proto)"></span>
+            <span style="width:30%;background:var(--status-open)"></span>
+          </div>
+          <div class="countline">
+            <span><span class="dot" style="background:var(--status-decided)"></span>14 decided</span>
+            <span><span class="dot" style="background:var(--status-proto)"></span>3 prototype</span>
+            <span><span class="dot" style="background:var(--status-open)"></span>7 open</span>
+            <span><span class="ring" style="border-color:var(--mark-stale)"></span>1 stale</span>
+          </div>
+        </header>
+
+        <section>
+          <h2>Kill criteria</h2>
+          <ul class="kill">
+            <li>
+              <div class="l1">
+                <span class="ring" style="width:8px;height:8px;border-width:1.5px;border-color:var(--border)"></span>
+                <span class="chip">monitored</span>
+                <span class="chip muted">manual test</span>
+                <a class="fallback truncate" href="#">falls back to werk grows in place</a>
+              </div>
+              <div class="l2">The pipeline cannot finish a ticket without code the cards do not describe, on three tickets in a row.</div>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>6 cards below</h2>
+          <div class="tiles">
+            <a class="box tile" href="#">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided);flex-shrink:0"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="truncate">The pipeline builds one ticket at a time</span></span>
+              <span class="muted">A second ticket waits until the first one merges.</span>
+              <span class="meta"><span class="mono truncate">v0-pipeline</span><span>8 below</span><span>2 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided);flex-shrink:0"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="truncate">The client is React with Tailwind</span></span>
+              <span class="muted">One colour role per meaning, in both themes.</span>
+              <span class="meta"><span class="mono truncate">v0-client</span><span>5 below</span><span>1 evidence</span><span>me</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-proto);flex-shrink:0"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span class="truncate">The card page shows a card read in progress</span></span>
+              <span class="muted">The page shows it works, with no blank pane and no jump.</span>
+              <span class="meta"><span class="mono truncate">ui-card-loading</span><span>0 below</span><span>0 evidence</span><span>prototype</span></span>
+            </a>
+            <a class="box tile" href="#" style="background:var(--mark-stale-bg)">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-open);flex-shrink:0"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="truncate">The chat pane keeps its width per project</span></span>
+              <span class="muted">A drag on the handle stores the width for the next visit.</span>
+              <span class="meta"><span class="mono truncate">chat-pane-width</span><span>0 below</span><span>0 evidence</span><span>me</span><span style="color:var(--mark-stale)">stale</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-open);flex-shrink:0"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="truncate">The server reads the log once at start</span></span>
+              <span class="muted">Later changes arrive as appended lines.</span>
+              <span class="meta"><span class="mono truncate">v0-server-log</span><span>2 below</span><span>0 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="t"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided);flex-shrink:0"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="truncate">A ticket merges only when its checks pass</span></span>
+              <span class="muted">A red check holds the ticket in review.</span>
+              <span class="meta"><span class="mono truncate">v0-gate</span><span>3 below</span><span>4 evidence</span><span>you</span></span>
+            </a>
+          </div>
+        </section>
+      </article>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right">
+    <div class="log">
+      <div class="msg">what is still open under #v0?</div>
+      <details class="tools"><summary>Ran werk search · 2 calls</summary></details>
+      <div class="reply">
+        <p>Seven cards under <a href="#">#v0</a> are open. Two of them block the next build:</p>
+        <p><a href="#">#v0-server-log</a> needs a choice on how the server reads the log. <a href="#">#chat-pane-width</a> is stale: the card it depends on changed.</p>
+        <p>Next: open #v0-pipeline and check its tickets.</p>
+      </div>
+      <div class="next"><button>open #v0-pipeline</button></div>
+      <p class="turn-end">12s · $0.04</p>
+    </div>
+    <div class="chat-head" data-row="chat-header">
+      <div class="state"><span style="display:inline-flex;width:16px;justify-content:center"><span class="dot" style="width:8px;height:8px;background:var(--border)"></span></span><span class="truncate">Ready</span></div>
+      <span class="pie" aria-label="Context 23% full"></span>
+      <span class="picker">Opus ▾</span>
+      <span class="picker">high ▾</span>
+    </div>
+    <div class="composer">Message the agent — # for a card, / for a command</div>
+  </aside>
+</div>
+<script>
+  // ?first shows a first load: no previous card, only the progress line on an empty pane.
+  if (new URLSearchParams(location.search).has("first")) {
+    document.querySelector(".card-page").remove();
+  }
+</script>
+</body>
+</html>

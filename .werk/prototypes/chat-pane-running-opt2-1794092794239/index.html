@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>werk — turn in progress: progress line</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-unchallenged: #ca8a04; --mark-postponed: #6b7280; --mark-proposed: #2563eb;
+  --pulse: #16a34a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-unchallenged: #facc15; --mark-postponed: #9ca3af; --mark-proposed: #60a5fa;
+    --pulse: #4ade80;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  background: var(--surface); color: var(--fg);
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 0; }
+.left header { position: sticky; top: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+.crumbs { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-size: 14px; }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs .sep { color: var(--muted); }
+.controls { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; gap: 12px; font-size: 12px; align-items: center; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; }
+.search { margin-left: auto; width: 288px; height: 32px; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 10px; display: flex; align-items: center; color: var(--muted); font-size: 13px; }
+main { padding: 16px; overflow-wrap: anywhere; }
+.parent { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.parent a { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); text-decoration: none; }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions button { background: none; border: 1px solid var(--border); border-radius: 6px; width: 26px; height: 26px; color: var(--muted); font-size: 13px; }
+.title { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 18px; line-height: 1.4; }
+.title svg { margin-top: 5px; flex-shrink: 0; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.body a, .why a { color: var(--mark-proposed); text-decoration: underline; }
+.countline { margin-top: 8px; }
+.bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-sunken); margin-bottom: 4px; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-why { color: var(--muted); }
+.tile-meta { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
+.links { list-style: none; display: grid; gap: 2px; }
+.links li { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px; border-radius: 6px; }
+.links li:hover { background: var(--hover); }
+.links .note { flex-basis: 100%; color: var(--muted); }
+
+/* The chat pane. */
+aside { width: 384px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.message { background: var(--surface-sunken); border-radius: 6px; padding: 8px; font-size: 14px; white-space: pre-wrap; }
+.reply { font-size: 14px; }
+.reply p { margin-bottom: 8px; }
+.reply code { font-size: 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; }
+.reply ul { list-style: disc; padding-left: 20px; margin-bottom: 8px; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.tools { font-size: 12px; color: var(--muted); }
+.tools summary { cursor: pointer; }
+.turn-end { font-size: 12px; color: var(--muted); }
+.caret { display: inline-block; width: 7px; height: 14px; background: var(--fg); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* The option: the chat header row shows the pulse and the seconds only. A thin line moves along the
+   border above the row while the turn runs. The tokens show on hover over the seconds. */
+.chat-header { position: relative; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+  border-top: 1px solid var(--border); font-size: 12px; flex-shrink: 0; }
+.progress { position: absolute; left: 0; right: 0; top: -1px; height: 2px; overflow: hidden; pointer-events: none; }
+.progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%;
+  background: linear-gradient(90deg, transparent, var(--pulse) 40%, var(--pulse) 60%, transparent);
+  animation: sweep 1.6s ease-in-out infinite; left: -30%; }
+@keyframes sweep { 0% { left: -30%; } 100% { left: 100%; } }
+.pulse { display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; border-radius: 999px;
+  background: none; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.pulse i { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--pulse); }
+@keyframes pulse { 50% { opacity: 0.5; } }
+.seconds { position: relative; font-variant-numeric: tabular-nums; cursor: default; }
+.tip { display: none; position: absolute; bottom: calc(100% + 14px); left: -6px; white-space: nowrap;
+  background: var(--accent); color: var(--accent-fg); border-radius: 6px; padding: 6px 10px; font-size: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
+.tip .mono { font-size: 11px; }
+.seconds:hover .tip, .seconds.hover .tip { display: block; }
+.composer { width: 100%; flex-shrink: 0; resize: none; border: 0; border-top: 1px solid var(--border);
+  background: var(--surface); color: var(--fg); padding: 12px; font: inherit; font-size: 14px; outline: none; height: 84px; }
+.composer::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left">
+    <header>
+      <nav class="crumbs">
+        <a href="#">Home</a><span class="sep">/</span>
+        <a href="#">werk is a design tool that keeps a map of decisions</a><span class="sep">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </nav>
+      <div class="controls">
+        <div class="counts">
+          <span><b>23</b></span>
+          <span title="open"><i class="dot" style="background:var(--status-open)"></i>6</span>
+          <span title="prototype"><i class="dot" style="background:var(--status-proto)"></i>2</span>
+          <span title="decided"><i class="dot" style="background:var(--status-decided)"></i>15</span>
+          <span title="unchallenged"><i class="ring" style="border-color:var(--mark-unchallenged)"></i>4</span>
+          <span title="stale"><i class="ring" style="border-color:var(--mark-stale)"></i>1</span>
+        </div>
+        <div class="search">Search by id or words</div>
+      </div>
+    </header>
+    <main>
+      <p class="parent">Refines <a href="#">#werk — werk is a design tool that keeps a map of decisions</a></p>
+      <header class="box hero">
+        <div class="actions"><button title="Edit">✎</button><button title="Reopen">↺</button><button title="Remove">✕</button></div>
+        <div class="tags">
+          <span class="tag mono">v0</span><span class="tag">card</span><span class="tag">decided</span><span class="tag">who: you</span>
+        </div>
+        <div class="title">
+          <svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+        </div>
+        <div class="why">The prototype grew by hand and holds choices no card explains. A second build that starts from the map alone shows which decisions the map really carries, and the pipeline gets a real project to run on.</div>
+        <div class="body">
+          <p>v0 lives in its own repository. It reads the same log format, so the same map opens in both. Each feature of v0 comes from a ticket that the pipeline plans and builds from the decided cards under it; nothing is copied from the prototype's source.</p>
+          <p>v0 keeps the two panes — the map on the left, the chat on the right — and drops the board, the diagram and the measures until a card asks for them. See <a href="#">#chat-pane-layout</a> for the chat pane.</p>
+        </div>
+        <div class="countline">
+          <div class="bar"><span style="width:65%;background:var(--status-decided)"></span><span style="width:9%;background:var(--status-proto)"></span><span style="width:26%;background:var(--status-open)"></span></div>
+          <div class="legend"><span><i class="dot" style="background:var(--status-decided)"></i>15 decided</span><span><i class="dot" style="background:var(--status-proto)"></i>2 prototype</span><span><i class="dot" style="background:var(--status-open)"></i>6 open</span></div>
+        </div>
+      </header>
+
+      <h2>Refined by</h2>
+      <div class="tiles">
+        <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>The chat pane sits on the right of the map</span></span><span class="tile-why">The map stays the main view; the chat is a tool beside it.</span><span class="tile-meta"><span class="mono">chat-pane-layout</span><span>4 below</span></span></a>
+        <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>The chat shows a running turn near the composer</span></span><span class="tile-why">A turn can run for minutes; the person must tell work from a hang.</span><span class="tile-meta"><span class="mono">chat-turn-progress</span><span style="color:var(--mark-unchallenged)">unchallenged</span></span></a>
+        <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>Card pages render on the server</span></span><span class="tile-why">One renderer serves the page and the tests.</span><span class="tile-meta"><span class="mono">ui-card-page</span><span>2 below</span></span></a>
+        <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>Every colour comes from a named role</span></span><span class="tile-why">A role has a light and a dark value, so both themes stay in step.</span><span class="tile-meta"><span class="mono">how-ui-colour-roles</span><span>1 below</span></span></a>
+      </div>
+
+      <h2>Depends on</h2>
+      <ul class="links">
+        <li><span>The log is the only store of the map <span class="mono" style="color:var(--muted)">#log-store</span></span><span class="note">v0 reads the same log, so both tools open one map.</span></li>
+        <li><span>A ticket builds from the decided cards it cites <span class="mono" style="color:var(--muted)">#pipeline-ticket</span></span><span class="note">Each v0 feature is one ticket through the pipeline.</span></li>
+      </ul>
+    </main>
+  </section>
+
+  <aside>
+    <div class="log">
+      <div class="turn">
+        <p class="message">Add a card under #v0 for how the chat shows a turn that runs for minutes. Read the chat-pane cards first.</p>
+        <div class="reply"><p>I read the five cards under <a href="#">#chat-pane-layout</a>. None of them says what the row shows while a turn runs, so the new card goes under it.</p></div>
+        <p class="turn-end">Done in 48s · 21.3k tokens</p>
+      </div>
+      <div class="turn">
+        <p class="message">Good. Now check which decided cards depend on the pulse, and propose the card with its options.</p>
+        <details class="tools"><summary>Read 7 cards · ran werk search --under chat-pane-layout</summary></details>
+        <div class="reply">
+          <p>Three decided cards depend on the pulse:</p>
+          <ul>
+            <li><a href="#">#chat-stop-hover</a> — the dot turns into the stop control on hover.</li>
+            <li><a href="#">#chat-pane-layout</a> — the row sits between the log and the composer.</li>
+            <li><a href="#">#ui-theme</a> — the pulse colour is a role with two values.</li>
+          </ul>
+          <p>I now write the proposal for <code>#chat-turn-progress</code> and link it to each of them<span class="caret"></span></p>
+        </div>
+        <details class="tools"><summary>Running: werk add chat-turn-progress …</summary></details>
+      </div>
+    </div>
+    <div class="chat-header">
+      <span class="progress" aria-hidden="true"></span>
+      <button class="pulse" aria-label="Stop the turn"><i></i></button>
+      <span class="seconds">
+        2m 14s
+        <span class="tip"><span class="mono">38.6k</span> in · <span class="mono">4.1k</span> out · last token 1s ago</span>
+      </span>
+    </div>
+    <textarea class="composer" placeholder="Write to the agent"></textarea>
+  </aside>
+</div>
+</body>
+</html>

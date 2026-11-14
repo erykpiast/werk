@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — Reconnecting</title>
+<style>
+:root{color-scheme:light dark;
+--surface:#ffffff;--surface-sunken:#f7f7f8;--hover:#f0f0f2;--fg:#171717;--muted:#737373;--border:#e4e4e7;--accent:#171717;--accent-fg:#fafafa;--ring:#a3a3a3;
+--status-open:#d97706;--status-proto:#7c3aed;--status-decided:#16a34a;
+--mark-stale:#dc2626;--mark-stale-bg:#fef2f2;--mark-postponed:#6b7280;--mark-proposed:#2563eb;--mark-proposed-bg:#eff6ff;--mark-unchallenged:#ca8a04;
+--pie-blue:#3b82f6;--pie-track:#e5e5e5;--pulse:#16a34a;--kind-option:#0ea5e9;--kind-source:#14b8a6;
+--overlay:rgb(255 255 255 / 0.72);--shadow:0 8px 24px rgb(0 0 0 / 0.10);}
+@media (prefers-color-scheme:dark){:root{
+--surface:#0f0f10;--surface-sunken:#161618;--hover:#222225;--fg:#ededee;--muted:#9a9aa2;--border:#2c2c30;--accent:#ededee;--accent-fg:#0f0f10;--ring:#5a5a62;
+--status-open:#f59e0b;--status-proto:#a78bfa;--status-decided:#4ade80;
+--mark-stale:#f87171;--mark-stale-bg:#2a1517;--mark-postponed:#9ca3af;--mark-proposed:#60a5fa;--mark-proposed-bg:#13203a;--mark-unchallenged:#facc15;
+--pie-blue:#60a5fa;--pie-track:#2c2c30;--pulse:#4ade80;--kind-option:#38bdf8;--kind-source:#2dd4bf;
+--overlay:rgb(15 15 16 / 0.72);--shadow:0 8px 24px rgb(0 0 0 / 0.5);}}
+*,::before,::after{box-sizing:border-box;border-color:var(--border);margin:0;padding:0}
+body{background:var(--surface);color:var(--fg);font-family:ui-sans-serif,system-ui,sans-serif,"Apple Color Emoji";font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.screen{display:flex;height:100vh;min-width:800px;position:relative}
+.left{flex:1;overflow-y:auto;min-width:480px}
+.left header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--border);background:var(--surface)}
+.row{display:flex;align-items:center;padding:0 16px;min-width:0}
+.crumbs{display:flex;height:40px;align-items:center;gap:8px;white-space:nowrap;font-size:13px}
+.muted{color:var(--muted)}
+.controls{min-height:40px;gap:16px;padding-top:4px;padding-bottom:4px}
+.counts{display:flex;align-items:center;gap:12px;font-size:12px}
+.counts span{display:flex;align-items:center;gap:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:999px}
+.ring{display:inline-block;width:10px;height:10px;border-radius:999px;border:2px solid}
+.search{margin-left:auto;flex:1;max-width:288px;flex-basis:160px}
+.search input{width:100%;height:36px;border:1px solid var(--border);border-radius:6px;background:transparent;padding:4px 12px;font:inherit;color:var(--fg)}
+.search input::placeholder{color:var(--muted)}
+main{padding:16px;overflow-wrap:anywhere}
+.up{margin-bottom:8px;font-size:13px;color:var(--muted)}
+.up a{color:var(--mark-proposed);text-decoration:underline}
+.box{display:block;border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--fg)}
+.hero{position:relative;margin-bottom:16px;padding:12px 14px}
+.actions{position:absolute;top:8px;right:8px;display:flex;gap:4px}
+.actions button{height:24px;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit;font-size:12px}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;padding-right:80px}
+.tag{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:0 8px;font-size:12px;line-height:20px;background:transparent;color:var(--fg)}
+.who{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12px}
+h1{display:flex;align-items:flex-start;gap:8px;font-size:18px;font-weight:600;margin-bottom:0}
+h1 svg{margin-top:5px;flex-shrink:0}
+.why{margin-top:4px}
+.body{margin-top:8px}
+.body p+p{margin-top:6px}
+.body a{color:var(--mark-proposed);text-decoration:underline}
+.cline{margin-top:8px}
+.bar{display:flex;height:6px;overflow:hidden;border-radius:999px;background:var(--surface-sunken);margin-bottom:4px}
+.bar span{height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+h2{font-size:13px;font-weight:600;margin:16px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:8px}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tt{display:flex;align-items:center;gap:6px;font-weight:500;min-width:0}
+.tt b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--muted)}
+.stale-bg{background:var(--mark-stale-bg)}
+.right{width:384px;min-width:320px;border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%}
+.log{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.msg{white-space:pre-wrap;border-radius:6px;background:var(--surface-sunken);padding:8px;font-size:13px}
+.reply p{margin-bottom:8px}
+.reply a{color:var(--mark-proposed);text-decoration:underline}
+.tools{font-size:12px;color:var(--muted);margin-bottom:4px}
+.end{font-size:12px;color:var(--muted)}
+.chead{display:flex;height:36px;align-items:center;gap:8px;border-top:1px solid var(--border);padding:0 12px;font-size:12px}
+.pie{width:16px;height:16px;border-radius:999px;background:conic-gradient(var(--pie-blue) 0 31%,var(--pie-track) 31% 100%)}
+.pick{height:24px;display:flex;align-items:center;gap:4px;padding:0 6px;border:1px solid var(--border);border-radius:6px;font-size:12px}
+textarea{width:100%;resize:none;border:0;border-top:1px solid var(--border);background:var(--surface);color:var(--fg);padding:12px;font:inherit;font-size:13px;outline:none}
+textarea::placeholder{color:var(--muted)}
+
+/* The overlay: it covers the whole screen and takes every pointer event until the page reconnects. */
+.overlay{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:var(--overlay);backdrop-filter:blur(1.5px);cursor:progress}
+.panel{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:340px;text-align:center;padding:20px 24px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
+.spin{width:24px;height:24px;border-radius:999px;border:2px solid var(--border);border-top-color:var(--fg);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.panel strong{font-size:15px;font-weight:600}
+.panel p{color:var(--muted);font-size:13px}
+.panel .try{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.panel .try .dot{width:8px;height:8px;background:var(--mark-stale)}
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" aria-hidden="true" inert>
+    <header>
+      <div class="row"><nav class="crumbs"><a class="muted" href="#">Home</a><span class="muted">/</span><a class="muted" href="#">What werk is</a><span class="muted">/</span><strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong></nav></div>
+      <div class="row controls">
+        <div class="counts">
+          <span><b>42</b></span>
+          <span title="open"><i class="dot" style="background:var(--status-open)"></i>9</span>
+          <span title="prototype"><i class="dot" style="background:var(--status-proto)"></i>3</span>
+          <span title="decided"><i class="dot" style="background:var(--status-decided)"></i>30</span>
+          <span title="no option weighed"><i class="ring" style="border-color:var(--mark-unchallenged)"></i>4</span>
+          <span title="stale"><i class="ring" style="border-color:var(--mark-stale)"></i>2</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words"></div>
+      </div>
+    </header>
+    <main>
+      <p class="up">Up: <a href="#">werk keeps a project's decisions in a map of cards</a></p>
+      <header class="box hero">
+        <div class="actions"><button>✓ Accept</button><button>⋯</button></div>
+        <div class="tags">
+          <button class="tag mono">v0</button><span class="tag">card</span><span class="tag">decided</span>
+          <span class="who"><i class="dot" style="width:8px;height:8px;background:var(--status-decided)"></i>who: you</span>
+        </div>
+        <h1><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span></h1>
+        <div class="why">The prototype grew by hand and carries every experiment. A second build, made only from the decided cards, shows which cards are enough to rebuild the product and which ones leave gaps.</div>
+        <div class="body">
+          <p>v0 holds the map, the card page and the chat pane. It has no build board and no diagram. Each part comes from a ticket that the pipeline plans, builds and checks against the cards it cites (see <a href="#">#pipeline-ticket</a>).</p>
+          <p>A gap that the build finds becomes a follow-up on the card, not a fix in the code.</p>
+        </div>
+        <div class="cline">
+          <div class="bar"><span style="width:62%;background:var(--status-decided)"></span><span style="width:24%;background:var(--status-open)"></span><span style="width:14%;background:var(--status-proto)"></span></div>
+          <div class="legend"><span><i class="dot" style="width:8px;height:8px;background:var(--status-decided)"></i>18 decided</span><span><i class="dot" style="width:8px;height:8px;background:var(--status-open)"></i>7 open</span><span><i class="dot" style="width:8px;height:8px;background:var(--status-proto)"></i>4 prototype</span><span>3 evidence</span></div>
+        </div>
+      </header>
+      <section>
+        <h2>6 sub-cards</h2>
+        <div class="tiles">
+          <a class="box tile"><span class="tt">●<b>The card page shows one card and its sub-cards</b></span><span class="muted">One page per card, with the hero on top.</span><span class="meta"><span class="mono">ui-card-page</span><span>5 below</span><span>2 evidence</span><span>you</span></span></a>
+          <a class="box tile"><span class="tt">●<b>The chat pane sits on the right of the map</b></span><span class="muted">The agent reads the card that is open.</span><span class="meta"><span class="mono">chat-pane-layout</span><span>4 below</span><span>1 evidence</span><span>you</span></span></a>
+          <a class="box tile stale-bg"><span class="tt">○<b>The page shows when the server cannot be reached</b></span><span class="muted">Writes stop until the page reconnects.</span><span class="meta"><span class="mono">how-ui-states</span><span>2 below</span><span>0 evidence</span><span>you</span><span style="color:var(--mark-stale)">stale</span></span></a>
+          <a class="box tile"><span class="tt">●<b>Every colour comes from a named role</b></span><span class="muted">One light and one dark value per role.</span><span class="meta"><span class="mono">how-ui-colour-roles</span><span>1 below</span><span>0 evidence</span><span>me</span></span></a>
+          <a class="box tile"><span class="tt">◐<b>The search opens any node by id or words</b></span><span class="muted">A prototype decides the ranking.</span><span class="meta"><span class="mono">ui-search</span><span>0 below</span><span>1 evidence</span><span>prototype</span></span></a>
+          <a class="box tile"><span class="tt">○<b>The server renders each card page as HTML</b></span><span class="muted">The browser adds only the islands.</span><span class="meta"><span class="mono">map-views-read</span><span>3 below</span><span>0 evidence</span><span>me</span></span></a>
+        </div>
+      </section>
+    </main>
+  </section>
+  <aside class="right" aria-hidden="true" inert>
+    <div class="log">
+      <div><p class="msg">What happens to a card I accept while the server restarts?</p></div>
+      <div class="reply">
+        <div class="tools">▸ 3 tools: werk show v0, werk show how-ui-states, read server/log.ts</div>
+        <p>The accept is a write. It goes to the server, which appends it to the log. While the server is down, nothing can append it.</p>
+        <p>The page asks again on its own. When the server answers, the page draws the card again from the log, so it shows only what the log holds. See <a href="#">#how-ui-states</a>.</p>
+        <p class="end">turn ended · 14s · 2,310 tokens</p>
+      </div>
+    </div>
+    <div class="chead"><span style="display:flex;width:16px;justify-content:center"><i class="dot" style="width:8px;height:8px;background:var(--border)"></i></span><span style="flex:1">idle</span><span class="pie"></span><span class="pick">Opus</span><span class="pick">high</span></div>
+    <textarea rows="3" placeholder="Write to the agent"></textarea>
+  </aside>
+
+  <div class="overlay" role="alertdialog" aria-modal="true" aria-live="assertive" aria-labelledby="rc-title" aria-describedby="rc-desc">
+    <div class="panel">
+      <div class="spin" aria-hidden="true"></div>
+      <strong id="rc-title">Reconnecting to werk</strong>
+      <p id="rc-desc">The server cannot be reached. Nothing you do now reaches the map. The page comes back by itself when the server answers.</p>
+      <span class="try"><i class="dot"></i>No answer for 12 s · trying again</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

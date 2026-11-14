@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — tool calls as live rows</title>
+<style>
+/* The colour roles of werk v0, copied from client/theme.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+  --kind-option: #0ea5e9; --kind-source: #14b8a6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+    --kind-option: #38bdf8; --kind-source: #2dd4bf;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; border-color: var(--border); }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  background: var(--surface); color: var(--fg);
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.muted { color: var(--muted); }
+a { color: var(--mark-proposed); text-decoration: underline; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 440px; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+
+/* Left pane header */
+header.top { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.crumbs { display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs strong { font-weight: 600; }
+.controls { display: flex; min-height: 40px; align-items: center; gap: 16px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.d { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.r { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; }
+.search { margin-left: auto; width: 288px; }
+.input { height: 28px; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 4px 8px; font: inherit; font-size: 13px; color: var(--muted); display: flex; align-items: center; }
+
+/* Card page */
+main.view { padding: 16px; overflow-wrap: anywhere; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.who { font-size: 12px; color: var(--muted); }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.btn-ghost { height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 12px; display: inline-flex; align-items: center; }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; margin-bottom: 0; line-height: 1.35; }
+h1 svg { margin-top: 5px; flex-shrink: 0; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.countline { margin-top: 8px; font-size: 12px; color: var(--muted); }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; text-decoration: none; min-width: 0; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+ul.links { list-style: none; }
+ul.links li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 8px; }
+ul.links .reason { flex-basis: 100%; color: var(--muted); }
+
+/* Chat pane */
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.message { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; }
+.reply { font-size: 14px; }
+.reply p { margin-bottom: 8px; }
+.reply p:last-child { margin-bottom: 0; }
+.reply code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.turn-end { font-size: 12px; color: var(--muted); }
+
+/* This option: one collapsed row per tool call, with a live timer on the call that runs. */
+.calls { display: flex; flex-direction: column; }
+.call {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  height: 22px; padding: 0 6px; margin: 0 -6px; border-radius: 4px;
+  font-size: 12px; color: var(--muted); cursor: pointer;
+}
+.call:hover { background: var(--hover); }
+.call .chev { width: 10px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
+.call .mark { width: 12px; flex-shrink: 0; display: flex; justify-content: center; }
+.call .tool { flex-shrink: 0; font-family: ui-monospace, Menlo, monospace; font-weight: 500; }
+.call .arg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; }
+.call .time { flex-shrink: 0; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
+.call.live { color: var(--fg); background: var(--surface-sunken); }
+.call.live .time { color: var(--fg); font-weight: 600; }
+.spin { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid var(--border); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.header-row { display: flex; height: 36px; flex-shrink: 0; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 0 12px; font-size: 12px; }
+.pulsebox { display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex-shrink: 0; animation: pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+.pulsebox .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--pulse); }
+@keyframes pulse { 50% { opacity: .5; } }
+.state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pie { width: 16px; height: 16px; border-radius: 999px; flex-shrink: 0; background: conic-gradient(var(--pie-blue) 0 34%, var(--pie-track) 34% 100%); }
+.picker { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; white-space: nowrap; opacity: .5; }
+.picker i { font-style: normal; color: var(--muted); }
+textarea {
+  width: 100%; flex-shrink: 0; resize: none; border: 0; border-top: 1px solid var(--border);
+  background: var(--surface); padding: 12px; font: inherit; font-size: 14px; color: var(--fg); outline: none;
+}
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header class="top">
+      <nav class="crumbs" aria-label="Scope">
+        <a href="#">Home</a><span class="muted">/</span>
+        <a href="#">werk builds itself with its own tool</a><span class="muted">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </nav>
+      <div class="controls">
+        <div class="counts">
+          <span style="font-weight:600">41</span>
+          <span title="open"><i class="d" style="background:var(--status-open)"></i>9</span>
+          <span title="prototype"><i class="d" style="background:var(--status-proto)"></i>3</span>
+          <span title="decided"><i class="d" style="background:var(--status-decided)"></i>29</span>
+          <span title="no option weighed"><i class="r" style="border-color:var(--mark-unchallenged)"></i>4</span>
+          <span title="stale"><i class="r" style="border-color:var(--mark-stale)"></i>1</span>
+        </div>
+        <div class="search"><div class="input">Search by id or words</div></div>
+      </div>
+    </header>
+    <main class="view">
+      <p class="up">Up: <a href="#">werk builds itself with its own tool</a></p>
+      <header class="box hero">
+        <div class="actions"><span class="btn-ghost">Reopen</span></div>
+        <div class="tags">
+          <span class="tag mono">v0</span>
+          <span class="tag">card</span>
+          <span class="tag">decided</span>
+          <span class="who">who: you</span>
+        </div>
+        <h1>
+          <svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+        </h1>
+        <div class="why">The prototype grew by hand and carries every experiment it ran. A second copy, built only from the decided cards, shows which cards are enough to build the product and which leave a gap.</div>
+        <div class="body">
+          <p>v0 holds the map, the card page and the chat pane, and nothing the cards do not ask for. Each part comes from a ticket that the pipeline plans, builds and checks against the cards it cites.</p>
+          <p>A gap that a build finds goes back to the map as a follow-up, not into the code by hand. See <a href="#">#pipeline-loop</a> for the order of the steps.</p>
+        </div>
+        <div class="countline">6 below · 2 evidence · 1 option</div>
+      </header>
+
+      <h2>Below</h2>
+      <div class="tiles">
+        <a class="box tile" href="#">
+          <span class="tile-title"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>The chat pane sits right of the map</span></span>
+          <span class="muted">The person reads the map and talks to the agent in one window.</span>
+          <span class="tile-meta"><span class="mono">chat-pane-layout</span><span>4 below</span><span>1 evidence</span><span>who: me</span></span>
+        </a>
+        <a class="box tile" href="#">
+          <span class="tile-title"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>The chat shows a turn in progress</span></span>
+          <span class="muted">A turn can run for minutes; work and a hang must look different.</span>
+          <span class="tile-meta"><span class="mono">chat-turn-progress</span><span>0 below</span><span>0 evidence</span><span>who: prototype</span></span>
+        </a>
+        <a class="box tile" href="#">
+          <span class="tile-title"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>Every colour comes from a named role</span></span>
+          <span class="muted">Both themes change in one place, and a check finds a stray colour.</span>
+          <span class="tile-meta"><span class="mono">how-ui-colour-roles</span><span>2 below</span><span>0 evidence</span><span>who: me</span></span>
+        </a>
+        <a class="box tile" href="#">
+          <span class="tile-title"><svg width="16" height="16" viewBox="0 0 16 16" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>A ticket's gate runs the held-out steps</span></span>
+          <span class="muted">A build cannot pass by fitting only the steps it saw.</span>
+          <span class="tile-meta"><span class="mono">heldout-gate</span><span>3 below</span><span>2 evidence</span><span>who: you</span><span style="color:var(--mark-stale)">stale</span></span>
+        </a>
+      </div>
+
+      <h2>Depends on</h2>
+      <ul class="links">
+        <li><span><a href="#" class="mono">#pipeline-loop</a> The pipeline plans, builds and checks one ticket at a time</span><span class="reason">v0 exists only as the output of that loop.</span></li>
+        <li><span><a href="#" class="mono">#map-local</a> The product stores all project data locally</span><span class="reason">v0 reads the same log format from the project folder.</span></li>
+      </ul>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right">
+    <div class="log" data-part="chat-log">
+      <div class="turn">
+        <p class="message">What does #v0 still miss before the chat pane is done?</p>
+        <div class="calls">
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Bash</span><span class="arg">werk show v0</span><span class="time">1.2s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Bash</span><span class="arg">werk search --under chat-pane-layout</span><span class="time">0.9s</span></div>
+        </div>
+        <div class="reply"><p>Two cards under the chat pane have no ticket yet: the stop control on hover and the progress of a long turn. The rest is built and its tests pass.</p></div>
+        <p class="turn-end">38s · $0.21</p>
+      </div>
+
+      <div class="turn">
+        <p class="message">Build the turn progress for v0 and run its tests.</p>
+        <div class="calls">
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Bash</span><span class="arg">werk show chat-turn-progress</span><span class="time">1.1s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Read</span><span class="arg">client/chat-pane.tsx</span><span class="time">0.1s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Read</span><span class="arg">client/chat-thread.ts</span><span class="time">0.1s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Grep</span><span class="arg">stateLabel</span><span class="time">0.3s</span></div>
+        </div>
+        <div class="reply"><p>The thread already keeps each tool call as a part. I add a start time to a call and an end time to its result, then draw one row per call.</p></div>
+        <div class="calls">
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Edit</span><span class="arg">client/chat-thread.ts</span><span class="time">0.2s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Edit</span><span class="arg">client/chat-pane.tsx</span><span class="time">0.2s</span></div>
+          <div class="call"><span class="chev">▸</span><span class="mark muted">✓</span><span class="tool">Bash</span><span class="arg">bunx tsc --noEmit -p client</span><span class="time">14.6s</span></div>
+          <div class="call live"><span class="chev">▸</span><span class="mark"><span class="spin"></span></span><span class="tool">Bash</span><span class="arg">bun test client/chat-thread.test.ts client/chat-pane.test.tsx</span><span class="time" data-live="47">47s</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-row" data-row="chat-header">
+      <span class="pulsebox" aria-label="Stop the turn"><span class="dot"></span></span>
+      <span class="state" data-state>running a tool · <span data-turn="184">184</span>s · 41,230 tokens</span>
+      <span class="pie" title="Context 34% full"></span>
+      <span class="picker">Opus <i>▾</i></span>
+      <span class="picker">high <i>▾</i></span>
+    </div>
+    <textarea rows="3" placeholder="Write to the agent"></textarea>
+  </aside>
+</div>
+<script>
+// The live call's timer and the turn's seconds tick once a second. A screenshot shows the first frame.
+const live = document.querySelector("[data-live]");
+const turn = document.querySelector("[data-turn]");
+if (!new URLSearchParams(location.search).has("still")) {
+  setInterval(() => {
+    live.textContent = `${++live.dataset.live}s`;
+    turn.textContent = String(++turn.dataset.turn);
+  }, 1000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — Linear reference, neutral colours of the component set</title>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search).get('theme');
+  var t = p === 'light' || p === 'dark' ? p
+    : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root {
+  --font: "Inter", "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", monospace;
+}
+/* Colours: the component set's neutral theme (option 0). Layout and density: Linear (option 1). */
+[data-theme="light"] {
+  --bg: oklch(1 0 0);
+  --panel: oklch(0.985 0 0);
+  --surface: oklch(1 0 0);
+  --text: oklch(0.145 0 0);
+  --text-2: oklch(0.556 0 0);
+  --text-3: oklch(0.708 0 0);
+  --border: oklch(0.922 0 0);
+  --border-strong: oklch(0.87 0 0);
+  --hover: oklch(0.97 0 0);
+  --fill: oklch(0.97 0 0);
+  --code-bg: oklch(0.97 0 0);
+  --accent: oklch(0.205 0 0);
+  --accent-hover: oklch(0.205 0 0 / 90%);
+  --accent-fg: oklch(0.985 0 0);
+  --accent-soft: oklch(0.708 0 0 / 25%);
+  --proposed: oklch(0.623 0.214 259.815);
+  --stale: oklch(0.577 0.245 27.325);
+  --stale-bg: oklch(0.577 0.245 27.325 / 6%);
+  --stale-border: oklch(0.577 0.245 27.325 / 45%);
+  --rollup-track: oklch(0.97 0 0);
+  --open: oklch(0.769 0.188 70.08);
+  --decided: oklch(0.696 0.17 162.48);
+  --proto: oklch(0.606 0.25 292.717);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: oklch(0.145 0 0);
+  --panel: oklch(0.17 0 0);
+  --surface: oklch(0.205 0 0);
+  --text: oklch(0.985 0 0);
+  --text-2: oklch(0.708 0 0);
+  --text-3: oklch(0.556 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --border-strong: oklch(1 0 0 / 15%);
+  --hover: oklch(0.269 0 0);
+  --fill: oklch(1 0 0 / 5%);
+  --code-bg: oklch(0.269 0 0);
+  --accent: oklch(0.922 0 0);
+  --accent-hover: oklch(0.922 0 0 / 90%);
+  --accent-fg: oklch(0.205 0 0);
+  --accent-soft: oklch(0.556 0 0 / 35%);
+  --proposed: oklch(0.707 0.165 254.624);
+  --stale: oklch(0.704 0.191 22.216);
+  --stale-bg: oklch(0.704 0.191 22.216 / 8%);
+  --stale-border: oklch(0.704 0.191 22.216 / 40%);
+  --rollup-track: oklch(0.269 0 0);
+  --open: oklch(0.828 0.189 84.429);
+  --decided: oklch(0.765 0.177 163.223);
+  --proto: oklch(0.702 0.183 293.541);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: 13px; line-height: 1.5;
+  color: var(--text); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  display: flex; overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+code {
+  font-family: var(--mono); font-size: 12px;
+  background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 4px;
+}
+a.ref {
+  color: var(--text); font-weight: 500; text-decoration: none; white-space: nowrap;
+  border-radius: 3px; padding: 0 1px;
+}
+a.ref:hover { background: var(--hover); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; }
+
+/* ---------- left pane ---------- */
+.map { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+.hdr { flex: none; border-bottom: 1px solid var(--border); }
+.row1 { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 20px; }
+.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text-2); white-space: nowrap; }
+.crumbs a { color: var(--text-2); text-decoration: none; padding: 2px 6px; margin: 0 -6px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumbs a:hover { background: var(--hover); color: var(--text); }
+.crumbs a.home { flex: none; }
+.crumbs .sep { flex: none; color: var(--text-3); }
+.crumbs .cur { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.crumbs a.mid { flex: 0 1 auto; }
+.iconbtn {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border: 0; background: transparent; border-radius: 5px; color: var(--text-2); cursor: pointer;
+}
+.iconbtn:hover { background: var(--hover); color: var(--text); }
+.iconbtn svg { width: 15px; height: 15px; }
+[data-theme="light"] .moon, [data-theme="dark"] .sun { display: none; }
+
+.row2 { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 20px; border-top: 1px solid var(--border); }
+.counts { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.counts .n { display: inline-flex; align-items: center; gap: 5px; cursor: default; padding: 2px 4px; margin: 0 -4px; border-radius: 4px; }
+.counts .n:hover { background: var(--hover); color: var(--text); }
+.counts .total { color: var(--text); font-weight: 500; }
+.counts .div { width: 1px; height: 14px; background: var(--border-strong); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.ring { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; border: 1.5px solid; }
+.dot.open { background: var(--open); } .dot.proto { background: var(--proto); } .dot.decided { background: var(--decided); }
+.ring.unch { border-color: var(--text-2); } .ring.stale { border-color: var(--stale); }
+
+.search {
+  width: 280px; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-3);
+}
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.search svg { width: 13px; height: 13px; flex: none; }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 12px; color: var(--text); }
+.search input::placeholder { color: var(--text-3); }
+.kbd { display: inline-flex; gap: 2px; }
+.kbd span {
+  min-width: 16px; height: 16px; padding: 0 3px; display: grid; place-items: center;
+  font-size: 10px; line-height: 1; color: var(--text-2);
+  border: 1px solid var(--border); border-radius: 3px; background: var(--fill);
+}
+
+.scroll { flex: 1; overflow-y: auto; padding: 20px 28px 40px; }
+.inner { max-width: 1000px; }
+
+/* hero */
+.hero {
+  position: relative; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); padding: 14px 18px 16px;
+}
+[data-theme="light"] .hero { box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+.hero.ghost { border-style: dashed; border-color: var(--border-strong); }
+.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-right: 130px; }
+.chip {
+  height: 22px; display: inline-flex; align-items: center; gap: 5px; padding: 0 7px;
+  border: 1px solid var(--border-strong); border-radius: 5px; font-size: 12px; color: var(--text-2);
+  background: transparent; white-space: nowrap;
+}
+.chip.id { font-family: var(--mono); font-size: 11.5px; color: var(--text); cursor: copy; }
+.chip.id:hover { background: var(--hover); }
+.chip.id svg { width: 11px; height: 11px; color: var(--text-3); }
+.chip .dot { width: 7px; height: 7px; }
+.chip.proposed .dot { background: var(--proposed); }
+.chip.proposed { color: var(--text); }
+.who { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 12px; margin-left: 4px; white-space: nowrap; }
+.who svg { width: 13px; height: 13px; color: var(--text-3); }
+.actions { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; }
+.btn-accept {
+  height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 5px; background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 500; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+}
+.btn-accept:hover { background: var(--accent-hover); }
+h1.title { display: flex; align-items: flex-start; gap: 9px; margin: 12px 0 6px; font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.012em; }
+h1.title .st { margin-top: 4px; }
+.st { width: 14px; height: 14px; flex: none; }
+.st.lg { width: 16px; height: 16px; }
+.why { margin: 0 0 8px; font-size: 14px; line-height: 1.55; color: var(--text); }
+.body { margin: 0; color: var(--text-2); }
+.body code { color: var(--text); }
+
+.rollup { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.bar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; gap: 2px; background: var(--rollup-track); }
+.bar span { display: block; height: 100%; }
+.bar .decided { background: var(--decided); } .bar .open { background: var(--open); } .bar .proto { background: var(--proto); }
+.countline { margin-top: 8px; font-size: 12px; color: var(--text-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.countline .lead { color: var(--text-3); margin-right: 10px; }
+.countline .it { display: inline-flex; align-items: center; gap: 5px; }
+.countline .it b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.countline .mid { margin: 0 7px; color: var(--text-3); }
+.countline .dot, .countline .ring { width: 7px; height: 7px; }
+
+/* sections */
+.section { margin-top: 26px; }
+h2.sh { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: 0.01em; }
+h2.sh .cnt { color: var(--text-3); font-weight: 500; }
+.kill {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border: 1px dashed var(--border-strong); border-radius: 6px; color: var(--text-2);
+}
+.chip.sugg .dot { background: var(--text-3); }
+.nb { display: block; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: inherit; background: var(--surface); }
+.nb:hover { background: var(--hover); }
+.nb .l1 { display: flex; align-items: center; gap: 8px; }
+.nb .l1 .rid { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+.nb .l1 .t { font-weight: 500; color: var(--text); }
+.nb .reason { margin-top: 2px; padding-left: 22px; font-size: 12px; color: var(--text-2); }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tile {
+  display: flex; flex-direction: column; gap: 4px; padding: 11px 10px 10px 12px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  text-decoration: none; color: inherit; min-width: 0;
+}
+.tile:hover { background: var(--panel); border-color: var(--border-strong); }
+[data-theme="dark"] .tile:hover { background: #1f2023; }
+.tile.stale { background: var(--stale-bg); border-color: var(--stale-border); }
+.tile.stale:hover { background: rgba(235,87,87,0.10); }
+.tile .tt { display: flex; align-items: flex-start; gap: 8px; font-weight: 500; line-height: 1.4; }
+.tile .tt .st { margin-top: 1px; }
+.tile .tw { color: var(--text-2); font-size: 12px; padding-left: 22px; flex: 1; }
+.tile .meta { display: flex; align-items: center; flex-wrap: wrap; row-gap: 2px; white-space: nowrap; min-width: 0; padding-left: 22px; margin-top: 6px; column-gap: 0; letter-spacing: -0.005em; font-size: 12px; color: var(--text-3); }
+.tile .meta > * { flex: none; }
+.tile .meta .mid { margin: 0 4px; }
+.tile .meta .tid { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+.tile .meta .w { margin-left: auto; padding-left: 10px; display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.tile .meta .ring { width: 8px; height: 8px; }
+.stalemark { font-size: 11px; font-weight: 500; color: var(--stale); margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---------- divider ---------- */
+.split { width: 1px; flex: none; background: var(--border); position: relative; cursor: col-resize; }
+.split::before { content: ""; position: absolute; inset: 0 -4px; }
+.split:hover { background: var(--accent); }
+.split .grip {
+  position: absolute; top: 50%; left: 50%; width: 6px; height: 32px; transform: translate(-50%, -50%);
+  border-radius: 3px; background: var(--surface); border: 1px solid var(--border-strong);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+}
+.split .grip i { width: 2px; height: 2px; border-radius: 50%; background: var(--text-3); }
+.split:hover .grip { border-color: var(--accent); }
+.split:hover .grip i { background: var(--accent); }
+
+/* ---------- chat ---------- */
+.chat { width: 400px; flex: none; display: flex; flex-direction: column; background: var(--panel); min-width: 0; }
+.log { flex: 1; overflow-y: auto; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+.msg.user {
+  align-self: stretch; padding: 8px 11px; border-radius: 6px;
+  background: var(--fill); border: 1px solid var(--border); color: var(--text);
+}
+[data-theme="light"] .msg.user { background: #ffffff; }
+.msg.agent { color: var(--text); padding: 0 2px; }
+.msg.agent p { margin: 0 0 6px; }
+.msg.agent p:last-child { margin-bottom: 0; }
+.msg.agent ul { margin: 4px 0 8px; padding-left: 18px; }
+.msg.agent li { margin: 2px 0; }
+.msg.agent li::marker { color: var(--text-3); }
+.tool {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 2px;
+  font-family: var(--mono); font-size: 12px; color: var(--text-2); cursor: pointer;
+}
+.tool:hover { color: var(--text); }
+.tool .tri { font-size: 8px; color: var(--text-3); flex: none; }
+.tool .tn { color: var(--text); flex: none; }
+.tool .tc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool .tk { flex: none; color: var(--text-3); }
+
+.cbar {
+  flex: none; height: 36px; display: flex; align-items: center; gap: 2px;
+  padding: 0 8px 0 12px; border-top: 1px solid var(--border); white-space: nowrap; min-width: 0;
+}
+.turn { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); flex: none; }
+.turn .stop { width: 14px; height: 14px; display: grid; place-items: center; cursor: pointer; border-radius: 3px; }
+.turn .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--open); animation: pulse 1.4s ease-in-out infinite; }
+.turn .sq { display: none; width: 8px; height: 8px; border-radius: 2px; background: var(--text); }
+.turn .stop:hover { background: var(--hover); }
+.turn .stop:hover .pulse { display: none; }
+.turn .stop:hover .sq { display: block; }
+@keyframes pulse { 0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(94,106,210,0.45); } 50% { opacity: 0.55; box-shadow: 0 0 0 4px rgba(94,106,210,0); } }
+.spacer { flex: 1; min-width: 4px; }
+.ctx { display: inline-flex; align-items: center; gap: 0; width: 24px; justify-content: center; font-size: 12px; color: var(--text-2); flex: none; padding: 0 4px; height: 24px; border-radius: 4px; cursor: default; font-variant-numeric: tabular-nums; }
+.ctx:hover { background: var(--hover); }
+.ctx svg { width: 14px; height: 14px; }
+.pick {
+  height: 24px; display: inline-flex; align-items: center; gap: 3px; padding: 0 5px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; min-width: 0;
+}
+.pick:hover { background: var(--hover); color: var(--text); }
+.pick .lbl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pick svg { width: 10px; height: 10px; flex: none; color: var(--text-3); }
+.pick.model { flex: 0 1 auto; }
+.pick.model .ico { width: 12px; height: 12px; color: var(--text-3); }
+.pick.effort { flex: none; }
+
+.composer { flex: none; padding: 0 12px 12px; }
+.cbox {
+  position: relative; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface);
+}
+.cbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cbox textarea {
+  display: block; width: 100%; height: 72px; resize: none; border: 0; outline: 0; background: transparent;
+  font: inherit; font-size: 13px; color: var(--text); padding: 9px 44px 9px 11px;
+}
+.cbox textarea::placeholder { color: var(--text-3); }
+.send {
+  position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; border-radius: 5px;
+  border: 0; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; cursor: pointer;
+}
+.send:hover { background: var(--accent-hover); }
+.send svg { width: 13px; height: 13px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="st-open" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--open)" stroke-width="1.6"/></symbol>
+    <symbol id="st-proto" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--proto)" stroke-width="1.6"/><path d="M7 3.5 A3.5 3.5 0 0 1 7 10.5 Z" fill="var(--proto)"/></symbol>
+    <symbol id="st-decided" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.25" fill="var(--decided)"/><path d="M4.4 7.2 6.2 9 9.7 5.3" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<main class="map">
+  <div class="hdr">
+    <div class="row1">
+      <nav class="crumbs">
+        <a class="home" href="#">Home</a>
+        <span class="sep">/</span>
+        <a class="mid" href="#">The requirements say what the product does</a>
+        <span class="sep">/</span>
+        <span class="cur">A requirement describes one behaviour that a person can observe</span>
+      </nav>
+      <button class="iconbtn" id="theme" title="Switch theme">
+        <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
+        <svg class="moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg>
+      </button>
+    </div>
+    <div class="row2">
+      <div class="counts">
+        <span class="n total" title="6 cards">6</span>
+        <span class="div"></span>
+        <span class="n" title="3 open"><i class="dot open"></i>3</span>
+        <span class="n" title="1 proto"><i class="dot proto"></i>1</span>
+        <span class="n" title="2 decided"><i class="dot decided"></i>2</span>
+        <span class="div"></span>
+        <span class="n" title="1 unchallenged: 1 of 2 decided cards had no option weighed"><i class="ring unch"></i>1</span>
+        <span class="n" title="1 stale"><i class="ring stale"></i>1</span>
+      </div>
+      <label class="search">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input placeholder="Search by id or words">
+        <span class="kbd"><span>⌘</span><span>K</span></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="scroll"><div class="inner">
+    <article class="hero ghost">
+      <div class="tags">
+        <span class="chip id" title="Copy id">test-requirement<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><path d="M8 2.5V2a.8.8 0 0 0-.8-.8H2.3a.8.8 0 0 0-.8.8v4.9c0 .4.4.8.8.8h.5"/></svg></span>
+        <span class="chip">card</span>
+        <span class="chip"><svg class="st" style="width:12px;height:12px"><use href="#st-open"/></svg>open</span>
+        <span class="chip proposed"><i class="dot"></i>proposed</span>
+        <span class="who"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="7" cy="5" r="2.5"/><path d="M2.5 12.5c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5"/></svg>I decide</span>
+      </div>
+      <div class="actions">
+        <button class="btn-accept">Accept ✓</button>
+        <button class="iconbtn" title="Remove"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+      </div>
+      <h1 class="title"><svg class="st lg"><use href="#st-open"/></svg><span>A requirement describes one behaviour that a person can observe</span></h1>
+      <p class="why">A behaviour that a person can observe can be checked by hand. A requirement that cannot be observed cannot be checked, so it never shows whether the product is done.</p>
+      <p class="body">Each requirement names one actor, one action and one result that the actor can see. Example: the person presses <code>Save</code>, and the list shows the new item. A requirement with two results is two requirements; see <a class="ref" href="#">#what</a>.</p>
+      <div class="rollup">
+        <div class="bar"><span class="decided" style="width:33.33%"></span><span class="open" style="width:50%"></span><span class="proto" style="width:16.67%"></span></div>
+        <div class="countline">
+          <span class="lead">this card and everything below it</span>
+          <span class="it"><b>6</b> cards</span><span class="mid">·</span>
+          <span class="it"><i class="dot open"></i><b>3</b> open</span><span class="mid">·</span>
+          <span class="it"><i class="dot proto"></i><b>1</b> proto</span><span class="mid">·</span>
+          <span class="it"><i class="dot decided"></i><b>2</b> decided</span><span class="mid">·</span>
+          <span class="it"><i class="ring unch"></i><b>1</b> unchallenged</span><span class="mid">·</span>
+          <span class="it"><i class="ring stale"></i><b>1</b> stale</span>
+        </div>
+      </div>
+    </article>
+
+    <section class="section">
+      <h2 class="sh">Kill criteria</h2>
+      <div class="kill"><span class="chip sugg"><i class="dot"></i>suggested</span><span>What must become true to change this decision? Record the answer as a kill criterion.</span></div>
+    </section>
+
+    <section class="section">
+      <h2 class="sh">Refines</h2>
+      <a class="nb" href="#">
+        <div class="l1"><svg class="st"><use href="#st-decided"/></svg><span class="rid">#what</span><span class="t">The requirements say what the product does</span></div>
+        <div class="reason">This card says what one requirement in that list must look like.</div>
+      </a>
+    </section>
+
+    <section class="section">
+      <h2 class="sh">Sub-cards <span class="cnt">3</span></h2>
+      <div class="grid">
+        <a class="tile" href="#">
+          <div class="tt"><svg class="st"><use href="#st-decided"/></svg><span>A requirement names the person who observes it</span></div>
+          <div class="tw">Without a named observer, nobody knows whose screen to check.</div>
+          <div class="meta"><span class="tid">req-observer</span><span class="mid">·</span><span>1 evidence</span><span class="w">I decide <i class="ring unch" title="unchallenged: no option was weighed"></i></span></div>
+        </a>
+        <a class="tile" href="#">
+          <div class="tt"><svg class="st"><use href="#st-open"/></svg><span>A requirement fits in one sentence</span></div>
+          <div class="tw">A second sentence usually hides a second behaviour.</div>
+          <div class="meta"><span class="tid">req-one-sentence</span><span class="mid">·</span><span>2 below</span><span class="mid">·</span><span>0 evidence</span><span class="w">you decide</span></div>
+        </a>
+        <a class="tile stale" href="#" title="stale: #what changed after this card was decided">
+          <div class="tt"><svg class="st"><use href="#st-proto"/></svg><span>The <code>check</code> step runs every requirement by hand</span></div>
+          <div class="tw">A step run by hand shows what an automated check would miss.</div>
+          <div class="meta"><span class="tid">req-hand-check</span><span class="mid">·</span><span>3 evidence</span><span class="w">build it first</span></div>
+        </a>
+      </div>
+    </section>
+  </div></div>
+</main>
+
+<div class="split" title="Drag to resize"><div class="grip"><i></i><i></i><i></i></div></div>
+
+<aside class="chat">
+  <div class="log">
+    <div class="msg user">What is open under this card?</div>
+    <div class="msg agent"><p>Two cards are open: <a class="ref" href="#">#test-requirement</a> itself and <a class="ref" href="#">#req-one-sentence</a>. <a class="ref" href="#">#req-hand-check</a> is stale, because <a class="ref" href="#">#what</a> changed after it was decided.</p></div>
+    <div class="msg user">Add a card that says a requirement names its observer.</div>
+    <div class="tool"><span class="tri">▶</span><span class="tn">Bash</span><span class="tc">werk add req-observer --title "A requirement names…"</span><span class="tk">· 2 calls</span></div>
+    <div class="msg agent">
+      <p>I added <a class="ref" href="#">#req-observer</a> under <a class="ref" href="#">#test-requirement</a>. It is a proposal, not yet in the map.</p>
+      <ul>
+        <li>Title: "A requirement names the person who observes it".</li>
+        <li>Status: <code>decided</code>, who: <code>me</code>.</li>
+        <li>No option was weighed, so the card shows the unchallenged ring.</li>
+      </ul>
+      <p>Next: accept <a class="ref" href="#">#req-observer</a>, or discard it with <code>werk discard req-observer</code>.</p>
+    </div>
+    <div class="msg user">Why is the hand-check card stale?</div>
+  </div>
+
+  <div class="cbar">
+    <span class="turn"><span class="stop" title="Stop the turn"><i class="pulse"></i><i class="sq"></i></span>running a tool · 3s</span>
+    <span class="spacer"></span>
+    <span class="ctx" title="context: 38% of 200k tokens">
+      <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--border-strong)" stroke-width="1.5"/><path d="M8 8 L8 2.5 A5.5 5.5 0 0 1 11.95 11.83 Z" fill="var(--text-2)"/></svg>
+    </span>
+    <button class="pick model" title="Model">
+      <span class="lbl">Sonnet + Opus advisor</span>
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="m2.5 4 2.5 2.5L7.5 4"/></svg>
+    </button>
+    <button class="pick effort" title="Effort">
+      <span class="lbl">High</span>
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="m2.5 4 2.5 2.5L7.5 4"/></svg>
+    </button>
+  </div>
+
+  <div class="composer">
+    <div class="cbox">
+      <textarea placeholder="Write to the agent"></textarea>
+      <button class="send" title="Send"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11.5v-9M3 6.5l4-4 4 4"/></svg></button>
+    </div>
+  </div>
+</aside>
+
+<script>
+document.getElementById('theme').addEventListener('click', function () {
+  var r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+</script>
+</body>
+</html>

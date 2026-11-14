@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — home, after a missing card</title>
+<style>
+/* The colour roles of werk v0 (client/theme.css), both themes. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280; --mark-proposed: #2563eb;
+  --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04; --mark-stripe: rgb(115 115 115 / 0.12);
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a; --warn-bg: #fffbeb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af; --mark-proposed: #60a5fa;
+    --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15; --mark-stripe: rgb(156 163 175 / 0.14);
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80; --warn-bg: #2a2410;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; border: 0 solid var(--border); margin: 0; padding: 0; }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  background: var(--surface); color: var(--fg); font-size: 13px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; cursor: pointer; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 0; }
+.right { width: 384px; flex-shrink: 0; border-left: 1px solid var(--border); }
+
+/* Left pane header: crumbs row, counts + search row. */
+header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: var(--surface); }
+.row-scope { display: flex; align-items: center; padding: 0 16px; height: 40px; font-size: 14px; }
+.row-scope strong { font-weight: 600; }
+.row-controls { display: flex; align-items: center; gap: 4px 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; }
+.search { margin-left: auto; flex: 1 1 160px; max-width: 288px; }
+.search input {
+  width: 100%; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  padding: 4px 8px; font: inherit; font-size: 13px; color: var(--fg); outline: none;
+}
+.search input::placeholder { color: var(--muted); }
+
+/* The banner: the one new part of this option. */
+.banner {
+  margin: 16px 16px 0; display: flex; align-items: flex-start; gap: 10px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--warn-bg);
+  padding: 8px 8px 8px 12px; font-size: 14px;
+}
+.banner .text { flex: 1; min-width: 0; }
+.banner .line { font-weight: 500; }
+.banner .line code { font-size: 13px; }
+.banner .reason { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.banner .reason a { color: var(--mark-proposed); text-decoration: underline; }
+.banner .close {
+  width: 24px; height: 24px; border-radius: 4px; color: var(--muted); font-size: 14px; line-height: 24px;
+  text-align: center; flex-shrink: 0;
+}
+.banner .close:hover { background: var(--hover); color: var(--fg); }
+
+/* Home: two columns, root box over tiles. */
+main { padding: 16px; }
+.home { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.col { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.root { padding: 12px 14px; }
+.root h2 { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; font-weight: 600; }
+.root h2 svg { margin-top: 5px; }
+.root .why { margin-top: 4px; }
+.root .count { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile:hover { background: var(--hover); }
+.tile .t { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile .t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tile .w { color: var(--muted); }
+.tile .m { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.tile .stale { color: var(--mark-stale); }
+.stalebox { background: var(--mark-stale-bg); }
+.icon { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* Chat pane. */
+.chat { display: flex; flex-direction: column; height: 100%; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.user { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; }
+.md { font-size: 14px; }
+.md p { margin-bottom: 8px; }
+.md a { color: var(--mark-proposed); text-decoration: underline; }
+.md code { font-size: 12.5px; }
+.tools { font-size: 12px; color: var(--muted); }
+.turn-end { font-size: 12px; color: var(--muted); }
+.chat-header {
+  display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; border-top: 1px solid var(--border);
+  padding: 0 12px; font-size: 12px;
+}
+.chat-header .state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 22%, var(--pie-track) 22% 100%); }
+.pick {
+  height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border);
+  border-radius: 6px; font-size: 12px;
+}
+.pick::after { content: "⌄"; color: var(--muted); margin-top: -4px; }
+textarea {
+  width: 100%; flex-shrink: 0; resize: none; border-top: 1px solid var(--border); background: var(--surface);
+  padding: 12px; font: inherit; font-size: 14px; color: var(--fg); outline: none; height: 82px;
+}
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-decided" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-open" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-proto" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header>
+      <div class="row-scope"><nav aria-label="Scope"><strong aria-current="page">Home</strong></nav></div>
+      <div class="row-controls">
+        <div class="counts">
+          <span style="font-weight:600">64</span>
+          <span title="open"><i class="dot" style="background:var(--status-open)"></i>11</span>
+          <span title="prototype"><i class="dot" style="background:var(--status-proto)"></i>3</span>
+          <span title="decided"><i class="dot" style="background:var(--status-decided)"></i>50</span>
+          <span title="unchallenged"><i class="ring" style="border-color:var(--mark-unchallenged)"></i>7</span>
+          <span title="stale"><i class="ring" style="border-color:var(--mark-stale)"></i>2</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words" aria-label="Search the map"></div>
+      </div>
+    </header>
+
+    <div class="banner" role="status" data-part="missing-banner" id="banner">
+      <div class="text">
+        <p class="line"><code>#v0-chat-tabs</code> is not in the map</p>
+        <p class="reason">It was removed on 2 Nov 2026, with 3 cards under it. <a href="#">Restore it</a></p>
+      </div>
+      <button class="close" aria-label="Dismiss" onclick="document.getElementById('banner').remove()">✕</button>
+    </div>
+
+    <main data-view="home">
+      <div class="home">
+        <section class="col" data-root="what">
+          <div class="box root">
+            <h2><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><a href="#">werk v0 is a smaller werk, built from scratch by werk's own pipeline</a></h2>
+            <div class="why">The first werk grew by hand and carries every experiment. A second, smaller build proves the pipeline can make a working tool from the map alone.</div>
+            <p class="count">38 cards</p>
+          </div>
+          <div class="tiles">
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>The screen has a map pane and a chat pane</span></span><span class="w">A person reads the map while the agent changes it.</span><span class="m"><span class="mono">ui-layout</span><span>9 below</span><span>2 evidence</span><span>me</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>Every card has its own address</span></span><span class="w">A link to a card opens that card, from any tab.</span><span class="m"><span class="mono">ui-routes</span><span>4 below</span><span>1 evidence</span><span>you</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-open)"><use href="#i-open"/></svg><span>A card the agent adds waits for acceptance</span></span><span class="w">Only a person turns a proposal into a decision.</span><span class="m"><span class="mono">v0-ghosts</span><span>5 below</span><span>0 evidence</span><span>you</span></span></a>
+            <a class="box tile stalebox" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>A change marks the cards that depend on it</span></span><span class="w">The reader sees which decisions need a second look.</span><span class="m"><span class="mono">v0-stale</span><span>6 below</span><span>3 evidence</span><span>you</span><span class="stale">stale</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-proto)"><use href="#i-proto"/></svg><span>The chat runs one agent per project</span></span><span class="w">One conversation sees the whole map.</span><span class="m"><span class="mono">chat-agent</span><span>7 below</span><span>1 evidence</span><span>prototype</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-open)"><use href="#i-open"/></svg><span>The search opens any node by id or words</span></span><span class="w">A person reaches a deep card without the tree.</span><span class="m"><span class="mono">ui-search</span><span>2 below</span><span>0 evidence</span><span>me</span></span></a>
+          </div>
+        </section>
+        <section class="col" data-root="how">
+          <div class="box root">
+            <h2><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><a href="#">The build rules hold for every change to werk v0</a></h2>
+            <div class="why">The pipeline writes the code, so a rule must be written down to be followed. A reviewer checks each change against these cards.</div>
+            <p class="count">26 cards</p>
+          </div>
+          <div class="tiles">
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>Every colour comes from a named role</span></span><span class="w">Both themes change in one file.</span><span class="m"><span class="mono">how-ui-colour-roles</span><span>1 below</span><span>1 evidence</span><span>me</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>The server renders each view as HTML</span></span><span class="w">A view reads the same with and without the client.</span><span class="m"><span class="mono">how-stack-in-page-nav</span><span>3 below</span><span>2 evidence</span><span>you</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-decided)"><use href="#i-decided"/></svg><span>Pure code has a coverage gate</span></span><span class="w">A quiet wrong answer needs a test to show it.</span><span class="m"><span class="mono">how-test-pure</span><span>0 below</span><span>1 evidence</span><span>you</span></span></a>
+            <a class="box tile" href="#"><span class="t"><svg class="icon" style="color:var(--status-open)"><use href="#i-open"/></svg><span>Text fits its box at every pane width</span></span><span class="w">A long id must not push a control off the screen.</span><span class="m"><span class="mono">how-ui-text-fits</span><span>2 below</span><span>0 evidence</span><span>me</span></span></a>
+          </div>
+        </section>
+      </div>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right">
+    <section class="chat" aria-label="Chat">
+      <div class="log">
+        <div class="turn">
+          <div class="user">Which card holds the rule for the chat tabs? I remember it as #v0-chat-tabs.</div>
+          <div class="md">
+            <details class="tools"><summary>Read the map · 2 tools</summary></details>
+            <p><code>#v0-chat-tabs</code> is out of the map. It was removed on 2 Nov 2026, with its three cards under it.</p>
+            <p>The rule that replaced it is <a href="#">#chat-agent</a>: one conversation per project, so the pane has no tabs.</p>
+          </div>
+          <p class="turn-end">Done · 6 s · $0.04</p>
+        </div>
+      </div>
+      <div class="chat-header" data-row="chat-header">
+        <span style="display:flex;width:16px;justify-content:center"><i class="dot" style="width:8px;height:8px;background:var(--border)"></i></span>
+        <span class="state">Ready</span>
+        <span class="pie" aria-label="Context 22% full"></span>
+        <span class="pick">Opus</span>
+        <span class="pick">high</span>
+      </div>
+      <textarea rows="3" placeholder="Write to the agent" aria-label="Message"></textarea>
+    </section>
+  </aside>
+</div>
+<script>
+  // The address that named the missing card is replaced by the home address.
+  if (location.protocol !== "file:") history.replaceState(null, "", "/");
+</script>
+</body>
+</html>

@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — canvas of the whole map, cards as full tiles</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --opt:#ff9e64; --dep:#e3b341; --rdep:#58a6ff;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#0b0f14;padding:1px 4px;border-radius:3px}
+
+#view{position:absolute;inset:0;cursor:grab;
+  background-image:radial-gradient(circle,#1a212c 1px,transparent 1px);background-size:24px 24px}
+#view.dragging{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#tree-lines,#focus-lines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#focus-lines{z-index:3}
+/* Below 100% the focus lines and rings keep their screen width, so the focused card's links
+   stay visible when the whole map is on screen. --k is 1 / min(scale, 1). */
+#world{--k:1}
+.l-dep{stroke:var(--dep);stroke-width:calc(2.6px * var(--k))}
+.l-rdep{stroke:var(--rdep);stroke-width:calc(2.6px * var(--k));stroke-dasharray:calc(9px * var(--k)) calc(6px * var(--k))}
+.l-opt{stroke:var(--opt);stroke-width:calc(1.6px * var(--k));stroke-dasharray:calc(4px * var(--k)) calc(3px * var(--k))}
+
+/* A tile shows the whole card: title, why, body. The left edge carries the status and the
+   background carries stale and postponed, as everywhere else a card is drawn. */
+.tile{position:absolute;width:340px;background:var(--panel);border:1px solid var(--line);
+  border-left:4px solid var(--line2);border-radius:8px;padding:10px 12px 11px;cursor:pointer;z-index:1}
+.tile:hover{border-color:var(--line2);background:var(--panel2)}
+.tile.decided{border-left-color:var(--decided)}
+.tile.open{border-left-color:var(--open)}
+.tile.is-stale{background:#1c1114;border-color:#5d2320}
+.tile.is-postponed{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
+.tile.is-ghost{border-color:#3b82f6;border-style:dashed;border-left-style:solid}
+.tile .id{font:10.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);margin-bottom:3px}
+.tile .t{font-size:14px;font-weight:600;line-height:1.3;margin-bottom:6px}
+.tile .why{color:#cdd9e5;font-size:12.5px;margin-bottom:6px}
+.tile .body{color:var(--dim);font-size:12px;max-height:210px;overflow:hidden;position:relative;
+  border-top:1px solid var(--line);padding-top:6px}
+.tile .body.clipped::after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;
+  background:linear-gradient(transparent,var(--panel))}
+.tile .body p{margin:0 0 6px}
+.tile .body ul,.tile .body ol{margin:0 0 6px;padding-left:18px}
+.tile .body pre{margin:0 0 6px;padding:6px 8px;background:#0b0f14;border-radius:5px;overflow:hidden;
+  font:10.5px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fb4cc;white-space:pre}
+.tile .body pre code{background:none;padding:0}
+.tile .body h1,.tile .body h2,.tile .body h3{font-size:12.5px;margin:6px 0 4px;color:var(--ink)}
+
+/* The focused card opens its whole body on top of its neighbours. */
+.tile.focus{z-index:4;cursor:default;background:var(--panel);
+  box-shadow:0 0 0 calc(2px * var(--k)) var(--bg),0 0 0 calc(4px * var(--k)) var(--ink),0 12px 40px rgba(0,0,0,.65)}
+.tile.focus .body{max-height:none}
+.tile.focus .body::after{display:none}
+.tile.dep{box-shadow:0 0 0 calc(2px * var(--k)) var(--dep)}
+.tile.rdep{box-shadow:0 0 0 calc(2px * var(--k)) var(--rdep)}
+.tile.dep.rdep{box-shadow:0 0 0 calc(2px * var(--k)) var(--dep),0 0 0 calc(4px * var(--k)) var(--rdep)}
+.tile.dim{opacity:.55}
+
+.option{position:absolute;width:280px;z-index:5;background:#1d1712;border:1px dashed var(--opt);
+  border-left:4px solid var(--opt);border-radius:8px;padding:8px 11px;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+.option .k{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--opt);font-weight:600}
+.option .t{font-weight:600;margin:2px 0 4px}
+.option .wn{color:var(--dim);font-size:12px}
+.option .wn b{color:#c9a37e;font-weight:600}
+
+/* Fixed controls */
+#bar{position:fixed;left:12px;top:10px;display:flex;gap:10px;align-items:center;z-index:10}
+.seg{display:flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button,.zoom button{background:none;border:0;color:var(--dim);font:inherit;padding:6px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--proto)}
+#crumb{color:var(--faint);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+#crumb b{color:var(--ink);font-weight:500}
+.zoom{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;z-index:10;
+  border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.zoom button{font-size:16px;width:38px;height:34px;padding:0}
+.zoom button+button{border-top:1px solid var(--line2)}
+.zoom button:hover,.seg button:hover{color:var(--ink);background:var(--panel2)}
+.zoom .pct{font-size:10.5px;color:var(--faint);text-align:center;padding:4px 0;border-top:1px solid var(--line2)}
+#legend{position:fixed;right:12px;top:12px;display:flex;gap:14px;color:var(--dim);font-size:11.5px;
+  align-items:center;z-index:10;background:rgba(13,17,23,.85);padding:5px 9px;border-radius:7px}
+#legend svg{vertical-align:middle;margin-right:5px}
+#stub{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:var(--faint);z-index:8;background:var(--bg)}
+body.tree #stub{display:flex}
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="world">
+    <svg id="tree-lines"><g id="tl"></g></svg>
+    <svg id="focus-lines">
+      <defs>
+        <marker id="a-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,1 L10,5 L0,9 z" fill="#e3b341"/></marker>
+        <marker id="a-rdep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,1 L10,5 L0,9 z" fill="#58a6ff"/></marker>
+      </defs>
+      <g id="fl"></g>
+    </svg>
+  </div>
+</div>
+<div id="stub">The tree view is the existing focus tree. This prototype builds only the canvas.</div>
+<div id="bar">
+  <div class="seg"><button id="b-tree">Tree</button><button id="b-canvas" class="on">Canvas</button></div>
+  <span id="crumb"></span>
+</div>
+<div id="legend">
+  <span><svg width="30" height="10"><line x1="0" y1="5" x2="24" y2="5" stroke="#e3b341" stroke-width="2.4" marker-end="url(#a-dep)"/></svg>depends on</span>
+  <span><svg width="30" height="10"><line x1="30" y1="5" x2="6" y2="5" stroke="#58a6ff" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#a-rdep)"/></svg>depended on by</span>
+  <span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#ff9e64" stroke-width="1.6" stroke-dasharray="4 3"/></svg>option</span>
+  <span><svg width="26" height="10"><path d="M2,0 V5 H26" fill="none" stroke="#3a4557" stroke-width="1.5"/></svg>refines</span>
+</div>
+<div class="zoom">
+  <button id="z-in" title="Zoom in">+</button>
+  <button id="z-out" title="Zoom out">−</button>
+  <button id="z-fit" title="Show the whole map" style="font-size:12px">fit</button>
+  <div class="pct" id="pct"></div>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+/*__MD__*/
+</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent)
+const N = new Map(D.nodes.map(n => [n.id, n]))
+const STALE = new Set(D.stale || []), POSTPONED = new Set(D.postponed || [])
+const push = (m, k, v) => { const a = m.get(k); if (a) { if (!a.includes(v)) a.push(v) } else m.set(k, [v]) }
+const parentOf = new Map(), childrenOf = new Map(), depOut = new Map(), depIn = new Map(), optsOf = new Map()
+for (const e of D.edges) {
+  if (e.type === 'refines') {
+    if (N.get(e.from).kind !== 'card' || parentOf.has(e.from)) continue
+    parentOf.set(e.from, e.to); push(childrenOf, e.to, e.from)
+  } else if (e.type === 'depends_on') { push(depOut, e.from, e.to); push(depIn, e.to, e.from) }
+  else if (e.type === 'alternative_to') push(optsOf, e.to, e.from)
+}
+const kids = id => childrenOf.get(id) || []
+const CARDS = D.nodes.filter(n => n.kind === 'card').map(n => n.id)
+const ROOTS = CARDS.filter(id => !parentOf.has(id))
+// esc, md and mdInline come from the app's own md.js, inlined above.
+
+const world = document.getElementById('world'), view = document.getElementById('view')
+const tl = document.getElementById('tl'), fl = document.getElementById('fl')
+
+/* ---------- Tiles ----------
+   Every card is rendered once, then measured, then laid out. */
+const tiles = new Map()
+for (const id of CARDS) {
+  const n = N.get(id), el = document.createElement('div')
+  el.className = 'tile ' + (n.status ?? 'open') + (STALE.has(id) ? ' is-stale' : POSTPONED.has(id) ? ' is-postponed' : '') + (n.proposed ? ' is-ghost' : '')
+  el.dataset.id = id
+  el.innerHTML = `<div class="id">#${esc(id)}</div><div class="t">${esc(n.title)}</div>` +
+    (n.why ? `<div class="why">${mdInline(n.why)}</div>` : '') +
+    (n.body ? `<div class="body">${md(n.body)}</div>` : '')
+  world.appendChild(el)
+  tiles.set(id, el)
+}
+const H = new Map()
+for (const [id, el] of tiles) {
+  const b = el.querySelector('.body')
+  if (b && b.scrollHeight > b.clientHeight + 2) b.classList.add('clipped')
+  H.set(id, el.offsetHeight)
+}
+
+/* ---------- Layout ----------
+   Top-down, every branch open. Children that have no children of their own stack in one
+   column under their parent; children with subtrees sit side by side. Without the stacking
+   the 340px tiles make the map dozens of screens wide. */
+const TW = 340, GX = 40, GY = 56, SGY = 14, IND = 26, MAXW = +(new URLSearchParams(location.search).get('w') || 16000)
+const pos = new Map()
+let d = ''   // the refines lines, one SVG path
+
+// A subtree's size and the rows its children sit in. Leaf children form one stacked column;
+// subtrees go side by side and wrap to a new row past MAXW, so the map keeps a screen shape.
+function measure(id) {
+  const ks = kids(id), leaves = ks.filter(k => !kids(k).length), branches = ks.filter(k => kids(k).length)
+  const parts = []
+  if (leaves.length) {
+    let h = 0
+    for (const k of leaves) h += H.get(k) + SGY
+    parts.push({ kind: 'stack', ids: leaves, w: TW + IND, h: h - SGY })
+  }
+  for (const k of branches) parts.push({ kind: 'tree', id: k, ...measure(k) })
+  const rows = []
+  for (const p of parts) {
+    const r = rows[rows.length - 1]
+    if (r && r.w + GX + p.w <= MAXW) { r.parts.push(p); r.w += GX + p.w; r.h = Math.max(r.h, p.h) }
+    else rows.push({ parts: [p], w: p.w, h: p.h })
+  }
+  const w = Math.max(TW, ...rows.map(r => r.w))
+  const h = H.get(id) + rows.reduce((s, r) => s + GY + r.h, 0)
+  return { w, h, rows }
+}
+// Places the subtree with (x, y) as its top-left, and draws its refines lines.
+function place(id, x, y, m) {
+  const px = x + (m.w - TW) / 2, ph = H.get(id)
+  pos.set(id, { x: px, y, w: TW, h: ph })
+  const pcx = px + TW / 2
+  let ry = y + ph + GY
+  m.rows.forEach((row, ri) => {
+    const bus = ry - GY / 2
+    // A later row is reached down the left gutter of this subtree, outside the earlier rows.
+    const via = ri === 0 ? `M${pcx},${y + ph}V${bus}` : `M${pcx},${y + ph}V${y + ph + GY / 2}H${x - GX / 2}V${bus}`
+    let cx = x + (m.w - row.w) / 2
+    for (const p of row.parts) {
+      if (p.kind === 'stack') {
+        let yy = ry, sx = cx + 10, last = ry
+        for (const k of p.ids) {
+          pos.set(k, { x: cx + IND, y: yy, w: TW, h: H.get(k) })
+          last = yy + Math.min(22, H.get(k) / 2)
+          d += `M${sx},${last}H${cx + IND}`
+          yy += H.get(k) + SGY
+        }
+        d += via + `H${sx}V${last}`
+      } else {
+        place(p.id, cx, ry, p)
+        d += via + `H${cx + p.w / 2}V${ry}`
+      }
+      cx += p.w + GX
+    }
+    ry += row.h + GY
+  })
+}
+let ox = 0, WORLD_W = 0, WORLD_H = 0
+for (const r of ROOTS) { const m = measure(r); place(r, ox, 0, m); ox += m.w + GX * 3; WORLD_H = Math.max(WORLD_H, m.h) }
+WORLD_W = ox - GX * 3
+
+for (const [id, p] of pos) { const el = tiles.get(id); el.style.left = p.x + 'px'; el.style.top = p.y + 'px' }
+for (const svg of ['tree-lines', 'focus-lines']) {
+  const s = document.getElementById(svg); s.setAttribute('width', WORLD_W); s.setAttribute('height', WORLD_H)
+}
+tl.innerHTML = `<path d="${d}" fill="none" stroke="#3a4557" stroke-width="1.5"/>`
+
+/* ---------- View ----------
+   The view is one translate and one scale. The focused card's centre is the anchor: zoom
+   keeps it in place, a click slides the new focus there. */
+let s = 0.85, tx = 0, ty = 0, focus = null, anim = null
+const centreOf = id => { const p = pos.get(id); return [p.x + p.w / 2, p.y + Math.min(p.h, tiles.get(id).offsetHeight) / 2] }
+function apply() {
+  world.style.transform = `translate(${tx}px,${ty}px) scale(${s})`
+  world.style.setProperty('--k', 1 / Math.min(s, 1))
+  document.getElementById('pct').textContent = Math.round(s * 100) + '%'
+}
+function target(id, sc) {
+  const [cx, cy] = centreOf(id)
+  return { s: sc, tx: innerWidth / 2 - sc * cx, ty: innerHeight / 2 - sc * cy }
+}
+function animateTo(t, ms = 520) {
+  cancelAnimationFrame(anim)
+  const f = { s, tx, ty }, t0 = performance.now()
+  const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = ease(k)
+    // Interpolate the scale in log space and the world point under the centre, so a long
+    // trip at a zoom change does not swing off screen.
+    s = f.s * Math.pow(t.s / f.s, e)
+    const fc = [(innerWidth / 2 - f.tx) / f.s, (innerHeight / 2 - f.ty) / f.s]
+    const tc = [(innerWidth / 2 - t.tx) / t.s, (innerHeight / 2 - t.ty) / t.s]
+    const c = [fc[0] + (tc[0] - fc[0]) * e, fc[1] + (tc[1] - fc[1]) * e]
+    tx = innerWidth / 2 - s * c[0]; ty = innerHeight / 2 - s * c[1]
+    apply()
+    if (k < 1) anim = requestAnimationFrame(step)
+  }
+  anim = requestAnimationFrame(step)
+}
+function zoomBy(f, animate = true) {
+  const ns = Math.max(0.03, Math.min(2.5, s * f))
+  // Zoom around the screen centre, which is where the focused card sits.
+  const c = [(innerWidth / 2 - tx) / s, (innerHeight / 2 - ty) / s]
+  const t = { s: ns, tx: innerWidth / 2 - ns * c[0], ty: innerHeight / 2 - ns * c[1] }
+  if (animate) animateTo(t, 220); else { cancelAnimationFrame(anim); s = t.s; tx = t.tx; ty = t.ty; apply() }
+}
+// The scale at which the whole map fits while the focused card stays in the centre.
+function fitScale() {
+  const [cx, cy] = centreOf(focus)
+  return Math.min((innerWidth / 2 - 20) / Math.max(cx, WORLD_W - cx), (innerHeight / 2 - 50) / Math.max(cy, WORLD_H - cy))
+}
+function fit() { animateTo(target(focus, fitScale())) }
+
+/* ---------- Focus ---------- */
+const optEls = []
+function setFocus(id, animate = true) {
+  if (!pos.has(id)) return
+  for (const el of tiles.values()) el.classList.remove('focus', 'dep', 'rdep')
+  for (const el of optEls.splice(0)) el.remove()
+  focus = id
+  const outs = depOut.get(id) || [], ins = depIn.get(id) || []
+  tiles.get(id).classList.add('focus')
+  for (const t of outs) tiles.get(t)?.classList.add('dep')
+  for (const t of ins) tiles.get(t)?.classList.add('rdep')
+
+  // The focused card's options sit in a column to its right, over whatever is there.
+  const p = pos.get(id), fh = tiles.get(id).offsetHeight
+  let oy = p.y, lines = ''
+  for (const o of optsOf.get(id) || []) {
+    const n = N.get(o), el = document.createElement('div')
+    el.className = 'option'
+    el.innerHTML = `<div class="k">option · ${esc(o.split(':').pop())}</div><div class="t">${esc(n.title)}</div>` +
+      (n.why_not ? `<div class="wn"><b>Why not:</b> ${mdInline(n.why_not)}</div>` : '')
+    el.style.left = (p.x + TW + 44) + 'px'; el.style.top = oy + 'px'
+    world.appendChild(el); optEls.push(el)
+    const h = el.offsetHeight
+    lines += `<path d="M${p.x + TW},${Math.min(oy + h / 2, p.y + fh - 10)} C${p.x + TW + 22},${oy + h / 2} ${p.x + TW + 22},${oy + h / 2} ${p.x + TW + 44},${oy + h / 2}" fill="none" class="l-opt"/>`
+    oy += h + 10
+  }
+
+  // depends_on lines: solid amber from the focus to what it needs; dashed blue from each
+  // card that needs the focus back to it.
+  const r = { x: p.x, y: p.y, w: TW, h: fh }
+  const line = (a, b, cls) => {
+    const A = [a.x + a.w / 2, a.y + a.h / 2], B = [b.x + b.w / 2, b.y + b.h / 2]
+    const pa = edgePoint(a, B), pb = edgePoint(b, A)
+    const dx = pb[0] - pa[0], dy = pb[1] - pa[1], len = Math.hypot(dx, dy) || 1
+    const bend = Math.min(160, len * 0.18), mx = (pa[0] + pb[0]) / 2 - dy / len * bend, my = (pa[1] + pb[1]) / 2 + dx / len * bend
+    return cls === 'dep'
+      ? `<path d="M${pa[0]},${pa[1]} Q${mx},${my} ${pb[0]},${pb[1]}" fill="none" class="l-dep" marker-end="url(#a-dep)"/>`
+      : `<path d="M${pa[0]},${pa[1]} Q${mx},${my} ${pb[0]},${pb[1]}" fill="none" class="l-rdep" marker-end="url(#a-rdep)"/>`
+  }
+  for (const t of outs) if (pos.has(t)) lines += line(r, pos.get(t), 'dep')
+  for (const t of ins) if (pos.has(t)) lines += line(pos.get(t), r, 'rdep')
+  fl.innerHTML = lines
+
+  document.getElementById('crumb').innerHTML =
+    `<b>#${esc(id)}</b> · depends on ${outs.length} · depended on by ${ins.length} · ${(optsOf.get(id) || []).length} options`
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+  const t = target(id, s)
+  if (animate) animateTo(t); else { s = t.s; tx = t.tx; ty = t.ty; apply() }
+}
+// The point where the line from a rectangle's centre toward P leaves the rectangle.
+function edgePoint(r, P) {
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = P[0] - cx, dy = P[1] - cy
+  if (!dx && !dy) return [cx, cy]
+  const k = Math.min(dx ? (r.w / 2) / Math.abs(dx) : Infinity, dy ? (r.h / 2) / Math.abs(dy) : Infinity)
+  return [cx + dx * k, cy + dy * k]
+}
+
+/* ---------- Input ---------- */
+let drag = null
+view.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return
+  cancelAnimationFrame(anim)
+  drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false }
+})
+addEventListener('pointermove', e => {
+  if (!drag) return
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  if (!drag.moved) { drag.moved = true; view.classList.add('dragging'); view.setPointerCapture?.(e.pointerId) }
+  tx = drag.tx + dx; ty = drag.ty + dy; apply()
+})
+addEventListener('pointerup', e => {
+  if (!drag) return
+  const wasDrag = drag.moved
+  drag = null; view.classList.remove('dragging')
+  if (wasDrag) return
+  const t = e.target.closest?.('.tile')
+  if (t && t.dataset.id !== focus) setFocus(t.dataset.id)
+})
+view.addEventListener('wheel', e => {
+  e.preventDefault()
+  zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), false)
+}, { passive: false })
+document.getElementById('z-in').onclick = () => zoomBy(1.25)
+document.getElementById('z-out').onclick = () => zoomBy(0.8)
+document.getElementById('z-fit').onclick = fit
+addEventListener('keydown', e => {
+  if (e.key === '+' || e.key === '=') zoomBy(1.25)
+  else if (e.key === '-') zoomBy(0.8)
+})
+const bt = document.getElementById('b-tree'), bc = document.getElementById('b-canvas')
+bt.onclick = () => { document.body.classList.add('tree'); bt.classList.add('on'); bc.classList.remove('on') }
+bc.onclick = () => { document.body.classList.remove('tree'); bc.classList.add('on'); bt.classList.remove('on') }
+addEventListener('hashchange', () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== focus) setFocus(id) })
+addEventListener('resize', () => { const t = target(focus, s); s = t.s; tx = t.tx; ty = t.ty; apply() })
+
+const start = decodeURIComponent(location.hash.slice(1))
+setFocus(pos.has(start) ? start : 'map-links', false)
+window.__fit = (ns) => { const t = target(focus, ns ?? fitScale()); s = t.s; tx = t.tx; ty = t.ty; apply() }
+window.__fitScale = fitScale
+window.__world = () => ({ W: WORLD_W, H: WORLD_H })
+</script>
+</body>
+</html>

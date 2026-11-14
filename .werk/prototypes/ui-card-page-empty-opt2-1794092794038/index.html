@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — empty top card, dashed placeholder rows</title>
+<style>
+/* The colour roles of werk v0 (client/theme.css), light and dark. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-postponed: #6b7280; --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff;
+  --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-postponed: #9ca3af; --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a;
+    --mark-unchallenged: #facc15;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  background: var(--surface); color: var(--fg);
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+button, textarea, input, select { font: inherit; color: inherit; background: none; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 384px; min-width: 320px; border-left-width: 1px; display: flex; flex-direction: column; }
+
+/* The left pane's header: crumbs, then counts and search. */
+.head { position: sticky; top: 0; border-bottom-width: 1px; background: var(--surface); }
+.crumbs { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
+.controls { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.search { margin-left: auto; flex: 1; flex-basis: 160px; max-width: 288px; }
+.search input { width: 100%; height: 28px; border-width: 1px; border-radius: 6px; padding: 0 8px; font-size: 13px; }
+.search input::placeholder { color: var(--muted); }
+
+/* The card page. */
+.view { padding: 16px; overflow-wrap: anywhere; }
+.box { display: block; border-width: 1px; border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border-width: 1px; border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.who { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.ring { display: inline-block; width: 8px; height: 8px; border-radius: 999px; border: 1.5px solid var(--mark-unchallenged); }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; margin-bottom: 0; }
+h1 svg { margin-top: 5px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.btn-ghost { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.cnt { margin-top: 8px; }
+.bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-sunken); margin-bottom: 4px; }
+.countline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.countline span { display: inline-flex; align-items: center; gap: 4px; }
+.countline .dot { width: 8px; height: 8px; }
+
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+h2 .n { color: var(--muted); font-weight: 400; }
+
+/* This option: dashed placeholder rows, drawn like proposals, where sub-cards will appear. */
+.empty-note { color: var(--fg); margin-bottom: 10px; max-width: 46rem; }
+.empty-note .muted { color: var(--muted); }
+.placeholder-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mark-proposed); margin-bottom: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: 8px; }
+.ghost-tile {
+  border: 1px dashed var(--mark-proposed); background: var(--mark-proposed-bg);
+  border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
+  opacity: .75;
+}
+.ghost-tile .row { display: flex; align-items: center; gap: 6px; }
+.ghost-tile .ico { width: 14px; height: 14px; border-radius: 999px; border: 1.5px dashed var(--mark-proposed); flex: none; opacity: .7; }
+.line { height: 8px; border-radius: 4px; background: var(--mark-proposed); opacity: .18; }
+.meta { display: flex; gap: 10px; }
+.meta .line { height: 6px; opacity: .12; }
+.ask { margin-top: 12px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.ask .arrow { color: var(--fg); font-weight: 500; }
+
+.section-muted h2 { color: var(--muted); font-weight: 600; }
+.section-muted p { color: var(--muted); font-size: 12px; }
+
+/* The chat pane. */
+.log { flex: 1; min-height: 0; padding: 12px; }
+.log p { font-size: 14px; color: var(--muted); }
+.chat-header { display: flex; align-items: center; gap: 8px; height: 36px; border-top-width: 1px; padding: 0 12px; font-size: 12px; }
+.state { flex: 1; display: flex; align-items: center; gap: 8px; }
+.pulse { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+.pulse i { width: 8px; height: 8px; border-radius: 999px; background: var(--border); display: block; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 4%, var(--pie-track) 4% 100%); }
+.picker { height: 24px; border-width: 1px; border-radius: 6px; padding: 0 6px; display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.picker::after { content: "⌄"; color: var(--muted); margin-top: -4px; }
+textarea { width: 100%; resize: none; border-top-width: 1px; padding: 12px; font-size: 14px; outline: none; height: 82px; }
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header class="head">
+      <div class="crumbs">
+        <a href="#">Home</a><span style="color:var(--muted)">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </div>
+      <div class="controls">
+        <div class="counts">
+          <span style="font-weight:600">1</span>
+          <span><i class="dot" style="background:var(--status-open)"></i>1</span>
+          <span><i class="dot" style="border:2px solid var(--mark-unchallenged)"></i>1</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words"></div>
+      </div>
+    </header>
+
+    <main class="view">
+      <article data-view="card" data-card="v0">
+        <header class="box hero" data-part="hero">
+          <div class="actions">
+            <button class="btn-ghost">Edit</button>
+          </div>
+          <div class="tags">
+            <span class="tag mono">v0</span>
+            <span class="tag">card</span>
+            <span class="tag">open</span>
+            <span class="tag">no option weighed</span>
+            <span class="who">you <i class="ring"></i></span>
+          </div>
+          <h1>
+            <svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-open);flex:none"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+          </h1>
+          <div class="why">A rebuild from an empty folder shows whether the map alone carries enough to build the product. The pipeline reads only the decided cards, so every gap in the map shows up as a gap in v0.</div>
+          <div class="body">
+            <p>v0 keeps the map, the card page and the chat pane. It drops every feature that no decided card asks for.</p>
+          </div>
+          <div class="cnt">
+            <div class="bar"><span style="width:100%;background:var(--status-open)"></span></div>
+            <p class="countline">
+              <span>this card and everything below it</span>
+              <span>1 card</span>
+              <span><i class="dot" style="background:var(--status-open)"></i>1 open</span>
+              <span><i class="ring"></i>1 unchallenged</span>
+            </p>
+          </div>
+        </header>
+
+        <section data-part="sub-cards">
+          <h2>Sub-cards <span class="n">(0)</span></h2>
+          <p class="empty-note">Nothing is under this card yet. <span class="muted">That is on purpose: a new map starts with its two top cards and nothing below them.</span></p>
+          <div class="placeholder-label">
+            <svg viewBox="0 0 16 16" width="12" height="12"><rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/></svg>
+            Cards the agent proposes appear here
+          </div>
+          <div class="tiles" aria-hidden="true">
+            <div class="ghost-tile">
+              <div class="row"><i class="ico"></i><div class="line" style="width:72%"></div></div>
+              <div class="line" style="width:90%;opacity:.1"></div>
+              <div class="meta"><div class="line" style="width:22%"></div><div class="line" style="width:18%"></div><div class="line" style="width:14%"></div></div>
+            </div>
+            <div class="ghost-tile">
+              <div class="row"><i class="ico"></i><div class="line" style="width:58%"></div></div>
+              <div class="line" style="width:80%;opacity:.1"></div>
+              <div class="meta"><div class="line" style="width:26%"></div><div class="line" style="width:16%"></div><div class="line" style="width:12%"></div></div>
+            </div>
+            <div class="ghost-tile">
+              <div class="row"><i class="ico"></i><div class="line" style="width:66%"></div></div>
+              <div class="line" style="width:70%;opacity:.1"></div>
+              <div class="meta"><div class="line" style="width:20%"></div><div class="line" style="width:18%"></div><div class="line" style="width:10%"></div></div>
+            </div>
+          </div>
+          <p class="ask"><span class="arrow">Next: ask the agent in the chat →</span> for example, "What are the first decisions under this card?" Each proposal arrives dashed and blue like these rows, and you accept it with ✓.</p>
+        </section>
+      </article>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right">
+    <div class="log">
+      <p>No messages yet. A message goes to the agent, which reads the map and can change it in this conversation.</p>
+    </div>
+    <div class="chat-header">
+      <div class="state"><span class="pulse"><i></i></span><span>idle</span></div>
+      <span class="pie"></span>
+      <span class="picker">Sonnet + Opus advisor</span>
+      <span class="picker">medium</span>
+    </div>
+    <textarea placeholder="Write to the agent"></textarea>
+  </aside>
+</div>
+</body>
+</html>

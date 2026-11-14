@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — focus tree with link columns</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --src:#a371f7; --opt:#ff9e64; --amber:#e3b341;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+#stage{position:absolute;inset:0}
+#edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#boxes{position:absolute;inset:0}
+
+/* A box shows the title only. The left edge carries the status, the background carries
+   stale and postponed, as in the map view. */
+.box{position:absolute;left:0;top:0;border:1px solid var(--line);border-left:3px solid var(--line2);
+  border-radius:7px;background:var(--panel);padding:6px 9px;cursor:pointer;
+  display:flex;align-items:center;overflow:hidden;will-change:transform,opacity;
+  font-size:12px;line-height:1.3}
+.box:hover{border-color:var(--line2);background:var(--panel2)}
+.box .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  word-break:break-word}
+.box.decided{border-left-color:var(--decided)}
+.box.open{border-left-color:var(--open)}
+.box.proto{border-left-color:var(--proto)}
+.box.source,.box.excerpt{border-left-color:var(--src);background:#171425}
+.box.option{border-left-color:var(--opt)}
+.box.is-stale{background:#1c1114;border-color:#5d2320}
+.box.is-stale:hover{background:#24151a}
+.box.is-postponed{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
+.box.is-ghost{border-color:#3b82f6;border-style:dashed;border-left-style:solid}
+
+.box.focus{font-size:14.5px;font-weight:600;padding:10px 14px;
+  box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--proto),0 6px 24px rgba(0,0,0,.5);cursor:default}
+.box.focus:hover{background:var(--panel)}
+.box.focus.is-stale:hover{background:#1c1114}
+.box.sib{color:var(--dim)}
+.box.sib .t{opacity:.75}
+.box.anc{font-size:11.5px}
+.box.col{font-size:11.5px;padding:4px 8px}
+.box.more{border-style:dashed;border-left-width:1px;justify-content:center;color:var(--dim);
+  background:var(--bg);font-size:11.5px}
+.box.more:hover{color:var(--ink);background:var(--panel2)}
+
+.head{position:absolute;left:0;top:0;font-size:10px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--faint);font-weight:600;white-space:nowrap;will-change:transform,opacity;pointer-events:none}
+.head i{font-style:normal;color:var(--line2);margin-left:4px}
+
+/* Top bar */
+#bar{position:absolute;left:12px;top:10px;display:flex;gap:10px;align-items:center;z-index:5}
+#search{width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:6px;
+  color:var(--ink);padding:6px 10px;font:inherit;outline:none}
+#search:focus{border-color:var(--proto)}
+#crumb{color:var(--faint);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+#results{position:absolute;left:12px;top:44px;width:420px;max-height:60vh;overflow:auto;z-index:6;
+  background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:4px;display:none;
+  box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#results button,.pop button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;
+  background:none;border:0;color:var(--ink);font:inherit;padding:5px 8px;border-radius:5px;cursor:pointer}
+#results button.sel,#results button:hover,.pop button:hover{background:var(--panel2)}
+#results code,.pop code{color:var(--faint);font-size:11px;flex:none}
+#results span,.pop span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:2px;flex:none;align-self:center;background:var(--line2)}
+.dot.decided{background:var(--decided)}.dot.open{background:var(--open)}.dot.proto{background:var(--proto)}
+.dot.option{background:var(--opt)}.dot.source,.dot.excerpt{background:var(--src)}
+.pop{position:absolute;z-index:7;width:340px;max-height:50vh;overflow:auto;background:var(--panel);
+  border:1px solid var(--line2);border-radius:8px;padding:4px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+
+#legend{position:absolute;right:12px;top:12px;display:flex;gap:14px;color:var(--faint);font-size:11px;
+  align-items:center;z-index:4}
+#legend svg{vertical-align:middle;margin-right:4px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="edges">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,1 L10,5 L0,9 z" fill="#e3b341"/>
+      </marker>
+    </defs>
+    <g id="eg"></g>
+  </svg>
+  <div id="boxes"></div>
+</div>
+<div id="bar">
+  <input id="search" placeholder="Jump to a card by id or title…" autocomplete="off" spellcheck="false">
+  <span id="crumb"></span>
+</div>
+<div id="results"></div>
+<div id="legend">
+  <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#3a4557" stroke-width="1.5"/></svg>refines</span>
+  <span><svg width="26" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="#e3b341" stroke-width="1.6" marker-end="url(#arr)"/></svg>depends on</span>
+  <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#a371f7" stroke-width="1.8" stroke-dasharray="1.5 4" stroke-linecap="round"/></svg>supported by</span>
+  <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#ff9e64" stroke-width="1.4" stroke-dasharray="6 4"/></svg>alternative to</span>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent)
+const N = new Map(D.nodes.map(n => [n.id, n]))
+const STALE = new Set(D.stale || [])
+const POSTPONED = new Set([...(D.postponed || []), ...(D.postponedOrigins || [])])
+const EDGES = [...D.edges, ...(D.ghostEdges || [])].filter(e => N.has(e.from) && N.has(e.to))
+
+const parentOf = new Map(), childrenOf = new Map()
+const outBy = new Map(), inBy = new Map()   // `${type}` -> Map(id -> [ids])
+for (const t of ['depends_on', 'supported_by', 'alternative_to']) { outBy.set(t, new Map()); inBy.set(t, new Map()) }
+const push = (m, k, v) => { const a = m.get(k); if (a) { if (!a.includes(v)) a.push(v) } else m.set(k, [v]) }
+for (const e of EDGES) {
+  if (e.type === 'refines') {
+    if (!parentOf.has(e.from)) parentOf.set(e.from, e.to)
+    if (parentOf.get(e.from) === e.to) push(childrenOf, e.to, e.from)
+  } else if (outBy.has(e.type)) {
+    push(outBy.get(e.type), e.from, e.to)
+    push(inBy.get(e.type), e.to, e.from)
+  }
+}
+const kids = id => childrenOf.get(id) || []
+const outs = (t, id) => outBy.get(t).get(id) || []
+const ins = (t, id) => inBy.get(t).get(id) || []
+
+function classOf(id) {
+  const n = N.get(id)
+  const parts = [n.kind === 'card' ? n.status ?? 'open' : n.kind]
+  if (STALE.has(id)) parts.push('is-stale')
+  else if (POSTPONED.has(id)) parts.push('is-postponed')
+  if (n.proposed) parts.push('is-ghost')
+  return parts.join(' ')
+}
+const titleOf = id => { const n = N.get(id); return n.title || n.text || id }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+/* ---------- Layout ----------
+   Every item is {key, id?, role, x, y, w, h} with (x,y) the centre. Edges name the keys
+   they join, so a frame of the animation can redraw them from the current boxes. */
+const TOP = 52, PAD = 12, COL_W = 190, COL_GAP = 22, MORE_W = 74
+const SZ = {
+  focus: [250, 90], anc: [214, 46], sib: [150, 54], child: [168, 54], col: [COL_W, 40],
+}
+
+function layout(fid) {
+  const W = innerWidth, H = innerHeight
+  const items = [], edges = [], heads = []
+  const seen = new Set()
+  const add = (it) => { if (it.id) { const k = seen.has(it.id) ? it.id + '§' + it.role : it.id; seen.add(it.id); it.key = k } items.push(it); return it }
+  const more = (key, hidden, x, y, w, h, label) =>
+    add({ key: 'more:' + key, role: 'more', more: hidden, label: label ?? `+${hidden.length} more`, x, y, w, h })
+
+  const colL = PAD + COL_W / 2, colR = W - PAD - COL_W / 2
+  const left = [
+    ['depends on', outs('depends_on', fid), 'dep-out'],
+    ['alternative to', outs('alternative_to', fid), 'alt-out'],
+    ['supports', ins('supported_by', fid), 'sup-in'],
+  ]
+  const right = [
+    ['depended on by', ins('depends_on', fid), 'dep-in'],
+    ['sources', outs('supported_by', fid), 'sup-out'],
+    ['options', ins('alternative_to', fid), 'alt-in'],
+  ]
+  const used = gs => gs.some(g => g[1].length)
+  const innerL = used(left) ? PAD + COL_W + COL_GAP : PAD, innerR = used(right) ? W - PAD - COL_W - COL_GAP : W - PAD
+  const cx = W / 2
+  const [fw, fh] = SZ.focus
+
+  const chain = []
+  for (let p = parentOf.get(fid); p && !chain.includes(p) && p !== fid; p = parentOf.get(p)) chain.push(p)
+
+  const [aw, ah] = SZ.anc, aStep = ah + 20
+  const kidsList = kids(fid)
+  // Leave room for the ancestors above, but keep the focus near the middle.
+  const room = (H - TOP) / 2 - fh / 2 - 34
+  const fitAnc = Math.max(1, Math.floor((room - 8) / aStep))
+  const cy = TOP + (H - TOP) * (chain.length ? 0.52 : 0.46)
+
+  const focus = add({ id: fid, role: 'focus', x: cx, y: cy, w: fw, h: fh })
+
+  // Ancestors: the nearest parent directly above, the root at the top.
+  let prev = focus
+  const shownAnc = chain.length > fitAnc ? chain.slice(0, fitAnc - 1) : chain
+  shownAnc.forEach((id, i) => {
+    const y = cy - fh / 2 - 34 - ah / 2 - i * aStep
+    const it = add({ id, role: 'anc', x: cx, y, w: aw, h: ah })
+    edges.push({ type: 'refines-v', from: prev.key, to: it.key })
+    prev = it
+  })
+  if (chain.length > shownAnc.length) {
+    const hidden = chain.slice(shownAnc.length)
+    const y = cy - fh / 2 - 34 - ah / 2 - shownAnc.length * aStep
+    const it = more('anc', hidden.slice().reverse(), cx, y, 150, 30, `↑ ${hidden.length} more ancestors`)
+    edges.push({ type: 'refines-v', from: prev.key, to: it.key })
+  }
+
+  // Siblings: the parent's other children, on the focus row, faded.
+  const parent = chain[0]
+  const [sw, sh] = SZ.sib, gap = 14
+  const parentKey = parent ? items.find(i => i.id === parent).key : null
+  if (parent) {
+    const all = kids(parent), at = all.indexOf(fid)
+    const before = all.slice(0, at).reverse(), after = all.slice(at + 1)
+    for (const [list, dir, name] of [[before, -1, 'sibL'], [after, 1, 'sibR']]) {
+      const half = dir < 0 ? cx - fw / 2 - 24 - innerL : innerR - cx - fw / 2 - 24
+      const fit = k => k * (sw + gap) - gap
+      let n = Math.max(0, Math.floor((half + gap) / (sw + gap)))
+      if (list.length > n) while (n > 0 && fit(n) + gap + MORE_W > half) n--
+      const show = list.slice(0, n)
+      show.forEach((id, i) => {
+        const x = cx + dir * (fw / 2 + 24 + sw / 2 + i * (sw + gap))
+        const it = add({ id, role: 'sib', x, y: cy, w: sw, h: sh })
+        edges.push({ type: 'refines-bus', from: parentKey, to: it.key, bus: cy - fh / 2 - 17 })
+      })
+      if (list.length > show.length && half >= MORE_W) {
+        const x = cx + dir * (fw / 2 + 24 + (show.length ? fit(show.length) + gap : 0) + MORE_W / 2)
+        const it = more(name, list.slice(show.length), x, cy, MORE_W, 34)
+        edges.push({ type: 'refines-bus', from: parentKey, to: it.key, bus: cy - fh / 2 - 17 })
+      }
+    }
+  }
+
+  // Children: one row below, centred under the focus, between the side columns.
+  if (kidsList.length) {
+    const [cw, ch] = SZ.child
+    const y = cy + fh / 2 + 52 + ch / 2
+    const slots = Math.max(1, Math.floor((innerR - innerL + gap) / (cw + gap)))
+    const show = kidsList.length > slots ? kidsList.slice(0, slots - 1) : kidsList
+    const n = show.length + (kidsList.length > show.length ? 1 : 0)
+    const x0 = cx - ((n - 1) * (cw + gap)) / 2
+    show.forEach((id, i) => {
+      const it = add({ id, role: 'child', x: x0 + i * (cw + gap), y, w: cw, h: ch })
+      edges.push({ type: 'refines-down', from: focus.key, to: it.key, bus: cy + fh / 2 + 26 })
+    })
+    if (n > show.length) {
+      const it = more('kids', kidsList.slice(show.length), x0 + show.length * (cw + gap), y, cw, 34)
+      edges.push({ type: 'refines-down', from: focus.key, to: it.key, bus: cy + fh / 2 + 26 })
+    }
+  }
+
+  // Side columns. Left: what the focus points at. Right: what points at the focus, and its sources.
+  const colEdges = { left: [], right: [] }
+  for (const [side, groups, x] of [['left', left, colL], ['right', right, colR]]) {
+    const gs = groups.filter(g => g[1].length)
+    if (!gs.length) continue
+    const BH = SZ.col[1], BG = 7, HH = 24, GG = 14
+    const avail = H - TOP - 16
+    const need = () => gs.reduce((s, g) => s + HH + g.cap * (BH + BG), 0) + (gs.length - 1) * GG
+    for (const g of gs) g.cap = g[1].length
+    // Shrink the biggest group one box at a time until the column fits; its tail becomes "+N".
+    while (need() > avail) {
+      const big = gs.reduce((a, b) => (b.cap > a.cap ? b : a))
+      if (big.cap <= 2) break
+      big.cap--
+    }
+    let y = Math.max(TOP + 8, Math.min(cy - need() / 2, H - 8 - need()))
+    for (const g of gs) {
+      const [label, list, type] = g
+      heads.push({ key: `h:${side}:${type}`, text: label, count: list.length, x: x - COL_W / 2, y })
+      y += HH
+      const show = list.length > g.cap ? list.slice(0, g.cap - 1) : list
+      for (const id of show) {
+        const it = add({ id, role: 'col', x, y: y + BH / 2, w: COL_W, h: BH })
+        colEdges[side].push({ type, key: it.key })
+        y += BH + BG
+      }
+      if (list.length > show.length) {
+        const it = more(`${side}:${type}`, list.slice(show.length), x, y + BH / 2, COL_W, BH)
+        colEdges[side].push({ type, key: it.key })
+        y += BH + BG
+      }
+      y += GG - BG
+    }
+  }
+  // Each column box gets its own port on the focus's side, in the column's order.
+  for (const side of ['left', 'right']) {
+    const list = colEdges[side], n = list.length
+    list.forEach((e, i) => {
+      const port = n === 1 ? 0.5 : 0.14 + (0.72 * i) / (n - 1)
+      edges.push({ type: e.type, side, col: e.key, focus: focus.key, port })
+    })
+  }
+  return { items, edges, heads }
+}
+
+/* ---------- Render with a 300 ms animation ---------- */
+const boxesEl = document.getElementById('boxes'), eg = document.getElementById('eg')
+const live = new Map()        // key -> {el, cur:{x,y,w,h,o}, from, to, dying}
+const liveHeads = new Map()
+let current = null, focusId = null, anim = null
+
+function boxEl(it) {
+  const el = document.createElement('div')
+  el.className = 'box ' + (it.role === 'more' ? 'more' : `${it.role} ${classOf(it.id)}`)
+  el.innerHTML = `<span class="t">${esc(it.role === 'more' ? it.label : titleOf(it.id))}</span>`
+  if (it.id) el.title = `#${it.id}`
+  el.onclick = (ev) => {
+    ev.stopPropagation()
+    if (it.role === 'more') return openPop(it, el)
+    if (it.id !== focusId) location.hash = '#' + encodeURIComponent(it.id)
+  }
+  if (it.role === 'col') {
+    el.onmouseenter = () => highlight(it.key, true)
+    el.onmouseleave = () => highlight(it.key, false)
+  }
+  boxesEl.appendChild(el)
+  return el
+}
+function restyle(rec, it) {
+  const cls = 'box ' + (it.role === 'more' ? 'more' : `${it.role} ${classOf(it.id)}`)
+  if (rec.el.className !== cls) rec.el.className = cls
+  if (it.role === 'more') rec.el.firstChild.textContent = it.label
+  rec.el.onclick = (ev) => {
+    ev.stopPropagation()
+    if (it.role === 'more') return openPop(it, rec.el)
+    if (it.id !== focusId) location.hash = '#' + encodeURIComponent(it.id)
+  }
+  rec.el.onmouseenter = it.role === 'col' ? () => highlight(it.key, true) : null
+  rec.el.onmouseleave = it.role === 'col' ? () => highlight(it.key, false) : null
+}
+
+function setFocus(id, instant) {
+  if (!N.has(id)) return
+  focusId = id
+  document.getElementById('crumb').textContent = '#' + id
+  document.title = `werk — ${titleOf(id)}`
+  closePop()
+  current = layout(id)
+  const prevFocus = [...live.values()].find(r => r.role === 'focus')
+  const fresh = new Set()
+  for (const it of current.items) {
+    let rec = live.get(it.key)
+    if (!rec) {
+      // A card that was on screen under another key (it changed role) moves from there.
+      const twin = it.id && [...live.entries()].find(([k, r]) => r.id === it.id && !fresh.has(k) && !current.items.some(c => c.key === k))
+      if (twin) { rec = twin[1]; live.delete(twin[0]); restyle(rec, it) }
+    } else restyle(rec, it)
+    const to = { x: it.x, y: it.y, w: it.w, h: it.h, o: 1 }
+    if (!rec) {
+      // A new box grows out of the box that was the focus, so the eye can follow it.
+      const o = prevFocus && !instant ? prevFocus.cur : to
+      rec = { el: boxEl(it), cur: { x: o.x, y: o.y, w: to.w * 0.6, h: to.h * 0.6, o: 0 } }
+      if (!prevFocus || instant) rec.cur = { ...to }
+    }
+    rec.from = { ...rec.cur }; rec.to = to; rec.dying = false; rec.role = it.role; rec.id = it.id
+    live.set(it.key, rec); fresh.add(it.key)
+  }
+  for (const [k, rec] of live) if (!fresh.has(k)) { rec.from = { ...rec.cur }; rec.to = { ...rec.cur, o: 0 }; rec.dying = true }
+
+  // Headings fade in place.
+  const freshH = new Set()
+  for (const h of current.heads) {
+    let rec = liveHeads.get(h.key)
+    if (!rec) {
+      const el = document.createElement('div'); el.className = 'head'; boxesEl.appendChild(el)
+      rec = { el, cur: { x: h.x, y: h.y, o: 0 } }
+    }
+    rec.el.innerHTML = `${esc(h.text)}<i>${h.count}</i>`
+    rec.from = { ...rec.cur }; rec.to = { x: h.x, y: h.y, o: 1 }; rec.dying = false
+    liveHeads.set(h.key, rec); freshH.add(h.key)
+  }
+  for (const [k, rec] of liveHeads) if (!freshH.has(k)) { rec.from = { ...rec.cur }; rec.to = { ...rec.cur, o: 0 }; rec.dying = true }
+
+  buildEdges()
+  const t0 = performance.now(), dur = instant ? 0 : 300
+  cancelAnimationFrame(anim)
+  const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+  const frame = (now) => {
+    const t = dur ? Math.min(1, (now - t0) / dur) : 1, e = ease(t)
+    for (const m of [live, liveHeads]) for (const [k, r] of m) {
+      for (const p in r.to) r.cur[p] = r.from[p] + (r.to[p] - r.from[p]) * e
+      // A box that leaves fades out in the first third, so it never sits on top of an arriving one.
+      if (r.dying) r.cur.o = r.from.o * Math.max(0, 1 - t * 3)
+      paint(r, m === liveHeads)
+      if (t === 1 && r.dying) { r.el.remove(); m.delete(k) }
+    }
+    drawEdges(e)
+    if (t < 1) anim = requestAnimationFrame(frame)
+  }
+  anim = requestAnimationFrame(frame)
+}
+function paint(r, isHead) {
+  const c = r.cur
+  if (isHead) { r.el.style.transform = `translate(${c.x}px,${c.y}px)`; r.el.style.opacity = c.o; return }
+  r.el.style.transform = `translate(${c.x - c.w / 2}px,${c.y - c.h / 2}px)`
+  r.el.style.width = c.w + 'px'; r.el.style.height = c.h + 'px'; r.el.style.opacity = c.o
+  r.el.style.zIndex = r.role === 'focus' ? 3 : r.dying ? 1 : 2
+}
+
+/* ---------- Edges ---------- */
+const STYLE = {
+  refines: { stroke: '#3a4557', w: 1.5 },
+  'dep-out': { stroke: '#e3b341', w: 1.6, arrow: 'end' },
+  'dep-in': { stroke: '#e3b341', w: 1.6, arrow: 'end' },
+  'sup-out': { stroke: '#a371f7', w: 1.8, dash: '1.5 4' },
+  'sup-in': { stroke: '#a371f7', w: 1.8, dash: '1.5 4' },
+  'alt-out': { stroke: '#ff9e64', w: 1.4, dash: '6 4' },
+  'alt-in': { stroke: '#ff9e64', w: 1.4, dash: '6 4' },
+}
+let edgeEls = []
+function buildEdges() {
+  eg.textContent = ''
+  edgeEls = current.edges.map(e => {
+    const s = STYLE[e.type.startsWith('refines') ? 'refines' : e.type]
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    p.setAttribute('fill', 'none'); p.setAttribute('stroke', s.stroke); p.setAttribute('stroke-width', s.w)
+    if (s.dash) { p.setAttribute('stroke-dasharray', s.dash); p.setAttribute('stroke-linecap', 'round') }
+    if (s.arrow) p.setAttribute('marker-end', 'url(#arr)')
+    p.dataset.col = e.col || ''
+    eg.appendChild(p)
+    return { e, p }
+  })
+}
+function drawEdges(alpha) {
+  const g = k => live.get(k)?.cur
+  for (const { e, p } of edgeEls) {
+    let d = ''
+    if (e.type === 'refines-v') {
+      const a = g(e.from), b = g(e.to); if (!a || !b) continue
+      d = `M${a.x},${a.y - a.h / 2} V${b.y + b.h / 2}`
+    } else if (e.type === 'refines-bus' || e.type === 'refines-down') {
+      const a = g(e.from), b = g(e.to); if (!a || !b) continue
+      const ft = live.get(current.items.find(i => i.role === 'focus').key).cur
+      // The bus sits between the parent and the row, so it follows the focus as it moves.
+      const bus = e.type === 'refines-bus' ? ft.y - ft.h / 2 - 17 : ft.y + ft.h / 2 + 26
+      if (e.type === 'refines-bus') d = `M${a.x},${a.y + a.h / 2} V${bus} H${b.x} V${b.y - b.h / 2}`
+      else d = `M${a.x},${a.y + a.h / 2} V${bus} H${b.x} V${b.y - b.h / 2}`
+    } else {
+      const c = g(e.col), f = g(e.focus); if (!c || !f) continue
+      const fx = e.side === 'left' ? f.x - f.w / 2 : f.x + f.w / 2
+      const fy = f.y - f.h / 2 + f.h * e.port
+      const cxp = e.side === 'left' ? c.x + c.w / 2 : c.x - c.w / 2
+      // depends_on arrows point at what is depended on: out-edges end at the column box,
+      // in-edges end at the focus. The other types have no arrow, so direction does not matter.
+      const towardsCol = e.type === 'dep-out'
+      const [x1, y1, x2, y2] = towardsCol ? [fx, fy, cxp, c.y] : [cxp, c.y, fx, fy]
+      const dx = (x2 - x1) * 0.5
+      d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
+    }
+    p.setAttribute('d', d)
+    p.style.opacity = alpha * (p.classList.contains('hl') ? 1 : 0.85)
+  }
+}
+function highlight(key, on) {
+  for (const { e, p } of edgeEls) {
+    if (!e.col) continue
+    const hit = e.col === key
+    p.classList.toggle('hl', on && hit)
+    p.style.opacity = on ? (hit ? 1 : 0.15) : 0.85
+    if (on && hit) p.setAttribute('stroke-width', (+p.getAttribute('stroke-width')) + 1)
+    else p.setAttribute('stroke-width', STYLE[e.type].w)
+  }
+}
+
+/* ---------- "+N more" popover ---------- */
+let pop = null
+function openPop(it, el) {
+  closePop()
+  pop = document.createElement('div'); pop.className = 'pop'
+  pop.innerHTML = it.more.map(id =>
+    `<button data-id="${esc(id)}"><i class="dot ${classOf(id).split(' ')[0]}"></i><span>${esc(titleOf(id))}</span></button>`).join('')
+  document.body.appendChild(pop)
+  const r = el.getBoundingClientRect()
+  const x = Math.min(innerWidth - 350, Math.max(8, r.left + r.width / 2 - 170))
+  const y = r.bottom + 6 + 300 > innerHeight ? Math.max(8, r.top - 6 - pop.offsetHeight) : r.bottom + 6
+  pop.style.left = x + 'px'; pop.style.top = y + 'px'
+  pop.onclick = ev => { const b = ev.target.closest('button'); if (b) location.hash = '#' + encodeURIComponent(b.dataset.id) }
+}
+function closePop() { pop?.remove(); pop = null }
+document.addEventListener('click', ev => { if (pop && !pop.contains(ev.target)) closePop() })
+
+/* ---------- Search ---------- */
+const search = document.getElementById('search'), results = document.getElementById('results')
+let hits = [], sel = 0
+function runSearch() {
+  const q = search.value.trim().toLowerCase().replace(/^#/, '')
+  if (!q) { results.style.display = 'none'; hits = []; return }
+  const score = n => {
+    const id = n.id.toLowerCase(), t = (n.title || n.text || '').toLowerCase()
+    if (id === q) return 0
+    if (id.startsWith(q)) return 1
+    if (id.includes(q)) return 2
+    if (t.includes(q)) return 3
+    return 9
+  }
+  hits = D.nodes.map(n => [score(n), n]).filter(([s]) => s < 9)
+    .sort((a, b) => a[0] - b[0] || (a[1].kind === 'card' ? 0 : 1) - (b[1].kind === 'card' ? 0 : 1) || a[1].id.length - b[1].id.length)
+    .slice(0, 14).map(([, n]) => n.id)
+  sel = 0; drawResults()
+}
+function drawResults() {
+  results.style.display = hits.length ? 'block' : 'none'
+  results.innerHTML = hits.map((id, i) =>
+    `<button class="${i === sel ? 'sel' : ''}" data-id="${esc(id)}"><i class="dot ${classOf(id).split(' ')[0]}"></i><code>#${esc(id)}</code><span>${esc(titleOf(id))}</span></button>`).join('')
+}
+function pick(id) { search.value = ''; results.style.display = 'none'; search.blur(); location.hash = '#' + encodeURIComponent(id) }
+search.addEventListener('input', runSearch)
+search.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowDown') { sel = Math.min(hits.length - 1, sel + 1); drawResults(); ev.preventDefault() }
+  else if (ev.key === 'ArrowUp') { sel = Math.max(0, sel - 1); drawResults(); ev.preventDefault() }
+  else if (ev.key === 'Enter' && hits[sel]) pick(hits[sel])
+  else if (ev.key === 'Escape') { search.value = ''; runSearch(); search.blur() }
+})
+results.addEventListener('mousedown', ev => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); pick(b.dataset.id) } })
+search.addEventListener('blur', () => setTimeout(() => (results.style.display = 'none'), 100))
+document.addEventListener('keydown', ev => { if (ev.key === '/' && document.activeElement !== search) { search.focus(); ev.preventDefault() } })
+
+/* ---------- Boot ---------- */
+const fromHash = () => decodeURIComponent(location.hash.slice(1))
+addEventListener('hashchange', () => setFocus(fromHash()))
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => setFocus(focusId, true), 60) })
+setFocus(N.has(fromHash()) ? fromHash() : 'ui-graph3d', true)
+</script>
+</body>
+</html>

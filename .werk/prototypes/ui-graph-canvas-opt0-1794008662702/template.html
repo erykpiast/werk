@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — canvas: whole refines tree, top-down</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --src:#a371f7; --opt:#ff9e64; --dep:#e3b341; --rdep:#39c5cf;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+#view{position:absolute;inset:0;overflow:hidden;cursor:grab;
+  background-image:radial-gradient(circle,#1a212c 1px,transparent 1px);background-size:24px 24px}
+#view.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#world.anim{transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+#edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+
+/* A box shows the title only. The left edge carries the status, the background carries
+   stale and postponed, as in the map view. */
+.box{position:absolute;border:1px solid var(--line);border-left:3px solid var(--line2);
+  border-radius:6px;background:var(--panel);padding:4px 7px;cursor:pointer;
+  display:flex;align-items:center;overflow:hidden;font-size:11px;line-height:1.25}
+.box:hover{border-color:var(--line2);background:var(--panel2)}
+.box .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  word-break:break-word}
+.box.decided{border-left-color:var(--decided)}
+.box.open{border-left-color:var(--open)}
+.box.proto{border-left-color:var(--proto)}
+.box.option{border-left-color:var(--opt)}
+.box.is-stale{background:#1c1114;border-color:#5d2320}
+.box.is-postponed{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
+.box.is-ghost{border-color:#3b82f6;border-style:dashed;border-left-style:solid}
+.box.focus{z-index:3;font-weight:600;cursor:default;
+  box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--proto),0 6px 24px rgba(0,0,0,.6)}
+.box.out{border-color:color-mix(in srgb,var(--dep) 70%,transparent)}
+.box.in{border-color:color-mix(in srgb,var(--rdep) 70%,transparent)}
+.box.out.in{border-color:#c9d1d9}
+#world.has-focus .box:not(.focus):not(.out):not(.in){opacity:.55}
+#world.has-focus .box:not(.focus):not(.out):not(.in):hover{opacity:1}
+
+/* The options of the focused card sit in a panel on its right. */
+#opts{position:absolute;z-index:4;display:flex;flex-direction:column;gap:5px;padding:6px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px dashed #6b4a33;border-radius:8px}
+#opts .h{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--opt);font-weight:600;padding:0 2px}
+#opts .box{position:relative;opacity:1 !important;cursor:default}
+#opts .box.rejected .t{color:var(--dim)}
+
+/* Chrome */
+#bar{position:absolute;left:12px;top:10px;display:flex;gap:10px;align-items:center;z-index:10}
+.seg{display:flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button{background:none;border:0;color:var(--dim);font:inherit;padding:6px 12px;cursor:pointer}
+.seg button.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--proto)}
+#crumb{color:var(--faint);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;z-index:10;
+  border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+#zoom button{background:none;border:0;color:var(--ink);font:16px/1 inherit;width:34px;height:32px;cursor:pointer}
+#zoom button:hover{background:var(--panel2)}
+#zoom span{font-size:10px;color:var(--faint);text-align:center;padding:3px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#legend{position:absolute;right:12px;top:12px;display:flex;gap:14px;color:var(--faint);font-size:11px;
+  align-items:center;z-index:10;background:color-mix(in srgb,var(--bg) 80%,transparent);padding:4px 8px;border-radius:6px}
+#legend svg{vertical-align:middle;margin-right:4px}
+#stub{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--faint);z-index:9;background:var(--bg)}
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="world">
+    <svg id="edges">
+      <defs>
+        <marker id="aOut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#e3b341"/></marker>
+        <marker id="aIn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#39c5cf"/></marker>
+      </defs>
+      <g id="tree"></g><g id="links"></g>
+    </svg>
+    <div id="boxes"></div>
+    <div id="opts" hidden></div>
+  </div>
+</div>
+<div id="stub">The tree view is not part of this prototype.</div>
+<div id="bar">
+  <div class="seg"><button id="bTree">Tree</button><button id="bCanvas" class="on">Canvas</button></div>
+  <span id="crumb"></span>
+</div>
+<div id="legend">
+  <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#2a3240" stroke-width="1.5"/></svg>refines</span>
+  <span><svg width="28" height="8"><line x1="0" y1="4" x2="21" y2="4" stroke="#e3b341" stroke-width="2" marker-end="url(#aOut)"/></svg>focused depends on</span>
+  <span><svg width="28" height="8"><line x1="0" y1="4" x2="21" y2="4" stroke="#39c5cf" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#aIn)"/></svg>depends on focused</span>
+</div>
+<div id="zoom"><button id="zin" title="Zoom in">+</button><span id="zl">100%</span><button id="zout" title="Zoom out">−</button><button id="zfit" title="Recentre on the focused card" style="font-size:13px">⌖</button></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent)
+const N = new Map(D.nodes.map(n => [n.id, n]))
+const STALE = new Set(D.stale || [])
+const POSTPONED = new Set([...(D.postponed || []), ...(D.postponedOrigins || [])])
+const EDGES = [...D.edges, ...(D.ghostEdges || [])].filter(e => N.has(e.from) && N.has(e.to))
+const isCard = id => N.get(id).kind === 'card'
+
+const parentOf = new Map(), childrenOf = new Map(), depOut = new Map(), depIn = new Map(), optsOf = new Map()
+const push = (m, k, v) => { const a = m.get(k); if (a) { if (!a.includes(v)) a.push(v) } else m.set(k, [v]) }
+for (const e of EDGES) {
+  if (e.type === 'refines' && isCard(e.from) && isCard(e.to)) {
+    if (!parentOf.has(e.from)) { parentOf.set(e.from, e.to); push(childrenOf, e.to, e.from) }
+  } else if (e.type === 'depends_on' && isCard(e.from) && isCard(e.to)) {
+    push(depOut, e.from, e.to); push(depIn, e.to, e.from)
+  } else if (e.type === 'alternative_to' && N.get(e.from).kind === 'option') {
+    push(optsOf, e.to, e.from)
+  }
+}
+const kids = id => childrenOf.get(id) || []
+const CARDS = D.nodes.filter(n => n.kind === 'card').map(n => n.id)
+// Roots: the structural roots first, then any card with no parent.
+const ORDER = ['what', 'how']
+const roots = CARDS.filter(id => !parentOf.has(id))
+  .sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99))
+
+// ---- Layout: a top-down tree with every branch open. A parent sits over its children.
+// The leaf children of one card stack in columns of up to STACK rows under it, so a card
+// with twenty leaves takes three slots, not twenty. A child with its own children takes
+// its own subtree's width beside them.
+const BW = 150, BH = 38, GX = 10, GY = 54, GR = 8, STACK = 7, ROOT_GAP = 60
+const pos = new Map(), stacked = new Set()
+let cursor = 0
+function place(id, y) {
+  const ch = kids(id)
+  pos.set(id, { x: 0, y })
+  if (!ch.length) { const x = cursor; cursor += BW + GX; pos.get(id).x = x; return x }
+  const leaves = ch.filter(c => !kids(c).length), branches = ch.filter(c => kids(c).length)
+  const cy = y + BH + GY
+  const xs = []
+  if (leaves.length > 1) {
+    leaves.forEach((c, i) => {
+      if (i % STACK === 0 && i) cursor += BW + GX
+      pos.set(c, { x: cursor, y: cy + (i % STACK) * (BH + GR) }); stacked.add(c)
+    })
+    xs.push(cursor - (Math.ceil(leaves.length / STACK) - 1) * (BW + GX), cursor)
+    cursor += BW + GX
+  } else if (leaves.length) xs.push(place(leaves[0], cy))
+  for (const c of branches) xs.push(place(c, cy))
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2
+  pos.get(id).x = x
+  return x
+}
+for (const r of roots) { place(r, 0); cursor += ROOT_GAP }
+const W = cursor, H = Math.max(...[...pos.values()].map(p => p.y)) + BH
+const center = id => { const p = pos.get(id); return { x: p.x + BW / 2, y: p.y + BH / 2 } }
+
+function classOf(id) {
+  const n = N.get(id)
+  const parts = [n.kind === 'card' ? n.status ?? 'open' : n.kind]
+  if (STALE.has(id)) parts.push('is-stale')
+  else if (POSTPONED.has(id)) parts.push('is-postponed')
+  if (n.proposed) parts.push('is-ghost')
+  return parts.join(' ')
+}
+const titleOf = id => { const n = N.get(id); return n.title || n.text || id }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+// ---- Draw every card once, and the refines tree under them.
+const world = document.getElementById('world'), view = document.getElementById('view')
+const svg = document.getElementById('edges')
+svg.setAttribute('width', W); svg.setAttribute('height', H)
+const boxEl = new Map()
+const boxes = document.getElementById('boxes')
+for (const id of CARDS) {
+  const p = pos.get(id), el = document.createElement('div')
+  el.className = 'box ' + classOf(id)
+  el.style.cssText = `left:${p.x}px;top:${p.y}px;width:${BW}px;height:${BH}px`
+  el.innerHTML = `<span class="t">${esc(titleOf(id))}</span>`
+  el.title = '#' + id
+  el.dataset.id = id
+  boxes.appendChild(el); boxEl.set(id, el)
+}
+let tp = ''
+for (const [c, p] of parentOf) {
+  const a = pos.get(p), b = pos.get(c), x1 = a.x + BW / 2, y1 = a.y + BH, x2 = b.x + BW / 2, y2 = b.y, ym = y1 + GY / 2
+  // A stacked leaf hangs off a spine in the gap on its left.
+  tp += stacked.has(c) ? `M${x1},${y1}V${ym}H${b.x - GX / 2}V${b.y + BH / 2}H${b.x}` : `M${x1},${y1}V${ym}H${x2}V${y2}`
+}
+document.getElementById('tree').innerHTML = `<path d="${tp}" fill="none" stroke="#2a3240" stroke-width="1.2"/>`
+
+// ---- Focus: dependency lines in two styles, options beside the focused card.
+let focus = null
+function linkPath(from, to) {
+  // A curve that leaves the bottom or top of a box, by which way the other box lies.
+  const a = center(from), b = center(to)
+  const down = b.y > a.y + 1, same = Math.abs(b.y - a.y) < 1
+  const y1 = same ? a.y + BH / 2 : down ? a.y + BH / 2 : a.y - BH / 2
+  const y2 = same ? b.y + BH / 2 + 2 : down ? b.y - BH / 2 - 2 : b.y + BH / 2 + 2
+  const k = same ? Math.min(220, 40 + Math.abs(b.x - a.x) / 6) : Math.max(50, Math.abs(y2 - y1) / 2)
+  const c1 = same ? y1 + k : y1 + (down ? k : -k), c2 = same ? y2 + k : y2 + (down ? -k : k)
+  return `M${a.x},${y1}C${a.x},${c1} ${b.x},${c2} ${b.x},${y2}`
+}
+function setFocus(id, animate = true) {
+  if (!pos.has(id)) return
+  if (focus) for (const x of [focus, ...(depOut.get(focus) || []), ...(depIn.get(focus) || [])]) boxEl.get(x)?.classList.remove('focus', 'out', 'in')
+  focus = id
+  world.classList.add('has-focus')
+  boxEl.get(id).classList.add('focus')
+  const outs = depOut.get(id) || [], ins = depIn.get(id) || []
+  let g = ''
+  for (const t of outs) { boxEl.get(t).classList.add('out'); g += `<path d="${linkPath(id, t)}" fill="none" stroke="#e3b341" stroke-width="2" marker-end="url(#aOut)"/>` }
+  for (const s of ins) { boxEl.get(s).classList.add('in'); g += `<path d="${linkPath(s, id)}" fill="none" stroke="#39c5cf" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#aIn)"/>` }
+  document.getElementById('links').innerHTML = g
+  drawOptions(id)
+  document.getElementById('crumb').textContent = `#${id} · depends on ${outs.length} · depended on by ${ins.length} · ${(optsOf.get(id) || []).length} options`
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+  pan = { x: 0, y: 0 }
+  apply(animate)
+}
+function drawOptions(id) {
+  const box = document.getElementById('opts'), opts = optsOf.get(id) || []
+  if (!opts.length) { box.hidden = true; return }
+  const p = pos.get(id)
+  box.hidden = false
+  box.style.left = (p.x + BW + 14) + 'px'
+  box.style.top = (p.y - 6) + 'px'
+  box.innerHTML = `<div class="h">Options of #${esc(id)}</div>` + opts.map(o => {
+    const n = N.get(o)
+    return `<div class="box option${n.why_not ? ' rejected' : ''}" style="width:${BW + 30}px;min-height:${BH}px" title="${esc(n.why_not ? 'why not: ' + n.why_not : '')}"><span class="t">${esc(titleOf(o))}</span></div>`
+  }).join('')
+}
+
+// ---- View transform. The focused card sits at the viewport centre; a drag adds a pan offset.
+let scale = 1, pan = { x: 0, y: 0 }
+function apply(animate) {
+  world.classList.toggle('anim', !!animate)
+  const c = center(focus), vw = view.clientWidth, vh = view.clientHeight
+  const tx = vw / 2 - c.x * scale + pan.x, ty = vh / 2 - c.y * scale + pan.y
+  world.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`
+  document.getElementById('zl').textContent = Math.round(scale * 100) + '%'
+}
+function zoomTo(s, animate) {
+  const ns = Math.min(2.5, Math.max(0.02, s))
+  // Keep the focused card where it is on screen: scale the pan offset with the zoom.
+  pan = { x: pan.x * ns / scale, y: pan.y * ns / scale }
+  scale = ns; apply(animate)
+}
+document.getElementById('zin').onclick = () => zoomTo(scale * 1.4, true)
+document.getElementById('zout').onclick = () => zoomTo(scale / 1.4, true)
+document.getElementById('zfit').onclick = () => { pan = { x: 0, y: 0 }; apply(true) }
+view.addEventListener('wheel', e => { e.preventDefault(); zoomTo(scale * Math.exp(-e.deltaY * 0.0015), false) }, { passive: false })
+
+let drag = null
+view.addEventListener('pointerdown', e => {
+  if (e.target.closest('#opts')) return
+  drag = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false, id: e.target.closest('.box')?.dataset.id }
+  view.setPointerCapture(e.pointerId)
+})
+view.addEventListener('pointermove', e => {
+  if (!drag) return
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true; view.classList.add('drag')
+  pan = { x: drag.px + dx, y: drag.py + dy }; apply(false)
+})
+view.addEventListener('pointerup', () => {
+  if (drag && !drag.moved && drag.id && drag.id !== focus) setFocus(drag.id)
+  drag = null; view.classList.remove('drag')
+})
+window.addEventListener('resize', () => apply(false))
+window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id && id !== focus) setFocus(id) })
+
+// ---- Tree / Canvas toggle. The tree is a stub in this prototype.
+const bT = document.getElementById('bTree'), bC = document.getElementById('bCanvas'), stub = document.getElementById('stub')
+bT.onclick = () => { bT.classList.add('on'); bC.classList.remove('on'); stub.style.display = 'flex' }
+bC.onclick = () => { bC.classList.add('on'); bT.classList.remove('on'); stub.style.display = 'none' }
+
+window.__canvas = { W, H, center, zoomTo, setFocus, get scale() { return scale } }
+setFocus(N.has(location.hash.slice(1)) ? location.hash.slice(1) : 'map-links', false)
+</script>
+</body>
+</html>

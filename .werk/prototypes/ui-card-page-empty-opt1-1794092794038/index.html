@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>werk</title>
+    <style>
+      /* The colour roles, copied from werk v0's theme.css. */
+      :root {
+        color-scheme: light dark;
+        --surface: #ffffff;
+        --surface-sunken: #f7f7f8;
+        --hover: #f0f0f2;
+        --fg: #171717;
+        --muted: #737373;
+        --border: #e4e4e7;
+        --accent: #171717;
+        --accent-fg: #fafafa;
+        --ring: #a3a3a3;
+        --status-open: #d97706;
+        --status-decided: #16a34a;
+        --mark-proposed: #2563eb;
+        --pie-blue: #3b82f6;
+        --pie-track: #e5e5e5;
+        --pulse: #16a34a;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #0f0f10;
+          --surface-sunken: #161618;
+          --hover: #222225;
+          --fg: #ededee;
+          --muted: #9a9aa2;
+          --border: #2c2c30;
+          --accent: #ededee;
+          --accent-fg: #0f0f10;
+          --ring: #5a5a62;
+          --status-open: #f59e0b;
+          --status-decided: #4ade80;
+          --mark-proposed: #60a5fa;
+          --pie-blue: #60a5fa;
+          --pie-track: #2c2c30;
+          --pulse: #4ade80;
+        }
+      }
+
+      *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+      html, body { height: 100%; }
+      body {
+        font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+        background: var(--surface);
+        color: var(--fg);
+        font-size: 13px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, textarea, input { font: inherit; color: inherit; background: none; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+      .screen { display: flex; height: 100vh; }
+      .left { flex: 1; overflow-y: auto; min-width: 480px; }
+      .left > header { position: sticky; top: 0; z-index: 10; border-bottom-width: 1px; background: var(--surface); }
+      .row-scope { display: flex; align-items: center; padding: 0 16px; }
+      .crumbs { display: flex; height: 40px; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+      .crumbs a { color: var(--muted); text-decoration: none; }
+      .crumbs strong { font-weight: 600; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
+      .row-controls { display: flex; min-height: 40px; align-items: center; gap: 4px 16px; padding: 4px 16px; }
+      .counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+      .counts span { display: flex; align-items: center; gap: 4px; }
+      .dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; }
+      .dot.sm { width: 8px; height: 8px; }
+      .bg-open { background: var(--status-open); }
+      .search { margin-left: auto; flex: 1; flex-basis: 160px; max-width: 288px; min-width: 0; }
+      .search input {
+        height: 28px; width: 100%; border-width: 1px; border-radius: 6px; padding: 4px 8px;
+        background: var(--surface); outline: none;
+      }
+      .search input::placeholder { color: var(--muted); }
+
+      main.view { padding: 16px; overflow-wrap: anywhere; }
+      .hero { position: relative; display: block; border-width: 1px; border-radius: 6px; padding: 12px 14px; margin-bottom: 16px; }
+      .hero .actions { position: absolute; top: 8px; right: 8px; }
+      .ghost-btn {
+        display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px;
+        border-radius: 6px; font-weight: 500; cursor: pointer;
+      }
+      .ghost-btn:hover { background: var(--hover); }
+      .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+      .tag { display: inline-block; border-width: 1px; border-radius: 9999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+      .who { color: var(--muted); font-size: 12px; }
+      .hero h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; line-height: 1.4; }
+      .hero h1 svg { margin-top: 5px; flex-shrink: 0; color: var(--status-open); }
+      .hero .why { margin-top: 4px; }
+      .bar { margin: 8px 0 4px; height: 6px; border-radius: 9999px; overflow: hidden; background: var(--surface-sunken); display: flex; }
+      .bar span { height: 100%; }
+      .count-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+      .count-line span { display: inline-flex; align-items: center; gap: 4px; }
+
+      /* The option under test: a centred empty panel with a starter action. */
+      .empty {
+        display: flex; flex-direction: column; align-items: center; text-align: center;
+        max-width: 30rem; margin: 48px auto 0; padding: 28px 24px;
+        border: 1px dashed var(--border); border-radius: 6px;
+      }
+      .empty .glyph {
+        display: flex; align-items: center; justify-content: center;
+        width: 36px; height: 36px; border-radius: 9999px; margin-bottom: 12px;
+        background: var(--surface-sunken); color: var(--muted);
+      }
+      .empty h2 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+      .empty p { color: var(--muted); max-width: 26rem; text-wrap: balance; margin-bottom: 16px; }
+      .btn {
+        display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 4px 12px;
+        border-radius: 6px; font-weight: 500; white-space: nowrap; cursor: pointer;
+        background: var(--accent); color: var(--accent-fg); outline: none;
+      }
+      .btn:hover { opacity: 0.9; }
+      .btn:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+      .empty .hint { margin: 10px 0 0; font-size: 12px; }
+
+      aside.chat { width: 384px; min-width: 320px; border-left-width: 1px; display: flex; flex-direction: column; height: 100%; }
+      .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+      .chat-log p { font-size: 14px; color: var(--muted); }
+      .chat-header {
+        display: flex; height: 36px; align-items: center; gap: 8px; border-top-width: 1px; padding: 0 12px; font-size: 12px; flex-shrink: 0;
+      }
+      .chat-header .state { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .chat-header .pulse { display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+      .chat-header .pulse span { width: 8px; height: 8px; border-radius: 9999px; background: var(--border); }
+      .pie { width: 16px; height: 16px; border-radius: 9999px; background: conic-gradient(var(--pie-blue) 0 8%, var(--pie-track) 8% 100%); }
+      .picker {
+        display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+        border-width: 1px; border-radius: 6px; font-size: 12px; white-space: nowrap;
+      }
+      .picker svg { color: var(--muted); }
+      textarea.composer {
+        width: 100%; flex-shrink: 0; resize: none; border-top-width: 1px; padding: 12px;
+        font-size: 14px; outline: none; background: var(--surface); color: var(--fg);
+      }
+      textarea.composer::placeholder { color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <div class="screen">
+      <section class="left" data-pane="left">
+        <header>
+          <div class="row-scope">
+            <nav class="crumbs" aria-label="Scope">
+              <a href="#">Home</a>
+              <span style="color: var(--muted)">/</span>
+              <strong aria-current="page">werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+            </nav>
+          </div>
+          <div class="row-controls">
+            <div class="counts">
+              <span title="1 card"><b>1</b></span>
+              <span title="1 open"><i class="dot bg-open"></i>1</span>
+            </div>
+            <div class="search"><input type="search" placeholder="Search by id or words" aria-label="Search the map" /></div>
+          </div>
+        </header>
+
+        <main class="view" data-view="card" data-card="v0">
+          <header class="hero" data-part="hero">
+            <div class="actions"><button class="ghost-btn" aria-label="Remove">✕</button></div>
+            <div class="tags">
+              <button class="tag mono" title="Copy v0">v0</button>
+              <span class="tag">card</span>
+              <span class="tag">open</span>
+              <span class="who">you</span>
+            </div>
+            <h1>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-label="open"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+              <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+            </h1>
+            <div class="why" data-part="why">
+              A rebuild from an empty folder tests whether the pipeline can turn decided cards into
+              working code. A smaller scope keeps each build short enough to read in full.
+            </div>
+            <div data-part="counts">
+              <div class="bar"><span class="bg-open" style="width: 100%"></span></div>
+              <p class="count-line">
+                <span>this card and everything below it</span>
+                <span>1 card</span>
+                <span><i class="dot sm bg-open"></i>1 open</span>
+              </p>
+            </div>
+          </header>
+
+          <section class="empty" data-part="empty-children" aria-labelledby="empty-title">
+            <div class="glyph" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+            </div>
+            <h2 id="empty-title">Nothing is under this card yet</h2>
+            <p>
+              A new map starts empty on purpose. Ask the agent in the chat to propose the first
+              decisions, then accept the ones you agree with.
+            </p>
+            <button type="button" class="btn" id="starter">Propose the first decisions under this card</button>
+          </section>
+        </main>
+      </section>
+
+      <aside class="chat" data-pane="right" aria-label="Chat">
+        <div class="chat-log" data-part="chat-log">
+          <p data-part="chat-empty">
+            No messages yet. A message goes to the agent, which reads the map and can change it in
+            this conversation.
+          </p>
+        </div>
+        <div class="chat-header" data-row="chat-header">
+          <div class="state">
+            <span class="pulse"><span></span></span>
+            <span>idle</span>
+          </div>
+          <span class="pie" aria-label="Context 8% full"></span>
+          <span class="picker">Opus<svg viewBox="0 0 16 16" width="10" height="10"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg></span>
+          <span class="picker">high<svg viewBox="0 0 16 16" width="10" height="10"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg></span>
+        </div>
+        <textarea class="composer" id="composer" rows="3" aria-label="Message" placeholder="Write to the agent"></textarea>
+      </aside>
+    </div>
+    <script>
+      // The starter puts a message into the composer. It does not send it.
+      document.getElementById("starter").addEventListener("click", () => {
+        const box = document.getElementById("composer");
+        box.value = "Propose the first decisions under #v0.";
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      });
+    </script>
+  </body>
+</html>

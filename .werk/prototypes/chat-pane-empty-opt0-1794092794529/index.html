@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>werk</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717;
+  --muted: #737373; --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-proposed: #2563eb; --mark-unchallenged: #ca8a04; --mark-postponed: #6b7280;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee;
+    --muted: #9a9aa2; --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-proposed: #60a5fa; --mark-unchallenged: #facc15; --mark-postponed: #9ca3af;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  background: var(--surface); color: var(--fg);
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: inherit; text-decoration: none; }
+.muted { color: var(--muted); }
+.xs { font-size: 12px; line-height: 16px; }
+.sm { font-size: 14px; line-height: 20px; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.left header { position: sticky; top: 0; border-bottom-width: 1px; background: var(--surface); }
+.row-scope { display: flex; align-items: center; padding: 0 16px; }
+.crumbs { display: flex; height: 40px; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
+.crumbs strong { font-weight: 600; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
+.row-controls { display: flex; min-height: 40px; align-items: center; gap: 16px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; }
+.search { margin-left: auto; flex: 1 1 160px; max-width: 288px; }
+.input { height: 28px; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  padding: 4px 8px; font: inherit; font-size: 13px; color: var(--fg); }
+.input::placeholder { color: var(--muted); }
+
+.view { padding: 16px; overflow-wrap: anywhere; }
+.view h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.view .parent a { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; background: none; color: var(--fg); }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.btn-ghost { height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font: inherit; font-size: 12px; }
+.hero h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; line-height: 28px; font-weight: 600; }
+.hero h1 svg { margin-top: 7px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.bar { display: flex; height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-sunken); margin: 8px 0 4px; }
+.countline { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.countline span { display: inline-flex; align-items: center; gap: 4px; }
+.countline .dot, .countline .ring { width: 8px; height: 8px; }
+.countline .ring { border-width: 1.5px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+
+.right { width: 384px; flex-shrink: 0; border-left-width: 1px; }
+.chat { display: flex; height: 100%; flex-direction: column; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; align-items: center; justify-content: center; }
+.chat-empty { max-width: 18rem; text-align: center; }
+.chat-empty .ref { color: var(--fg); font-weight: 500; }
+.chat-header { display: flex; height: 36px; align-items: center; gap: 8px; border-top-width: 1px; padding: 0 12px; }
+.pulse { display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex-shrink: 0; }
+.pulse .dot { width: 8px; height: 8px; background: var(--border); }
+.state { flex: 1; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 3%, var(--pie-track) 3% 100%); flex-shrink: 0; }
+.picker { display: flex; height: 24px; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); white-space: nowrap; }
+.picker i { font-style: normal; color: var(--muted); }
+.composer { display: block; width: 100%; resize: none; border-top-width: 1px; background: var(--surface); padding: 12px; font: inherit; font-size: 14px; line-height: 20px; color: var(--fg); outline: none; }
+.composer::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-decided" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-open" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-proto" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
+</svg>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header>
+      <div class="row-scope">
+        <nav class="crumbs sm" aria-label="Scope">
+          <a class="muted" href="#">Home</a><span class="muted">/</span>
+          <strong aria-current="page">werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+        </nav>
+      </div>
+      <div class="row-controls">
+        <div class="counts xs">
+          <span style="font-weight:600">48</span>
+          <span><span class="dot" style="background:var(--status-open)"></span>11</span>
+          <span><span class="dot" style="background:var(--status-proto)"></span>3</span>
+          <span><span class="dot" style="background:var(--status-decided)"></span>34</span>
+          <span><span class="ring" style="border-color:var(--mark-unchallenged)"></span>6</span>
+          <span><span class="ring" style="border-color:var(--mark-stale)"></span>2</span>
+        </div>
+        <div class="search"><input class="input" type="search" placeholder="Search by id or words" /></div>
+      </div>
+    </header>
+    <main class="view">
+      <article data-view="card" data-card="v0">
+        <p class="parent sm muted" style="margin-bottom:8px">Up: <a href="#">werk is a design tool that keeps a project's decisions in a map</a></p>
+        <header class="box hero">
+          <div class="actions"><button class="btn-ghost">Reopen</button></div>
+          <div class="tags">
+            <span class="tag mono">v0</span>
+            <span class="tag">card</span>
+            <span class="tag">decided</span>
+            <span class="xs muted">you</span>
+          </div>
+          <h1><svg width="14" height="14" style="color:var(--status-decided);flex-shrink:0"><use href="#i-decided"/></svg><span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span></h1>
+          <div class="why">The prototype grew by hand and carries every experiment it ran. A second build, written only from the decided cards, shows which decisions hold on their own and which only lived in the old code.</div>
+          <div class="body">
+            <p>werk v0 keeps the map, the card page and the chat pane, and drops the rest. Each part enters only when a decided card asks for it. The pipeline plans tickets from the cards, builds them, and checks each ticket against held-out steps before it merges.</p>
+            <p>A gap between v0 and the prototype is a finding about the map, not about v0: either a card is missing, or the prototype does something no card decided.</p>
+          </div>
+          <div style="margin-top:8px">
+            <div class="bar"><span style="width:62%;background:var(--status-decided)"></span><span style="width:8%;background:var(--status-proto)"></span><span style="width:30%;background:var(--status-open)"></span></div>
+            <p class="countline xs muted">
+              <span>this card and everything below it</span><span>26 cards</span>
+              <span><span class="dot" style="background:var(--status-decided)"></span>16 decided</span>
+              <span><span class="dot" style="background:var(--status-proto)"></span>2 proto</span>
+              <span><span class="dot" style="background:var(--status-open)"></span>8 open</span>
+              <span><span class="ring" style="border-color:var(--mark-unchallenged)"></span>3 unchallenged</span>
+            </p>
+          </div>
+        </header>
+        <section>
+          <h2>4 sub-cards</h2>
+          <div class="tiles">
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg width="14" height="14" style="color:var(--status-decided);flex-shrink:0"><use href="#i-decided"/></svg><span>The map pane shows one card as a page</span></span>
+              <span class="muted">A page reads cold: the card, its parent and its children in one place.</span>
+              <span class="tile-meta xs muted"><span class="mono">v0-card-page</span><span>7 below</span><span>2 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg width="14" height="14" style="color:var(--status-open);flex-shrink:0"><use href="#i-open"/></svg><span>The chat pane talks to one agent per project</span></span>
+              <span class="muted">The agent reads the open card and writes its decisions to the map.</span>
+              <span class="tile-meta xs muted"><span class="mono">v0-chat</span><span>9 below</span><span>1 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg width="14" height="14" style="color:var(--status-decided);flex-shrink:0"><use href="#i-decided"/></svg><span>The pipeline builds v0 from tickets</span></span>
+              <span class="muted">Every change to v0 comes from a ticket the plan step wrote from cards.</span>
+              <span class="tile-meta xs muted"><span class="mono">v0-pipeline</span><span>6 below</span><span>3 evidence</span><span>me</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg width="14" height="14" style="color:var(--status-proto);flex-shrink:0"><use href="#i-proto"/></svg><span>Both themes follow the operating system</span></span>
+              <span class="muted">One set of colour roles, with a light and a dark value each.</span>
+              <span class="tile-meta xs muted"><span class="mono">v0-theme</span><span>0 below</span><span>0 evidence</span><span>prototype</span></span>
+            </a>
+          </div>
+        </section>
+      </article>
+    </main>
+  </section>
+  <aside class="right" data-pane="right">
+    <section class="chat" aria-label="Chat">
+      <div class="chat-log" data-part="chat-log">
+        <p class="chat-empty sm muted" data-part="chat-empty">Ask about <span class="ref mono">#v0</span>. The agent reads the card you have open and writes its decisions to the map.</p>
+      </div>
+      <div class="chat-header xs">
+        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0">
+          <span class="pulse"><span class="dot"></span></span>
+          <span class="state">idle</span>
+        </div>
+        <span class="pie" aria-label="Context 3% full"></span>
+        <span class="picker">Sonnet + Opus advisor <i>▾</i></span>
+        <span class="picker">High <i>▾</i></span>
+      </div>
+      <textarea class="composer" rows="3" placeholder="Write to the agent" aria-label="Message"></textarea>
+    </section>
+  </aside>
+</div>
+</body>
+</html>

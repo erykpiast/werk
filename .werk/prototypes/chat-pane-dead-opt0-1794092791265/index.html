@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — the agent stopped</title>
+<style>
+/* The colour roles of werk v0 (client/theme.css). The dark values apply under html.dark. */
+:root {
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717;
+  --muted: #737373; --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+  --code-bg: #171717; --code-fg: #fafafa;
+  --kind-option: #0ea5e9; --kind-source: #14b8a6;
+  color-scheme: light;
+}
+html.dark {
+  --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee;
+  --muted: #9a9aa2; --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+  --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+  --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+  --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15;
+  --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+  --code-bg: #1c1c1f; --code-fg: #ededee;
+  --kind-option: #38bdf8; --kind-source: #2dd4bf;
+  color-scheme: dark;
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  background: var(--surface); color: var(--fg);
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.muted { color: var(--muted); }
+.xs { font-size: 12px; line-height: 16px; }
+.sm { font-size: 14px; line-height: 20px; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 384px; min-width: 320px; border-left: 1px solid var(--border); }
+
+/* Left header: breadcrumbs, then counts and search. */
+header.top { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.crumbs { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
+.controls { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border-width: 2px; }
+.search { margin-left: auto; max-width: 18rem; flex: 1; }
+.search input {
+  height: 28px; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  padding: 4px 8px; font: inherit; font-size: 13px; color: var(--fg); outline: none;
+}
+.search input::placeholder { color: var(--muted); }
+
+/* The card page. */
+main { padding: 16px; overflow-wrap: anywhere; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.up a { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.btn-ghost { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--muted); background: none; display: inline-flex; align-items: center; }
+.hero h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; line-height: 28px; font-weight: 600; margin: 0; }
+.hero h1 svg { margin-top: 7px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.body a, .row a { color: var(--mark-proposed); text-decoration: underline; }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+ul.list { display: grid; gap: 6px; list-style: none; }
+.kill { border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }
+.kill .l1 { display: flex; align-items: center; gap: 8px; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.kill .l2 { margin-top: 2px; color: var(--muted); }
+.kill .l2 b { font-weight: 500; color: var(--fg); margin-right: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; }
+.tile .t { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile .t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .m { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
+ul.links { display: grid; gap: 2px; list-style: none; }
+.row { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 8px; border-radius: 6px; }
+.row .d { flex-basis: 100%; color: var(--muted); }
+
+/* The chat pane. */
+.chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.msg { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; line-height: 20px; }
+.tools { font-size: 12px; color: var(--muted); }
+.tools summary { cursor: pointer; }
+.reply { font-size: 14px; line-height: 20px; }
+.reply p { margin-bottom: 8px; }
+.reply code { font-family: ui-monospace, monospace; font-size: 12px; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.end { font-size: 12px; color: var(--muted); }
+
+/* The option: one red line, the whole error behind a disclosure. */
+.dead { flex-shrink: 0; padding: 4px 12px 6px; font-size: 12px; line-height: 16px; color: var(--mark-stale); overflow-wrap: anywhere; }
+.dead summary { cursor: pointer; margin-top: 2px; width: fit-content; text-decoration: underline; text-underline-offset: 2px; }
+.dead summary::marker { content: ""; }
+.dead summary::before { content: "▸ "; }
+.dead details[open] summary::before { content: "▾ "; }
+.dead pre {
+  margin-top: 4px; max-height: 15rem; overflow: auto; white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 15px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface-sunken);
+  color: var(--fg); padding: 8px;
+}
+.dead .copy { float: right; font-size: 12px; color: var(--muted); background: none; cursor: pointer; }
+
+.chat-header { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; border-top: 1px solid var(--border); padding: 0 12px; font-size: 12px; }
+.exited { border-radius: 4px; background: var(--mark-stale-bg); color: var(--mark-stale); padding: 2px 6px; font-weight: 500; }
+.state { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pulse { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 22%, var(--pie-track) 22% 100%); }
+.picker { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+textarea {
+  width: 100%; flex-shrink: 0; resize: none; border-top: 1px solid var(--border); background: var(--surface);
+  padding: 12px; font: inherit; font-size: 14px; color: var(--fg); outline: none; height: 84px;
+}
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left">
+    <header class="top">
+      <nav class="crumbs">
+        <a class="muted" href="#">Home</a><span class="muted">/</span>
+        <a class="muted" href="#">What werk is</a><span class="muted">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </nav>
+      <div class="controls">
+        <div class="counts">
+          <span style="font-weight:600">23</span>
+          <span><i class="dot" style="background:var(--status-open)"></i>6</span>
+          <span><i class="dot" style="background:var(--status-proto)"></i>2</span>
+          <span><i class="dot" style="background:var(--status-decided)"></i>15</span>
+          <span><i class="ring" style="border-color:var(--mark-unchallenged)"></i>3</span>
+          <span><i class="ring" style="border-color:var(--mark-stale)"></i>1</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words"></div>
+      </div>
+    </header>
+    <main>
+      <p class="up">Up: <a href="#">What werk is</a></p>
+      <header class="box hero">
+        <div class="actions"><button class="btn-ghost">Reopen</button><button class="btn-ghost">✕</button></div>
+        <div class="tags">
+          <span class="tag mono">v0</span><span class="tag">card</span><span class="tag">decided</span><span class="tag">who: you</span>
+        </div>
+        <h1>
+          <svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided);flex-shrink:0"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+        </h1>
+        <div class="why">The first werk grew by hand, so nothing shows that the pipeline can build a product. A second, smaller werk that only the pipeline writes proves it, and every fault it shows goes back into the cards.</div>
+        <div class="body">
+          <p>v0 holds the map, the card page and the chat pane, and nothing else. Every line of it comes from a build ticket that cites the decided cards it carries out. A person reviews each merge but does not edit the code.</p>
+          <p>A fault found in v0 is a follow-up on its ticket, not a hand fix. See <a href="#">#pipeline-build</a> for how a ticket becomes a merge.</p>
+        </div>
+      </header>
+
+      <h2>Kill criteria</h2>
+      <ul class="list">
+        <li class="kill">
+          <div class="l1"><span class="chip">watching</span><span class="chip muted">manual</span><span>A screen of v0 needs a hand edit to work at all.</span></div>
+          <div class="l2"><span><b>Evidence</b>a merged hand commit under client/</span></div>
+        </li>
+        <li class="kill">
+          <div class="l1"><span class="chip">watching</span><span class="chip muted">measure</span><span>Follow-ups of class build outnumber plan by three to one.</span></div>
+          <div class="l2"><span><b>Last read</b>7 build · 11 plan</span></div>
+        </li>
+      </ul>
+
+      <h2>Under this card</h2>
+      <div class="tiles">
+        <a class="box tile" href="#">
+          <span class="t"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>The chat pane talks to one agent per project</span></span>
+          <span class="muted">One long-lived agent keeps the context between turns.</span>
+          <span class="m"><span class="mono">chat</span><span>4 under</span></span>
+        </a>
+        <a class="box tile" href="#">
+          <span class="t"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>The card page reads the map as HTML from the server</span></span>
+          <span class="muted">The server renders every view, so the client stays thin.</span>
+          <span class="m"><span class="mono">ui-card-page</span><span style="color:var(--mark-unchallenged)">unchallenged</span></span>
+        </a>
+        <a class="box tile" href="#">
+          <span class="t"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>A dead agent shows in the chat pane until the next message</span></span>
+          <span class="muted">The person may come back much later and must see what happened.</span>
+          <span class="m"><span class="mono">chat-dead</span><span>3 options</span></span>
+        </a>
+      </div>
+
+      <h2>Depends on</h2>
+      <ul class="links">
+        <li class="row"><span><a href="#"><span class="mono">#pipeline-build</span></a> A build ticket carries out the decided cards it cites</span><span class="d">v0 takes its whole code from tickets of this pipeline.</span></li>
+        <li class="row"><span><a href="#"><span class="mono">#map-log</span></a> The map is one append-only log in the project folder</span><span class="d">v0 reads and writes the same log as werk.</span></li>
+      </ul>
+    </main>
+  </section>
+
+  <aside class="right">
+    <section class="chat" aria-label="Chat">
+      <div class="log">
+        <div class="turn">
+          <p class="msg">Which cards under #v0 still wait on a decision?</p>
+          <details class="tools"><summary>Ran werk search · 2 tool calls</summary></details>
+          <div class="reply">
+            <p>Two cards under <a href="#">#v0</a> are open:</p>
+            <p><a href="#">#ui-card-page</a> has no option weighed against it yet, so it is still unchallenged. <a href="#">#chat-dead</a> is a prototype with three options for how a dead agent shows.</p>
+            <p>Next: compare the options on #chat-dead.</p>
+          </div>
+          <p class="end">4.1s · $0.03</p>
+        </div>
+        <div class="turn">
+          <p class="msg">Open the three options side by side.</p>
+          <details class="tools"><summary>Ran werk prototype · 5 tool calls</summary></details>
+          <div class="reply">
+            <p>The three builds are on <a href="#">#chat-dead</a>, one under each option. Each one shows the same card page with the agent stopped.</p>
+          </div>
+          <p class="end">38.6s · $0.21</p>
+        </div>
+      </div>
+
+      <div class="dead" role="alert">
+        <p>The agent stopped: Claude Code process exited with code 1. Your next message starts a new agent.</p>
+        <details id="err">
+          <summary>Show error</summary>
+          <pre><button class="copy">Copy</button>Error: Claude Code process exited with code 1
+    at ProcessTransport.getProcessExitError (node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs:7124:14)
+    at ChildProcess.exitHandler (node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs:7290:28)
+    at ChildProcess.emit (node:events:519:28)
+    at ChildProcess._handle.onexit (node:internal/child_process:294:12)
+stderr:
+API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+session: 7f3c9a2e-41b8-4d0e-9a55-0c2e7b1d6f80
+at: 2026-11-08T14:32:07.412Z · model: opus · effort: high</pre>
+        </details>
+      </div>
+
+      <div class="chat-header">
+        <span class="exited">agent exited</span>
+        <div class="state"><span class="pulse"><i class="dot" style="width:8px;height:8px;background:var(--border)"></i></span><span>idle</span></div>
+        <span class="pie"></span>
+        <span class="picker">Opus</span>
+        <span class="picker">High</span>
+      </div>
+      <textarea placeholder="Write to the agent"></textarea>
+    </section>
+  </aside>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme") === "dark") document.documentElement.classList.add("dark");
+  if (q.get("open") === "1") document.getElementById("err").open = true;
+</script>
+</body>
+</html>

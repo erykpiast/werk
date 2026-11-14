@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — canvas of the whole map, detail follows zoom</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --src:#a371f7; --opt:#ff9e64; --out:#e3b341; --in:#39c5cf;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+#view{position:absolute;inset:0;cursor:grab;
+  background-image:radial-gradient(circle,#1a2130 1px,transparent 1.2px);background-size:22px 22px}
+#view.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#world svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#tree path{fill:none;stroke:var(--line2);stroke-width:1.2;vector-effect:non-scaling-stroke}
+
+/* One card. Its world size is fixed; what it shows depends on the zoom level class on #world. */
+.c{position:absolute;width:260px;height:170px;cursor:pointer;transition:opacity .25s}
+.c .dv,.c .tv,.c .xv{display:none}
+.lod-dot .c .dv{display:block}
+.lod-title .c .tv{display:flex}
+.lod-detail .c .xv{display:block}
+
+.dv{position:absolute;left:50%;top:50%;--d:min(150px,calc(9px * var(--inv)));width:var(--d);height:var(--d);
+  margin:calc(var(--d) / -2);border-radius:50%;
+  background:var(--sc,var(--line2))}
+.c.is-stale .dv{box-shadow:0 0 0 calc(2px * var(--inv)) var(--stale)}
+.c.is-ghost .dv{background:transparent;border:calc(2px * var(--inv)) solid var(--sc,var(--line2))}
+
+.tv,.xv{position:absolute;inset:0;border:1.5px solid var(--line);border-left:7px solid var(--sc,var(--line2));
+  border-radius:12px;background:var(--panel);overflow:hidden}
+.c:hover .tv,.c:hover .xv{background:var(--panel2);border-color:var(--line2);border-left-color:var(--sc,var(--line2))}
+.tv{align-items:center;padding:14px 18px;font-size:19px;line-height:1.28;font-weight:500}
+.tv span{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.xv{padding:9px 11px;font-size:9.5px;line-height:1.36;
+  -webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.xv h3{margin:0 0 4px;font-size:12.5px;line-height:1.25;font-weight:600}
+.xv .id{font:7.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);margin-bottom:3px}
+.xv .why{color:#c5d0dc;margin:0 0 5px;font-size:10px}
+.xv .body{color:var(--dim);white-space:pre-wrap;word-break:break-word}
+.xv .body pre{margin:3px 0;padding:4px 5px;background:#0b0f15;border-radius:4px;font:7px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b4c0cd;white-space:pre;overflow:hidden}
+.c.decided{--sc:var(--decided)} .c.open{--sc:var(--open)} .c.proto{--sc:var(--proto)}
+.c.is-stale .tv,.c.is-stale .xv{background:#1c1114;border-color:#5d2320}
+.c.is-postponed .tv,.c.is-postponed .xv{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 8px,transparent 8px 18px)}
+.c.is-ghost .tv,.c.is-ghost .xv{border-color:#3b82f6;border-style:dashed;border-left-style:solid}
+
+/* Focus and its links */
+.has-links .c{opacity:.42}
+.has-links .c.f,.has-links .c.lo,.has-links .c.li{opacity:1}
+.c.f{z-index:3;cursor:default}
+.c.f .tv,.c.f .xv{box-shadow:0 0 0 4px var(--bg),0 0 0 9px var(--proto),0 10px 40px rgba(0,0,0,.6)}
+.c.f .dv{--d:min(220px,calc(16px * var(--inv)));box-shadow:0 0 0 calc(3px * var(--inv)) var(--bg),0 0 0 calc(6px * var(--inv)) var(--proto)}
+.lod-detail .c.f{height:auto;min-height:170px}
+.lod-detail .c.f .xv{position:relative;-webkit-mask-image:none;mask-image:none}
+.c.lo .tv,.c.lo .xv{box-shadow:0 0 0 3px var(--out)}
+.c.li .tv,.c.li .xv{box-shadow:0 0 0 3px var(--in)}
+.c.lo .dv{box-shadow:0 0 0 calc(3px * var(--inv)) var(--out)}
+.c.li .dv{box-shadow:0 0 0 calc(3px * var(--inv)) var(--in)}
+#links path{fill:none;stroke-width:2.4;vector-effect:non-scaling-stroke}
+#links .out{stroke:var(--out)}
+#links .in{stroke:var(--in);stroke-dasharray:7 5}
+#links .alt{stroke:var(--opt);stroke-dasharray:3 4;stroke-width:1.6}
+
+/* Options of the focused card, in a column beside it */
+#opts{position:absolute;z-index:4;width:230px;display:flex;flex-direction:column;gap:10px}
+.o{position:relative;border:1.5px solid #5a3b2a;border-left:7px solid var(--opt);border-radius:10px;
+  background:#1d1714;padding:10px 14px;font-size:18px;line-height:1.28;box-shadow:0 6px 24px rgba(0,0,0,.55)}
+.o .k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--opt);margin-bottom:3px;font-weight:600}
+.o .wn{display:none;color:var(--dim);font-size:10px;margin-top:5px}
+.lod-detail .o{font-size:11px}
+.lod-detail .o .k{font-size:7.5px}
+.lod-detail .o .wn{display:block;font-size:9px}
+.lod-dot #opts{gap:min(30px,calc(3px * var(--inv)));width:auto}
+.lod-dot .o{width:min(64px,calc(8px * var(--inv)));height:min(64px,calc(8px * var(--inv)));padding:0;border:0;border-radius:50%;background:var(--opt);box-shadow:none}
+.lod-dot .o>*{display:none}
+
+/* Chrome */
+#bar{position:absolute;left:12px;top:10px;display:flex;gap:10px;align-items:center;z-index:10}
+.seg{display:flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button,.zb button{background:none;border:0;color:var(--dim);font:inherit;font-size:12px;padding:6px 12px;cursor:pointer}
+.seg button.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--proto)}
+#crumb{color:var(--dim);font-size:12px;max-width:620px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);padding:4px 8px;border-radius:6px}
+#crumb code{color:var(--proto);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;margin-right:6px}
+.zb{position:absolute;right:12px;bottom:12px;z-index:10;display:flex;flex-direction:column;align-items:stretch;
+  border:1px solid var(--line2);border-radius:8px;background:var(--panel);overflow:hidden}
+.zb button{font-size:16px;padding:6px 0;width:42px}
+.zb button:hover,.seg button:hover{color:var(--ink);background:var(--panel2)}
+.zb .pct{font:10px ui-monospace,Menlo,monospace;color:var(--faint);text-align:center;padding:3px 0;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.zb .lod{font-size:9px;color:var(--faint);text-align:center;padding:2px 0 4px;letter-spacing:.06em;text-transform:uppercase}
+#legend{position:absolute;right:12px;top:12px;display:flex;gap:14px;color:var(--dim);font-size:11px;
+  align-items:center;z-index:10;background:color-mix(in srgb,var(--bg) 85%,transparent);padding:5px 9px;border-radius:7px}
+#legend svg{vertical-align:middle;margin-right:4px}
+#legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+#treestub{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--faint);
+  font-size:14px;z-index:5;background:var(--bg)}
+body.tree #treestub{display:flex}
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="world">
+    <svg id="tree"></svg>
+    <svg id="links"><defs>
+      <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,1 L10,5 L0,9 z" fill="#e3b341"/></marker>
+      <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,1 L10,5 L0,9 z" fill="#39c5cf"/></marker>
+    </defs><g id="lg"></g></svg>
+    <div id="cards"></div>
+    <div id="opts"></div>
+  </div>
+</div>
+<div id="treestub">Tree view: the existing focus tree (#ui-graph-tree). Stub in this prototype.</div>
+<div id="bar">
+  <div class="seg"><button id="bTree">Tree</button><button id="bCanvas" class="on">Canvas</button></div>
+  <span id="crumb"></span>
+</div>
+<div id="legend">
+  <span><i style="background:var(--decided)"></i>decided</span>
+  <span><i style="background:var(--open)"></i>open</span>
+  <span><i style="background:var(--proto)"></i>prototype</span>
+  <span><i style="background:var(--opt)"></i>option</span>
+  <span><svg width="30" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="#e3b341" stroke-width="2"/><path d="M22,0 L30,4 L22,8z" fill="#e3b341"/></svg>focused card depends on</span>
+  <span><svg width="30" height="8"><line x1="0" y1="4" x2="24" y2="4" stroke="#39c5cf" stroke-width="2" stroke-dasharray="5 3"/><path d="M22,0 L30,4 L22,8z" fill="#39c5cf"/></svg>depends on the focused card</span>
+</div>
+<div class="zb">
+  <button id="zin" title="Zoom in">+</button>
+  <div class="pct" id="pct"></div>
+  <button id="zout" title="Zoom out">−</button>
+  <button id="zctr" title="Centre the focused card" style="font-size:13px">⌖</button>
+  <div class="lod" id="lodname"></div>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent)
+const N = new Map(D.nodes.map(n => [n.id, n]))
+const STALE = new Set(D.stale || [])
+const POSTPONED = new Set([...(D.postponed || []), ...(D.postponedOrigins || [])])
+const EDGES = [...D.edges, ...(D.ghostEdges || [])].filter(e => N.has(e.from) && N.has(e.to))
+const isCard = id => N.get(id)?.kind === 'card'
+
+const parentOf = new Map(), childrenOf = new Map(), dOut = new Map(), dIn = new Map(), alts = new Map()
+const push = (m, k, v) => { const a = m.get(k); if (a) { if (!a.includes(v)) a.push(v) } else m.set(k, [v]) }
+for (const e of EDGES) {
+  if (e.type === 'refines' && isCard(e.from) && isCard(e.to)) {
+    if (!parentOf.has(e.from)) { parentOf.set(e.from, e.to); push(childrenOf, e.to, e.from) }
+  } else if (e.type === 'depends_on' && isCard(e.from) && isCard(e.to)) {
+    push(dOut, e.from, e.to); push(dIn, e.to, e.from)
+  } else if (e.type === 'alternative_to' && N.get(e.from).kind === 'option') push(alts, e.to, e.from)
+}
+const kids = id => childrenOf.get(id) || []
+// Body text: fenced blocks become <pre>, the rest stays plain text.
+const md = s => s.trim().split(/```[a-z]*\n?/).map((p, i) => i % 2 ? `<pre>${esc(p.replace(/\n$/, ''))}</pre>` : esc(p.trim())).join('')
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+// ---- Layout: the whole refines tree, top-down, every branch open.
+// Two rules keep the plane near the screen's shape instead of one very wide row:
+// four or more leaf children stack in columns, and a row of children wider than MAXW
+// wraps onto a next row under the same parent.
+const W = 260, H = 170, GX = 44, GY = 110, LG = 26, ROWS = 6, MAXW = 10000
+const pos = new Map(), lay = new Map()
+function size(id) {
+  const ks = kids(id)
+  const leaves = ks.filter(k => !kids(k).length)
+  const stack = leaves.length >= 4 ? leaves : []
+  const parts = []
+  if (stack.length) {
+    const cols = Math.ceil(stack.length / ROWS), rows = Math.min(ROWS, stack.length)
+    parts.push({ stack, cols, w: cols * W + (cols - 1) * GX, h: rows * (H + LG) - LG })
+  }
+  for (const k of ks) if (!stack.includes(k)) parts.push({ id: k, ...size(k) })
+  const lines = []
+  for (const p of parts) {
+    const ln = lines[lines.length - 1]
+    if (ln && ln.w + GX + p.w <= MAXW) { ln.parts.push(p); ln.w += GX + p.w; ln.h = Math.max(ln.h, p.h) }
+    else lines.push({ parts: [p], w: p.w, h: p.h })
+  }
+  const w = Math.max(W, ...lines.map(l => l.w))
+  const h = H + lines.reduce((s, l) => s + GY + l.h, 0)
+  lay.set(id, { lines, w })
+  return { w, h }
+}
+function place(id, x, y) {
+  const { lines, w } = lay.get(id)
+  pos.set(id, { x: x + w / 2 - W / 2, y })
+  let ly = y + H + GY
+  for (const ln of lines) {
+    let cx = lines.length > 1 ? x : x + (w - ln.w) / 2
+    ln.y = ly; ln.x = cx
+    for (const p of ln.parts) {
+      p.x = cx
+      if (p.stack) p.stack.forEach((k, i) => pos.set(k, { x: cx + Math.floor(i / ROWS) * (W + GX), y: ly + (i % ROWS) * (H + LG) }))
+      else place(p.id, cx, ly)
+      cx += p.w + GX
+    }
+    ly += ln.h + GY
+  }
+}
+const cards = D.nodes.filter(n => n.kind === 'card').map(n => n.id)
+const roots = cards.filter(id => !parentOf.has(id))
+roots.sort((a, b) => kids(b).length - kids(a).length)
+let X = 0
+for (const r of roots) { const { w } = size(r); place(r, X, 0); X += w + GX * 4 }
+let maxX = 0, maxY = 0
+for (const p of pos.values()) { maxX = Math.max(maxX, p.x + W); maxY = Math.max(maxY, p.y + H) }
+
+// ---- Static drawing: refines connectors and one element per card.
+// Each row of children hangs from a bus line. A wrapped row reaches its bus through a
+// trunk in the gap left of the block.
+const treeSvg = document.getElementById('tree')
+treeSvg.setAttribute('width', maxX); treeSvg.setAttribute('height', maxY)
+document.getElementById('links').setAttribute('width', maxX)
+document.getElementById('links').setAttribute('height', maxY)
+let tp = ''
+for (const [id, { lines }] of lay) {
+  const p = pos.get(id), px = p.x + W / 2, py = p.y + H
+  const trunk = lines[0] ? lines[0].x - GX / 2 : 0
+  lines.forEach((ln, li) => {
+    const bus = ln.y - GY / 2
+    if (li === 0) tp += `M${px},${py}V${bus}`
+    else tp += `M${px},${py}V${py + GY / 4}H${trunk}V${bus}`
+    const ends = []
+    for (const part of ln.parts) {
+      if (part.stack) {
+        for (let c = 0; c < part.cols; c++) {
+          const col = part.stack.slice(c * ROWS, c * ROWS + ROWS), first = pos.get(col[0]), last = pos.get(col[col.length - 1])
+          const sx = first.x - GX / 2
+          ends.push(sx); tp += `M${sx},${bus}V${last.y + H / 2}`
+          for (const k of col) tp += `M${sx},${pos.get(k).y + H / 2}H${pos.get(k).x}`
+        }
+      } else {
+        const c = pos.get(part.id); ends.push(c.x + W / 2); tp += `M${c.x + W / 2},${bus}V${c.y}`
+      }
+    }
+    const lo = Math.min(...ends, li ? trunk : px), hi = Math.max(...ends, li ? trunk : px)
+    tp += `M${lo},${bus}H${hi}`
+  })
+}
+treeSvg.innerHTML = `<path d="${tp}"/>`
+
+const cardsEl = document.getElementById('cards'), el = new Map()
+for (const id of cards) {
+  const n = N.get(id), p = pos.get(id)
+  const d = document.createElement('div')
+  d.className = 'c ' + (n.status || 'open') + (STALE.has(id) ? ' is-stale' : POSTPONED.has(id) ? ' is-postponed' : '') + (n.proposed ? ' is-ghost' : '')
+  d.style.left = p.x + 'px'; d.style.top = p.y + 'px'
+  d.dataset.id = id
+  d.innerHTML = `<div class="dv"></div><div class="tv"><span>${esc(n.title)}</span></div>` +
+    `<div class="xv"><div class="id">#${esc(id)}</div><h3>${esc(n.title)}</h3>` +
+    (n.why ? `<p class="why">${esc(n.why)}</p>` : '') + (n.body ? `<div class="body">${md(n.body)}</div>` : '') + `</div>`
+  cardsEl.appendChild(d); el.set(id, d)
+}
+
+// ---- Camera. cam.x/cam.y is the world point at the centre of the viewport.
+const view = document.getElementById('view'), world = document.getElementById('world')
+const cam = { x: 0, y: 0, k: 0.7 }
+const LODS = [[0.42, 'dot', 'dots'], [1.15, 'title', 'titles'], [Infinity, 'detail', 'detail']]
+let lod = ''
+function render() {
+  const vw = view.clientWidth, vh = view.clientHeight
+  world.style.setProperty('--inv', 1 / cam.k)
+  world.style.transform = `translate(${vw / 2 - cam.x * cam.k}px,${vh / 2 - cam.y * cam.k}px) scale(${cam.k})`
+  const [, l, name] = LODS.find(([t]) => cam.k < t)
+  if (l !== lod) { world.classList.remove('lod-' + lod); world.classList.add('lod-' + l); lod = l; drawLinks() }
+  document.getElementById('pct').textContent = Math.round(cam.k * 100) + '%'
+  document.getElementById('lodname').textContent = name
+}
+let anim = 0
+function flyTo(x, y, k, ms = 520) {
+  cancelAnimationFrame(anim)
+  const a = { ...cam }, t0 = performance.now()
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+  const step = now => {
+    const t = Math.min(1, (now - t0) / ms), e = ease(t)
+    cam.x = a.x + (x - a.x) * e; cam.y = a.y + (y - a.y) * e
+    cam.k = Math.exp(Math.log(a.k) + (Math.log(k) - Math.log(a.k)) * e)
+    render(); if (t < 1) anim = requestAnimationFrame(step)
+  }
+  anim = requestAnimationFrame(step)
+}
+const clampK = k => Math.min(3, Math.max(0.03, k))
+function centreOf(id) { const p = pos.get(id), h = el.get(id).offsetHeight || H; return [p.x + W / 2, p.y + Math.min(h, 400) / 2] }
+
+// ---- Focus: ring, depends_on lines both ways, options beside it.
+let focus = null
+function drawLinks() {
+  const g = document.getElementById('lg'), optsEl = document.getElementById('opts')
+  if (!focus) return
+  const fp = pos.get(focus), fh = el.get(focus).offsetHeight || H
+  const fc = [fp.x + W / 2, fp.y + fh / 2]
+  // Endpoint on the edge of a box, towards a point.
+  const edge = (p, h, tx, ty) => {
+    const cx = p.x + W / 2, cy = p.y + h / 2, dx = tx - cx, dy = ty - cy
+    const s = Math.min(Math.abs((W / 2 + 6) / (dx || 1e-6)), Math.abs((h / 2 + 6) / (dy || 1e-6)))
+    return [cx + dx * s, cy + dy * s]
+  }
+  const curve = (a, b) => {
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1]
+    const bend = 0.18
+    return `M${a[0]},${a[1]}Q${mx - dy * bend},${my + dx * bend} ${b[0]},${b[1]}`
+  }
+  let s = ''
+  for (const t of dOut.get(focus) || []) {
+    const p = pos.get(t), tc = [p.x + W / 2, p.y + H / 2]
+    s += `<path class="out" marker-end="url(#ao)" d="${curve(edge(fp, fh, ...tc), edge(p, H, ...fc))}"/>`
+  }
+  for (const f of dIn.get(focus) || []) {
+    const p = pos.get(f), tc = [p.x + W / 2, p.y + H / 2]
+    s += `<path class="in" marker-end="url(#ai)" d="${curve(edge(p, H, ...fc), edge(fp, fh, ...tc))}"/>`
+  }
+  // Options sit in a column to the right of the focused card.
+  const os = alts.get(focus) || []
+  optsEl.style.left = fp.x + W + 34 + 'px'; optsEl.style.top = fp.y + 'px'
+  optsEl.innerHTML = os.map(o => { const n = N.get(o); return `<div class="o"><div class="k">option</div><span>${esc(n.title)}</span>` +
+    (n.why_not ? `<div class="wn">why not: ${esc(n.why_not)}</div>` : '') + `</div>` }).join('')
+  if (os.length) {
+    const y = fp.y + Math.min(fh, H) / 2
+    s += `<path class="alt" d="M${fp.x + W + 6},${y}H${fp.x + W + 32}"/>`
+  }
+  g.innerHTML = s
+}
+function setFocus(id, fly = true) {
+  if (!el.has(id)) id = 'map-links'
+  if (focus) el.get(focus).classList.remove('f')
+  for (const d of document.querySelectorAll('.c.lo,.c.li')) d.classList.remove('lo', 'li')
+  focus = id
+  el.get(id).classList.add('f')
+  for (const t of dOut.get(id) || []) el.get(t).classList.add('lo')
+  for (const t of dIn.get(id) || []) el.get(t).classList.add('li')
+  world.classList.toggle('has-links', !!((dOut.get(id) || []).length + (dIn.get(id) || []).length))
+  const n = N.get(id)
+  document.getElementById('crumb').innerHTML = `<code>#${esc(id)}</code>${esc(n.title)}`
+  drawLinks()
+  const [x, y] = centreOf(id)
+  if (fly) flyTo(x, y, cam.k); else { cam.x = x; cam.y = y; render() }
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id)
+}
+
+// ---- Input: drag pans, wheel and buttons zoom about the centre, click focuses.
+let drag = null
+view.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return
+  cancelAnimationFrame(anim)
+  drag = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false, target: e.target.closest('.c') }
+  view.setPointerCapture(e.pointerId)
+})
+view.addEventListener('pointermove', e => {
+  if (!drag) return
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true; view.classList.add('drag')
+  cam.x = drag.x - dx / cam.k; cam.y = drag.y - dy / cam.k; render()
+})
+view.addEventListener('pointerup', () => {
+  if (drag && !drag.moved && drag.target) setFocus(drag.target.dataset.id)
+  drag = null; view.classList.remove('drag')
+})
+view.addEventListener('wheel', e => {
+  e.preventDefault(); cancelAnimationFrame(anim)
+  cam.k = clampK(cam.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016))); render()
+}, { passive: false })
+document.getElementById('zin').onclick = () => flyTo(cam.x, cam.y, clampK(cam.k * 1.6), 280)
+document.getElementById('zout').onclick = () => flyTo(cam.x, cam.y, clampK(cam.k / 1.6), 280)
+document.getElementById('zctr').onclick = () => { const [x, y] = centreOf(focus); flyTo(x, y, cam.k) }
+addEventListener('keydown', e => {
+  if (e.key === '+' || e.key === '=') document.getElementById('zin').click()
+  if (e.key === '-') document.getElementById('zout').click()
+  if (e.key === 'Escape') document.getElementById('zctr').click()
+})
+addEventListener('resize', render)
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id && id !== focus) setFocus(id) })
+const bT = document.getElementById('bTree'), bC = document.getElementById('bCanvas')
+bT.onclick = () => { document.body.classList.add('tree'); bT.classList.add('on'); bC.classList.remove('on') }
+bC.onclick = () => { document.body.classList.remove('tree'); bC.classList.add('on'); bT.classList.remove('on') }
+
+// For screenshots.
+window.__cam = { cam, render, bounds: { w: maxX, h: maxY }, setFocus, flyTo }
+render()
+setFocus(location.hash.slice(1) || 'map-links', false)
+</script>
+</body>
+</html>

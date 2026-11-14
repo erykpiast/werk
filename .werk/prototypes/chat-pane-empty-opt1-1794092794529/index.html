@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>werk — v0</title>
+<style>
+/* The colour roles of werk v0, copied from client/theme.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717;
+  --muted: #737373; --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-proposed: #2563eb; --mark-unchallenged: #ca8a04;
+  --mark-postponed: #6b7280; --pie-blue: #3b82f6; --pie-track: #e5e5e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee;
+    --muted: #9a9aa2; --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-proposed: #60a5fa; --mark-unchallenged: #facc15;
+    --mark-postponed: #9ca3af; --pie-blue: #60a5fa; --pie-track: #2c2c30;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+html, body { height: 100%; }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  background: var(--surface); color: var(--fg);
+  font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+button, textarea, input { font: inherit; color: inherit; background: none; }
+a { color: inherit; text-decoration: none; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.muted { color: var(--muted); }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 0; }
+.chat { width: 384px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+
+/* Left pane header. */
+.hdr { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: var(--surface); }
+.crumbs { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs a { color: var(--muted); }
+.crumbs strong { font-weight: 600; }
+.row2 { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: inline-flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 2px solid; }
+.search { margin-left: auto; width: 288px; height: 28px; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.search::placeholder { color: var(--muted); }
+
+/* The card page. */
+.view { padding: 16px; overflow-wrap: anywhere; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.up a, .view .lnk { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions button { height: 28px; padding: 0 10px; border-radius: 6px; font-weight: 500; }
+.actions button:hover { background: var(--hover); }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+h1 svg { margin-top: 5px; }
+.why { margin-top: 4px; margin-bottom: 8px; }
+.body p { margin-bottom: 6px; }
+.bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-sunken); margin: 8px 0 4px; }
+.countline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.countline span { display: inline-flex; align-items: center; gap: 4px; }
+.sdot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; }
+.sring { display: inline-block; width: 8px; height: 8px; border-radius: 999px; border: 1.5px solid; }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile:hover { background: var(--hover); }
+.tt { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.links { display: grid; gap: 2px; list-style: none; }
+.links li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 4px 8px; }
+.links .reason { flex-basis: 100%; color: var(--muted); }
+svg.si { width: 14px; height: 14px; flex-shrink: 0; vertical-align: -2px; }
+
+/* The chat pane. */
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; }
+.start { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.start h3 { font-size: 13px; font-weight: 600; }
+.start .lead { font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+.start .lead code { color: var(--fg); }
+.starter {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 14px;
+  cursor: pointer; transition: background-color .15s;
+}
+.starter:hover { background: var(--hover); }
+.starter:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
+.starter .glyph { width: 16px; color: var(--muted); text-align: center; flex-shrink: 0; }
+.starter .sub { display: block; font-size: 12px; color: var(--muted); }
+.chead { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-top: 1px solid var(--border); font-size: 12px; flex-shrink: 0; }
+.chead .state { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chead .sdotc { width: 8px; height: 8px; border-radius: 999px; background: var(--border); margin: 0 4px; }
+.pie { width: 16px; height: 16px; border-radius: 999px; background: conic-gradient(var(--pie-blue) 0 4%, var(--pie-track) 4% 100%); }
+.pick { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; white-space: nowrap; }
+.pick::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg) translate(-1px,-1px); margin-left: 2px; opacity: .8; }
+textarea { width: 100%; flex-shrink: 0; resize: none; border-top: 1px solid var(--border); padding: 12px; font-size: 14px; outline: none; }
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left">
+    <header class="hdr">
+      <div class="crumbs">
+        <a href="#">Home</a><span class="muted">/</span>
+        <a href="#">What werk is</a><span class="muted">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </div>
+      <div class="row2">
+        <div class="counts">
+          <span><b>47</b></span>
+          <span><i class="dot" style="background:var(--status-open)"></i>14</span>
+          <span><i class="dot" style="background:var(--status-proto)"></i>3</span>
+          <span><i class="dot" style="background:var(--status-decided)"></i>30</span>
+          <span><i class="ring" style="border-color:var(--mark-unchallenged)"></i>6</span>
+          <span><i class="ring" style="border-color:var(--mark-stale)"></i>2</span>
+        </div>
+        <input class="search" type="search" placeholder="Search by id or words" />
+      </div>
+    </header>
+    <main class="view">
+      <p class="up">Up: <a href="#">What werk is</a></p>
+      <header class="box hero">
+        <div class="actions"><button style="color:var(--mark-proposed)" hidden>✓</button><button aria-label="Remove">✕</button></div>
+        <div class="tags">
+          <button class="tag mono">v0</button>
+          <span class="tag">card</span>
+          <span class="tag">decided</span>
+          <span class="muted">you</span>
+        </div>
+        <h1>
+          <svg class="si" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+        </h1>
+        <div class="why">The prototype grew by hand and holds many ideas that never settled. A second, smaller product that the pipeline builds from the decided cards alone shows which cards are enough to build from, and where the map still has gaps.</div>
+        <div class="body">
+          <p>v0 has the map pane, the card page and the chat pane, and nothing the decided cards do not describe. Every line of its code comes from a ticket the pipeline planned and built. A fault found in v0 is first a question about the map: a card that is missing, or a card that says the wrong thing (see <a class="lnk" href="#">#build-pipeline</a>).</p>
+          <p>Review this choice if a v0 build needs a hand fix that no card could have prevented.</p>
+        </div>
+        <div class="bar">
+          <span style="width:63.8%;background:var(--status-decided)"></span>
+          <span style="width:6.4%;background:var(--status-proto)"></span>
+          <span style="width:29.8%;background:var(--status-open)"></span>
+        </div>
+        <p class="countline">
+          <span>this card and everything below it</span><span>47 cards</span>
+          <span><i class="sdot" style="background:var(--status-decided)"></i>30 decided</span>
+          <span><i class="sdot" style="background:var(--status-proto)"></i>3 proto</span>
+          <span><i class="sdot" style="background:var(--status-open)"></i>14 open</span>
+          <span><i class="sring" style="border-color:var(--mark-unchallenged)"></i>6 unchallenged</span>
+          <span><i class="sring" style="border-color:var(--mark-stale)"></i>2 stale</span>
+        </p>
+      </header>
+
+      <section>
+        <h2>Sub-cards · 4</h2>
+        <div class="tiles">
+          <a class="box tile" href="#">
+            <span class="tt"><svg class="si" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The page has two panes: the map and the chat</span></span>
+            <span class="muted">The person reads the map while they talk to the agent.</span>
+            <span class="meta"><span class="mono">ui-layout</span><span>9 below</span><span>2 evidence</span><span>you</span></span>
+          </a>
+          <a class="box tile" href="#">
+            <span class="tt"><svg class="si" viewBox="0 0 16 16" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>The chat agent changes the map in the same turn</span></span>
+            <span class="muted">The map is the record of the talk, not the transcript.</span>
+            <span class="meta"><span class="mono">chat-agent</span><span>6 below</span><span>0 evidence</span><span>you</span><span style="color:var(--mark-unchallenged)">unchallenged</span></span>
+          </a>
+          <a class="box tile" href="#">
+            <span class="tt"><svg class="si" viewBox="0 0 16 16" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>A new conversation teaches what a message does</span></span>
+            <span class="muted">An empty pane does not show that the agent can write.</span>
+            <span class="meta"><span class="mono">chat-empty</span><span>3 below</span><span>1 evidence</span><span>prototype</span></span>
+          </a>
+          <a class="box tile" href="#">
+            <span class="tt"><svg class="si" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Every colour comes from a named role</span></span>
+            <span class="muted">Both themes change at once with the system setting.</span>
+            <span class="meta"><span class="mono">ui-colour-roles</span><span>2 below</span><span>0 evidence</span><span>me</span></span>
+          </a>
+        </div>
+      </section>
+
+      <section>
+        <h2>Depends on · 2</h2>
+        <ul class="links">
+          <li><span><a class="lnk mono" href="#">#build-pipeline</a> The pipeline plans tickets from decided cards and builds them</span><span class="reason">v0 exists to test what the pipeline can build from the map alone.</span></li>
+          <li><span><a class="lnk mono" href="#">#map-local</a> The product stores all project data locally</span><span class="reason">v0 reads the same log as the prototype.</span></li>
+        </ul>
+      </section>
+    </main>
+  </section>
+
+  <aside class="chat">
+    <section class="chat" style="width:100%;flex:1;border:0" aria-label="Chat">
+      <div class="log">
+        <div class="start" data-part="chat-start">
+          <h3>Start with this card</h3>
+          <p class="lead">The agent reads <code class="mono">#v0</code> and can change the map in the same turn.</p>
+          <button class="starter" data-text="Explain this card: what does it decide, and why?">
+            <span class="glyph">?</span>
+            <span>Explain this card<span class="sub">Reads the card and its links. Changes nothing.</span></span>
+          </button>
+          <button class="starter" data-text="Find gaps under this card: which decisions are missing or still open?">
+            <span class="glyph">○</span>
+            <span>Find gaps under this card<span class="sub">May add open cards under #v0.</span></span>
+          </button>
+          <button class="starter" data-text="Propose the next decision under this card, with at least two options.">
+            <span class="glyph">+</span>
+            <span>Propose the next decision<span class="sub">Adds a proposed card for you to accept.</span></span>
+          </button>
+        </div>
+      </div>
+      <div class="chead" data-row="chat-header">
+        <div class="state"><span class="sdotc"></span><span>idle</span></div>
+        <span class="pie" aria-label="Context 4% full"></span>
+        <span class="pick">Sonnet + Opus advisor</span>
+        <span class="pick">Medium</span>
+      </div>
+      <textarea id="composer" rows="3" aria-label="Message" placeholder="Write to the agent"></textarea>
+    </section>
+  </aside>
+</div>
+<script>
+  const composer = document.getElementById("composer");
+  for (const button of document.querySelectorAll(".starter")) {
+    button.addEventListener("click", () => {
+      composer.value = button.dataset.text;
+      composer.focus();
+      composer.setSelectionRange(composer.value.length, composer.value.length);
+    });
+  }
+</script>
+</body>
+</html>

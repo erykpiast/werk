@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>werk — a question the turn waits on (neutral bar, amber pane border)</title>
+<style>
+/* The colour roles of werk v0, copied from client/theme.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a; --warn-bg: #fffbeb;
+  --code-bg: #171717; --code-fg: #fafafa;
+  --kind-option: #0ea5e9; --kind-source: #14b8a6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80; --warn-bg: #2a2410;
+    --code-bg: #1c1c1f; --code-fg: #ededee;
+    --kind-option: #38bdf8; --kind-source: #2dd4bf;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  background: var(--surface); color: var(--fg);
+  font: 13px/1.45 ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji";
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea { font: inherit; color: inherit; background: none; }
+
+.screen { display: flex; height: 100vh; }
+
+/* Left pane */
+.left { flex: 1; overflow-y: auto; min-width: 0; }
+.left header { position: sticky; top: 0; border-bottom-width: 1px; background: var(--surface); }
+.row-scope { display: flex; align-items: center; padding: 0 16px; height: 40px; gap: 8px; font-size: 14px; white-space: nowrap; }
+.crumb { color: var(--muted); }
+.sep { color: var(--muted); }
+.row-controls { display: flex; align-items: center; gap: 16px; padding: 4px 16px; min-height: 40px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; border: 2px solid; }
+.search { margin-left: auto; width: 288px; height: 28px; border-width: 1px; border-radius: 6px; padding: 0 8px; display: flex; align-items: center; color: var(--muted); }
+
+.view { padding: 16px; }
+.view a.ref { color: var(--mark-proposed); text-decoration: underline; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.box { display: block; border-width: 1px; border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border-width: 1px; border-radius: 9999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.who { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.hero h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; line-height: 1.4; }
+.icon { width: 14px; height: 14px; flex-shrink: 0; }
+.hero h1 .icon { margin-top: 5px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.count-line { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions button { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.view h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-why { color: var(--muted); }
+.tile-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+
+/* Right pane: the chat. In this option, the whole pane carries a thin amber border while a question waits. */
+.right {
+  width: 384px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0;
+  border-left-width: 1px; position: relative;
+}
+.right[data-asking] { border-left-color: var(--status-open); }
+.right[data-asking]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  border: 1.5px solid var(--status-open);
+}
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.message { border-radius: 6px; background: var(--surface-sunken); padding: 8px; white-space: pre-wrap; }
+.tools { font-size: 12px; color: var(--muted); }
+.reply p { margin-bottom: 8px; }
+.reply p:last-child { margin-bottom: 0; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.turn-end { font-size: 12px; color: var(--muted); }
+
+/* The question bar: neutral surface, same hairline as every other row. Only the buttons carry colour. */
+.ask-bar { flex-shrink: 0; max-height: 60%; overflow-y: auto; border-top-width: 1px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+fieldset { border: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+legend { font-weight: 500; margin-bottom: 4px; }
+.qhead { margin-right: 8px; border-radius: 4px; background: var(--surface-sunken); padding: 2px 6px; font-size: 12px; font-weight: 500; }
+label.opt { display: flex; align-items: flex-start; gap: 8px; }
+label.opt input { margin-top: 3px; accent-color: var(--fg); }
+.opt-desc { display: block; font-size: 12px; color: var(--muted); }
+label.other { display: flex; align-items: center; gap: 8px; }
+label.other input { flex: 1; min-width: 0; border-width: 1px; border-radius: 4px; padding: 2px 4px; background: var(--surface); }
+.btns { display: flex; gap: 8px; align-items: center; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.btn-amber { background: var(--status-open); color: #fff; }
+@media (prefers-color-scheme: dark) { .btn-amber { color: #0f0f10; } }
+.btn-ghost { color: var(--fg); }
+.kbd { font-size: 11px; opacity: .75; font-family: ui-monospace, monospace; }
+.hint { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+/* The chat header row */
+.chat-header { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; border-top-width: 1px; padding: 0 12px; font-size: 12px; }
+.state { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.state-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state-text strong { font-weight: 500; color: var(--status-open); }
+.pie { width: 16px; height: 16px; border-radius: 9999px; flex-shrink: 0; background: conic-gradient(var(--pie-blue) 0 22%, var(--pie-track) 22% 100%); }
+.picker { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-width: 1px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+.picker svg { width: 10px; height: 10px; opacity: .5; }
+textarea { width: 100%; flex-shrink: 0; resize: none; border-top-width: 1px; background: var(--surface); padding: 12px; outline: none; color: var(--fg); }
+textarea::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <section class="left" data-pane="left">
+    <header>
+      <div class="row-scope">
+        <a class="crumb" href="#">Home</a><span class="sep">/</span>
+        <a class="crumb" href="#">What werk is</a><span class="sep">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </div>
+      <div class="row-controls">
+        <div class="counts">
+          <span><span style="font-weight:600">38</span></span>
+          <span title="open"><span class="dot" style="background:var(--status-open)"></span>9</span>
+          <span title="prototype"><span class="dot" style="background:var(--status-proto)"></span>3</span>
+          <span title="decided"><span class="dot" style="background:var(--status-decided)"></span>26</span>
+          <span title="no option weighed"><span class="ring" style="border-color:var(--mark-unchallenged)"></span>4</span>
+          <span title="stale"><span class="ring" style="border-color:var(--mark-stale)"></span>1</span>
+        </div>
+        <div class="search">Search by id or words</div>
+      </div>
+    </header>
+    <main class="view">
+      <article data-view="card" data-card="v0">
+        <p class="up">Up: <a class="ref" href="#">What werk is</a></p>
+        <header class="box hero" data-part="hero">
+          <div class="actions"><button>Reopen</button><button>✕</button></div>
+          <div class="tags">
+            <button class="tag mono">v0</button>
+            <span class="tag">card</span>
+            <span class="tag">decided</span>
+            <span class="who"><span class="dot" style="width:8px;height:8px;background:var(--status-decided)"></span>Eryk decides</span>
+          </div>
+          <h1>
+            <svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+          </h1>
+          <div class="why">The prototype grew by hand, so nobody can tell which parts the map asks for and which parts are accidents. A rebuild from the map alone shows whether the cards are enough to build the product. A gap in the result points at a card that is missing or wrong.</div>
+          <div class="body">
+            <p>v0 holds the map pane, the card page, and the chat pane with one live agent. It has no diagram view and no build board. Every line of v0 comes from a ticket that the pipeline planned from decided cards (see <a class="ref" href="#">#pipeline-plan</a>).</p>
+            <p>Review this choice when a v0 ticket needs a fact that no card holds, more than three times in one run.</p>
+          </div>
+          <p class="count-line">12 cards under it · 2 options weighed · 1 depends on it</p>
+        </header>
+
+        <h2>Refines this</h2>
+        <div class="tiles">
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>The chat pane sits right of the map</span></span><span class="tile-why">A person reads the map and talks to the agent at the same time.</span><span class="tile-meta"><span class="mono">chat-pane-layout</span><span>4 under</span></span></a>
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>A question the turn waits on stands out</span></span><span class="tile-why">A waiting turn does nothing until the person answers.</span><span class="tile-meta"><span class="mono">chat-question-form</span><span style="color:var(--mark-unchallenged)">no option weighed</span></span></a>
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>Every colour comes from a named role</span></span><span class="tile-why">One role table gives both themes the same meaning.</span><span class="tile-meta"><span class="mono">how-ui-colour-roles</span></span></a>
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>The card page shows one card and its children</span></span><span class="tile-why">The hero holds the card; tiles hold the next level down.</span><span class="tile-meta"><span class="mono">ui-card-page</span><span>2 under</span></span></a>
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round"/></svg><span>The pipeline plans tickets from decided cards</span></span><span class="tile-why">A ticket cites the cards it builds, so a gap shows on the map.</span><span class="tile-meta"><span class="mono">pipeline-plan</span><span>6 under</span></span></a>
+          <a class="box tile" href="#"><span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>v0 has no diagram view</span></span><span class="tile-why">The diagram needs a second source of truth that v0 does not keep.</span><span class="tile-meta"><span class="mono">v0-no-diagram</span></span></a>
+        </div>
+      </article>
+    </main>
+  </section>
+
+  <aside class="right" data-pane="right" data-asking>
+    <div class="log" data-part="chat-log">
+      <div class="turn">
+        <p class="message">The tile for #chat-question-form says "no option weighed". Weigh the options and put them on the card.</p>
+        <details class="tools"><summary>Ran werk show chat-question-form · 3 calls</summary></details>
+        <div class="reply">
+          <p>The card has no options yet. I read <a href="#">#chat-pane-layout</a> and <a href="#">#how-ui-colour-roles</a>. Two readings fit both cards:</p>
+          <p>A neutral question bar with an amber pane border, or an amber question bar with no border. They differ in what tells you that a turn waits.</p>
+          <p>I ask you below which one the card should name, before I add the options.</p>
+        </div>
+        <details class="tools"><summary>Asked a question · 1 call</summary></details>
+      </div>
+    </div>
+
+    <div class="ask-bar" data-part="ask-bar">
+      <fieldset>
+        <legend><span class="qhead">Option</span>Which signal should tell the person that a turn waits on them?</legend>
+        <label class="opt"><input type="radio" name="q0" checked /><span><span style="font-weight:500">A. The pane border turns amber</span><span class="opt-desc">The bar stays neutral. The border shows from across the screen.</span></span></label>
+        <label class="opt"><input type="radio" name="q0" /><span><span style="font-weight:500">B. The question bar turns amber</span><span class="opt-desc">The pane keeps its border. Only the bar changes colour.</span></span></label>
+        <label class="other"><span style="font-weight:500">C. Other</span><input type="text" aria-label="Other answer" /></label>
+      </fieldset>
+      <div class="btns">
+        <button class="btn btn-amber">Submit answer <span class="kbd">⌘↵</span></button>
+        <button class="btn btn-ghost">Decline <span class="kbd">esc</span></button>
+      </div>
+    </div>
+
+    <div class="chat-header" data-row="chat-header">
+      <div class="state">
+        <span style="display:flex;width:16px;height:16px;align-items:center;justify-content:center;flex-shrink:0">
+          <span class="dot" style="width:8px;height:8px;background:var(--status-open)"></span>
+        </span>
+        <span class="state-text" data-part="state"><strong>waits for your answer</strong> · 2m 14s · 18.4k tokens</span>
+      </div>
+      <span class="pie" title="Context 22% full"></span>
+      <span class="picker" title="Model: Opus">O <svg viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5"/></svg></span>
+      <span class="picker" title="Effort: high">▅ <svg viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5"/></svg></span>
+    </div>
+    <textarea rows="3" placeholder="Write to the agent" aria-label="Message"></textarea>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — A requirement describes one behaviour that a person can observe</title>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Primer functional tokens — light default */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --fgColor-default: #1f2328;
+  --fgColor-muted: #59636e;
+  --fgColor-accent: #0969da;
+  --fgColor-success: #1a7f37;
+  --fgColor-attention: #9a6700;
+  --fgColor-done: #8250df;
+  --fgColor-danger: #d1242f;
+  --fgColor-onEmphasis: #ffffff;
+  --bgColor-default: #ffffff;
+  --bgColor-muted: #f6f8fa;
+  --bgColor-inset: #f6f8fa;
+  --bgColor-neutral-muted: #818b981f;
+  --bgColor-accent-muted: #ddf4ff;
+  --bgColor-success-emphasis: #1f883d;
+  --bgColor-attention-emphasis: #9a6700;
+  --bgColor-done-emphasis: #8250df;
+  --bgColor-danger-muted: #ffebe9;
+  --borderColor-default: #d1d9e0;
+  --borderColor-muted: #d1d9e0b3;
+  --borderColor-accent-emphasis: #0969da;
+  --borderColor-danger-muted: #ff818266;
+  --button-primary-bgColor-rest: #1f883d;
+  --button-primary-bgColor-hover: #1c8139;
+  --button-default-bgColor-rest: #f6f8fa;
+  --button-default-bgColor-hover: #eff2f5;
+  --control-transparent-bgColor-hover: #818b981a;
+  --focus-outlineColor: #0969da;
+}
+/* Primer functional tokens — dark default */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --fgColor-default: #f0f6fc;
+  --fgColor-muted: #9198a1;
+  --fgColor-accent: #4493f8;
+  --fgColor-success: #3fb950;
+  --fgColor-attention: #d29922;
+  --fgColor-done: #ab7df8;
+  --fgColor-danger: #f85149;
+  --fgColor-onEmphasis: #ffffff;
+  --bgColor-default: #0d1117;
+  --bgColor-muted: #151b23;
+  --bgColor-inset: #010409;
+  --bgColor-neutral-muted: #656c7633;
+  --bgColor-accent-muted: #388bfd1a;
+  --bgColor-success-emphasis: #238636;
+  --bgColor-attention-emphasis: #9e6a03;
+  --bgColor-done-emphasis: #8957e5;
+  --bgColor-danger-muted: #f851491a;
+  --borderColor-default: #3d444d;
+  --borderColor-muted: #3d444db3;
+  --borderColor-accent-emphasis: #1f6feb;
+  --borderColor-danger-muted: #f8514966;
+  --button-primary-bgColor-rest: #238636;
+  --button-primary-bgColor-hover: #29903b;
+  --button-default-bgColor-rest: #212830;
+  --button-default-bgColor-hover: #262c36;
+  --control-transparent-bgColor-hover: #656c7633;
+  --focus-outlineColor: #1f6feb;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  font-size: 14px; line-height: 1.5;
+  color: var(--fgColor-default); background: var(--bgColor-default);
+  overflow: hidden;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+code { background: var(--bgColor-neutral-muted); border-radius: 6px; padding: .2em .4em; }
+svg.octicon { width: 16px; height: 16px; fill: currentColor; flex: none; vertical-align: text-bottom; }
+svg.octicon.s12 { width: 12px; height: 12px; }
+a, .Link { color: var(--fgColor-accent); text-decoration: none; }
+a:hover, .Link:hover { text-decoration: underline; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 0 400px; height: 100vh; }
+
+/* ---------- left pane ---------- */
+.map { overflow-y: auto; min-width: 0; }
+.map-inner { padding: 16px 24px 40px; max-width: 1040px; margin: 0 auto; }
+
+.row1 { display: flex; align-items: center; gap: 12px; height: 40px; }
+.Breadcrumbs { display: flex; align-items: center; min-width: 0; flex: 1; margin: 0; padding: 0; list-style: none; white-space: nowrap; }
+.Breadcrumbs li { display: flex; align-items: center; min-width: 0; }
+.Breadcrumbs li:first-child { flex: none; }
+.Breadcrumbs li + li::before { content: "/"; color: var(--fgColor-muted); padding: 0 8px; flex: none; }
+.Breadcrumbs a, .Breadcrumbs span { overflow: hidden; text-overflow: ellipsis; }
+.Breadcrumbs [aria-current] { color: var(--fgColor-default); font-weight: 600; }
+
+.Button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 32px; padding: 0 12px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500;
+  border: 1px solid var(--borderColor-default); background: var(--button-default-bgColor-rest);
+  color: var(--fgColor-default); cursor: pointer; white-space: nowrap;
+}
+.Button:hover { background: var(--button-default-bgColor-hover); }
+.Button--primary { background: var(--button-primary-bgColor-rest); color: var(--fgColor-onEmphasis); border-color: #1f232826; }
+.Button--primary:hover { background: var(--button-primary-bgColor-hover); }
+.Button--invisible { background: transparent; border-color: transparent; color: var(--fgColor-muted); }
+.Button--invisible:hover { background: var(--control-transparent-bgColor-hover); color: var(--fgColor-default); }
+.Button--icon { width: 32px; padding: 0; }
+.Button--small { height: 28px; padding: 0 8px; font-size: 12px; }
+.Button:focus-visible { outline: 2px solid var(--focus-outlineColor); outline-offset: -2px; }
+
+.row2 { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 8px 0 16px; }
+.counts { display: flex; align-items: center; gap: 4px; }
+.Counter {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border-radius: 2em; background: var(--bgColor-neutral-muted); font-size: 12px; font-weight: 500; cursor: default;
+}
+.counts .sep { width: 1px; height: 16px; background: var(--borderColor-default); margin: 0 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.ring { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; border: 1.5px solid currentColor; }
+.d-open { background: var(--fgColor-attention); }
+.d-proto { background: var(--fgColor-done); }
+.d-decided { background: var(--fgColor-success); }
+.r-unch { color: var(--fgColor-muted); }
+.r-stale { color: var(--fgColor-danger); }
+
+.TextInput {
+  display: flex; align-items: center; gap: 8px; width: 320px; height: 32px; padding: 0 8px 0 12px;
+  border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default);
+  color: var(--fgColor-muted);
+}
+.TextInput:focus-within { border-color: var(--borderColor-accent-emphasis); outline: 1px solid var(--borderColor-accent-emphasis); }
+.TextInput input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--fgColor-default); }
+.TextInput input::placeholder { color: var(--fgColor-muted); }
+kbd {
+  font-family: inherit; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 6px;
+  border: 1px solid var(--borderColor-default); color: var(--fgColor-muted); background: var(--bgColor-muted);
+}
+
+.Box { border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default); }
+.hero .Box-header {
+  display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+  background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); border-radius: 6px 6px 0 0;
+}
+.hero .tags { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.hero .actions { display: flex; gap: 4px; flex: none; }
+.hero .Box-body { padding: 16px 16px 20px; }
+
+.State {
+  display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px;
+  border-radius: 2em; color: var(--fgColor-onEmphasis); font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.State--small { height: 20px; padding: 0 6px 0 4px; font-size: 12px; gap: 3px; }
+.State--open { background: var(--bgColor-attention-emphasis); }
+.State--decided { background: var(--bgColor-success-emphasis); }
+.State--proto { background: var(--bgColor-done-emphasis); }
+
+.Label {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  border: 1px solid var(--borderColor-default); border-radius: 2em;
+  font-size: 12px; font-weight: 500; line-height: 18px; color: var(--fgColor-muted); white-space: nowrap; background: transparent;
+}
+.Label--accent { color: var(--fgColor-accent); border-color: var(--borderColor-accent-emphasis); }
+.Label.copy { cursor: pointer; color: var(--fgColor-default); font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-weight: 400; }
+.Label.copy:hover { border-color: var(--fgColor-muted); background: var(--bgColor-neutral-muted); }
+.who { display: inline-flex; align-items: center; gap: 6px; }
+
+h1.title { font-size: 26px; font-weight: 600; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
+.why { font-size: 16px; margin: 0 0 12px; color: var(--fgColor-default); }
+.body { margin: 0 0 20px; color: var(--fgColor-default); }
+
+.rollup { display: flex; height: 8px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--bgColor-neutral-muted); }
+.rollup span:nth-child(1) { flex: 2; background: var(--fgColor-success); }
+.rollup span:nth-child(2) { flex: 3; background: var(--fgColor-attention); }
+.rollup span:nth-child(3) { flex: 1; background: var(--fgColor-done); }
+.countline { margin-top: 8px; font-size: 12px; color: var(--fgColor-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.countline .item { display: inline-flex; align-items: center; gap: 5px; }
+.countline b { color: var(--fgColor-default); font-weight: 600; }
+.countline .mid { color: var(--fgColor-muted); }
+
+section { margin-top: 24px; }
+h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.kill {
+  border: 1px dashed var(--borderColor-default); border-radius: 6px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 12px; color: var(--fgColor-muted);
+}
+.Box-row { padding: 12px 16px; }
+.Box-row .ref { display: flex; align-items: baseline; gap: 8px; }
+.Box-row .ref a { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+.Box-row .ref .t { font-weight: 600; }
+.Box-row .reason { color: var(--fgColor-muted); font-size: 12px; margin-top: 2px; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tile {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default);
+  color: inherit; text-decoration: none;
+}
+.tile:hover { text-decoration: none; border-color: var(--fgColor-muted); }
+.tile:hover .tt { color: var(--fgColor-accent); text-decoration: underline; }
+.tile .head { display: flex; align-items: flex-start; gap: 8px; }
+.tile .head .State { margin-top: 2px; }
+.tile .tt { font-weight: 600; line-height: 1.4; }
+.tile .tw { color: var(--fgColor-muted); font-size: 12px; flex: 1; }
+.tile .meta { display: flex; align-items: center; gap: 2px 10px; flex-wrap: wrap; white-space: nowrap; font-size: 12px; color: var(--fgColor-muted); padding-top: 8px; border-top: 1px solid var(--borderColor-muted); }
+.tile .meta .mono { color: var(--fgColor-default); }
+.is-stale { background: var(--bgColor-danger-muted) !important; border-color: var(--borderColor-danger-muted) !important; }
+.is-stale .meta { border-top-color: var(--borderColor-danger-muted); }
+.stale-note { color: var(--fgColor-danger); display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---------- divider ---------- */
+.divider { position: relative; width: 0; z-index: 2; }
+.divider .hit { position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; cursor: col-resize; }
+.divider .hit::before { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: var(--borderColor-default); transition: background .1s, width .1s, left .1s; }
+.divider .hit:hover::before { background: var(--borderColor-accent-emphasis); width: 3px; left: 3px; }
+.divider .grip {
+  position: absolute; top: 50%; left: -4px; width: 9px; height: 32px; transform: translateY(-50%);
+  border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-muted);
+  display: grid; place-items: center; pointer-events: none;
+}
+.divider .grip::after { content: ""; width: 1px; height: 14px; border-left: 1px solid var(--fgColor-muted); border-right: 1px solid var(--fgColor-muted); padding-left: 1px; box-sizing: content-box; opacity: .7; }
+.divider .hit:hover + .grip { border-color: var(--borderColor-accent-emphasis); }
+
+/* ---------- chat pane ---------- */
+.chat { display: flex; flex-direction: column; min-width: 0; height: 100vh; background: var(--bgColor-default); }
+.log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.msg-user { border: 1px solid var(--borderColor-default); border-radius: 6px; overflow: hidden; }
+.msg-user .h { background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); padding: 4px 12px; font-size: 12px; color: var(--fgColor-muted); }
+.msg-user .h b { color: var(--fgColor-default); font-weight: 600; }
+.msg-user .b { padding: 8px 12px; }
+.msg-agent p { margin: 0 0 8px; }
+.msg-agent p:last-child { margin: 0; }
+.msg-agent ul { margin: 0 0 8px; padding-left: 2em; }
+.msg-agent li + li { margin-top: 2px; }
+.tool {
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  color: var(--fgColor-muted); font-size: 12px; white-space: nowrap; overflow: hidden; background: var(--bgColor-muted);
+  border: 1px solid var(--borderColor-muted);
+}
+.tool:hover { color: var(--fgColor-default); }
+.tool .cmd { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tool .name { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-weight: 600; color: var(--fgColor-default); }
+.tool .n { flex: none; }
+
+.toolbar {
+  display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 12px; flex: none;
+  border-top: 1px solid var(--borderColor-default); background: var(--bgColor-muted); white-space: nowrap;
+}
+.turn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fgColor-muted); flex: none; margin-right: auto; }
+.turn .stop { width: 16px; height: 16px; display: grid; place-items: center; cursor: pointer; border-radius: 4px; }
+.turn .stop i { width: 8px; height: 8px; border-radius: 50%; background: var(--fgColor-attention); animation: pulse 1.4s ease-in-out infinite; }
+.turn .stop:hover { background: var(--control-transparent-bgColor-hover); }
+.turn .stop:hover i { border-radius: 1px; animation: none; background: var(--fgColor-danger); }
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+.pie { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fgColor-muted); padding: 0 4px; flex: none; cursor: default; }
+.pie i { width: 14px; height: 14px; border-radius: 50%; display: inline-block;
+  background: conic-gradient(var(--fgColor-accent) 0 38%, var(--bgColor-neutral-muted) 38% 100%);
+  box-shadow: inset 0 0 0 1px var(--borderColor-default); }
+.toolbar .Button--small { gap: 2px; padding: 0 4px 0 8px; font-weight: 500; }
+.toolbar .Button--small .lbl { overflow: hidden; text-overflow: ellipsis; }
+.toolbar .model { min-width: 0; flex: 0 1 auto; max-width: 168px; }
+.toolbar .effort { flex: none; }
+
+.composer { padding: 8px 12px 12px; background: var(--bgColor-muted); flex: none; }
+.Textarea {
+  position: relative; border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default);
+}
+.Textarea:focus-within { border-color: var(--borderColor-accent-emphasis); outline: 1px solid var(--borderColor-accent-emphasis); }
+.Textarea textarea {
+  display: block; width: 100%; height: 72px; resize: none; border: 0; outline: none; background: none;
+  font: inherit; color: var(--fgColor-default); padding: 8px 48px 8px 12px;
+}
+.Textarea textarea::placeholder { color: var(--fgColor-muted); }
+.Textarea .send { position: absolute; right: 6px; bottom: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="oi-search" viewBox="0 0 16 16"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></symbol>
+  <symbol id="oi-issue-opened" viewBox="0 0 16 16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></symbol>
+  <symbol id="oi-check-circle" viewBox="0 0 16 16"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"/></symbol>
+  <symbol id="oi-beaker" viewBox="0 0 16 16"><path d="M5 1.75A.75.75 0 0 1 5.75 1h4.5a.75.75 0 0 1 0 1.5H10v3.38l3.87 6.78A1.5 1.5 0 0 1 12.57 15H3.43a1.5 1.5 0 0 1-1.3-2.34L6 5.88V2.5h-.25A.75.75 0 0 1 5 1.75Zm2.5.75v3.58a.75.75 0 0 1-.1.37L5.83 9h4.34L8.6 6.45a.75.75 0 0 1-.1-.37V2.5Zm-3.81 11h8.62L11.03 10.5H4.97Z"/></symbol>
+  <symbol id="oi-check" viewBox="0 0 16 16"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></symbol>
+  <symbol id="oi-x" viewBox="0 0 16 16"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></symbol>
+  <symbol id="oi-triangle-down" viewBox="0 0 16 16"><path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"/></symbol>
+  <symbol id="oi-triangle-right" viewBox="0 0 16 16"><path d="m6.427 4.427 3.396 3.396a.25.25 0 0 1 0 .354l-3.396 3.396A.25.25 0 0 1 6 11.396V4.604a.25.25 0 0 1 .427-.177Z"/></symbol>
+  <symbol id="oi-moon" viewBox="0 0 16 16"><path d="M9.598 1.591a.749.749 0 0 1 .785-.175 7.001 7.001 0 1 1-8.967 8.967.75.75 0 0 1 .961-.96 5.5 5.5 0 0 0 7.046-7.046.75.75 0 0 1 .175-.786Zm1.616 1.945a7 7 0 0 1-7.678 7.678 5.499 5.499 0 1 0 7.678-7.678Z"/></symbol>
+  <symbol id="oi-sun" viewBox="0 0 16 16"><path d="M8 12a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-1.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5.657-8.157a.75.75 0 0 1 0 1.061l-1.061 1.06a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734l1.06-1.06a.75.75 0 0 1 1.06 0Zm-9.193 9.193a.75.75 0 0 1 0 1.06l-1.06 1.061a.75.75 0 1 1-1.061-1.06l1.06-1.061a.75.75 0 0 1 1.061 0ZM8 0a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0V.75A.75.75 0 0 1 8 0ZM3 8a.75.75 0 0 1-.75.75H.75a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 3 8Zm13 0a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 16 8Zm-8 5a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 8 13Zm3.536-1.464a.75.75 0 0 1 1.06 0l1.061 1.06a.75.75 0 0 1-1.06 1.061l-1.061-1.06a.75.75 0 0 1 0-1.061ZM2.343 2.343a.75.75 0 0 1 1.061 0l1.06 1.061a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-1.06-1.06a.75.75 0 0 1 0-1.06Z"/></symbol>
+  <symbol id="oi-paper-airplane" viewBox="0 0 16 16"><path d="M.989 8 .064 2.68a1.342 1.342 0 0 1 1.85-1.462l13.402 5.744a1.13 1.13 0 0 1 0 2.076L1.913 14.782a1.343 1.343 0 0 1-1.85-1.463L.99 8Zm.603-5.288L2.38 7.25h4.87a.75.75 0 0 1 0 1.5H2.38l-.788 4.538L13.929 8Z"/></symbol>
+  <symbol id="oi-alert" viewBox="0 0 16 16"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></symbol>
+</svg>
+
+<div class="app">
+  <main class="map">
+    <div class="map-inner">
+      <div class="row1">
+        <ol class="Breadcrumbs" aria-label="Breadcrumbs">
+          <li><a href="#home">Home</a></li>
+          <li><a href="#what" title="The requirements say what the product does">The requirements say what the product does</a></li>
+          <li><span aria-current="page" title="A requirement describes one behaviour that a person can observe">A requirement describes one behaviour that a person can observe</span></li>
+        </ol>
+        <button class="Button Button--invisible Button--icon" id="theme" title="Switch theme" aria-label="Switch theme">
+          <svg class="octicon i-sun"><use href="#oi-sun"/></svg><svg class="octicon i-moon"><use href="#oi-moon"/></svg>
+        </button>
+      </div>
+
+      <div class="row2">
+        <div class="counts">
+          <span class="Counter" title="6 cards">6</span>
+          <span class="sep"></span>
+          <span class="Counter" title="3 open"><i class="dot d-open"></i>3</span>
+          <span class="Counter" title="1 proto"><i class="dot d-proto"></i>1</span>
+          <span class="Counter" title="2 decided"><i class="dot d-decided"></i>2</span>
+          <span class="sep"></span>
+          <span class="Counter" title="1 unchallenged: 1 of 2 decided cards had no option weighed"><i class="ring r-unch"></i>1</span>
+          <span class="Counter" title="1 stale"><i class="ring r-stale"></i>1</span>
+        </div>
+        <label class="TextInput">
+          <svg class="octicon"><use href="#oi-search"/></svg>
+          <input placeholder="Search by id or words">
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+
+      <article class="Box hero">
+        <div class="Box-header">
+          <div class="tags">
+            <button class="Label copy" title="Copy id">test-requirement</button>
+            <span class="Label">card</span>
+            <span class="State State--open" title="status: open"><svg class="octicon"><use href="#oi-issue-opened"/></svg>Open</span>
+            <span class="Label Label--accent">proposed</span>
+            <span class="Label">I decide</span>
+          </div>
+          <div class="actions">
+            <button class="Button Button--primary"><svg class="octicon"><use href="#oi-check"/></svg>Accept</button>
+            <button class="Button Button--invisible Button--icon" title="Remove" aria-label="Remove"><svg class="octicon"><use href="#oi-x"/></svg></button>
+          </div>
+        </div>
+        <div class="Box-body">
+          <h1 class="title">A requirement describes one behaviour that a person can observe</h1>
+          <p class="why">A behaviour that a person can observe can be checked by hand. A requirement that cannot be observed cannot be checked, so it never shows whether the product is done.</p>
+          <p class="body">Each requirement names one actor, one action and one result that the actor can see. Example: the person presses <code>Save</code>, and the list shows the new item. A requirement with two results is two requirements; see <a href="#what">#what</a>.</p>
+          <div class="rollup" title="2 decided · 3 open · 1 proto"><span></span><span></span><span></span></div>
+          <div class="countline">
+            <span>this card and everything below it</span>
+            <span class="mid">—</span>
+            <span class="item"><b>6</b> cards</span><span class="mid">·</span>
+            <span class="item"><i class="dot d-open"></i><b>3</b> open</span><span class="mid">·</span>
+            <span class="item"><i class="dot d-proto"></i><b>1</b> proto</span><span class="mid">·</span>
+            <span class="item"><i class="dot d-decided"></i><b>2</b> decided</span><span class="mid">·</span>
+            <span class="item"><i class="ring r-unch"></i><b>1</b> unchallenged</span><span class="mid">·</span>
+            <span class="item"><i class="ring r-stale"></i><b>1</b> stale</span>
+          </div>
+        </div>
+      </article>
+
+      <section>
+        <h2>Kill criteria</h2>
+        <div class="kill">
+          <span class="Label">suggested</span>
+          <span>What must become true to change this decision? Record the answer as a kill criterion.</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Refines</h2>
+        <div class="Box">
+          <div class="Box-row">
+            <div class="ref"><a href="#what">#what</a><span class="t">The requirements say what the product does</span></div>
+            <div class="reason">This card says what one requirement in that list must look like.</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Sub-cards <span class="Counter">3</span></h2>
+        <div class="tiles">
+          <a class="tile" href="#req-observer">
+            <div class="head">
+              <span class="State State--small State--decided" title="decided"><svg class="octicon s12"><use href="#oi-check-circle"/></svg>Decided</span>
+            </div>
+            <span class="tt">A requirement names the person who observes it</span>
+            <span class="tw">Without a named observer, nobody knows whose screen to check.</span>
+            <span class="meta"><span class="mono">req-observer</span><span>1 evidence</span><span class="who">I decide <i class="ring r-unch" title="unchallenged: no option was weighed"></i></span></span>
+          </a>
+          <a class="tile" href="#req-one-sentence">
+            <div class="head">
+              <span class="State State--small State--open" title="open"><svg class="octicon s12"><use href="#oi-issue-opened"/></svg>Open</span>
+            </div>
+            <span class="tt">A requirement fits in one sentence</span>
+            <span class="tw">A second sentence usually hides a second behaviour.</span>
+            <span class="meta"><span class="mono">req-one-sentence</span><span>2 below</span><span>0 evidence</span><span>you decide</span></span>
+          </a>
+          <a class="tile is-stale" href="#req-hand-check" title="stale: #what changed after this card was decided">
+            <div class="head">
+              <span class="State State--small State--proto" title="proto"><svg class="octicon s12"><use href="#oi-beaker"/></svg>Proto</span>
+              <span class="stale-note" style="margin-left:auto;font-size:12px"><svg class="octicon s12"><use href="#oi-alert"/></svg>stale</span>
+            </div>
+            <span class="tt">The <code>check</code> step runs every requirement by hand</span>
+            <span class="tw">A step run by hand shows what an automated check would miss.</span>
+            <span class="meta"><span class="mono">req-hand-check</span><span>3 evidence</span><span>build it first</span></span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="divider"><div class="hit" title="Drag to resize"></div><div class="grip"></div></div>
+
+  <aside class="chat">
+    <div class="log">
+      <div class="msg-user"><div class="h"><b>you</b></div><div class="b">What is open under this card?</div></div>
+      <div class="msg-agent"><p>Two cards are open: <a href="#test-requirement">#test-requirement</a> itself and <a href="#req-one-sentence">#req-one-sentence</a>. <a href="#req-hand-check">#req-hand-check</a> is stale, because <a href="#what">#what</a> changed after it was decided.</p></div>
+      <div class="msg-user"><div class="h"><b>you</b></div><div class="b">Add a card that says a requirement names its observer.</div></div>
+      <div class="tool" title="Show tool calls">
+        <svg class="octicon s12"><use href="#oi-triangle-right"/></svg>
+        <span class="name">Bash</span>&nbsp;
+        <span class="cmd">werk add req-observer --title "A requirement names…"</span>
+        <span class="n">&nbsp;· 2 calls</span>
+      </div>
+      <div class="msg-agent">
+        <p>I added <a href="#req-observer">#req-observer</a> under <a href="#test-requirement">#test-requirement</a>. It is a proposal, not yet in the map.</p>
+        <ul>
+          <li>Title: "A requirement names the person who observes it".</li>
+          <li>Status: <code>decided</code>, who: <code>me</code>.</li>
+          <li>No option was weighed, so the card shows the unchallenged ring.</li>
+        </ul>
+        <p>Next: accept <a href="#req-observer">#req-observer</a>, or discard it with <code>werk discard req-observer</code>.</p>
+      </div>
+      <div class="msg-user"><div class="h"><b>you</b></div><div class="b">Why is the hand-check card stale?</div></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="turn"><span class="stop" title="Stop the turn"><i></i></span>running a tool · 3s</div>
+      <span class="pie" title="context: 38% of 200k tokens"><i></i>38%</span>
+      <button class="Button Button--small Button--invisible model" title="Sonnet + Opus advisor"><span class="lbl" style="color:var(--fgColor-default)">Sonnet + Opus advisor</span><svg class="octicon"><use href="#oi-triangle-down"/></svg></button>
+      <button class="Button Button--small Button--invisible effort"><span style="color:var(--fgColor-default)">High</span><svg class="octicon"><use href="#oi-triangle-down"/></svg></button>
+    </div>
+    <div class="composer">
+      <div class="Textarea">
+        <textarea placeholder="Write to the agent"></textarea>
+        <button class="Button Button--primary Button--icon send" title="Send" aria-label="Send"><svg class="octicon"><use href="#oi-paper-airplane"/></svg></button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<style>
+  [data-theme="light"] .i-sun, [data-theme="dark"] .i-moon { display: none; }
+</style>
+<script>
+  document.getElementById('theme').addEventListener('click', function () {
+    var r = document.documentElement;
+    r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+  // bonus: the divider drags
+  (function () {
+    var hit = document.querySelector('.divider .hit'), app = document.querySelector('.app');
+    hit.addEventListener('pointerdown', function (e) {
+      hit.setPointerCapture(e.pointerId);
+      function move(ev) {
+        var w = Math.max(320, Math.min(720, window.innerWidth - ev.clientX));
+        app.style.gridTemplateColumns = 'minmax(0, 1fr) 0 ' + w + 'px';
+      }
+      function up() { hit.removeEventListener('pointermove', move); hit.removeEventListener('pointerup', up); }
+      hit.addEventListener('pointermove', move); hit.addEventListener('pointerup', up);
+    });
+  })();
+</script>
+</body>
+</html>

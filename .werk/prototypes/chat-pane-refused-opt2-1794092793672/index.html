@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk v0 — a send the server did not accept: toast, text back in the composer</title>
+<style>
+/* The colour roles of werk v0, light and dark. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717;
+  --muted: #737373; --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5; --pulse: #16a34a;
+  --code-bg: #171717; --code-fg: #fafafa;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee;
+    --muted: #9a9aa2; --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-unchallenged: #facc15;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30; --pulse: #4ade80;
+    --code-bg: #1c1c1f; --code-fg: #ededee;
+  }
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  background: var(--surface); color: var(--fg); font-size: 13px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: inherit; text-decoration: none; }
+
+.screen { display: flex; height: 100vh; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 384px; flex-shrink: 0; border-left: 1px solid var(--border); }
+
+/* Left header */
+header.top { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: var(--surface); }
+.crumbs { display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs a { color: var(--muted); }
+.crumbs .sep { color: var(--muted); }
+.crumbs strong { font-weight: 600; }
+.controls { display: flex; min-height: 40px; align-items: center; gap: 16px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; border: 2px solid; }
+.search { margin-left: auto; flex: 1 1 160px; max-width: 288px; }
+.search input { width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+.search input::placeholder { color: var(--muted); }
+
+/* Card page */
+.view { padding: 16px; overflow-wrap: anywhere; }
+a.link { color: var(--mark-proposed); text-decoration: underline; }
+.parent { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 9999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.who { color: var(--muted); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions button { height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; font-size: 12px; }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; font-weight: 600; line-height: 1.4; }
+h1 svg { margin-top: 5px; }
+.icon { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+.bar { display: flex; height: 6px; border-radius: 9999px; overflow: hidden; margin-top: 12px; background: var(--border); }
+.countline { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.countline span { display: inline-flex; align-items: center; gap: 4px; }
+.countline .dot, .countline .ring { width: 8px; height: 8px; }
+.countline .ring { border-width: 1.5px; }
+h2 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-why { color: var(--muted); }
+.tile-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.stale-bg { background: var(--mark-stale-bg); }
+.t-stale { color: var(--mark-stale); }
+
+/* Chat pane */
+.chat { position: relative; display: flex; height: 100%; flex-direction: column; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.msg { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; }
+.reply { font-size: 14px; }
+.reply p { margin-bottom: 8px; }
+.reply code { font-size: 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; }
+.tool { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.tool .mono { font-size: 12px; }
+
+.chat-header { display: flex; height: 36px; flex-shrink: 0; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 0 12px; font-size: 12px; }
+.chat-header .state { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.pulse-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--border); display: inline-block; margin: 0 4px; }
+.pie { width: 16px; height: 16px; border-radius: 9999px; background: conic-gradient(var(--pie-blue) 0 22%, var(--pie-track) 22% 100%); }
+.select { height: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; white-space: nowrap; }
+.select::after { content: "⌄"; color: var(--muted); font-size: 11px; line-height: 1; margin-top: -4px; }
+
+.composer { width: 100%; flex-shrink: 0; resize: none; border-top: 1px solid var(--border); background: var(--surface); color: var(--fg); padding: 12px; font: inherit; font-size: 14px; line-height: 1.45; outline: none; height: 84px; }
+.composer:focus { box-shadow: inset 0 0 0 1px var(--ring); }
+
+/* This option: a short toast at the bottom of the pane, over the log. It fades after a few seconds. */
+.toast {
+  position: absolute; left: 12px; right: 12px; bottom: 132px; z-index: 30;
+  display: flex; align-items: flex-start; gap: 8px;
+  border: 1px solid var(--mark-stale); border-radius: 6px;
+  background: var(--mark-stale-bg); color: var(--fg);
+  padding: 8px 10px 10px; font-size: 12px; overflow: hidden;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+  animation: toast-out 0.4s ease 6s forwards;
+}
+.toast .x { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; color: var(--mark-stale); }
+.toast .text { flex: 1; min-width: 0; }
+.toast .text strong { font-weight: 600; color: var(--mark-stale); }
+.toast .text p { color: var(--muted); }
+.toast button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+/* The thin line that empties while the toast waits to fade. */
+.toast .timer { position: absolute; left: 0; bottom: 0; height: 2px; width: 62%; background: var(--mark-stale); opacity: 0.6; }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+.freeze .toast { animation: none; }
+</style>
+</head>
+<body class="freeze">
+<div class="screen">
+  <section class="left">
+    <header class="top">
+      <nav class="crumbs">
+        <a href="#">Home</a><span class="sep">/</span>
+        <a href="#">What werk is</a><span class="sep">/</span>
+        <strong>werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+      </nav>
+      <div class="controls">
+        <div class="counts">
+          <span><b>42</b></span>
+          <span><i class="dot" style="background:var(--status-open)"></i>11</span>
+          <span><i class="dot" style="background:var(--status-proto)"></i>3</span>
+          <span><i class="dot" style="background:var(--status-decided)"></i>28</span>
+          <span><i class="ring" style="border-color:var(--mark-unchallenged)"></i>4</span>
+          <span><i class="ring" style="border-color:var(--mark-stale)"></i>2</span>
+        </div>
+        <div class="search"><input type="search" placeholder="Search by id or words"></div>
+      </div>
+    </header>
+    <main class="view">
+      <article>
+        <p class="parent">Up: <a class="link" href="#">werk keeps a project's decisions in a map</a></p>
+        <header class="box hero">
+          <div class="actions"><button>Reopen</button><button>✕</button></div>
+          <div class="tags">
+            <span class="tag mono">v0</span>
+            <span class="tag">card</span>
+            <span class="tag">decided</span>
+            <span class="who">you</span>
+          </div>
+          <h1>
+            <svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+          </h1>
+          <div class="why">The prototype grew by hand, so nobody knows which of its parts the cards really ask for. A second werk, built only from the decided cards, shows which cards are enough to build from and which are missing.</div>
+          <div class="body">
+            <p>v0 holds the map, the card page and the chat pane, and nothing else. Every part of it comes from a ticket that the pipeline planned from a decided card. A part that a person had to write by hand points to a card that is missing or unclear (see <a class="link" href="#">#pipeline-tickets</a>).</p>
+            <p>The prototype stays the tool of record until v0 can show and edit its own map.</p>
+          </div>
+          <div class="bar">
+            <span style="width:62%;background:var(--status-decided)"></span>
+            <span style="width:9%;background:var(--status-proto)"></span>
+            <span style="width:29%;background:var(--status-open)"></span>
+          </div>
+          <div class="countline">
+            <span><i class="dot" style="background:var(--status-decided)"></i>26 decided</span>
+            <span><i class="dot" style="background:var(--status-proto)"></i>4 prototype</span>
+            <span><i class="dot" style="background:var(--status-open)"></i>12 open</span>
+            <span><i class="ring" style="border-color:var(--mark-stale)"></i>2 stale</span>
+            <span><i class="ring" style="border-color:var(--mark-unchallenged)"></i>4 no option weighed</span>
+          </div>
+        </header>
+
+        <section>
+          <h2>4 sub-cards</h2>
+          <div class="tiles">
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The screen has two panes, the map and the chat</span></span>
+              <span class="tile-why">The person reads the map while the agent changes it.</span>
+              <span class="tile-meta"><span class="mono">ui-layout</span><span>6 below</span><span>2 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>A send the server refuses keeps the text</span></span>
+              <span class="tile-why">A lost message costs the person the thought they wrote.</span>
+              <span class="tile-meta"><span class="mono">chat-send-fail</span><span>0 below</span><span>0 evidence</span><span>you</span></span>
+            </a>
+            <a class="box tile stale-bg" href="#">
+              <span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The pipeline plans one ticket per decided card</span></span>
+              <span class="tile-why">A ticket that cites one card shows which card fell short.</span>
+              <span class="tile-meta"><span class="mono">pipeline-tickets</span><span>9 below</span><span>3 evidence</span><span>me</span><span class="t-stale">stale</span></span>
+            </a>
+            <a class="box tile" href="#">
+              <span class="tile-title"><svg class="icon" viewBox="0 0 16 16" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>Colours come from named roles with two themes</span></span>
+              <span class="tile-why">One role changes every place that uses it.</span>
+              <span class="tile-meta"><span class="mono">ui-theme</span><span>2 below</span><span>1 evidence</span><span>prototype</span></span>
+            </a>
+          </div>
+        </section>
+      </article>
+    </main>
+  </section>
+
+  <aside class="right">
+    <section class="chat" aria-label="Chat">
+      <div class="log">
+        <div class="turn">
+          <p class="msg">What does #v0 still need before it can show its own map?</p>
+          <div class="reply">
+            <div class="tool">▸ <span class="mono">werk search --under v0</span></div>
+            <p>Three open cards block it. <a class="link" href="#">#ui-layout</a> is decided, but the card page has no rule for a send that fails, and two tickets wait on <a class="link" href="#">#pipeline-tickets</a>, which is stale.</p>
+            <p>The first one to settle is <a class="link" href="#">#chat-send-fail</a>. It needs a choice from you.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- The failed send: the message is not in the log. The toast says why; the text is back below. -->
+      <div class="toast" role="status" aria-live="polite">
+        <svg class="x" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <div class="text">
+          <strong>Not sent: the server did not answer.</strong>
+          <p>Your text is back in the box. Press Enter to try again.</p>
+        </div>
+        <button aria-label="Close">×</button>
+        <span class="timer"></span>
+      </div>
+
+      <div class="chat-header">
+        <div class="state"><span class="pulse-dot"></span><span>idle</span></div>
+        <span class="pie" title="Context 22% full"></span>
+        <span class="select">Opus</span>
+        <span class="select">high</span>
+      </div>
+      <textarea class="composer" aria-label="Message" rows="3">Option 2 for #chat-send-fail: keep the text in the box and show why it failed. Add it as a card and link it to #ui-layout.</textarea>
+    </section>
+  </aside>
+</div>
+<script>
+  // ?live drops the freeze, so the toast fades as it does in the app.
+  if (location.search.includes("live")) document.body.classList.remove("freeze");
+  const box = document.querySelector(".composer");
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+  document.querySelector(".toast button").onclick = (e) => e.currentTarget.parentElement.remove();
+</script>
+</body>
+</html>

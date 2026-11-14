@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — focus tree (curved links)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Colours copied from werk's web/style.css so the boxes read the same as the real app. */
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3240; --line2:#3a4557;
+  --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
+  --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
+  --src:#a371f7; --opt:#ff9e64;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+#stage{position:fixed;inset:0;overflow:hidden}
+#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#boxes{position:absolute;inset:0}
+
+.box{position:absolute;left:0;top:0;border:1px solid var(--line);border-left:3px solid var(--line2);
+  border-radius:8px;background:var(--panel);padding:6px 10px;cursor:pointer;overflow:hidden;
+  display:flex;align-items:center;will-change:transform,opacity;user-select:none}
+.box:hover{border-color:var(--line2);background:var(--panel2)}
+.box .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:12px;line-height:1.3}
+.box.decided{border-left-color:var(--decided)}
+.box.open{border-left-color:var(--open)}
+.box.proto{border-left-color:var(--proto)}
+.box.source{border-left-color:var(--src);background:#171425}
+.box.option{border-left-color:var(--opt)}
+.box.is-stale{background:#1c1114}
+.box.is-stale:hover{background:#24151a}
+.box.is-ghost{border-style:dashed;border-color:#3b82f6;border-left-color:#3b82f6;
+  background:color-mix(in srgb,#3b82f6 10%,var(--panel))}
+.box.is-postponed{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
+.box.focus{border-color:var(--line2);padding:10px 14px;
+  box-shadow:0 0 0 2px var(--proto),0 0 28px rgba(88,166,255,.35);cursor:default}
+.box.focus .t{font-size:15px;font-weight:600;line-height:1.3}
+.box.more{border-style:dashed;border-left-width:1px;background:transparent;color:var(--dim);
+  justify-content:center}
+.box.more .t{font-size:12px}
+
+.badge{position:absolute;left:0;top:0;min-width:22px;height:22px;padding:0 6px;border-radius:11px;
+  font:600 11px/20px ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;cursor:pointer;
+  background:var(--panel);border:1px solid currentColor;transition:opacity .15s}
+.badge:hover{background:var(--panel2)}
+.badge.depends_on{color:var(--open)} .badge.supported_by{color:var(--src)} .badge.alternative_to{color:var(--opt)}
+
+#pop{position:fixed;z-index:20;min-width:280px;max-width:420px;max-height:340px;overflow:auto;
+  background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:6px 0;
+  box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#pop[hidden]{display:none}
+#pop h4{margin:2px 12px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.row{display:flex;gap:8px;align-items:flex-start;padding:5px 12px;cursor:pointer}
+.row:hover,.row.sel{background:var(--panel2)}
+.row .dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:.4em;background:var(--line2)}
+.dot.decided{background:var(--decided)} .dot.open{background:var(--open)} .dot.proto{background:var(--proto)}
+.dot.option{background:var(--opt)} .dot.source{background:var(--src)}
+.row .tt{flex:1;min-width:0}
+.row .id{display:block;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint)}
+.row .st{color:var(--stale);font-size:11px}
+
+#search{position:fixed;top:12px;left:12px;z-index:30;width:320px}
+#search input{width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--line2);
+  background:var(--panel);color:var(--ink);font:inherit;outline:none}
+#search input:focus{border-color:var(--proto)}
+#results{margin-top:4px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;
+  padding:4px 0;max-height:60vh;overflow:auto}
+#results[hidden]{display:none}
+
+#legend{position:fixed;left:12px;bottom:10px;z-index:5;display:flex;gap:16px;align-items:center;
+  font-size:11px;color:var(--dim);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 8px;border-radius:6px}
+#legend svg{vertical-align:middle;margin-right:5px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="links">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#d29922"/>
+      </marker>
+    </defs>
+    <g id="tree"></g>
+    <g id="cross"></g>
+    <g id="stubs"></g>
+  </svg>
+  <div id="boxes"></div>
+</div>
+<div id="search"><input id="q" placeholder="Jump to a card by id or title…" autocomplete="off" spellcheck="false"><div id="results" hidden></div></div>
+<div id="pop" hidden></div>
+<div id="legend">
+  <span><svg width="34" height="10"><line x1="1" y1="5" x2="26" y2="5" stroke="#d29922" stroke-width="1.6" marker-end="url(#arr)"/></svg>depends_on</span>
+  <span><svg width="30" height="10"><line x1="1" y1="5" x2="29" y2="5" stroke="#a371f7" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round"/></svg>supported_by</span>
+  <span><svg width="30" height="10"><line x1="1" y1="5" x2="29" y2="5" stroke="#ff9e64" stroke-width="1.4" stroke-dasharray="6 4"/></svg>alternative_to</span>
+  <span><svg width="22" height="12"><line x1="1" y1="6" x2="21" y2="6" stroke="#3a4557" stroke-width="1.6"/></svg>refines (tree)</span>
+</div>
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict'
+const RAW = JSON.parse(document.getElementById('data').textContent)
+const START = 'ui-graph3d'
+const DUR = 320
+
+// ---- the graph ----
+const N = new Map(RAW.nodes.map(n => [n.id, n]))
+const STALE = new Set(RAW.stale), GHOST = new Set(RAW.proposed)
+const POSTPONED = new Set([...RAW.postponed, ...RAW.postponedOrigins])
+const EDGES = [...RAW.edges, ...RAW.ghostEdges].filter(e => N.has(e.from) && N.has(e.to))
+const parentOf = new Map(), kids = new Map(), attach = new Map(), other = new Map()
+const push = (m, k, v) => (m.get(k) ?? m.set(k, []).get(k)).push(v)
+for (const e of EDGES) {
+  if (e.type === 'refines') {
+    if (!parentOf.has(e.from)) { parentOf.set(e.from, e.to); push(kids, e.to, e.from) }
+  } else {
+    push(other, e.from, e); push(other, e.to, e)
+  }
+}
+// An option or a source is not in the refines tree. It hangs under the card it attaches to.
+for (const e of EDGES) {
+  const opt = e.type === 'alternative_to' ? e.from : e.type === 'supported_by' ? e.to : null
+  const card = e.type === 'alternative_to' ? e.to : e.type === 'supported_by' ? e.from : null
+  if (opt && N.get(opt).kind !== 'card' && !parentOf.has(opt)) { parentOf.set(opt, card); push(attach, card, opt) }
+}
+const ROOTS = RAW.nodes.filter(n => !parentOf.has(n.id)).map(n => n.id)
+const isAttach = id => N.get(id).kind !== 'card'
+const siblingsOf = id => {
+  const p = parentOf.get(id)
+  if (!p) return ROOTS
+  return (isAttach(id) ? attach.get(p) : kids.get(p)) ?? [id]
+}
+const cls = n => n.kind === 'option' ? 'option' : (n.kind === 'source' || n.kind === 'excerpt') ? 'source'
+  : n.status === 'decided' ? 'decided' : n.status === 'open' ? 'open' : 'proto'
+
+// ---- layout: target rects for every visible box ----
+const NW = 190, NH = 50, FW = 290, FH = 82, GAP = 16, SIDE = 78, TOP = 58, EDGE = 12
+
+function layout(focus) {
+  const W = innerWidth, H = innerHeight, cx = W / 2, cy = H / 2
+  const out = new Map() // key -> {id?, ids?, x, y, w, h, o, role}
+  const tree = []       // [parentKey, childKey]
+  out.set(focus, { id: focus, x: cx, y: cy, w: FW, h: FH, o: 1, role: 'focus' })
+
+  // Ancestors stack upward. The nearest parent sits directly above.
+  const chain = []
+  for (let p = parentOf.get(focus); p && !chain.includes(p); p = parentOf.get(p)) chain.push(p)
+  const ancY = k => cy - FH / 2 - 44 - NH / 2 - k * (NH + 30)
+  let fit = 0
+  while (fit < chain.length && ancY(fit) - NH / 2 >= TOP) fit++
+  let prev = focus
+  chain.forEach((id, k) => {
+    if (k >= fit) return
+    if (k === fit - 1 && fit < chain.length) {
+      const rest = chain.slice(k)
+      out.set('more:up', { ids: rest, label: `+${rest.length} more above`, title: 'Ancestors', x: cx, y: ancY(k), w: NW, h: NH, o: 1, role: 'more' })
+      tree.push(['more:up', prev]); return
+    }
+    out.set(id, { id, x: cx, y: ancY(k), w: NW, h: NH, o: 1, role: 'anc' })
+    tree.push([id, prev]); prev = id
+  })
+  const parentKey = chain.length ? (out.has(chain[0]) ? chain[0] : 'more:up') : null
+
+  // Siblings sit left and right of the focus, on its row, faded.
+  const sibs = siblingsOf(focus), at = sibs.indexOf(focus)
+  const sides = [[sibs.slice(0, at).reverse(), -1], [sibs.slice(at + 1), 1]]
+  const cap = Math.max(1, Math.floor((cx - FW / 2 - SIDE - EDGE + GAP) / (NW + GAP)))
+  for (const [list, dir] of sides) {
+    list.forEach((id, i) => {
+      if (i >= cap) return
+      const x = cx + dir * (FW / 2 + SIDE + NW / 2 + i * (NW + GAP))
+      if (i === cap - 1 && list.length > cap) {
+        const rest = list.slice(i), key = dir < 0 ? 'more:left' : 'more:right'
+        out.set(key, { ids: rest, label: `+${rest.length} more`, title: 'Siblings', x, y: cy, w: NW, h: NH, o: .55, role: 'more' })
+        if (parentKey) tree.push([parentKey, key]); return
+      }
+      out.set(id, { id, x, y: cy, w: NW, h: NH, o: .55, role: 'sib' })
+      if (parentKey) tree.push([parentKey, id])
+    })
+  }
+  if (parentKey) tree.push([parentKey, focus])
+
+  // Children in a row below. A row wider than the viewport collapses into "+N more".
+  const ch = kids.get(focus) ?? []
+  const ccap = Math.max(1, Math.floor((W - 2 * EDGE + GAP) / (NW + GAP)))
+  const shown = ch.length > ccap ? ccap : ch.length
+  const y = cy + FH / 2 + 56 + NH / 2
+  for (let i = 0; i < shown; i++) {
+    const x = cx + (i - (shown - 1) / 2) * (NW + GAP)
+    if (i === shown - 1 && ch.length > shown) {
+      const rest = ch.slice(i)
+      out.set('more:down', { ids: rest, label: `+${rest.length} more`, title: 'Children', x, y, w: NW, h: NH, o: 1, role: 'more' })
+      tree.push([focus, 'more:down']); break
+    }
+    out.set(ch[i], { id: ch[i], x, y, w: NW, h: NH, o: 1, role: 'child' })
+    tree.push([focus, ch[i]])
+  }
+  return { out, tree }
+}
+
+// ---- DOM + animation ----
+const $boxes = document.getElementById('boxes'), $tree = document.getElementById('tree')
+const $cross = document.getElementById('cross'), $stubs = document.getElementById('stubs')
+const $pop = document.getElementById('pop')
+const live = new Map() // key -> {el, cur:{x,y,w,h,o}, from, to, dying}
+let focusId = null, L = null, anim = null
+
+function makeBox(key, t) {
+  const el = document.createElement('div')
+  el.dataset.key = key
+  el.innerHTML = '<span class="t"></span>'
+  el.addEventListener('click', ev => {
+    ev.stopPropagation()
+    const s = live.get(key)
+    if (!s || s.dying) return
+    if (s.t.role === 'more') return openList(el.getBoundingClientRect(), s.t.title, s.t.ids.map(id => ({ id })))
+    if (s.t.id !== focusId) go(s.t.id)
+  })
+  $boxes.appendChild(el)
+  return el
+}
+function paintBox(s) {
+  const t = s.t, el = s.el
+  if (t.role === 'more') {
+    el.className = 'box more'; el.firstChild.textContent = t.label; el.title = ''
+  } else {
+    const n = N.get(t.id)
+    el.className = ['box', cls(n), t.role === 'focus' && 'focus', STALE.has(n.id) && 'is-stale',
+      POSTPONED.has(n.id) && 'is-postponed', GHOST.has(n.id) && 'is-ghost'].filter(Boolean).join(' ')
+    el.firstChild.textContent = n.title || n.text || n.id
+    el.title = `#${n.id}\n${n.title || ''}`
+  }
+}
+
+function go(id, push = true) {
+  if (!N.has(id)) return
+  if (push && location.hash.slice(1) !== id) history.pushState(null, '', '#' + id)
+  setFocus(id)
+}
+
+function setFocus(id, instant = false) {
+  closePop()
+  const prevRects = new Map([...live].map(([k, s]) => [k, { ...s.cur }]))
+  focusId = id
+  L = layout(id)
+  for (const s of live.values()) s.dying = true
+  for (const [key, t] of L.out) {
+    let s = live.get(key)
+    if (!s) {
+      // A new box grows out of a neighbour that was on screen, so the eye can follow it.
+      const rel = [parentOf.get(t.id), ...(kids.get(t.id) ?? [])].find(k => prevRects.has(k))
+      const start = rel ? { ...prevRects.get(rel), o: 0 } : { x: t.x, y: t.y, w: t.w, h: t.h, o: 0 }
+      s = { el: makeBox(key, t), cur: start }
+      live.set(key, s)
+    }
+    s.dying = false; s.t = t
+    s.from = { ...s.cur }; s.to = { x: t.x, y: t.y, w: t.w, h: t.h, o: t.o }
+    paintBox(s)
+  }
+  for (const s of live.values()) if (s.dying) { s.from = { ...s.cur }; s.to = { ...s.cur, o: 0 } }
+  // The focus sits on top of everything else.
+  const f = live.get(id); $boxes.appendChild(f.el)
+  if (anim) cancelAnimationFrame(anim)
+  const t0 = performance.now(), dur = instant ? 0 : DUR
+  const tick = now => {
+    const p = dur ? Math.min(1, (now - t0) / dur) : 1
+    const e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+    for (const [k, s] of live) {
+      for (const f of ['x', 'y', 'w', 'h', 'o']) s.cur[f] = s.from[f] + (s.to[f] - s.from[f]) * e
+      if (p === 1 && s.dying) { s.el.remove(); live.delete(k); continue }
+      const c = s.cur
+      s.el.style.transform = `translate(${c.x - c.w / 2}px,${c.y - c.h / 2}px)`
+      s.el.style.width = c.w + 'px'; s.el.style.height = c.h + 'px'; s.el.style.opacity = c.o
+    }
+    drawLinks(p)
+    anim = p < 1 ? requestAnimationFrame(tick) : null
+  }
+  anim = requestAnimationFrame(tick)
+}
+
+// ---- links ----
+const SVGNS = 'http://www.w3.org/2000/svg'
+const el = (tag, a) => { const e = document.createElementNS(SVGNS, tag); for (const k in a) e.setAttribute(k, a[k]); return e }
+const STYLE = {
+  depends_on: { stroke: '#d29922', 'stroke-width': 1.6, 'marker-end': 'url(#arr)' },
+  supported_by: { stroke: '#a371f7', 'stroke-width': 1.8, 'stroke-dasharray': '1 4', 'stroke-linecap': 'round' },
+  alternative_to: { stroke: '#ff9e64', 'stroke-width': 1.4, 'stroke-dasharray': '6 4' },
+}
+const rectOf = key => { const s = live.get(key); return s && !s.dying ? s.cur : null }
+
+// The point where the ray from the box centre toward (tx,ty) leaves the box.
+function exitPoint(r, tx, ty, pad = 2) {
+  const dx = tx - r.x, dy = ty - r.y
+  const hw = r.w / 2 + pad, hh = r.h / 2 + pad
+  const k = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity)
+  return [r.x + dx * k, r.y + dy * k]
+}
+const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h }
+
+function drawLinks(p) {
+  $tree.replaceChildren(); $cross.replaceChildren(); $stubs.replaceChildren()
+  // Tree lines: parent bottom → elbow → child top.
+  for (const [a, b] of L.tree) {
+    const A = rectOf(a), B = rectOf(b)
+    if (!A || !B) continue
+    const x1 = A.x, y1 = A.y + A.h / 2, x2 = B.x, y2 = B.y - B.h / 2, my = (y1 + y2) / 2
+    $tree.appendChild(el('path', { d: `M${x1},${y1} V${my} H${x2} V${y2}`, fill: 'none',
+      stroke: '#3a4557', 'stroke-width': 1.6, opacity: Math.min(A.o, B.o) < .6 ? .7 : 1 }))
+  }
+  // Cross links between two boxes on screen, curved, behind the boxes.
+  const onScreen = new Set([...L.out.values()].filter(t => t.id).map(t => t.id))
+  const treePair = new Set([...parentOf].map(([c, p]) => c + '|' + p))
+  const off = new Map() // group key -> {type, dir, ids}
+  const seen = new Set()
+  for (const id of onScreen) for (const e of other.get(id) ?? []) {
+    const k = e.from + '>' + e.to + '>' + e.type
+    if (seen.has(k)) continue
+    seen.add(k)
+    const both = onScreen.has(e.from) && onScreen.has(e.to)
+    if (!both) {
+      if (id !== focusId) continue
+      const dir = e.from === focusId ? 'out' : 'in', target = dir === 'out' ? e.to : e.from
+      const g = e.type + ':' + dir
+      ;(off.get(g) ?? off.set(g, { type: e.type, dir, ids: [] }).get(g)).ids.push(target)
+      continue
+    }
+    if (treePair.has(e.from + '|' + e.to) || treePair.has(e.to + '|' + e.from)) continue
+    const A = rectOf(e.from), B = rectOf(e.to)
+    if (!A || !B) continue
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, dx = B.x - A.x, dy = B.y - A.y
+    const d = Math.hypot(dx, dy) || 1, sign = hash(e.from + e.to) & 1 ? 1 : -1
+    const bend = Math.min(140, 0.22 * d + 24) * sign
+    const c = [mx - dy / d * bend, my + dx / d * bend]
+    const [x1, y1] = exitPoint(A, c[0], c[1]), [x2, y2] = exitPoint(B, c[0], c[1], 4)
+    const touches = e.from === focusId || e.to === focusId
+    $cross.appendChild(el('path', { d: `M${x1},${y1} Q${c[0]},${c[1]} ${x2},${y2}`, fill: 'none',
+      ...STYLE[e.type], opacity: Math.min(A.o, B.o) * (touches ? 1 : .45) }))
+  }
+  drawStubs(off, p)
+}
+
+// Links from the focus to cards not on screen: a short stub and a count badge at its edge.
+// Outgoing links leave the right edge, incoming links the left edge.
+const ORDER = ['depends_on', 'supported_by', 'alternative_to']
+let badges = []
+function drawStubs(off, p) {
+  badges.forEach(b => b.remove()); badges = []
+  const F = rectOf(focusId)
+  if (!F) return
+  for (const dir of ['out', 'in']) {
+    const groups = ORDER.map(t => off.get(t + ':' + dir)).filter(Boolean)
+    groups.forEach((g, i) => {
+      const y = F.y + (i - (groups.length - 1) / 2) * 26
+      const s = dir === 'out' ? 1 : -1, x1 = F.x + s * F.w / 2, x2 = x1 + s * 22
+      $stubs.appendChild(el('line', { x1, y1: y, x2, y2: y, ...STYLE[g.type], 'marker-end': 'none', opacity: p }))
+      const b = document.createElement('div')
+      b.className = 'badge ' + g.type
+      b.textContent = g.ids.length
+      const verb = { depends_on: dir === 'out' ? 'needs' : 'needed by', supported_by: dir === 'out' ? 'sources' : 'supports',
+        alternative_to: dir === 'out' ? 'alternative to' : 'alternatives' }[g.type]
+      b.title = `${g.ids.length} off screen — ${verb} (${g.type})`
+      $boxes.appendChild(b)
+      const bw = b.offsetWidth
+      b.style.transform = `translate(${dir === 'out' ? x2 : x2 - bw}px,${y - 11}px)`
+      b.style.opacity = p
+      b.addEventListener('click', ev => { ev.stopPropagation(); openList(b.getBoundingClientRect(), `${verb} · ${g.type}`, g.ids.map(id => ({ id, why: whyOf(g, id) }))) })
+      badges.push(b)
+    })
+  }
+}
+function whyOf(g, id) {
+  const e = (other.get(focusId) ?? []).find(e => e.type === g.type && (g.dir === 'out' ? e.to === id : e.from === id))
+  return e?.why
+}
+
+// ---- popup list ----
+function rowHtml(id, extra = '') {
+  const n = N.get(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+  return `<div class="row" data-id="${esc(id)}"><span class="dot ${cls(n)}"></span><span class="tt">${esc(n.title || n.text || id)}` +
+    `${STALE.has(id) ? ' <span class="st">stale</span>' : ''}<span class="id">#${esc(id)}</span>${extra}</span></div>`
+}
+function openList(r, title, items) {
+  $pop.innerHTML = `<h4>${title}</h4>` + items.map(it => rowHtml(it.id,
+    it.why ? `<span class="id" style="font-family:inherit;color:var(--dim)">${it.why.replace(/[&<>]/g, '')}</span>` : '')).join('')
+  $pop.hidden = false
+  const pw = $pop.offsetWidth, ph = $pop.offsetHeight
+  $pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left)) + 'px'
+  $pop.style.top = (r.bottom + 6 + ph < innerHeight ? r.bottom + 6 : Math.max(8, r.top - ph - 6)) + 'px'
+}
+function closePop() { $pop.hidden = true }
+$pop.addEventListener('click', ev => { ev.stopPropagation(); const r = ev.target.closest('.row'); if (r) go(r.dataset.id) })
+document.addEventListener('click', closePop)
+
+// ---- search ----
+const $q = document.getElementById('q'), $res = document.getElementById('results')
+let hits = [], sel = 0
+function search() {
+  const q = $q.value.trim().toLowerCase().replace(/^#/, '')
+  if (!q) { $res.hidden = true; return }
+  const score = n => n.id === q ? 0 : n.id.startsWith(q) ? 1 : n.id.includes(q) ? 2 : (n.title || '').toLowerCase().includes(q) ? 3 : 9
+  hits = RAW.nodes.map(n => [score(n), n]).filter(([s]) => s < 9)
+    .sort((a, b) => a[0] - b[0] || (a[1].kind === 'card' ? 0 : 1) - (b[1].kind === 'card' ? 0 : 1) || a[1].id.length - b[1].id.length)
+    .slice(0, 12).map(([, n]) => n.id)
+  sel = 0; renderHits()
+}
+function renderHits() {
+  $res.innerHTML = hits.length ? hits.map(rowHtml).join('') : '<div class="row" style="color:var(--faint)">No card matches.</div>'
+  ;[...$res.children][sel]?.classList.add('sel')
+  $res.hidden = false
+}
+$q.addEventListener('input', search)
+$q.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowDown') { sel = Math.min(hits.length - 1, sel + 1); renderHits(); ev.preventDefault() }
+  else if (ev.key === 'ArrowUp') { sel = Math.max(0, sel - 1); renderHits(); ev.preventDefault() }
+  else if (ev.key === 'Enter' && hits[sel]) pick(hits[sel])
+  else if (ev.key === 'Escape') { $q.value = ''; $res.hidden = true; $q.blur() }
+})
+$res.addEventListener('click', ev => { ev.stopPropagation(); const r = ev.target.closest('.row[data-id]'); if (r) pick(r.dataset.id) })
+function pick(id) { $q.value = ''; $res.hidden = true; $q.blur(); go(id) }
+document.addEventListener('keydown', ev => { if (ev.key === '/' && document.activeElement !== $q) { $q.focus(); ev.preventDefault() } })
+
+// ---- start ----
+const fromHash = () => decodeURIComponent(location.hash.slice(1))
+addEventListener('hashchange', () => { const id = fromHash(); if (N.has(id) && id !== focusId) setFocus(id) })
+addEventListener('popstate', () => { const id = fromHash() || START; if (N.has(id) && id !== focusId) setFocus(id) })
+addEventListener('resize', () => setFocus(focusId, true))
+setFocus(N.has(fromHash()) ? fromHash() : START, true)
+</script>
+</body>
+</html>

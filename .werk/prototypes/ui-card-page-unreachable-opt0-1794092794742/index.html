@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>werk — offline banner with countdown</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --surface-sunken: #f7f7f8; --hover: #f0f0f2; --fg: #171717; --muted: #737373;
+  --border: #e4e4e7; --accent: #171717; --accent-fg: #fafafa; --ring: #a3a3a3;
+  --status-open: #d97706; --status-proto: #7c3aed; --status-decided: #16a34a;
+  --mark-stale: #dc2626; --mark-stale-bg: #fef2f2; --mark-postponed: #6b7280;
+  --mark-proposed: #2563eb; --mark-proposed-bg: #eff6ff; --mark-removal: #dc2626;
+  --mark-unchallenged: #ca8a04;
+  --pie-blue: #3b82f6; --pie-track: #e5e5e5;
+  --pulse: #16a34a; --warn-bg: #fffbeb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #0f0f10; --surface-sunken: #161618; --hover: #222225; --fg: #ededee; --muted: #9a9aa2;
+    --border: #2c2c30; --accent: #ededee; --accent-fg: #0f0f10; --ring: #5a5a62;
+    --status-open: #f59e0b; --status-proto: #a78bfa; --status-decided: #4ade80;
+    --mark-stale: #f87171; --mark-stale-bg: #2a1517; --mark-postponed: #9ca3af;
+    --mark-proposed: #60a5fa; --mark-proposed-bg: #13203a; --mark-removal: #f87171;
+    --mark-unchallenged: #facc15;
+    --pie-blue: #60a5fa; --pie-track: #2c2c30;
+    --pulse: #4ade80; --warn-bg: #2a2410;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
+body {
+  background: var(--surface); color: var(--fg); font-size: 13px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+}
+button, textarea { font: inherit; color: inherit; background: none; }
+a { color: inherit; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.muted { color: var(--muted); }
+.xs { font-size: 12px; line-height: 16px; }
+.sm { font-size: 14px; line-height: 20px; }
+
+/* The screen: the banner over both panes. */
+.screen { display: flex; flex-direction: column; height: 100vh; }
+.banner {
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  min-height: 36px; padding: 6px 16px;
+  background: var(--warn-bg); border-bottom: 1px solid var(--mark-unchallenged);
+  font-size: 13px;
+}
+.banner .sign {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 16px; height: 16px; border-radius: 9999px; background: var(--mark-unchallenged);
+  color: var(--warn-bg); font-weight: 700; font-size: 11px;
+}
+.banner .what { font-weight: 600; }
+.banner .count { font-variant-numeric: tabular-nums; }
+.banner .note { color: var(--muted); }
+.banner .retry { margin-left: auto; }
+.panes { display: flex; flex: 1; min-height: 0; }
+.left { flex: 1; overflow-y: auto; min-width: 480px; }
+.right { width: 384px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+
+/* The button of werk v0. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 6px;
+  font-size: 13px; font-weight: 500; white-space: nowrap; height: 28px; padding: 4px 12px; cursor: pointer;
+}
+.btn.sm { height: 24px; padding: 0 8px; font-size: 13px; line-height: 1; }
+.btn.default { background: var(--accent); color: var(--accent-fg); }
+.btn.outline { border: 1px solid var(--border); background: var(--surface); }
+.btn.ghost:hover { background: var(--hover); }
+.btn:disabled { opacity: 0.5; pointer-events: none; }
+
+/* The left header. */
+.lhead { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: var(--surface); }
+.crumbs { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs strong { font-weight: 600; }
+.controls { display: flex; align-items: center; gap: 16px; min-height: 40px; padding: 4px 16px; }
+.counts { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.counts span { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; }
+.ring { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; border: 2px solid; }
+.search {
+  margin-left: auto; width: 288px; height: 28px; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 8px; display: flex; align-items: center; color: var(--muted);
+}
+
+/* The card page. */
+.view { padding: 16px; overflow-wrap: anywhere; }
+.up { margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.up a { color: var(--mark-proposed); text-decoration: underline; }
+.box { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--fg); text-decoration: none; }
+.hero { position: relative; margin-bottom: 16px; padding: 12px 14px; }
+.ghost-box { border-color: var(--mark-proposed); background: var(--mark-proposed-bg); }
+.actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.actions [data-action="accept"] { color: var(--mark-proposed); }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding-right: 80px; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 9999px; padding: 0 8px; font-size: 12px; line-height: 20px; }
+.tag.proposed { border-color: var(--mark-proposed); color: var(--mark-proposed); }
+h1 { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; line-height: 28px; font-weight: 600; }
+h1 svg { margin-top: 7px; flex-shrink: 0; }
+h2 { margin: 16px 0 8px; font-size: 13px; font-weight: 600; }
+.why { margin-top: 4px; }
+.body { margin-top: 8px; }
+.body p + p { margin-top: 6px; }
+code.inline { font-family: ui-monospace, monospace; font-size: 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; }
+.bar { display: flex; height: 6px; border-radius: 9999px; overflow: hidden; background: var(--surface-sunken); margin: 12px 0 4px; }
+.countline { font-size: 14px; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile-title { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.tile-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.links { list-style: none; display: grid; gap: 2px; }
+.links li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 4px 8px; border-radius: 6px; }
+.links a { color: var(--mark-proposed); text-decoration: underline; }
+.links .reason { flex-basis: 100%; color: var(--muted); }
+
+/* The chat pane. */
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.msg { white-space: pre-wrap; border-radius: 6px; background: var(--surface-sunken); padding: 8px; font-size: 14px; line-height: 20px; }
+.reply { font-size: 14px; line-height: 20px; }
+.reply p { margin-bottom: 8px; }
+.reply a { color: var(--mark-proposed); text-decoration: underline; }
+.tools { font-size: 12px; color: var(--muted); }
+.next { display: flex; flex-wrap: wrap; gap: 8px; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.chat-header { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-top: 1px solid var(--border); font-size: 12px; flex-shrink: 0; }
+.picker { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.picker:disabled { opacity: 0.5; }
+.pie { width: 16px; height: 16px; border-radius: 9999px; background: conic-gradient(var(--pie-blue) 0 22%, var(--pie-track) 22% 100%); flex-shrink: 0; }
+.composer {
+  width: 100%; height: 112px; resize: none; border-top: 1px solid var(--border); background: var(--surface);
+  padding: 12px; font-size: 14px; line-height: 20px; outline: none;
+}
+.composer:disabled { color: var(--muted); background: var(--surface-sunken); cursor: not-allowed; }
+.composer::placeholder { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="banner" role="status" aria-live="polite" data-part="offline">
+    <span class="sign" aria-hidden="true">!</span>
+    <span><span class="what">werk is not reachable.</span> Reconnecting in <span class="count" id="count">3</span> s</span>
+    <span class="note">Accept, remove and send wait until it reconnects.</span>
+    <button type="button" class="btn sm outline retry" id="retry">Retry now</button>
+  </div>
+
+  <div class="panes">
+    <section class="left" data-pane="left">
+      <header class="lhead">
+        <div class="crumbs" data-row="scope">
+          <a href="#">Home</a><span class="muted">/</span>
+          <a href="#">What werk is</a><span class="muted">/</span>
+          <strong aria-current="page">werk v0 is a smaller werk, built from scratch by werk's own pipeline</strong>
+        </div>
+        <div class="controls" data-row="controls">
+          <div class="counts">
+            <span style="font-weight:600">41</span>
+            <span title="open"><span class="dot" style="background:var(--status-open)"></span>9</span>
+            <span title="prototype"><span class="dot" style="background:var(--status-proto)"></span>3</span>
+            <span title="decided"><span class="dot" style="background:var(--status-decided)"></span>29</span>
+            <span title="no option weighed"><span class="ring" style="border-color:var(--mark-unchallenged)"></span>4</span>
+            <span title="stale"><span class="ring" style="border-color:var(--mark-stale)"></span>2</span>
+          </div>
+          <div class="search">Search by id or words</div>
+        </div>
+      </header>
+
+      <main class="view" data-slot="view">
+        <article data-view="card" data-card="v0">
+          <p class="up">Up: <a href="#">What werk is</a></p>
+
+          <header class="box hero ghost-box" data-part="hero">
+            <div class="actions" data-part="actions">
+              <button type="button" class="btn sm ghost" data-action="accept" aria-label="Accept" disabled title="Waits until werk is reachable">✓</button>
+              <button type="button" class="btn sm ghost" data-action="remove" aria-label="Remove" disabled title="Waits until werk is reachable">✕</button>
+            </div>
+            <div class="tags">
+              <span class="tag mono">v0</span>
+              <span class="tag">card</span>
+              <span class="tag">open</span>
+              <span class="tag proposed">proposed</span>
+              <span class="muted">you</span>
+            </div>
+            <h1>
+              <svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+              <span>werk v0 is a smaller werk, built from scratch by werk's own pipeline</span>
+            </h1>
+            <div class="why">The prototype grew by hand and carries every experiment. A second werk, built only from the decided cards, shows which decisions are enough to rebuild the tool and which ones the prototype only holds in its code.</div>
+            <div class="body">
+              <p>v0 has the map pane, the card page and the chat pane. It has no diagram view and no measure panels. Each part is a ticket that the pipeline plans, builds and checks against the cards it cites (see #pipeline).</p>
+              <p>A part of the prototype that no card describes does not go into v0. When v0 needs it, the gap becomes a new card first.</p>
+            </div>
+            <div class="bar" aria-hidden="true">
+              <span style="width:58%;background:var(--status-decided)"></span>
+              <span style="width:30%;background:var(--status-open)"></span>
+              <span style="width:12%;background:var(--status-proto)"></span>
+            </div>
+            <div class="countline">Under this card: 12 cards · 7 decided · 4 open · 1 prototype</div>
+          </header>
+
+          <section>
+            <h2>Kill criteria</h2>
+            <ul class="links">
+              <li><span>v0 cannot be built from the cards alone: a ticket needs a fact that only the prototype's code holds.</span></li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>Sub-cards (4)</h2>
+            <div class="tiles">
+              <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The card page is drawn on the server</span></span><span class="muted">The browser gets finished HTML, so a page reads before the script runs.</span><span class="tile-meta"><span class="mono">v0-card-page</span><span>3 below</span><span>you</span></span></a>
+              <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-decided)"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The chat pane talks to one agent per project</span></span><span class="muted">One session keeps its context across cards.</span><span class="tile-meta"><span class="mono">v0-chat</span><span>5 below</span><span>you</span></span></a>
+              <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-open)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>A page survives a server restart</span></span><span class="muted">The page keeps the card and reconnects on its own.</span><span class="tile-meta"><span class="mono">v0-offline</span><span>0 below</span><span>you</span></span></a>
+              <a class="box tile" href="#"><span class="tile-title"><svg viewBox="0 0 16 16" width="14" height="14" style="color:var(--status-proto)"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>The search opens any node by id or words</span></span><span class="muted">One box finds a card without the tree.</span><span class="tile-meta"><span class="mono">v0-search</span><span>1 below</span><span>prototype</span></span></a>
+            </div>
+          </section>
+
+          <section>
+            <h2>Depends on (2)</h2>
+            <ul class="links">
+              <li><span><a href="#"><span class="mono">#pipeline</span></a> The pipeline builds a ticket from the cards it cites</span><span class="reason">v0 exists to test that the pipeline can build a whole tool.</span></li>
+              <li><span><a href="#"><span class="mono">#ui-layout</span></a> The screen is a map pane and a chat pane side by side</span><span class="reason">v0 copies the layout and nothing else of the prototype's screen.</span></li>
+            </ul>
+          </section>
+        </article>
+      </main>
+    </section>
+
+    <aside class="right" data-pane="right">
+      <div class="log">
+        <div class="turn">
+          <div class="msg">Is #v0 ready to accept? I want the pipeline to start on it.</div>
+          <details class="tools"><summary>Read 3 cards</summary></details>
+          <div class="reply">
+            <p>Yes. #v0 has a kill criterion and both <code class="inline">depends_on</code> edges. Its four sub-cards are written. #v0-offline is still open.</p>
+            <p>Next: accept #v0</p>
+          </div>
+          <div class="next"><button type="button" class="btn sm default" disabled>Accept #v0</button></div>
+        </div>
+      </div>
+      <div class="chat-header" data-row="chat-header">
+        <span style="display:flex;width:16px;justify-content:center"><span class="dot" style="width:8px;height:8px;background:var(--border)"></span></span>
+        <span style="flex:1" class="muted">Waits for werk to reconnect</span>
+        <span class="pie" aria-label="Context 22% full"></span>
+        <button type="button" class="picker" disabled>Opus</button>
+        <button type="button" class="picker" disabled>High</button>
+      </div>
+      <textarea class="composer" placeholder="Write to the agent" disabled>Also add a kill criterion about</textarea>
+    </aside>
+  </div>
+</div>
+<script>
+  // The countdown: 3, 2, 1, then a try; a failed try starts it again.
+  const count = document.getElementById("count");
+  let n = 3;
+  if (!location.search.includes("still")) {
+    setInterval(() => { n = n <= 1 ? 3 : n - 1; count.textContent = String(n); }, 1000);
+  }
+  document.getElementById("retry").addEventListener("click", () => { n = 3; count.textContent = "3"; });
+</script>
+</body>
+</html>
