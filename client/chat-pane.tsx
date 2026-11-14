@@ -158,6 +158,8 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
   const caret = useRef<number | undefined>(undefined);
   const sending = useRef(false);
   const inflight = useRef(new Set<string>());
+  // Every turn sent so far, in order: a read that started before a send answered cannot hold it.
+  const sent = useRef<string[]>([]);
   const log = useRef<HTMLDivElement>(null);
   const toBottom = useRef(false);
   const lastHeight = useRef(0);
@@ -271,6 +273,8 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
           dispatch({ type: "event", kind: message.kind, data: message.data, at: Date.now() });
           return;
         }
+        const before = [...inflight.current];
+        const from = sent.current.length;
         api
           .read()
           .then(({ messages, open, asks, dead, tasks, settings: saved }) => {
@@ -280,7 +284,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
               type: "read",
               messages,
               open,
-              sending: [...inflight.current],
+              sending: [...before, ...sent.current.slice(from), ...inflight.current],
               ...(tasks === undefined ? {} : { tasks }),
               ...(asks === undefined ? {} : { asks }),
               ...(dead === undefined ? {} : { dead }),
@@ -351,6 +355,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       setError(undefined);
       dispatch({ type: "send", turn, text, images });
       inflight.current.add(turn);
+      sent.current.push(turn);
       const result = await api
         .send({
           text,
@@ -376,6 +381,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
     setError(undefined);
     dispatch({ type: "send", turn, text });
     inflight.current.add(turn);
+    sent.current.push(turn);
     const result = await api
       .send({
         text,
