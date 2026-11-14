@@ -1187,3 +1187,44 @@ test("while the run is in its final check, the drawer shows the final held-out l
 test("the plan read answers without a token", async ({ request }) => {
   expect((await request.get("/api/plan/pd")).status()).toBe(200);
 });
+
+test("the root card of a subtree shows a planning marker while its plan creates, and the marker opens the plan drawer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  append(
+    {
+      type: "plan_started",
+      plan: "plan-mk",
+      subtree: "receipts",
+      pid: process.pid,
+      stamp: stampOf,
+    },
+    { type: "plan_stepped", plan: "plan-mk", step: "spec writer" },
+  );
+  await page.goto("/map/receipts");
+  const marker = page.locator('[data-part="planning-marker"]');
+  await expect(marker).toContainText("spec writer");
+  await shoot(page, "planning-marker");
+  // A card of another subtree has no marker.
+  await page.goto("/map/checkout");
+  await expect(page.locator('[data-part="hero"]')).toBeVisible();
+  await expect(page.locator('[data-part="planning-marker"]')).toHaveCount(0);
+
+  await page.goto("/map/receipts");
+  await expect(marker).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  await marker.click();
+  await expect(page.locator('[data-view="board"]')).toBeVisible();
+  await expect(planDrawer(page)).toBeVisible();
+  await expect(page.locator('[data-pane="right"]')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+
+  // The marker goes on the next live refresh after the plan ends, with no reload.
+  await page.goto("/map/receipts");
+  await expect(marker).toBeVisible();
+  append({ type: "plan_ended", plan: "plan-mk", how: "ok", reason: "test over" });
+  await expect(marker).toHaveCount(0);
+});

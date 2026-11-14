@@ -88,6 +88,24 @@ const PLAN_HASH = "#plan-";
 export const planPath = (subtree: string) =>
   `${BOARD_PATH}${PLAN_HASH}${encodeURIComponent(subtree)}`;
 
+const PLAN_DRAWER_HASH = "#open-plan-";
+
+/** The address of the board with one subtree's plan drawer open. See #ui-board-plan. */
+export const planDrawerPath = (subtree: string) =>
+  `${BOARD_PATH}${PLAN_DRAWER_HASH}${encodeURIComponent(subtree)}`;
+
+/** The subtree whose plan drawer an address hash opens, or undefined. */
+export function planDrawerOfHash(hash: string): string | undefined {
+  if (!hash.startsWith(PLAN_DRAWER_HASH) || hash.length === PLAN_DRAWER_HASH.length) {
+    return undefined;
+  }
+  try {
+    return decodeURIComponent(hash.slice(PLAN_DRAWER_HASH.length));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The subtree whose plan card an address hash picks, or undefined. */
 export function planOfHash(hash: string): string | undefined {
   if (!hash.startsWith(PLAN_HASH) || hash.length === PLAN_HASH.length) return undefined;

@@ -3,6 +3,7 @@
 // decided, and nothing otherwise. See #ui-build-resume and #ui-build-button.
 import { useEffect, useState } from "react";
 import type { SubtreeState } from "../../server/board/subtree-run";
+import { planDrawerPath } from "../place";
 import { BuildControl } from "./build-button";
 import { type Send, SubtreeRunControls } from "./subtree-run";
 
@@ -31,6 +32,32 @@ export function SubtreeRunIsland({
     };
   }, [subtree, tick]);
   if (state === undefined) return null;
+  return (
+    <>
+      {state.plan.state === "creating" ? <PlanningMarker plan={state.plan} /> : null}
+      <Controls state={state} send={send} />
+    </>
+  );
+}
+
+/** The marker of a plan that works on the subtree: its current step, linked to the plan's drawer. */
+function PlanningMarker({ plan }: { plan: SubtreeState["plan"] }) {
+  const text = plan.step === undefined ? "Planning" : `Planning · ${plan.step}`;
+  return (
+    <a
+      href={planDrawerPath(plan.subtree)}
+      data-part="planning-marker"
+      data-plan={plan.plan}
+      title={`A plan works on ${plan.subtree}. Open its drawer on the board.`}
+      className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted"
+    >
+      <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
+      <span className="min-w-0 truncate">{text}</span>
+    </a>
+  );
+}
+
+function Controls({ state, send }: { state: SubtreeState; send: Send }) {
   if (state.unfinished === 0) {
     return state.build === undefined ? null : (
       <BuildControl

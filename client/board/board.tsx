@@ -7,7 +7,7 @@ import type { PlanDetail } from "../../server/board/plan-detail";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import type { BoardView } from "../../server/board/view";
 import type { WriteResult } from "../card-actions";
-import { planOfHash } from "../place";
+import { planDrawerOfHash, planOfHash } from "../place";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -119,7 +119,9 @@ function Columns({
   pollMs,
 }: ColumnsProps) {
   const [openId, setOpenTicket] = useState<string | undefined>();
-  const [planOpenId, setPlanOpen] = useState<string | undefined>();
+  const [planOpenId, setPlanOpen] = useState<string | undefined>(() =>
+    planDrawerOfHash(window.location.hash),
+  );
   // One drawer shows at a time, in the same place under the board.
   const setOpenId = (id: string | undefined) => {
     setOpenTicket(id);
@@ -134,6 +136,13 @@ function Columns({
     const pick = () => {
       const picked = planOfHash(window.location.hash);
       if (picked !== undefined) setPlanPick(picked);
+      // A link that names a plan drawer opens it and drops any ticket drawer.
+      const drawer = planDrawerOfHash(window.location.hash);
+      if (drawer !== undefined) {
+        setPlanPick(drawer);
+        setPlanOpen(drawer);
+        setOpenTicket(undefined);
+      }
     };
     window.addEventListener("hashchange", pick);
     return () => window.removeEventListener("hashchange", pick);

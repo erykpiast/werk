@@ -6,6 +6,8 @@ import {
   type Place,
   pathOf,
   placeOf,
+  planDrawerOfHash,
+  planDrawerPath,
   planOfHash,
   planPath,
   readPathOf,
@@ -80,4 +82,12 @@ test("a plan address names its subtree and reads back", () => {
   expect(planOfHash("#plan-a%20b")).toBe("a b");
   expect(planOfHash("#plan-")).toBeUndefined();
   expect(planOfHash("#other")).toBeUndefined();
+});
+
+test("a plan drawer address names its subtree and reads back", () => {
+  expect(planDrawerPath("a b")).toBe("/board#open-plan-a%20b");
+  expect(planDrawerOfHash("#open-plan-a%20b")).toBe("a b");
+  expect(planDrawerOfHash("#open-plan-")).toBeUndefined();
+  expect(planDrawerOfHash("#open-plan-%E0%A4%A")).toBeUndefined();
+  expect(planDrawerOfHash("#plan-a")).toBeUndefined();
 });
