@@ -36,13 +36,30 @@ describe("search", () => {
     expect(run("search", "seat", "--status", "decided").out).not.toContain("#three");
   });
 
-  test("a term matches the why-not of an option, and --under limits to a subtree", () => {
-    decided("b", "what", "Branch b");
-    decided("c", "b", "Child c", "seat");
-    decided("d", "what", "Other d", "seat");
-    run("add", "d:opt0", "--kind", "option", "--title", "Alt", "--why_not", "too much hassle");
-    run("accept", "d:opt0", "--actor", "you");
-    run("link", "d:opt0", "d", "--type", "alternative_to");
+  test("a term matches the why-not of an option, and --under limits to a subtree", async () => {
+    // The seed runs in this process: about 25 process starts under load outlast the time limit.
+    const call = (...argv: string[]) => project.call(argv);
+    const seed = async (id: string, parent: string, title: string, why = "w") => {
+      await call("add", id, "--title", title, "--why", why, "--parent", parent, "--who", "me");
+      await call("accept", id, "--actor", "you");
+      await call("kill", id, "--form", "revisit");
+      expect((await call("status", id, "decided")).code).toBe(0);
+    };
+    await seed("b", "what", "Branch b");
+    await seed("c", "b", "Child c", "seat");
+    await seed("d", "what", "Other d", "seat");
+    await call(
+      "add",
+      "d:opt0",
+      "--kind",
+      "option",
+      "--title",
+      "Alt",
+      "--why_not",
+      "too much hassle",
+    );
+    await call("accept", "d:opt0", "--actor", "you");
+    await call("link", "d:opt0", "d", "--type", "alternative_to");
     const under = run("search", "seat", "--under", "b").out;
     expect(under).toContain("#c");
     expect(under).not.toContain("#d");
