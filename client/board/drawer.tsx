@@ -86,7 +86,9 @@ export function Drawer({ ticket, load, tick, archive, onClose, storage, pollMs }
 
   const detail = read.state === "ok" ? read.detail : undefined;
   const canArchive =
-    archive !== undefined && ["blocked", "ready", "building"].includes(ticket.column);
+    archive !== undefined &&
+    !ticket.archived &&
+    ["blocked", "ready", "building"].includes(ticket.column);
   const sidebarShown = !wide;
 
   return (

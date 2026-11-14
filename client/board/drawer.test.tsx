@@ -27,6 +27,7 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   column,
   reason: "",
   running: false,
+  archived: false,
   ...more,
 });
 const view = (tickets: BoardViewTicket[]): BoardView => ({
