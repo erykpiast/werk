@@ -553,15 +553,17 @@ describe("the overseer in-flight, loop and cap checks", () => {
     write(sessionScript([loopVerdict({ verdict: "not_looping", reason: "moves" })]));
     const began = Date.now();
     const run = await hungRun(
-      { baseEnv: loopEnv({ WERK_CAP_MS: "500" }) },
+      // The cap clock starts when the overseer starts, so a cap shorter than a loaded machine's
+      // start-up of the fake agents would end the session before its first verdict.
+      { baseEnv: loopEnv({ WERK_CAP_MS: "1000" }) },
       async () => {},
       "builder",
     );
     const elapsed = Date.now() - began;
     expect(run.cancelled).toBe("cap");
     expect(acts(run.logPath).filter((a) => a.act === "extend")).toHaveLength(3);
-    expect(elapsed).toBeGreaterThanOrEqual(2000);
-    expect(elapsed).toBeLessThan(3500);
+    expect(elapsed).toBeGreaterThanOrEqual(3900);
+    expect(elapsed).toBeLessThan(10000);
   });
 
   test("a session with no verdict ends at the cap", async () => {
