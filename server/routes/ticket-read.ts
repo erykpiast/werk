@@ -4,9 +4,11 @@ import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } fr
 import { join } from "node:path";
 import { type LogLine, summariseLog } from "../board/log-line";
 import { sessionLogPath } from "../board/running";
+import { liveStage } from "../board/status-line";
 import { openBoard } from "../board/store";
 import { ticketDetail } from "../board/ticket-detail";
 import { boardView } from "../board/view";
+import { openPipelineLog } from "../pipeline/log";
 import { findTicketFile } from "../ticket/files";
 import type { Route } from "./route";
 
@@ -68,12 +70,22 @@ export const ticketRead: Route = {
         ? summariseLog(tail(sessionLogPath(ctx.store.dir, session.log))).slice(-LOG_LINES)
         : [];
     }
+    let stage: string | undefined;
+    if (ticket.column === "building") {
+      const live = Object.entries(board.builds ?? {})
+        .filter(([, build]) => build.ticket === id)
+        .at(-1);
+      if (live && live[1].ended === undefined) {
+        stage = liveStage(openPipelineLog(ctx.store.dir).read().steps, live[0]);
+      }
+    }
     const detail = ticketDetail({
       board,
       map: ctx.read().map,
       id,
       ticketText: ticketText(ctx.store.dir, id),
       running,
+      ...(stage ? { stage } : {}),
       ...(log ? { log } : {}),
     });
     return Response.json(detail, { headers: { "cache-control": "no-store" } });

@@ -5,7 +5,7 @@
 export const CAUSELESS_GATES = ["silent", "looping", "broken"] as const;
 
 export type Gate =
-  | { kind: "check"; name: string }
+  | { kind: "check"; name: string; issues?: number }
   | { kind: "grader"; card: string }
   | { kind: "review"; area: string; severity: string }
   | { kind: "merge" }

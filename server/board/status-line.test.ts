@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatSpan, type StatusInput, stateTime, statusLine } from "./status-line";
+import { formatSpan, liveStage, type StatusInput, stateTime, statusLine } from "./status-line";
 
 const NOW = Date.parse("2026-11-14T12:00:00.000Z");
 const HOURS_AGO_3 = "2026-11-14T09:00:00.000Z";
@@ -172,4 +172,31 @@ test("a span is one short unit, and an unreadable or missing time gives none", (
   expect(stateTime("not a time", NOW)).toBeUndefined();
   expect(stateTime("2026-11-14T13:00:00.000Z", NOW)).toBe("under 1 min");
   expect(stateTime(HOURS_AGO_3, NOW)).toBe("3 h");
+});
+
+test("a failed check gate names its issue count, and the live stage names the running step", () => {
+  const line = statusLine(
+    input({
+      column: "ready",
+      build: { number: 1, ended: "capped" },
+      failures: [
+        { label: "1 - 1", gate: { kind: "check", name: "lint", issues: 3 } },
+        { label: "1 - 2", gate: { kind: "grader", card: "ui-filter-order" } },
+      ],
+    }),
+    NOW,
+  );
+  expect(line.second).toContain("1 - 1 stopped at lint with 3 issues");
+  const building = statusLine(
+    input({ column: "building", running: false, livePass: "2 - 1", stage: "check" }),
+    NOW,
+  );
+  expect(building.first).toBe("Building 2 - 1: check");
+  const steps = [
+    { run: "b1", step: "builder", startedAt: "1", endedAt: "2" },
+    { run: "b1", step: "check lint", startedAt: "3" },
+    { run: "b2", step: "grader", startedAt: "4" },
+  ];
+  expect(liveStage(steps, "b1")).toBe("check");
+  expect(liveStage(steps, "b3")).toBeUndefined();
 });

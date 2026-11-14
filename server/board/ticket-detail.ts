@@ -59,7 +59,7 @@ function checksOf(lines: string[]): string[] {
 }
 
 /** The facts of the status line: the state time, the latest build, its failed passes and the merge. */
-function statusFacts(board: BoardState, ticket: BoardTicket): StatusFacts {
+function statusFacts(board: BoardState, ticket: BoardTicket, stage?: string): StatusFacts {
   const all = Object.entries(board.builds ?? {});
   const mine = all.filter(([, build]) => build.ticket === ticket.id);
   const latestIndex = mine.length - 1;
@@ -94,7 +94,7 @@ function statusFacts(board: BoardState, ticket: BoardTicket): StatusFacts {
         }
       : {}),
     ...(latest && latest.ended === undefined && ticket.column === "building"
-      ? { livePass: `${number} - ${latest.passes + 1}` }
+      ? { livePass: `${number} - ${latest.passes + 1}`, ...(stage ? { stage } : {}) }
       : {}),
     failures,
     ...(ticket.mergeCommit ? { mergeCommit: ticket.mergeCommit } : {}),
@@ -109,6 +109,8 @@ export function ticketDetail(input: {
   ticketText?: string;
   /** The summarised session log, used only while the ticket is building. */
   log?: LogLine[];
+  /** The stage of the live pass, read from the pipeline log; used only while the ticket is building. */
+  stage?: string;
   running: boolean;
 }): TicketDetail | undefined {
   const { board, map, id, ticketText } = input;
@@ -165,7 +167,7 @@ export function ticketDetail(input: {
     },
     touches: listOf(parsed?.header.touches),
     checks: checksOf(parsed?.sections.Checks ?? []),
-    status: statusFacts(board, ticket),
+    status: statusFacts(board, ticket, input.stage),
     ...(ticket.column === "building" ? { log: input.log ?? [] } : {}),
     ...(builds.length === 0
       ? {}

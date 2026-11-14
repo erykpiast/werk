@@ -17,6 +17,8 @@ export type StatusFacts = {
   build?: { number: number; ended?: string; endedAt?: string };
   /** The label of the pass that runs now; present only while the ticket builds. */
   livePass?: string;
+  /** The stage that the live pass is in now: implement, check, grade or review; absent when unknown. */
+  stage?: string;
   /** The failed passes of the latest build, oldest first; a pass that an archive stopped is no failure. */
   failures: FailedPass[];
   /** The commit that the ticket's merge made. */
@@ -55,6 +57,29 @@ export function stateTime(since: string | undefined, now: number): string | unde
   return formatSpan(Math.max(0, now - at));
 }
 
+/** The stage a pipeline step belongs to, or undefined for a step that is no stage of a pass. */
+function stageOf(step: string): string | undefined {
+  if (step.startsWith("check ")) return "check";
+  const stages: Record<string, string> = {
+    builder: "implement",
+    grader: "grade",
+    reviewer: "review",
+  };
+  return stages[step];
+}
+
+/** The stage that the running step of a build is in: the latest step of the build that has not ended. */
+export function liveStage(
+  steps: { run: string; step: string; startedAt: string; endedAt?: string }[],
+  build: string,
+): string | undefined {
+  const open = steps
+    .filter((s) => s.run === build && s.endedAt === undefined && stageOf(s.step) !== undefined)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .at(-1);
+  return open === undefined ? undefined : stageOf(open.step);
+}
+
 /** The gate of a failed pass in the words of the first line. */
 function gateText(gate: Gate | undefined): string {
   if (gate === undefined) return "no gate recorded";
@@ -81,7 +106,9 @@ function gateShort(gate: Gate | undefined): string {
   if (gate === undefined) return "an unknown gate";
   switch (gate.kind) {
     case "check":
-      return gate.name;
+      return gate.issues === undefined
+        ? gate.name
+        : `${gate.name} with ${gate.issues} ${gate.issues === 1 ? "issue" : "issues"}`;
     case "grader":
       return `the grader on #${gate.card}`;
     case "review":
@@ -148,13 +175,13 @@ function buildingLine(input: StatusInput, time: string | undefined): StatusLine 
   if (input.running) {
     return {
       role: "building",
-      first: `Building ${input.livePass}: implement`,
+      first: `Building ${input.livePass}: ${input.stage ?? "implement"}`,
       second: `A builder session runs.${stay}`,
     };
   }
   return {
     role: "building",
-    first: `Building ${input.livePass}: verdict`,
+    first: `Building ${input.livePass}: ${input.stage ?? "verdict"}`,
     second: `No builder session runs; the checks, the grader and the review judge the work.${stay}`,
   };
 }
