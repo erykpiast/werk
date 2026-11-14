@@ -20,6 +20,8 @@ export type BoardTicket = {
   /** Why the ticket is in its column; empty when no move gave one. */
   reason: string;
   archived: boolean;
+  /** Who archived the ticket and why, from the latest archive; absent unless the ticket is archived. */
+  archive?: { actor: string; reason: string };
   /** How many pass records the board held when a person last gave the ticket the full cap again. */
   capResetAt?: number;
   /** Set when the ticket's builds first crossed the money line. See #build-budget-money. */
