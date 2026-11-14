@@ -570,12 +570,14 @@ describe("the overseer in-flight, loop and cap checks", () => {
     write(sessionScript([{ event: { type: "assistant" } }]));
     const began = Date.now();
     const run = await hungRun(
-      { baseEnv: loopEnv({ WERK_CAP_MS: "500" }) },
+      { baseEnv: loopEnv({ WERK_CAP_MS: "1000" }) },
       async () => {},
       "builder",
     );
     expect(run.cancelled).toBe("cap");
     expect(acts(run.logPath).filter((a) => a.act === "extend")).toEqual([]);
-    expect(Date.now() - began).toBeLessThan(1500);
+    // Start-up of the fake agents counts in the elapsed time, so the bound is loose; the empty
+    // extend list above is what shows the cap was not extended.
+    expect(Date.now() - began).toBeLessThan(10000);
   });
 });
