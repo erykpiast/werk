@@ -16,10 +16,12 @@ export const planStarted: BoardEventType = {
   },
   apply(board, event) {
     board.plans ??= {};
+    const subtree = event.subtree as string;
     board.plans[event.plan as string] = {
-      subtree: event.subtree as string,
+      subtree,
       pid: event.pid as number,
-      runsBefore: Object.keys(board.runs ?? {}).length,
+      // Only runs of this subtree count: a run elsewhere never replaces this plan.
+      runsBefore: Object.values(board.runs ?? {}).filter((r) => r.subtree === subtree).length,
     };
   },
 };

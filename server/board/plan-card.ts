@@ -47,7 +47,8 @@ export function planCard(
   const runs = Object.entries(board.runs ?? {});
   const run = runs.findLast(([, r]) => r.subtree === subtree)?.[1];
   // A run started after a plan that did not end ok shows the run, not the plan.
-  const superseded = plan !== undefined && runs.length > plan.runsBefore;
+  const subtreeRuns = runs.filter(([, r]) => r.subtree === subtree).length;
+  const superseded = plan !== undefined && subtreeRuns > plan.runsBefore;
 
   if (plan !== undefined && plan.ended === undefined) {
     return alive(plan.pid)

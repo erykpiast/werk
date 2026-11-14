@@ -117,6 +117,15 @@ describe("planCard", () => {
     expect(planCard(b, "s", alive).state).toBe("building");
   });
 
+  test("a run of another subtree never hides a stopped plan", () => {
+    const b = board(
+      planStarted("p", "a"),
+      planEnded("p", "stopped", "an open card"),
+      runStarted("r", "b"),
+    );
+    expect(planCard(b, "a", alive)).toMatchObject({ state: "stopped", reason: "an open card" });
+  });
+
   test("a second plan of a subtree updates the same card", () => {
     const b = board(
       planStarted("p", "s"),
