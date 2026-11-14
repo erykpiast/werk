@@ -25,7 +25,34 @@ export function cardOfPath(pathname: string): string | undefined {
   }
 }
 
+/** The address of one ticket's full view, under the board address. The id is URL-encoded. */
+export function ticketPath(id: string): string {
+  return `${BOARD_PATH}/${encodeURIComponent(id)}`;
+}
+
+/**
+ * The ticket id of a ticket view address, or undefined when it is not one. A ticket id is always
+ * a subtree and a number, so it holds a slash; a name without one is no ticket, and it stays free
+ * for the files that the dev server hands out under the same prefix.
+ */
+export function ticketOfPath(pathname: string): string | undefined {
+  if (!pathname.startsWith(`${BOARD_PATH}/`)) return undefined;
+  const encoded = pathname.slice(BOARD_PATH.length + 1);
+  if (encoded === "" || encoded.includes("/")) return undefined;
+  try {
+    const id = decodeURIComponent(encoded);
+    return id.includes("/") ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** True for the addresses the server answers with the app: the bare address and the map views. */
 export function isViewAddress(pathname: string): boolean {
-  return pathname === "/" || pathname === BOARD_PATH || cardOfPath(pathname) !== undefined;
+  return (
+    pathname === "/" ||
+    pathname === BOARD_PATH ||
+    ticketOfPath(pathname) !== undefined ||
+    cardOfPath(pathname) !== undefined
+  );
 }
