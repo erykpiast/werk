@@ -1,18 +1,20 @@
 /**
  * #map-review: a reviewer reads every card that a change marks as soon as the change lands.
  * An agent that makes a change reviews in its own turn. A person's accept of an amend has no
- * agent running, so `werk serve` starts one here.
+ * agent running, so the accept starts one here.
  *
- * The pure half finds the cards that an accepted amend marked since the last check, and writes
- * the brief. The I/O half debounces log changes, runs one reviewer at a time, and leaves the
- * position where it was when a run fails, so the next log change retries.
+ * The pure half finds the cards that an accepted amend marked since a log position, and writes
+ * the brief. The I/O half starts the reviewer detached, from the accept itself.
  */
+import { spawn, type SpawnOptions } from 'node:child_process'
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fold } from './fold.ts'
+import { agentEnv } from './instructions.ts'
 import { readEvents } from './log.ts'
-import type { RunAgent } from './sysdiag-sync.ts'
 import type { Event } from './types.ts'
 
-export const REVIEWER = 'mark-reviewer'
+export const REVIEWER = 'mark-reviewer' as const
 export const REVIEWER_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(werk show:*)', 'Bash(werk stale:*)', 'Bash(werk rederive:*)', 'Bash(werk propose:*)']
 
 /** The stale cards that an amend accepted after `fromSeq` marked, in the order to review them. */
@@ -34,46 +36,59 @@ export function reviewBrief(cards: string[]): string {
 
 // ---------- I/O ----------
 
-const DEBOUNCE_MS = 1500
+export const REVIEW_LOG = 'mark-review.log'
 
-export function startMarkReview(opts: { logPath: string; runAgent: RunAgent; debounceMs?: number; onDone?: (cards: string[], ok: boolean) => void }) {
-  const latestSeq = () => readEvents(opts.logPath).at(-1)?.seq ?? 0
-  // A first start does not review history: the marks as they stand are the baseline.
-  let seq = latestSeq()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let running = false
-  let again = false
+type Spawn = (cmd: string, args: string[], opts: SpawnOptions) => { pid?: number; unref(): void; on(ev: 'error', fn: () => void): unknown }
 
-  async function run() {
-    running = true
-    try {
-      const events = readEvents(opts.logPath)
-      const top = events.at(-1)?.seq ?? 0
-      const cards = markedByAmend(events, seq)
-      if (cards.length === 0) {
-        seq = top
-        return
-      }
-      const res = await opts.runAgent(REVIEWER, reviewBrief(cards), REVIEWER_TOOLS)
-      if (res.ok) seq = top
-      opts.onDone?.(cards, res.ok)
-    } finally {
-      running = false
-      if (again) {
-        again = false
-        poke()
-      }
-    }
+/** #map-review-live: the record of a reviewer's start, beside the map's log. */
+export const REVIEW_RECORD = 'mark-review.json'
+export type ReviewRecord = { cards: string[]; pid: number; at: string }
+
+export function readReviewRecord(werkDir: string): ReviewRecord | null {
+  const path = join(werkDir, REVIEW_RECORD)
+  if (!existsSync(path)) return null
+  try {
+    const r = JSON.parse(readFileSync(path, 'utf8')) as ReviewRecord
+    return Array.isArray(r.cards) && typeof r.pid === 'number' ? r : null
+  } catch {
+    return null
   }
+}
 
-  function poke() {
-    if (running) {
-      again = true
-      return
-    }
-    clearTimeout(timer)
-    timer = setTimeout(run, opts.debounceMs ?? DEBOUNCE_MS)
+export function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
   }
+}
 
-  return { poke, stop: () => clearTimeout(timer) }
+/** The cards under review: in the record's list, still stale, and the reviewer's process alive. */
+export function reviewingCards(record: ReviewRecord | null, stale: Set<string>, alive: (pid: number) => boolean = pidAlive): string[] {
+  if (!record || !alive(record.pid)) return []
+  return record.cards.filter((id) => stale.has(id))
+}
+
+/**
+ * #map-review-start: the accept itself starts the reviewer as a detached process and returns
+ * at once, so a command-line accept with no server runs it too. Its output goes to a file
+ * beside the log, which is outside version control. `fromSeq` is the log position before the
+ * accept. Returns the cards the reviewer was given, none when the accept marked nothing.
+ */
+export function startReviewAfterAccept(opts: { logPath: string; werkDir: string; cwd: string; fromSeq: number; spawnFn?: Spawn }): string[] {
+  const cards = markedByAmend(readEvents(opts.logPath), opts.fromSeq)
+  if (cards.length === 0) return []
+  const out = openSync(join(opts.werkDir, REVIEW_LOG), 'a')
+  // The prompt goes first: --allowedTools is variadic and swallows what follows it.
+  const args = ['--print', reviewBrief(cards), '--agent', REVIEWER, '--no-session-persistence', '--allowedTools', ...REVIEWER_TOOLS]
+  const proc = (opts.spawnFn ?? spawn)('claude', args, { cwd: opts.cwd, detached: true, stdio: ['ignore', out, out], env: agentEnv(REVIEWER) })
+  proc.on('error', () => {})
+  proc.unref()
+  if (proc.pid !== undefined) {
+    const record: ReviewRecord = { cards, pid: proc.pid, at: new Date().toISOString() }
+    writeFileSync(join(opts.werkDir, REVIEW_RECORD), JSON.stringify(record))
+  }
+  closeSync(out)
+  return cards
 }

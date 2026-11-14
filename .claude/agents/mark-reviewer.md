@@ -1,6 +1,6 @@
 ---
 name: mark-reviewer
-description: Reviews the cards that an accepted amend marked stale, as #map-review says. For each card it confirms the card still holds, or proposes an amend when it does not. `werk serve` starts it in the background when a person accepts an amend; never start it from a chat turn, where the agent that made the change reviews its own marks.
+description: Reviews the cards that an accepted amend marked stale, as #map-review says. For each card it confirms the card still holds, or proposes an amend when it does not. the accept of an amend starts it, detached; never start it from a chat turn, where the agent that made the change reviews its own marks.
 tools: Read, Grep, Glob, Bash
 ---
 

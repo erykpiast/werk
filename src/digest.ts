@@ -10,14 +10,29 @@
  * Pure: it reads the run's tickets, the board's events and the pass records.
  */
 import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
+import type { ReviewOutcome } from './card-review.ts'
 import type { PassFacts } from './pipeline.ts'
-import { decisionLine } from './decisions.ts'
+import { becomesCard, decisionLine } from './decisions.ts'
 import { stampLabel } from './stamp.ts'
 import type { Stamp } from './stamp.ts'
 
 export type Digest = { text: string; merged: number; parked: number; decisions: number; questions: number }
 
 const money = (n: number) => `$${n.toFixed(2)}`
+
+/** #build-run-review: the proposed cards that the review reworked, in its thematic groups with one
+ *  short sentence per card, then what it merged, moved or discarded. A review that did not run
+ *  says so, and the proposals stand as the agents wrote them. Nothing without a review. */
+export function reviewLines(review: ReviewOutcome | undefined): string[] {
+  if (!review) return []
+  if (!review.ran) return ['## Proposed cards, not reviewed', '', `The review did not run to an end: ${review.why}`, '']
+  const { groups, notes, unknown } = review.result
+  const lines = ['## Proposed cards, reviewed', '']
+  for (const g of groups) lines.push(`### ${g.title}`, '', ...g.cards.map((c) => `- #${c.id}${c.sentence ? ` — ${c.sentence}` : ''}`), '')
+  if (notes.length) lines.push('### Merged, moved or discarded', '', ...notes.map((n) => `- ${n.kind}${n.card ? ` #${n.card}` : ''}${n.text ? `: ${n.text}` : ''}`), '')
+  if (unknown?.length) lines.push(`Not found in the map, so check them: ${unknown.map((c) => `#${c}`).join(', ')}.`, '')
+  return lines
+}
 
 export function digestOf(o: {
   run: string
@@ -27,6 +42,8 @@ export function digestOf(o: {
   heldout?: BoardEventMap['ticket.heldout']
   /** What waits behind each parked ticket. */
   behind: (id: string) => string[]
+  /** The card review of the run's proposals, when the run proposed any (#build-run-review). */
+  review?: ReviewOutcome
 }): Digest {
   const ids = new Set(o.tickets.map((t) => t.id))
   const mine = o.events.filter((e) => ids.has((e.payload as { id?: string }).id ?? '') || (e.payload as { run?: string }).run === o.run)
@@ -59,6 +76,9 @@ export function digestOf(o: {
     const c = p.failureRecord?.class ?? 'unclassified'
     classes.set(c, (classes.get(c) ?? 0) + 1)
   }
+  // #build-budget-money: the tickets over the line, and how many of them merged anyway.
+  const over = new Set(mine.filter((e) => e.type === 'ticket.over-budget' && e.at >= since).map((e) => (e.payload as { id: string }).id))
+  const overMerged = merged.filter((t) => over.has(t.id)).length
   const ticketLine = (t: Ticket) => `- ${t.id} ${t.title} — ${t.passes} pass${t.passes === 1 ? '' : 'es'}, ${money(cost.get(t.id) ?? 0)}`
 
   const lines = [
@@ -81,7 +101,8 @@ export function digestOf(o: {
       '',
     )
   }
-  lines.push(`## Decisions the agents made`, '', ...(decisions.length ? decisions.map((d) => `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : ''}`) : ['None.']), '')
+  lines.push(...reviewLines(o.review))
+  lines.push(`## Decisions the agents made`, '', ...(decisions.length ? decisions.map((d) => `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'}`) : ['None.']), '')
   if (merged.length) lines.push('## Merged', '', ...merged.map(ticketLine), '')
   if (waiting.length) lines.push('## Not built', '', ...waiting.map((t) => `- ${t.id} ${t.title} — ${t.column}${t.openBlockers.length ? `, waits on ${t.openBlockers.join(', ')}` : ''}`), '')
   if (masked.length) lines.push('## Tests that merged red', '', 'Each was red on the base commit too, under the same load, so no ticket answered for it.', '', ...masked.map((m) => `- ${m}`), '')
@@ -100,6 +121,7 @@ export function digestOf(o: {
     `- red passes by class: ${[...classes].map(([c, n]) => `${c} ${n}`).join(', ') || 'none'}`,
     `- passes that repeated an earlier tree and failure: ${repeats.length}`,
     `- cost per merged ticket: ${merged.length ? money(total / merged.length) : 'n/a'}`,
+    `- tickets over budget: ${over.size}${over.size ? `, ${overMerged} of them merged` : ''}`,
     '',
   )
   return { text: lines.join('\n'), merged: merged.length, parked: parked.length, decisions: decisions.length, questions: questions.length }

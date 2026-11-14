@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { foldBoard } from './board.ts'
 import type { BoardEvent } from './board.ts'
-import { digestOf } from './digest.ts'
+import type { ReviewOutcome } from './card-review.ts'
+import { digestOf, reviewLines } from './digest.ts'
 import type { PassFacts } from './pipeline.ts'
 
 let seq = 0
@@ -13,8 +14,12 @@ describe('the run digest (#build-run-digest)', () => {
     ev('ticket.planned', { id: 'r/01', run: 'r', file: 'f', title: 'List', blockedBy: [] }),
     ev('ticket.planned', { id: 'r/02', run: 'r', file: 'f', title: 'Sort', blockedBy: [] }),
     ev('ticket.planned', { id: 'r/03', run: 'r', file: 'f', title: 'Share', blockedBy: ['r/02'] }),
+    ev('ticket.over-budget', { id: 'r/01', loopRun: 'b1', pass: 1, spentUsd: 2, lineUsd: 1.5 }),
     ev('ticket.build.ended', { id: 'r/01', loopRun: 'b1', result: 'green', costUsd: 2 }),
+    ev('ticket.moved', { id: 'r/01', to: 'building' }),
+    ev('ticket.moved', { id: 'r/01', to: 'merging' }),
     ev('ticket.moved', { id: 'r/01', to: 'done' }),
+    ev('ticket.over-budget', { id: 'r/02', loopRun: 'b2', pass: 1, spentUsd: 5, lineUsd: 1.5 }),
     ev('ticket.build.ended', { id: 'r/02', loopRun: 'b2', result: 'cap', costUsd: 5 }),
     ev('ticket.moved', { id: 'r/02', to: 'blocked', reason: 'stuck: no progress', check: 'stuck' }),
     ev('ticket.decision', { id: 'r/01', decision: 'd1', question: 'Where?', rule: 'One file.', options: [{ label: 'One file', why: '' }], chosen: 'One file', reason: 'small', by: 'builder', source: 'builder', cards: [] }),
@@ -49,6 +54,17 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).toContain('- red passes by class: code 1, env 1')
     expect(d.text).toContain('- passes that repeated an earlier tree and failure: 1')
     expect(d.text).toContain('- cost per merged ticket: $7.00')
+    expect(d.text).toContain('- tickets over budget: 2, 1 of them merged')
+  })
+
+  test('a ruling on a dispute is listed and counted, and marked as kept on the board (#build-dispute)', () => {
+    const own = [
+      ev('ticket.planned', { id: 'z/01', run: 'z', file: 'f', title: 'List', blockedBy: [] }),
+      ev('ticket.decision', { id: 'z/01', decision: 'd1', question: 'Is the finding right?', rule: 'Waive the finding', options: [], chosen: 'Waive', reason: 'the builder read the cards right', by: 'arbiter', source: 'dispute', cards: [], waives: ['kid'] }),
+    ]
+    const d = digestOf({ run: 'z', tickets: [...foldBoard(own).tickets.values()], events: own, passes: [], behind: () => [] })
+    expect(d.decisions).toBe(1)
+    expect(d.text).toContain('- z/01 d1: Waive the finding (the arbiter answered: Is the finding right?) — a ruling on a dispute, kept on the board')
   })
 
   test('a quiet run: no held-out run, no decisions, nothing merged', () => {
@@ -59,5 +75,60 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).toContain('- cost per merged ticket: n/a')
     const green = digestOf({ run: 'q', tickets: [], events: [], passes: [], heldout: { id: 'x', green: true }, behind: () => [] })
     expect(green.text).toContain('Every step ran green on the last merge.')
+  })
+})
+
+describe('the card review in the digest (#build-run-review)', () => {
+  const ran: ReviewOutcome = {
+    ran: true,
+    result: {
+      groups: [
+        { title: 'Where data lives', cards: [{ id: 'list-one-file', sentence: 'The list lives in one file per project.' }, { id: 'backup-copy', sentence: '' }] },
+        { title: 'Naming', cards: [{ id: 'plain-names', sentence: 'Folders have plain names.' }] },
+      ],
+      notes: [
+        { kind: 'merged', card: 'list-file', text: 'It repeated #list-one-file.' },
+        { kind: 'moved', card: 'plain-names', text: 'From #kid to #root, because every part follows it.' },
+        { kind: 'discarded', card: 'dup', text: 'Nothing in it was new.' },
+        { kind: 'discarded', card: '', text: '' },
+      ],
+      unknown: ['backup-copy'],
+    },
+  }
+
+  test('lists the cards in thematic groups, one sentence each, then what was merged, moved or discarded', () => {
+    const text = reviewLines(ran).join('\n')
+    expect(text).toContain('## Proposed cards, reviewed')
+    expect(text.indexOf('### Where data lives')).toBeLessThan(text.indexOf('### Naming'))
+    expect(text).toContain('- #list-one-file — The list lives in one file per project.')
+    expect(text).toContain('- #backup-copy\n')
+    expect(text).toContain('### Merged, moved or discarded')
+    expect(text).toContain('- merged #list-file: It repeated #list-one-file.')
+    expect(text).toContain('- moved #plain-names: From #kid to #root, because every part follows it.')
+    expect(text).toContain('- discarded #dup: Nothing in it was new.')
+    expect(text).toContain('- discarded\n')
+    expect(text).toContain('Not found in the map, so check them: #backup-copy.')
+  })
+
+  test('a review with no merge, move or discard and every card found has no notes section', () => {
+    const text = reviewLines({ ran: true, result: { groups: [{ title: 'One', cards: [{ id: 'a', sentence: 'A.' }] }], notes: [] } }).join('\n')
+    expect(text).not.toContain('Merged, moved or discarded')
+    expect(text).not.toContain('Not found in the map')
+  })
+
+  test('a review that did not run says so and lists no card; no review adds no section', () => {
+    const text = reviewLines({ ran: false, why: 'its session ended: timeout' }).join('\n')
+    expect(text).toContain('## Proposed cards, not reviewed')
+    expect(text).toContain('The review did not run to an end: its session ended: timeout')
+    expect(reviewLines(undefined)).toEqual([])
+  })
+
+  test('the digest puts the section after the questions and the parked tickets, before the decisions, and keeps every other section', () => {
+    const d = digestOf({ run: 'q', tickets: [], events: [], passes: [], review: ran, behind: () => [] })
+    expect(d.text.indexOf('## Proposed cards, reviewed')).toBeLessThan(d.text.indexOf('## Decisions the agents made'))
+    expect(d.text).toContain('## Held-out evidence')
+    expect(d.text).toContain('## Measures')
+    const none = digestOf({ run: 'q', tickets: [], events: [], passes: [], behind: () => [] })
+    expect(none.text).not.toContain('Proposed cards')
   })
 })

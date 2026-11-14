@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { SpawnOptions } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { markedByAmend, reviewBrief, startMarkReview } from './mark-review.ts'
-import type { RunAgent } from './sysdiag-sync.ts'
+import { markedByAmend, readReviewRecord, REVIEW_LOG, REVIEW_RECORD, reviewBrief, reviewingCards, startReviewAfterAccept } from './mark-review.ts'
 import type { Event, EventType } from './types.ts'
 
 type Raw = [EventType, Record<string, unknown>]
@@ -55,60 +55,98 @@ describe('reviewBrief', () => {
   })
 })
 
-describe('startMarkReview', () => {
+describe('startReviewAfterAccept', () => {
   const dirs: string[] = []
   afterEach(() => {
     while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true })
   })
 
   const write = (path: string, events: Event[]) => writeFileSync(path, events.map((e) => JSON.stringify(e)).join('\n') + '\n')
-
-  test('a person-accepted amend starts one reviewer for the cards it marked', async () => {
+  const setup = (events: Event[]) => {
     const dir = mkdtempSync(join(tmpdir(), 'mark-review-'))
     dirs.push(dir)
     const logPath = join(dir, 'log.jsonl')
-    const before = log(...base)
-    write(logPath, before)
-    const calls: { agent: string; prompt: string }[] = []
-    const runAgent: RunAgent = async (agent, prompt) => {
-      calls.push({ agent, prompt })
-      return { ok: true, out: '' }
+    write(logPath, events)
+    return { dir, logPath }
+  }
+  const fakeSpawn = () => {
+    const calls: { args: string[]; opts: SpawnOptions; unrefed: boolean }[] = []
+    const spawnFn = (_cmd: string, args: string[], opts: SpawnOptions) => {
+      const call = { args, opts, unrefed: false }
+      calls.push(call)
+      return {
+        on: () => undefined,
+        unref: () => {
+          call.unrefed = true
+        },
+      }
     }
-    const review = startMarkReview({ logPath, runAgent, debounceMs: 5 })
+    return { calls, spawnFn }
+  }
 
-    const after = log(...base, amend('a'), accept('a'))
-    appendFileSync(logPath, after.slice(before.length).map((e) => JSON.stringify(e) + '\n').join(''))
-    review.poke()
-    await Bun.sleep(80)
-    review.stop()
-
+  test('the accept of an amend starts one detached reviewer for the cards it marked', () => {
+    const { dir, logPath } = setup(log(...base, amend('a'), accept('a')))
+    const { calls, spawnFn } = fakeSpawn()
+    const cards = startReviewAfterAccept({ logPath, werkDir: dir, cwd: dir, fromSeq: 3, spawnFn })
+    expect(cards).toEqual(['b'])
     expect(calls.length).toBe(1)
-    expect(calls[0]!.agent).toBe('mark-reviewer')
-    expect(calls[0]!.prompt).toContain('- b')
+    expect(calls[0]!.args).toContain('mark-reviewer')
+    expect(calls[0]!.args.join(' ')).toContain('- b')
+    expect(calls[0]!.opts.detached).toBe(true)
+    expect(calls[0]!.unrefed).toBe(true)
   })
 
-  test('a failed run is tried again on the next log change', async () => {
+  test('the reviewer output goes to a file beside the log', () => {
+    const { dir, logPath } = setup(log(...base, amend('a'), accept('a')))
+    startReviewAfterAccept({ logPath, werkDir: dir, cwd: dir, fromSeq: 3, spawnFn: fakeSpawn().spawnFn })
+    expect(existsSync(join(dir, REVIEW_LOG))).toBe(true)
+  })
+
+  test('an accept that marks nothing starts no reviewer', () => {
+    const { dir, logPath } = setup(log(...base, amend('b'), accept('b')))
+    const { calls, spawnFn } = fakeSpawn()
+    expect(startReviewAfterAccept({ logPath, werkDir: dir, cwd: dir, fromSeq: 3, spawnFn })).toEqual([])
+    expect(calls.length).toBe(0)
+  })
+})
+
+describe('reviewingCards', () => {
+  const record = { cards: ['b', 'c'], pid: 42, at: '2026-11-08T10:00:00.000Z' }
+
+  test('lists the record cards that are still stale while the process is alive', () => {
+    expect(reviewingCards(record, new Set(['b']), () => true)).toEqual(['b'])
+  })
+
+  test('a dead process lists nothing', () => {
+    expect(reviewingCards(record, new Set(['b', 'c']), () => false)).toEqual([])
+  })
+
+  test('no record lists nothing', () => {
+    expect(reviewingCards(null, new Set(['b']), () => true)).toEqual([])
+  })
+})
+
+describe('the review record', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true })
+  })
+
+  test('a start with a process id writes the cards and the process beside the log', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mark-review-'))
     dirs.push(dir)
     const logPath = join(dir, 'log.jsonl')
-    const before = log(...base)
-    write(logPath, before)
-    let ok = false
-    let n = 0
-    const runAgent: RunAgent = async () => {
-      n++
-      return { ok, out: 'boom' }
-    }
-    const review = startMarkReview({ logPath, runAgent, debounceMs: 5 })
-    write(logPath, log(...base, amend('a'), accept('a')))
-    review.poke()
-    await Bun.sleep(60)
-    ok = true
-    review.poke()
-    await Bun.sleep(60)
-    review.poke()
-    await Bun.sleep(60)
-    review.stop()
-    expect(n).toBe(2)
+    writeFileSync(logPath, log(...base, amend('a'), accept('a')).map((e) => JSON.stringify(e)).join('\n') + '\n')
+    const spawnFn = () => ({ pid: 1234, on: () => undefined, unref: () => undefined })
+    startReviewAfterAccept({ logPath, werkDir: dir, cwd: dir, fromSeq: 3, spawnFn })
+    expect(readReviewRecord(dir)).toMatchObject({ cards: ['b'], pid: 1234 })
+  })
+
+  test('a missing or broken record reads as none', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mark-review-'))
+    dirs.push(dir)
+    expect(readReviewRecord(dir)).toBeNull()
+    writeFileSync(join(dir, REVIEW_RECORD), '{not json')
+    expect(readReviewRecord(dir)).toBeNull()
   })
 })
