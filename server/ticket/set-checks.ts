@@ -8,8 +8,8 @@ export type SetInput = {
   tickets: Ticket[];
   /** The ids of the decided, real cards of the planned subtree. */
   cards: string[];
-  /** The story numbers of the spec. */
-  stories: number[];
+  /** The story numbers of the spec; absent when no spec was given, which skips the stories check. */
+  stories?: number[];
   /** The numbers of archived tickets: known blockers that are not in the set. */
   archived?: number[];
 };
@@ -133,7 +133,7 @@ export function blockedBy(tickets: Ticket[], archived: number[] = []): Failure[]
 export function setChecks(input: SetInput): Failure[] {
   return [
     ...cardsCited(input.tickets, input.cards),
-    ...storiesDelivered(input.tickets, input.stories),
+    ...(input.stories === undefined ? [] : storiesDelivered(input.tickets, input.stories)),
     ...blockedBy(input.tickets, input.archived),
   ];
 }

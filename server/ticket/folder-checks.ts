@@ -1,7 +1,7 @@
 // Reads a folder of ticket files and runs the own checks and the set checks on it.
 // See #plan-ticket-checks. The ticket check and the place operation share it.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { BoardState } from "../board/fold";
 import type { MapState } from "../map/fold";
 import { type Failure, formatFailure } from "./failure";
@@ -46,6 +46,8 @@ export type FolderChecks = {
   own: Failure[];
   /** The failures of the set checks. */
   set: Failure[];
+  /** True when no spec was given, so the stories check did not run. */
+  storiesSkipped: boolean;
 };
 
 /**
@@ -57,22 +59,25 @@ export type FolderChecks = {
 export function checkFolder(
   verb: string,
   folderArg: string,
-  specArg: string,
+  specArg: string | undefined,
   map: MapState,
   root: string,
   cards?: string[],
   board?: BoardState,
 ): FolderChecks | string {
   const folder = resolve(folderArg);
-  const specPath = resolve(specArg);
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     return `${verb}: no folder ${folder}`;
   }
-  if (!existsSync(specPath) || !statSync(specPath).isFile()) {
-    return `${verb}: no spec file ${specPath}`;
+  let stories: number[] | undefined;
+  if (specArg !== undefined) {
+    const specPath = resolve(specArg);
+    if (!existsSync(specPath) || !statSync(specPath).isFile()) {
+      return `${verb}: no spec file ${specPath}`;
+    }
+    stories = specStories(readFileSync(specPath, "utf8"));
+    if (stories === undefined) return `${verb}: the spec ${specPath} has no user stories heading`;
   }
-  const stories = specStories(readFileSync(specPath, "utf8"));
-  if (stories === undefined) return `${verb}: the spec ${specPath} has no user stories heading`;
   if (!map.nodes.has(root)) return `${verb}: no card ${root}`;
 
   const files = readdirSync(folder)
@@ -111,7 +116,16 @@ export function checkFolder(
   }
   const mustCite = cards === undefined ? decidedCards(map, root) : realCards(map, cards);
   const set = setChecks({ tickets: passed, cards: mustCite, stories, archived: [...archived] });
-  return { tickets, passed, own, set };
+  return { tickets, passed, own, set, storiesSkipped: stories === undefined };
+}
+
+/**
+ * The subtree a ticket folder belongs to: the folder's own name, or its parent's name for the
+ * `tickets` folder inside a plan folder.
+ */
+export function subtreeOfFolder(folderArg: string): string {
+  const folder = resolve(folderArg);
+  return basename(folder) === "tickets" ? basename(dirname(folder)) : basename(folder);
 }
 
 export function failureLines(checks: FolderChecks): string[] {
