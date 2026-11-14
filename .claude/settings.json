@@ -10,5 +10,17 @@
       "Bash(werk remove *)",
       "Bash(werk restore *)"
     ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$CLAUDE_PROJECT_DIR/.claude/hooks/end-of-turn.ts\""
+          }
+        ]
+      }
+    ]
   }
 }
