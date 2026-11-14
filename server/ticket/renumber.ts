@@ -22,10 +22,14 @@ export function renumber(
   return moving.map(({ f, n }) => {
     const digits = /^\d+/.exec(f.name)?.[0] ?? "";
     const name = String(map.get(n)).padStart(digits.length, "0") + f.name.slice(digits.length);
-    const text = f.text.replace(/^blocked_by:(.*)$/m, (_, list: string) => {
-      const moved = list.replace(/\d+/g, (d) => String(map.get(Number(d)) ?? d));
-      return `blocked_by:${moved}`;
-    });
-    return { from: f.name, file: { name, text } };
+    return { from: f.name, file: { name, text: followBlockers(f.text, map) } };
+  });
+}
+
+/** The text with each blocked_by number that is a key of `map` replaced by its value. */
+export function followBlockers(text: string, map: Map<number, number>): string {
+  return text.replace(/^blocked_by:(.*)$/m, (_, list: string) => {
+    const moved = list.replace(/\d+/g, (d) => String(map.get(Number(d)) ?? d));
+    return `blocked_by:${moved}`;
   });
 }
