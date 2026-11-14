@@ -122,6 +122,13 @@ test("a read draws the log, keeps waiting turns the server still holds, and sets
   expect(reduce(t, { type: "read", messages, open: [] }).running).toBe(false);
 });
 
+test("a read keeps a waiting turn whose send has not answered yet", () => {
+  const before = run([{ type: "send", turn: "w", text: "in flight" }]);
+  const t = reduce(before, { type: "read", messages: [], open: [], sending: ["w"] });
+  expect(t.turns.map((x) => x.name)).toEqual(["w"]);
+  expect(reduce(before, { type: "read", messages: [], open: [] }).turns).toEqual([]);
+});
+
 test("a log opens a turn for each spoken line of the person, and a lone agent line opens one", () => {
   const turns = turnsOfLog([
     { n: 0, speaker: "agent", kind: "spoken", text: "on its own" },

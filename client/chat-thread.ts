@@ -49,6 +49,8 @@ export type Action =
       type: "read";
       messages: Shown[];
       open: string[];
+      /** Turns whose send request has not answered yet: the log cannot hold them. */
+      sending?: string[];
       asks?: PublicAsk[];
       dead?: string;
       tasks?: number;
@@ -249,7 +251,9 @@ export function reduce(thread: Thread, action: Action): Thread {
   if (action.type === "read") {
     // The log holds every turn that started. A turn that waits is the page's own until it starts.
     const waiting = thread.turns.filter(
-      (turn) => turn.status === "waiting" && action.open.includes(turn.name),
+      (turn) =>
+        turn.status === "waiting" &&
+        (action.open.includes(turn.name) || action.sending?.includes(turn.name)),
     );
     return {
       turns: [...turnsOfLog(action.messages), ...waiting],

@@ -157,6 +157,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
   const box = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<number | undefined>(undefined);
   const sending = useRef(false);
+  const inflight = useRef(new Set<string>());
   const log = useRef<HTMLDivElement>(null);
   const toBottom = useRef(false);
   const lastHeight = useRef(0);
@@ -279,6 +280,7 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
               type: "read",
               messages,
               open,
+              sending: [...inflight.current],
               ...(tasks === undefined ? {} : { tasks }),
               ...(asks === undefined ? {} : { asks }),
               ...(dead === undefined ? {} : { dead }),
@@ -348,13 +350,16 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
       putChips([]);
       setError(undefined);
       dispatch({ type: "send", turn, text, images });
-      const result = await api.send({
-        text,
-        turn,
-        button: false,
-        ...(card === undefined ? {} : { card }),
-        ...(images.length === 0 ? {} : { images }),
-      });
+      inflight.current.add(turn);
+      const result = await api
+        .send({
+          text,
+          turn,
+          button: false,
+          ...(card === undefined ? {} : { card }),
+          ...(images.length === 0 ? {} : { images }),
+        })
+        .finally(() => inflight.current.delete(turn));
       if (result.ok) return;
       dispatch({ type: "refused", turn });
       setDraft((typed) => (typed === "" ? text : `${text}\n${typed}`));
@@ -370,12 +375,15 @@ export function ChatPane({ project, card, api, bus, session, index }: ChatPanePr
     const turn = newTurnName();
     setError(undefined);
     dispatch({ type: "send", turn, text });
-    const result = await api.send({
-      text,
-      turn,
-      button: true,
-      ...(card === undefined ? {} : { card }),
-    });
+    inflight.current.add(turn);
+    const result = await api
+      .send({
+        text,
+        turn,
+        button: true,
+        ...(card === undefined ? {} : { card }),
+      })
+      .finally(() => inflight.current.delete(turn));
     if (result.ok) return;
     dispatch({ type: "refused", turn });
     setError(result.error);
