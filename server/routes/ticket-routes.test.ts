@@ -123,3 +123,28 @@ test("the archive without the token is refused and writes nothing; with it, the 
   });
   expect(unknown.status).toBe(404);
 });
+
+test("the trigger needs the token and a run in progress, then moves a ready ticket into building", async () => {
+  const { base, board, token } = await start();
+  board({ type: "ticket_planned", id: "tr/1", title: "Trigger me" });
+  const path = `${base}/api/ticket-trigger/${encodeURIComponent("tr/1")}`;
+  const post = () => fetch(path, { method: "POST", headers: { [TOKEN_HEADER]: token } });
+  expect((await fetch(path, { method: "POST" })).status).toBe(403);
+  expect((await post()).status).toBe(409);
+  board({
+    type: "run_started",
+    run: "r1",
+    subtree: "tr",
+    pid: process.pid,
+    stamp: { commit: "abc" },
+  });
+  const store = await openBoard(`${project.dir}/.werk`);
+  expect((await post()).status).toBe(200);
+  expect(store.read().board.tickets.get("tr/1")?.column).toBe("building");
+  expect((await post()).status).toBe(409);
+  const unknown = await fetch(`${base}/api/ticket-trigger/${encodeURIComponent("tr/99")}`, {
+    method: "POST",
+    headers: { [TOKEN_HEADER]: token },
+  });
+  expect(unknown.status).toBe(404);
+});

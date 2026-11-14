@@ -29,7 +29,11 @@ export function textFitViolations(page: Page): Promise<string[]> {
           found.push(`${name(el)} content is wider than its box`);
         }
       }
-      if (tall && !scrolls.includes(style.overflowY)) {
+      // A box that clamps its text to some lines ends it with an ellipsis, so its hidden lines are not a spill.
+      const clamps = style.webkitLineClamp !== "none" && style.overflowY === "hidden";
+      if (clamps && !el.closest("[title]"))
+        found.push(`${name(el)} clamps its text and has no title`);
+      if (tall && !clamps && !scrolls.includes(style.overflowY)) {
         found.push(`${name(el)} content is taller than its box`);
       }
     }

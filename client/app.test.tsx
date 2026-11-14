@@ -545,6 +545,8 @@ test("the board address draws the board from its own read, and a board signal re
           reason: "",
           running: false,
           archived: false,
+          retries: 0,
+          blockers: 0,
         },
       ],
       subtrees: [],

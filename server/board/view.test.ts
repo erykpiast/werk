@@ -27,7 +27,16 @@ test("each ticket carries its id, title, column and reason, in rank order", () =
     line({ type: "ticket_moved", id: "t/2", to: "blocked", reason: "waits on t/1" }),
   ]);
   expect(tickets).toEqual([
-    { id: "t/1", title: "Ticket 1", column: "ready", reason: "", running: false, archived: false },
+    {
+      id: "t/1",
+      title: "Ticket 1",
+      column: "ready",
+      reason: "",
+      running: false,
+      archived: false,
+      retries: 0,
+      blockers: 0,
+    },
     {
       id: "t/2",
       title: "Ticket 2",
@@ -35,6 +44,8 @@ test("each ticket carries its id, title, column and reason, in rank order", () =
       reason: "waits on t/1",
       running: false,
       archived: false,
+      retries: 0,
+      blockers: 0,
     },
   ]);
 });
@@ -132,4 +143,38 @@ test("a done ticket whose steps were not run has no red count", () => {
 test("a ticket that is not done shows no held-out badge", () => {
   const lines = [planned(1), build(1), heldOut(1, "red")];
   expect(view(lines).tickets[0]?.heldOut).toBeUndefined();
+});
+
+test("a ticket carries its plan id, its counted failed passes and its unfinished blockers", () => {
+  const started = line({
+    type: "build_started",
+    build: "b1",
+    id: "t/1",
+    pid: 7,
+    cap: 5,
+    stamp: { commit: "abc" },
+  });
+  const pass = (n: number, cls: string) =>
+    line({
+      type: "pass_recorded",
+      build: "b1",
+      pass: n,
+      result: "red",
+      class: cls,
+      gate: { kind: "check", name: "lint" },
+    });
+  const { tickets } = view([
+    line({ type: "ticket_planned", id: "t/1", title: "One", plan: "p1" }),
+    line({ type: "ticket_planned", id: "t/2", title: "Two", blocked_by: ["t/1", "t/3", "t/9"] }),
+    line({ type: "ticket_planned", id: "t/3", title: "Three" }),
+    started,
+    pass(1, "code"),
+    pass(2, "infra"),
+    pass(3, "judge"),
+  ]);
+  const one = tickets.find((t) => t.id === "t/1");
+  const two = tickets.find((t) => t.id === "t/2");
+  expect(one).toMatchObject({ plan: "p1", retries: 2, blockers: 0 });
+  expect(two?.plan).toBeUndefined();
+  expect(two?.blockers).toBe(3);
 });
