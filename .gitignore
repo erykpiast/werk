@@ -8,6 +8,9 @@ node_modules/
 .werk/serve.lock
 .werk/tickets/
 .werk/runs/
+.werk/visual-main/
+.werk/mark-review.log
+.werk/mark-review.json
 .werk/plans/
 .werk/fold-times.jsonl
 coverage/
@@ -16,3 +19,5 @@ playwright-report/
 e2e/evidence/
 .werk/board-spawn/
 .werk/stamps/
+.werk/connection.json
+.werk/connection.json.*.tmp

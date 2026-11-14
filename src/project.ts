@@ -74,7 +74,14 @@ export const paths = {
   get asks() {
     return join(paths.werk, 'asks.jsonl')
   },
+  /** The one status of the connection to the model provider (#build-offline). */
+  get connection() {
+    return join(paths.werk, 'connection.json')
+  },
   get testRuns() {
     return process.env.WERK_TEST_RUNS ?? join(paths.werk, 'test-runs.jsonl')
+  },
+  get crashRetries() {
+    return join(paths.werk, 'crash-retries.jsonl')
   },
 }
