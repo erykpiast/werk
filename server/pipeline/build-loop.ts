@@ -368,6 +368,7 @@ async function runBuilderLoop(
         steps,
         mapDir: map.dir,
         run: buildId,
+        pass: passes,
         ...(main.kind === "found" ? { baseCommit: main.sha } : {}),
       });
       const redBefore = (board.read().board.heldOut ?? [])
@@ -449,6 +450,7 @@ async function runBuilderLoop(
         cwd: worktree.path,
         prompt,
         run: buildId,
+        pass: passes,
         mapDir: map.dir,
         project,
         baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
@@ -501,7 +503,7 @@ async function runBuilderLoop(
       const masked: string[] = [];
       for (const target of checks) {
         const outcome = await runCheck({ target, tree: worktree.path, ports });
-        const ids = { run: buildId, stepId: `${buildId}-p${passes}-${target}` };
+        const ids = { run: buildId, stepId: `${buildId}-p${passes}-${target}`, pass: passes };
         if (archived || isArchived()) {
           recordCheck(pipeline, ids, outcome);
           return stopped(commit.commit);
@@ -564,6 +566,7 @@ async function runBuilderLoop(
           worktree,
           mapDir: map.dir,
           run: buildId,
+          pass: passes,
           ticketText: request.ticketText,
           storyLines: stories,
           criteria,
@@ -661,6 +664,7 @@ async function runBuilderLoop(
             worktree,
             mapDir: map.dir,
             run: buildId,
+            pass: passes,
             ticketText: request.ticketText,
             baseEnv: { ...process.env, ...portEnv(ports), WERK_BUILD: buildId },
             onStart(agent) {

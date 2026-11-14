@@ -10,6 +10,8 @@ export type ReviewRequest = {
   mapDir: string;
   /** The build id, which every pipeline step of the build shares. */
   run: string;
+  /** The builder pass the reviewer reads. */
+  pass?: number;
   ticketText: string;
   baseEnv?: RunRequest["baseEnv"];
   /** Gets the live session so an archive can stop it. */
@@ -30,6 +32,7 @@ export async function reviewCandidate(request: ReviewRequest): Promise<Finding[]
       cwd: request.worktree.path,
       prompt: reviewPrompt({ diff, ticketText: request.ticketText }),
       run: request.run,
+      ...(request.pass === undefined ? {} : { pass: request.pass }),
       mapDir: request.mapDir,
       ...(request.baseEnv ? { baseEnv: request.baseEnv } : {}),
       onLine: (line) => {

@@ -48,6 +48,8 @@ export type HeldOutRequest = {
   steps: Step[];
   mapDir: string;
   run: string;
+  /** The builder pass whose candidate the steps run on; absent for the run on the final tree. */
+  pass?: number;
   /** The ticket that owns a capability and is not merged yet, or undefined when none does. */
   unmergedOwner?: (capability: string) => string | undefined;
   /** The base commit: a step whose test is green there too tests nothing the ticket built. Absent: no such run. */
@@ -107,6 +109,7 @@ async function bind(
       cwd: tree,
       prompt: binderPrompt({ steps: unbound, hasSetup }),
       run: request.run,
+      ...(request.pass === undefined ? {} : { pass: request.pass }),
       mapDir: request.mapDir,
       baseEnv: env,
       onLine: (line) => lines.push(line),
@@ -194,7 +197,11 @@ async function runTests(run: TestsRun): Promise<Map<string, Ran>> {
     });
     recordCheck(
       run.log,
-      { run: request.run, stepId: `${request.run}-heldout-${stamp}-${step.id}` },
+      {
+        run: request.run,
+        stepId: `${request.run}-heldout-${stamp}-${step.id}`,
+        ...(request.pass === undefined ? {} : { pass: request.pass }),
+      },
       outcome,
     );
     ran.set(
