@@ -848,6 +848,21 @@ test("a plan card shows each of the five states, links to its subtree and stays 
   await expect(page.locator("[data-plan-card]").first()).toBeVisible();
   await shoot(page, "plan-cards");
 
+  // A running card holds a stop control that asks first; a done or stopped card holds none. The test
+  // never confirms, because the plan's process id is the test's own.
+  for (const name of ["pc-creating", "pc-building", "pc-final"]) {
+    await expect(card(name).locator('[data-action="stop"]')).toBeVisible();
+  }
+  for (const name of ["pc-done", "pc-stopped", "pc-dead"]) {
+    await expect(card(name).locator('[data-action="stop"]')).toHaveCount(0);
+  }
+  await card("pc-creating").locator('[data-action="stop"]').click();
+  const stopConfirm = page.locator('[data-part="stop-confirm"]');
+  await expect(stopConfirm).toContainText("Stop pc-creating?");
+  await shoot(page, "stop-confirm");
+  await stopConfirm.locator('[data-answer="keep"]').click();
+  await expect(stopConfirm).toHaveCount(0);
+
   // The pane's minimum width: every card stays within four lines of its own text height.
   await page.setViewportSize({ width: 800, height: 900 });
   const tall = await page.locator("[data-plan-card]").evaluateAll((els) =>

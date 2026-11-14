@@ -292,7 +292,10 @@ describe("run", () => {
       expect(["building", "merging"]).not.toContain(ticket.column);
     }
     expect(after.tickets.get("app/1")?.reason).toStartWith("run stopped:");
-    expect(Object.values(after.runs ?? {})[0]?.ended).toBe("stopped");
+    expect(Object.values(after.runs ?? {})[0]).toMatchObject({
+      ended: "stopped",
+      reason: "stopped by a person",
+    });
 
     // Put the stopped ticket behind the other, so only its stop reason can send it first.
     const board = await openBoard(join(project.dir, ".werk"));

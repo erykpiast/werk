@@ -3,11 +3,13 @@ import type { Io } from "../cli/registry";
 import { digestText } from "./run-digest";
 import type { RunHandle } from "./run-loop";
 import { reviewLines } from "./run-review";
+import { STOPPED_BY_PERSON } from "./run-stop";
 
 /** Stops the run on a signal, waits for its end and prints it. Returns the exit code. */
 export async function driveRun(handle: RunHandle, io: Io): Promise<number> {
   const handlers = (["SIGINT", "SIGTERM", "SIGHUP"] as const).map((name) => {
-    const handler = () => handle.stop(`stopped by ${name}`);
+    const handler = () =>
+      handle.stop(name === "SIGTERM" ? STOPPED_BY_PERSON : `stopped by ${name}`);
     process.on(name, handler);
     return [name, handler] as const;
   });

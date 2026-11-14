@@ -18,6 +18,7 @@ import { status } from "./status";
 import { subtreeBuild } from "./subtree-build";
 import { subtreeRead } from "./subtree-read";
 import { subtreeRestart, subtreeResume } from "./subtree-run";
+import { subtreeStop } from "./subtree-stop";
 import { testWrite } from "./test-write";
 import { ticketArchive } from "./ticket-archive";
 import { ticketRead } from "./ticket-read";
@@ -51,4 +52,5 @@ export const routes: Route[] = [
   subtreeRestart,
   subtreeRead,
   subtreeBuild,
+  subtreeStop,
 ];
