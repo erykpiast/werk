@@ -151,14 +151,87 @@ describe('the binder (#lp-heldout-binder)', () => {
     expect(second.calls()).toHaveLength(1)
     expect(second.calls()[0].prompt).not.toContain('### 01.1')
 
-    // Both are bound now: a later merge runs both tests and calls no binder. A red bound test stays red.
-    writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'one.sh'), 'echo search broke; exit 1\n')
+    // Both are bound now: a later merge runs both tests and calls no binder.
     const third = use([{ match: 'You are the binder', result: '[]' }])
-    const c = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-03' })
-    expect(c.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'fail'], ['01.2', 'fail']])
-    expect(c.verdicts[0].detail).toContain('search broke')
+    const c = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-03' })
+    expect(c.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'pass']])
     expect(c.costUsd).toBe(0)
     expect(third.calls()).toHaveLength(0)
+  })
+
+  describe('a kept test that goes red is bound once more before the step counts red (#val-heldout-rebind-red)', () => {
+    /** Step 01.1 bound once, its kept test now red; `rebind` answers the second binding. */
+    async function redKept(repo: string, rebind: FakeRule) {
+      use([{ match: 'You are the binder', files: { '.werk-heldout/one.sh': 'exit 0\n', '.werk-heldout/lib.sh': ': helper\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/one.sh' }) }, result: '[{"id": "01.1", "result": "pass", "detail": "ok"}]' }])
+      await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-01' })
+      writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'one.sh'), 'echo old address gone; exit 1\n')
+      return use([rebind])
+    }
+
+    test('a new test that passes replaces the kept one, and the step counts green', async () => {
+      const repo = runRepo()
+      const fake = await redKept(repo, {
+        match: 'You are the binder',
+        // The old test is out of the tree; its helper stays.
+        sh: ['test ! -e .werk-heldout/one.sh', 'test -e .werk-heldout/lib.sh'],
+        files: { '.werk-heldout/two.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) },
+        result: '[{"id": "01.1", "result": "pass", "detail": "new test passed"}]',
+      })
+      const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
+      expect(out.verdicts).toMatchObject([{ id: '01.1', result: 'pass' }])
+      expect(fake.calls()).toHaveLength(1)
+      expect(fake.calls()[0].prompt).toContain('### 01.1')
+      const kept = JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'kept.json'), 'utf8'))
+      expect(kept['01.1'].run).toBe('sh .werk-heldout/two.sh')
+    })
+
+    test('a new test that fails too makes the step red, with the output of both tests, and the kept store keeps the old test', async () => {
+      const repo = runRepo()
+      // The failed new test is written over the old test's path: the kept store must not take it.
+      await redKept(repo, { match: 'You are the binder', files: { '.werk-heldout/one.sh': 'exit 3\n', '.werk-heldout/two.sh': 'exit 4\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) }, result: '[{"id": "01.1", "result": "fail", "detail": "the list is empty"}]' })
+      const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
+      expect(out.verdicts[0].result).toBe('fail')
+      expect(out.verdicts[0].detail).toContain('old address gone')
+      expect(out.verdicts[0].detail).toContain('the list is empty')
+      const store = join(repo, '.werk', 'heldout', 'r1', 'bound-kept')
+      expect(JSON.parse(readFileSync(join(store, 'kept.json'), 'utf8'))['01.1'].run).toBe('sh .werk-heldout/one.sh')
+      expect(readFileSync(join(store, 'one.sh'), 'utf8')).toBe('echo old address gone; exit 1\n')
+      // The rebind is used up: the next run runs the old test, calls no binder, and is red with its output.
+      const fake = use([{ match: 'You are the binder', result: '[]' }])
+      const again = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-03' })
+      expect(again.verdicts[0].result).toBe('fail')
+      expect(again.verdicts[0].detail).toContain('old address gone')
+      expect(fake.calls()).toHaveLength(0)
+    })
+
+    test('a run with noRebind leaves a red kept test red, calls no binder and uses up no rebind', async () => {
+      const repo = runRepo()
+      await redKept(repo, { match: 'You are the binder', result: '[]' })
+      const probe = use([{ match: 'You are the binder', result: '[]' }])
+      const base = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'own-01-1-base', noRebind: true })
+      expect(base.verdicts).toMatchObject([{ id: '01.1', result: 'fail' }])
+      expect(base.verdicts[0].detail).not.toContain('A new binding')
+      expect(probe.calls()).toHaveLength(0)
+      expect(existsSync(join(repo, '.werk', 'heldout', 'r1', 'rebound.json'))).toBe(false)
+      // The rebind of the build is still there.
+      const fake = use([{ match: 'You are the binder', files: { '.werk-heldout/two.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) }, result: '[{"id": "01.1", "result": "pass", "detail": "new"}]' }])
+      const built = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
+      expect(built.verdicts).toMatchObject([{ id: '01.1', result: 'pass' }])
+      expect(fake.calls()).toHaveLength(1)
+    })
+
+    test('a step is bound again at most once per run: its next red stays red with no binder', async () => {
+      const repo = runRepo()
+      await redKept(repo, { match: 'You are the binder', result: '[{"id": "01.1", "result": "binder-error", "detail": "could not start"}]' })
+      const second = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
+      // A second binding that could not run leaves the step not run, and keeps the old test.
+      expect(second.verdicts).toMatchObject([{ id: '01.1', result: 'binder-error' }])
+      const fake = use([{ match: 'You are the binder', result: '[]' }])
+      const third = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-03' })
+      expect(third.verdicts).toMatchObject([{ id: '01.1', result: 'fail' }])
+      expect(third.verdicts[0].detail).toContain('old address gone')
+      expect(fake.calls()).toHaveLength(0)
+    })
   })
 
   test('a kept setup script builds one base project per run, and each kept test works in its own copy of it (#val-heldout-binder-base)', async () => {
@@ -174,6 +247,23 @@ describe('the binder (#lp-heldout-binder)', () => {
     const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-03' })
     expect(out.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'pass'], ['01.2', 'pass']])
     expect(fake.calls()).toHaveLength(0)
+  })
+
+  test('every shell command of the binder has the base path, and the base goes with the run (#val-heldout-base-env)', async () => {
+    const repo = runRepo()
+    use([
+      {
+        match: 'You are the binder',
+        // Two separate shell lines, as two tool calls: the second has no export from the first.
+        sh: ['echo one > "$WERK_BASE/card"', 'mkdir .werk-heldout && cp -R "$WERK_BASE/." .werk-heldout/copy && echo "$WERK_BASE" > .werk-heldout/base-path'],
+        result: '[{"id": "01.1", "result": "pass"}]',
+      },
+    ])
+    const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-01' })
+    expect(readdirSync(join(out.bound!, 'copy'))).toEqual(['card'])
+    const base = readFileSync(join(out.bound!, 'base-path'), 'utf8').trim()
+    expect(base).toStartWith(join(tmpdir(), 'werk-heldout-base-'))
+    expect(existsSync(base)).toBe(false)
   })
 
   test('a setup script that fails makes every kept test not run, never a pass; dropping it forgets the tests too (#val-heldout-binder-base)', async () => {

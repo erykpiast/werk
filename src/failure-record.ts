@@ -15,6 +15,9 @@ import { createHash } from 'node:crypto'
 import type { Failure, NamedCause } from './build-prompt.ts'
 
 /**
+ * - `offline`: a model session ended on a connection error, a provider outage or overload, or
+ *   went silent while the connection was down (#build-offline). Free, and outside the ceiling of
+ *   free passes, because no model step starts while the connection is down. Matched first.
  * - `code`: the ticket's code is wrong, as far as the facts show. The only class a builder can
  *   fix, and the only one charged against the ticket's budget, with `judge`.
  * - `judge`: the grader or a reviewer found a gap in a diff that passed its checks.
@@ -29,7 +32,17 @@ import type { Failure, NamedCause } from './build-prompt.ts'
  * - `looping`: the progress classifier stopped a session that repeated itself. Charged: it is
  *   how the builder worked.
  */
-export type FailureClass = 'code' | 'judge' | 'infra' | 'env' | 'inherited' | 'conflict' | 'judge-defect' | 'person-gap' | 'looping'
+export type FailureClass =
+  | 'offline'
+  | 'code'
+  | 'judge'
+  | 'infra'
+  | 'env'
+  | 'inherited'
+  | 'conflict'
+  | 'judge-defect'
+  | 'person-gap'
+  | 'looping'
 
 const CHARGED: ReadonlySet<FailureClass> = new Set(['code', 'judge', 'looping'])
 export const isCharged = (c: FailureClass) => CHARGED.has(c)
@@ -85,6 +98,7 @@ export function envSignature(output: string | undefined): string | undefined {
 export function redTestsIn(output: string): string[] {
   const found = new Set<string>()
   for (const line of output.split('\n')) {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the pattern strips ANSI colour codes, which start with the ESC character
     const l = line.replace(/\x1b\[[0-9;]*m/g, '').trim()
     const m =
       l.match(/^\(fail\)\s+(.+?)(?:\s+\[[\d.]+m?s\])?$/) ?? // bun
@@ -131,21 +145,49 @@ export function fingerprintOf(tree: string | undefined, f: Failure, redTests: st
 export function classify(facts: FailureFacts): FailureRecord {
   const f = facts.failure
   const red = facts.redTests ?? []
-  const base = { fingerprint: fingerprintOf(facts.tree, f, red), ...(red.length ? { redTests: red } : {}), ...(facts.named ? { hint: facts.named } : {}) }
-  const make = (c: FailureClass, why: string, extra: Partial<FailureRecord> = {}): FailureRecord => ({ class: c, charged: isCharged(c), why, ...base, ...extra })
+  const base = {
+    fingerprint: fingerprintOf(facts.tree, f, red),
+    ...(red.length ? { redTests: red } : {}),
+    ...(facts.named ? { hint: facts.named } : {}),
+  }
+  const make = (c: FailureClass, why: string, extra: Partial<FailureRecord> = {}): FailureRecord => ({
+    class: c,
+    charged: isCharged(c),
+    why,
+    ...base,
+    ...extra,
+  })
   switch (f.kind) {
+    case 'offline':
+      return make('offline', `the connection to the model provider was down: ${f.detail}`)
     case 'silence':
       return make('infra', `the session went silent: ${f.detail}`)
     case 'died':
       return make('infra', `the build process died: ${f.detail}`)
     case 'looping':
       return make('looping', `the session repeated itself: ${f.reason}`)
+    // #build-overseer-loop: a builder session that ends at the cap counts against the cap, as a
+    // looping one does: no healthy verdict kept it going.
+    case 'timeout':
+      return make('looping', `the session reached its wall-clock cap: ${f.detail}`)
     case 'merge':
-      return f.conflict ? make('conflict', `the main line's tip clashed with the branch: ${f.cmd}`) : make('code', `red on the main line plus the ticket: ${f.cmd}`)
+      return f.conflict
+        ? make('conflict', `the main line's tip clashed with the branch: ${f.cmd}`)
+        : make('code', `red on the main line plus the ticket: ${f.cmd}`)
     case 'step':
-      return make(f.step.startsWith('grader') || f.step.startsWith('review') ? 'judge-defect' : 'infra', `the ${f.step} step could not judge: ${f.detail}`)
+      return make(
+        f.step.startsWith('grader') || f.step.startsWith('review') ? 'judge-defect' : 'infra',
+        `the ${f.step} step could not judge: ${f.detail}`,
+      )
     case 'grade':
-      if (f.lines.some((l) => l.person)) return make('person-gap', `the grader says a decision must close: ${f.lines.filter((l) => l.person).map((l) => l.gap).join('; ')}`)
+      if (f.lines.some((l) => l.person))
+        return make(
+          'person-gap',
+          `the grader says a decision must close: ${f.lines
+            .filter((l) => l.person)
+            .map((l) => l.gap)
+            .join('; ')}`,
+        )
       return make('judge', `the grader scored ${f.lines.map((l) => l.card).join(', ')} low`)
     case 'review':
       return make('judge', `the review found ${f.findings.length} blocking issue(s)`)
@@ -206,12 +248,21 @@ export function nextRung(used: Rung[], disputed: boolean): Rung {
   return 'stop'
 }
 
-/** The money a ticket may spend across its builds: three times the median of the tickets that
- *  went green, once there are five of them, and `fallback` before. */
-export function moneyCeiling(greenCosts: number[], fallback = 20): number {
-  if (greenCosts.length < 5) return fallback
-  const s = [...greenCosts].sort((a, b) => a - b)
-  const mid = s.length / 2
-  const median = s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2
-  return Math.round(median * 3 * 100) / 100
+/** #build-budget-money: a ticket over this many times the median green ticket is flagged. */
+export const OVER_BUDGET_MULTIPLE = 3
+/** #build-budget-money-hard: a ticket over this many times the median green ticket stops. */
+export const MONEY_STOP_MULTIPLE = 10
+
+/** The two money lines of a ticket's builds: `over` flags the ticket, `stop` ends its build.
+ *  Each is a multiple of the median of the tickets that went green, once there are five of
+ *  them. Before that the median counts as the amount that puts `over` at `fallback`. */
+export function moneyLines(greenCosts: number[], fallback = 20): { over: number; stop: number } {
+  let median = fallback / OVER_BUDGET_MULTIPLE
+  if (greenCosts.length >= 5) {
+    const s = [...greenCosts].sort((a, b) => a - b)
+    const mid = s.length / 2
+    median = s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2
+  }
+  const cents = (usd: number) => Math.round(usd * 100) / 100
+  return { over: cents(median * OVER_BUDGET_MULTIPLE), stop: cents(median * MONEY_STOP_MULTIPLE) }
 }

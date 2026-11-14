@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
-import { build } from './build.ts'
+import { build, freeSinceDeath } from './build.ts'
 import { MAX_DIFF_CHARS } from './grade.ts'
 import { followUpText } from './heldout-text.ts'
 import type { BoardEvent } from './board.ts'
@@ -11,33 +11,43 @@ import { fold } from './fold.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
 import type { BuildStepEnded, PassFacts, PipelineEvent, StepRef } from './pipeline.ts'
 import { stageOf } from './measures.ts'
-import { fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, startCli, writeLog } from './testing/fixture.ts'
+import { buildTicket, fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import { JUDGES, SPEC, ticket } from './testing/samples.ts'
 
 import type { FakeRule } from './testing/fake-claude.ts'
 
 const judged = (rules: FakeRule[], judges: FakeRule[] = JUDGES) => fakeClaude([...judges, ...rules])
 
-const FAST = ['--timeout', '20', '--silence', '5', '--check-timeout', '20']
 
 function setup(o: { checks?: string; blockedBy?: string[] } = {}) {
   const repo = makeRepo({ Makefile: MAKEFILE })
   writeLog(
     repo,
-    [{ id: 'root', body: 'The root decision.' }, { id: 'kid', parent: 'root', dependsOn: ['base'], body: 'Kid body.' }, { id: 'base', body: 'Base body.' }],
+    [
+      { id: 'root', body: 'The root decision.' },
+      { id: 'kid', parent: 'root', dependsOn: ['base'], body: 'Kid body.' },
+      { id: 'base', body: 'Base body.' },
+    ],
     [
       { type: 'node.added', payload: { id: 'kid:opt0', kind: 'option', title: 'Keep it in memory', why_not: 'it is lost on restart' } },
       { type: 'edge.added', payload: { from: 'kid:opt0', to: 'kid', type: 'alternative_to' } },
     ],
   )
-  const id = planTicket(repo, { text: ticket({ title: 'List', cites: 'kid', stories: '2', checks: o.checks }), spec: SPEC, blockedBy: o.blockedBy })
+  const id = planTicket(repo, {
+    text: ticket({ title: 'List', cites: 'kid', stories: '2', checks: o.checks }),
+    spec: SPEC,
+    blockedBy: o.blockedBy,
+  })
   return { repo, id }
 }
 
 /** Append one board event, the way the board's own controls do. */
 function appendBoard(repo: string, type: string, payload: Record<string, unknown>) {
   const seq = boardEvents(repo).length + 1
-  appendFileSync(join(repo, '.werk', 'board.jsonl'), JSON.stringify({ seq, at: '2026-10-01T10:00:00.000Z', actor: 'you', type, payload }) + '\n')
+  appendFileSync(
+    join(repo, '.werk', 'board.jsonl'),
+    JSON.stringify({ seq, at: '2026-10-01T10:00:00.000Z', actor: 'you', type, payload }) + '\n',
+  )
 }
 
 const boardEvents = (repo: string) => readJsonl<BoardEvent>(join(repo, '.werk', 'board.jsonl'))
@@ -47,20 +57,32 @@ const pipelineOf = (repo: string) => readPipeline(join(repo, '.werk', 'pipeline.
  *  untyped in a pass, so a test reads it the way it reads any JSON line. */
 const passesOf = (repo: string): Array<PassFacts & Record<string, any>> => foldPasses(pipelineOf(repo))
 
-describe('werk build', () => {
+describe('the builder loop (#build-run-only: started only by a run)', () => {
   test('builds a ticket in fresh passes until green, then moves it to merging', async () => {
     const { repo, id } = setup()
     const fake = judged([
       { match: 'You are pass 1 of', result: 'started' },
       { match: 'You are pass 2 of', files: { 'done.txt': 'ok\n' } },
     ])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(r.code).toBe(0)
+    const r = await buildTicket(repo, fake, id)
     // Two builder sessions, a grader beside the checks in each pass, and one review of the green
     // candidate, at the fake's 0.01 each.
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2, branch: 'werk-build/B1', obligation: 'build-B1', costUsd: expect.closeTo(0.05, 5) })
+    expect(r).toMatchObject({
+      result: 'green',
+      passes: 2,
+      branch: 'werk-build/B1',
+      obligation: 'build-B1',
+      costUsd: expect.closeTo(0.05, 5),
+    })
 
-    const types = boardEvents(repo).slice(2).map((e) => [e.type, (e.payload as { to?: string; green?: boolean; result?: string }).to ?? (e.payload as { green?: boolean }).green ?? (e.payload as { result?: string }).result])
+    const types = boardEvents(repo)
+      .slice(2)
+      .map((e) => [
+        e.type,
+        (e.payload as { to?: string; green?: boolean; result?: string }).to ??
+          (e.payload as { green?: boolean }).green ??
+          (e.payload as { result?: string }).result,
+      ])
     expect(types).toEqual([
       ['ticket.moved', 'building'],
       ['ticket.build.started', undefined],
@@ -69,16 +91,16 @@ describe('werk build', () => {
       ['ticket.build.ended', 'green'],
       ['ticket.moved', 'merging'],
     ])
-    // The verb records its own process, so a stop reaches it after a server restart. Not
-    // spawned by the board, so it does not lead a process group of its own.
+    // A build runs only inside a run (#build-run-only): its start names no process of its own,
+    // since the run's process is its process.
     const started = boardEvents(repo).find((e) => e.type === 'ticket.build.started')!
-    expect(started.payload).toMatchObject({ pid: expect.any(Number), group: false })
+    expect(started.payload).not.toHaveProperty('pid')
     const t = boardOf(repo).tickets.get(id)!
     expect(t).toMatchObject({ column: 'merging', passes: 2, lastEnd: 'green', live: false, log: '.werk/runs/B1/live.jsonl' })
 
     // The base is the tip of the main line; the ticket branch is kept on top of it, and the
     // main line itself does not move until a merge.
-    expect(JSON.parse(r.stdout).base).toBe(git(repo, 'rev-parse', 'main'))
+    expect(r.base).toBe(git(repo, 'rev-parse', 'main'))
     expect(git(repo, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'werk-build/B1~2'))
     expect(git(repo, 'show', 'werk-build/B1:done.txt')).toBe('ok')
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
@@ -102,8 +124,11 @@ describe('werk build', () => {
   test('the brief holds the ticket, its stories, the card closure, the rejected options and the last failure', async () => {
     const { repo, id } = setup()
     const fake = judged([{ match: 'You are pass 1 of' }, { match: 'You are pass 2 of', files: { 'done.txt': '' } }])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    const [first, second] = fake.calls().map((c) => c.prompt).filter((p) => p.includes('You are pass'))
+    await buildTicket(repo, fake, id)
+    const [first, second] = fake
+      .calls()
+      .map((c) => c.prompt)
+      .filter((p) => p.includes('You are pass'))
     expect(first).toContain('List, end to end.')
     expect(first).toContain('- It works')
     expect(first).toContain('2. As a user, I want to add an item, so that it is kept.')
@@ -120,13 +145,19 @@ describe('werk build', () => {
     expect(second).toContain('done.txt is missing')
   })
 
-  test('a red pass records its gate and whether the check passed on a rerun; the next pass records the cause it names (#ms-fail)', async () => {
+  test('a red pass records its gate and whether the check passed on a rerun; the next pass records the cause it names on the board (#ms-fail, #build-dispute-builder-names-cause-last)', async () => {
     const { repo, id } = setup()
     const fake = judged([
       { match: 'You are pass 1 of', result: 'started' },
-      { match: 'You are pass 2 of', files: { 'done.txt': '' }, result: 'Added it.\nCAUSE OF THE LAST FAILURE: builder-error — the first pass never wrote the file' },
+      {
+        match: 'You are pass 2 of',
+        files: { 'done.txt': '' },
+        sh: [`werk ticket cause ${id} builder-error --reason "the first pass never wrote the file"`],
+        // A cause line in the answer text is no record: only the board event counts.
+        result: 'Added it.\nCAUSE OF THE LAST FAILURE: test-wrong — ignored',
+      },
     ])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    await buildTicket(repo, fake, id)
     const [first, second] = passesOf(repo)
     expect(first).toMatchObject({ cap: 5, green: false, gate: { gate: 'check', name: 'make test' } })
     expect(first.flakyChecks).toBeUndefined()
@@ -136,18 +167,29 @@ describe('werk build', () => {
 
     // The report reads the same records back: one fail, by a builder error.
     const report = await runCli(repo, fake, ['fails', '--json'])
-    expect(JSON.parse(report.stdout)).toMatchObject({ builds: 1, passes: 2, byGate: [{ key: 'check: make test', total: 1, causes: { 'builder-error': 1 } }] })
+    expect(JSON.parse(report.stdout)).toMatchObject({
+      builds: 1,
+      passes: 2,
+      byGate: [{ key: 'check: make test', total: 1, causes: { 'builder-error': 1 } }],
+    })
   })
 
   test('a check that is red and then green on its rerun does not fail the pass, and the report still counts it flaky (#ms-fail-cause)', async () => {
     const flaky = 'test -f flaky-ran || (touch flaky-ran && false)'
     const { repo, id } = setup({ checks: `- \`${flaky}\`\n- \`make test\`` })
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': '' } }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
     const [first] = passesOf(repo)
     // The checks after the flaky one ran, and the grader and the review judged the pass.
-    expect(first).toMatchObject({ green: true, flakyChecks: [flaky], checks: [{ cmd: flaky, ok: true }, { cmd: 'make test', ok: true }] })
+    expect(first).toMatchObject({
+      green: true,
+      flakyChecks: [flaky],
+      checks: [
+        { cmd: flaky, ok: true },
+        { cmd: 'make test', ok: true },
+      ],
+    })
     expect(first.grade).toBeDefined()
     const report = await runCli(repo, fake, ['fails', '--json'])
     expect(JSON.parse(report.stdout)).toMatchObject({ byCause: { 'flaky-check': 1 }, byGate: [{ key: `check: ${flaky}`, total: 1 }] })
@@ -155,17 +197,24 @@ describe('werk build', () => {
 
   test('every step writes a started and an ended event to the pipeline log, and names its detail file (#ms-store)', async () => {
     const { repo, id } = setup()
-    const fake = judged([{ match: 'You are pass 1 of', result: 'started' }, { match: 'You are pass 2 of', files: { 'done.txt': '' } }])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    const fake = judged([
+      { match: 'You are pass 1 of', result: 'started' },
+      { match: 'You are pass 2 of', files: { 'done.txt': '' } },
+    ])
+    await buildTicket(repo, fake, id)
     const events = pipelineOf(repo)
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
-    const steps = events.map((e) => e.payload as StepRef).map((p, i) => `${events[i].type === 'step.started' ? '+' : '-'}${p.step}${p.pass ? ` ${p.pass}` : ''}${p.name ? ` ${p.name}` : ''}`)
+    const steps = events
+      .map((e) => e.payload as StepRef)
+      .map((p, i) => `${events[i].type === 'step.started' ? '+' : '-'}${p.step}${p.pass ? ` ${p.pass}` : ''}${p.name ? ` ${p.name}` : ''}`)
     expect(steps.slice(0, 4)).toEqual(['+build', '+pass 1', '+session 1 pass-1', '-session 1 pass-1'])
     // #build-stages: the checks and the grader of a pass run together, so their order is not
     // fixed. The red pass gets no review (#build-review-final).
     const endOfPass1 = steps.indexOf('-pass 1')
     const sessions1 = ['grade-1'].flatMap((n) => [`+session 1 ${n}`, `-session 1 ${n}`])
-    expect(steps.slice(4, endOfPass1).sort()).toEqual([...sessions1, '+check 1 make test', '+check 1 make test', '-check 1 make test', '-check 1 make test'].sort())
+    expect(steps.slice(4, endOfPass1).sort()).toEqual(
+      [...sessions1, '+check 1 make test', '+check 1 make test', '-check 1 make test', '-check 1 make test'].sort(),
+    )
     expect(steps[endOfPass1 + 1]).toBe('+pass 2')
     expect(steps.at(-2)).toBe('-pass 2')
     expect(steps.at(-1)).toBe('-build')
@@ -194,7 +243,7 @@ describe('werk build', () => {
     const { repo, id } = setup()
     const add = `werk add kid-file --title "Done is a file" --parent kid --who me --obligation build-B1`
     const fake = judged([{ files: { 'done.txt': '' }, sh: [add] }])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    await buildTicket(repo, fake, id)
     const events = readJsonl(join(repo, '.werk', 'log.jsonl'))
     const created = events.findIndex((e) => e.type === 'obligation.created')
     const proposed = events.findIndex((e) => e.type === 'node.proposed')
@@ -207,93 +256,115 @@ describe('werk build', () => {
     const { repo, id } = setup()
     const follow = `werk followed build-B1 --cards kid`
     const lines = (unrecorded: number) =>
-      JSON.stringify(['criterion-1', 'scope-line', 'unrecorded-decision', 'kid', 'base'].map((card) => ({ card, score: card === 'unrecorded-decision' ? unrecorded : 4, gap: card === 'unrecorded-decision' && unrecorded < 4 ? 'picked a file format no named card gives' : '' })))
+      JSON.stringify(
+        ['criterion-1', 'scope-line', 'unrecorded-decision', 'kid', 'base'].map((card) => ({
+          card,
+          score: card === 'unrecorded-decision' ? unrecorded : 4,
+          gap: card === 'unrecorded-decision' && unrecorded < 4 ? 'picked a file format no named card gives' : '',
+        })),
+      )
     // Pass 1 records "no new decision" and the grader finds an unrecorded choice: advice only,
     // so the pass is green and the line stays on its record for the digest.
     const fake = judged(
       [{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' }, sh: [follow] }],
       [{ match: 'You are the grader', times: 1, result: lines(2) }, JUDGES[1]],
     )
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
     const o = fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).obligations.get('build-B1')!
     expect(o).toMatchObject({ followed: ['kid'], cards: [] })
     const graders = fake.calls().filter((c) => c.prompt.includes('You are the grader'))
     expect(graders[0]!.prompt).toContain('"unrecorded-decision"')
     expect(graders[0]!.prompt).toContain('## Cards the builder named')
-    expect((passesOf(repo)[0] as any).grade.find((l: any) => l.card === 'unrecorded-decision')).toMatchObject({ score: 2, gap: 'picked a file format no named card gives' })
+    expect((passesOf(repo)[0] as any).grade.find((l: any) => l.card === 'unrecorded-decision')).toMatchObject({
+      score: 2,
+      gap: 'picked a file format no named card gives',
+    })
   })
 
   test('a build with no record gets no unrecorded-decision line', async () => {
     const { repo, id } = setup()
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    await buildTicket(repo, fake, id)
     expect(fake.calls().find((c) => c.prompt.includes('You are the grader'))!.prompt).not.toContain('unrecorded-decision')
-  })
-
-  test('stops at the cap, and the ticket stays in building', async () => {
-    const { repo, id } = setup()
-    const fake = judged([{ result: 'no luck' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-    expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 2 })
-    expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'cap', passes: 2 })
   })
 
   test('a check that could not judge the code costs no pass, and six such passes end the build (#build-router)', async () => {
     const { repo, id } = setup({ checks: '- `exit 127`' })
     const fake = judged([{ result: 'done' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 6 })
+    const r = await buildTicket(repo, fake, id, { cap: 1 })
+    expect(r).toMatchObject({ result: 'cap', passes: 6 })
     expect(passesOf(repo).map((x) => [x.failureRecord!.class, x.failureRecord!.charged])).toEqual(Array(6).fill(['infra', false]))
     expect(boardOf(repo).tickets.get(id)).toMatchObject({ passes: 6, freePasses: 6 })
-    expect(boardOf(repo).tickets.get(id)!.reason).toBe('red at the retry cap')
   })
 
   test('the same failure on the same tree gets a fresh pass told so, and then the build stops (#build-router)', async () => {
     const { repo, id } = setup({ checks: '- `false`' })
     const fake = judged([{ result: 'done' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '5', ...FAST])
+    const r = await buildTicket(repo, fake, id, { cap: 5 })
     // Pass 2 repeats pass 1: the fresh rung. Pass 3 repeats again: the stop rung.
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 3 })
+    expect(r).toMatchObject({ result: 'cap', passes: 3 })
     expect(passesOf(repo).map((x) => x.rung)).toEqual([undefined, 'fresh', 'stop'])
     const pass3 = fake.calls().find((c) => c.prompt.includes('You are pass 3 of'))!
     expect(pass3.prompt).toContain('ended on the same code tree with the same failure as an earlier pass')
   })
 
-  test('the money ceiling stops a ticket that spent it, and a move out of a park gives a new budget (#build-budget-money)', async () => {
+  test('a ticket over the budget line is flagged once and builds on to green (#build-budget-money)', async () => {
+    const { repo, id } = setup()
+    appendFileSync(
+      join(repo, '.werk', 'board.jsonl'),
+      JSON.stringify({
+        seq: 900,
+        at: '2026-10-31T00:00:00Z',
+        actor: 'agent',
+        type: 'ticket.build.ended',
+        payload: { id, loopRun: 'old', result: 'red', costUsd: 25 },
+      }) + '\n',
+    )
+    const r = await buildTicket(repo, judged([{ match: 'You are pass 1 of', result: 'not yet' }, { files: { 'done.txt': '' } }]), id)
+    expect(r).toMatchObject({ result: 'green', passes: 2 })
+    const flags = readFileSync(join(repo, '.werk', 'board.jsonl'), 'utf8')
+      .split('\n')
+      .filter((l) => l.includes('"ticket.over-budget"'))
+    expect(flags).toHaveLength(1)
+    expect(JSON.parse(flags[0]).payload).toMatchObject({ id, pass: 1, lineUsd: 20 })
+  })
+
+  test('the money ceiling stops a ticket that spent it, and a move out of a park gives a new budget (#build-budget-money-hard)', async () => {
     const spent = (repo: string, id: string, moves: object[]) =>
       appendFileSync(
         join(repo, '.werk', 'board.jsonl'),
-        [{ type: 'ticket.build.ended', payload: { id, loopRun: 'old', result: 'cap', costUsd: 30 } }, ...moves].map((e, i) => JSON.stringify({ seq: 900 + i, at: '2026-10-31T00:00:00Z', actor: 'agent', ...e })).join('\n') + '\n',
+        [{ type: 'ticket.build.ended', payload: { id, loopRun: 'old', result: 'cap', costUsd: 70 } }, ...moves]
+          .map((e, i) => JSON.stringify({ seq: 900 + i, at: '2026-10-31T00:00:00Z', actor: 'agent', ...e }))
+          .join('\n') + '\n',
       )
     const rules = () => judged([{ match: 'You are pass 1 of', result: 'not yet' }, { files: { 'done.txt': '' } }])
     const over = setup()
     spent(over.repo, over.id, [])
-    const r1 = await runCli(over.repo, rules(), ['build', over.id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r1.stdout)).toMatchObject({ result: 'cap', passes: 1, detail: expect.stringContaining('the money ceiling') })
+    const r1 = await buildTicket(over.repo, rules(), over.id)
+    expect(r1).toMatchObject({ result: 'cap', passes: 1, detail: expect.stringContaining('the money ceiling') })
     const reset = setup()
     spent(reset.repo, reset.id, [
       { type: 'ticket.moved', payload: { id: reset.id, to: 'blocked', reason: 'stuck: cap', check: 'stuck' } },
       { type: 'ticket.moved', payload: { id: reset.id, to: 'ready', reason: 'a person moved it' } },
     ])
-    const r2 = await runCli(reset.repo, rules(), ['build', reset.id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r2.stdout)).toMatchObject({ result: 'green', passes: 2 })
+    const r2 = await buildTicket(reset.repo, rules(), reset.id)
+    expect(r2).toMatchObject({ result: 'green', passes: 2 })
   })
 
   test('red tests that are red on the base commit too are masked, and the pass goes on to green (#build-baseline)', async () => {
     const { repo, id } = setup({ checks: '- `printf "(fail) old flaky test\\n"; exit 1`' })
     const fake = judged([{ files: { 'done.txt': '' } }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
     expect(passesOf(repo)[0].masked).toEqual(['old flaky test'])
   })
 
   test('a red static check stops the pass before the checks that run the code and before the grader (#build-stages)', async () => {
     const { repo, id } = setup({ checks: '- `echo typecheck; false`\n- `echo lint`\n- `touch tests-ran`' })
     const fake = judged([{ result: 'done' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 1 })
+    const r = await buildTicket(repo, fake, id, { cap: 1 })
+    expect(r).toMatchObject({ result: 'cap', passes: 1 })
     const [record] = passesOf(repo)
     expect(record).toMatchObject({ green: false, failure: 'check' })
     // Both static checks ran, and nothing after them.
@@ -307,8 +378,8 @@ describe('werk build', () => {
   test('a red check in stage two does not stop the other checks or the grader (#build-stages)', async () => {
     const { repo, id } = setup({ checks: '- `false`\n- `touch other-ran`' })
     const fake = judged([{ result: 'done' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 1 })
+    const r = await buildTicket(repo, fake, id, { cap: 1 })
+    expect(r).toMatchObject({ result: 'cap', passes: 1 })
     const [record] = passesOf(repo)
     // The checks of stage two all ran, and the grader ran beside them.
     expect(record.checks.map((c: { cmd: string; ok: boolean }) => [c.cmd, c.ok])).toEqual([
@@ -326,8 +397,8 @@ describe('werk build', () => {
     // An uncommitted file in the checkout never reaches the build.
     await Bun.write(join(repo, 'scratch.txt'), 'not committed\n')
     const fake = judged([{ result: 'nothing to do' }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1, base: git(repo, 'rev-parse', 'main') })
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1, base: git(repo, 'rev-parse', 'main') })
     expect(git(repo, 'ls-tree', '--name-only', 'werk-build/B1')).not.toContain('scratch.txt')
   })
 
@@ -335,10 +406,8 @@ describe('werk build', () => {
     const { repo, id } = setup()
     git(repo, 'branch', '-m', 'main', 'trunk')
     const fake = fakeClaude([])
-    const r = await runCli(repo, fake, ['build', id, ...FAST])
-    expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'refused', passes: 0, error: 'no main line branch main' })
-    expect(r.stderr).toContain('no main line branch main')
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'refused', passes: 0, error: 'no main line branch main' })
     expect(boardEvents(repo)).toHaveLength(2)
     expect(readJsonl(join(repo, '.werk', 'log.jsonl')).some((e) => e.type === 'obligation.created')).toBe(false)
     expect(fake.calls()).toHaveLength(0)
@@ -350,9 +419,9 @@ describe('werk build', () => {
     const blocked = planTicket(repo, { num: '02', text: ticket({ title: 'Later', cites: 'root', stories: '1' }), blockedBy: ['r1/01'] })
     const fake = fakeClaude([])
     const before = boardEvents(repo).length
-    const r = await runCli(repo, fake, ['build', blocked, ...FAST])
-    expect(r.code).toBe(1)
-    expect(r.stderr).toContain('blocked by r1/01')
+    const r = await buildTicket(repo, fake, blocked)
+    expect(r.result).toBe('refused')
+    expect(r.error).toContain('blocked by r1/01')
     expect(boardEvents(repo)).toHaveLength(before)
     expect(fake.calls()).toHaveLength(0)
   })
@@ -362,10 +431,9 @@ describe('werk build', () => {
       const fake = fakeClaude([])
       const board = boardEvents(repo).length
       const log = readJsonl(join(repo, '.werk', 'log.jsonl')).length
-      const r = await runCli(repo, fake, ['build', id, ...FAST])
-      expect(r.code).toBe(1)
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'refused', passes: 0, costUsd: 0 })
-      expect(r.stderr).toContain(why)
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'refused', passes: 0, costUsd: 0 })
+      expect(r.error).toContain(why)
       expect(boardEvents(repo)).toHaveLength(board)
       // No card obligation either: the log is untouched.
       expect(readJsonl(join(repo, '.werk', 'log.jsonl'))).toHaveLength(log)
@@ -381,6 +449,7 @@ describe('werk build', () => {
 
     test('a ticket in a column other than ready or building', async () => {
       const { repo, id } = setup()
+      appendBoard(repo, 'ticket.moved', { id, to: 'building' })
       appendBoard(repo, 'ticket.moved', { id, to: 'merging' })
       await refused(repo, id, `ticket "${id}" is in merging, not ready or building`)
     })
@@ -399,9 +468,8 @@ describe('werk build', () => {
     mkdirSync(join(repo, '.werk', 'runs', 'B1', 'check-1-1.txt'), { recursive: true })
     const tmp = mkdtempSync(join(tmpdir(), 'werk-build-tmp-'))
     const fake = judged([{ files: { 'done.txt': '' } }])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST], { TMPDIR: tmp })
-    expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'error', branch: 'werk-build/B1', error: expect.stringContaining('EISDIR') })
+    const r = await buildTicket(repo, fake, id, { env: { TMPDIR: tmp } })
+    expect(r).toMatchObject({ result: 'error', branch: 'werk-build/B1', error: expect.stringContaining('EISDIR') })
     expect(fake.calls().some((c) => c.prompt.includes('You are pass 1'))).toBe(true)
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
     expect(readdirSync(tmp).filter((f) => f.startsWith('werk-build-wt-'))).toEqual([])
@@ -507,7 +575,13 @@ describe('werk build', () => {
         silenceMs: 5000,
         loopRun: 'B2',
         resolveFrom: 'old-work',
-        lastFailure: { kind: 'merge', cmd: 'git merge old-work', code: 1, tail: 'CONFLICT (content): Merge conflict in list.txt', conflict: true },
+        lastFailure: {
+          kind: 'merge',
+          cmd: 'git merge old-work',
+          code: 1,
+          tail: 'CONFLICT (content): Merge conflict in list.txt',
+          conflict: true,
+        },
         logPath: join(repo, '.werk', 'log.jsonl'),
         boardPath: join(repo, '.werk', 'board.jsonl'),
       })
@@ -557,8 +631,8 @@ describe('werk build', () => {
     test('a clean merge puts the tip into the branch, and the next pass checks the merged tree', async () => {
       const { repo, id } = movingRepo('other.txt')
       const fake = judged([{ files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '3', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { cap: 3 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       // The branch holds the main line's new commit, so the merge queue has nothing to merge.
       expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
       expect(git(repo, 'show', 'werk-build/B1:other.txt')).toBe('a\nmain')
@@ -575,8 +649,8 @@ describe('werk build', () => {
         { files: { 'done.txt': '', 'list.txt': 'ticket\n' } },
       ])
       // Cap 2: the red checks of pass 1 use one pass. Pass 2 ends on the clash and is free.
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 3 })
+      const r = await buildTicket(repo, fake, id, { cap: 2 })
+      expect(r).toMatchObject({ result: 'green', passes: 3 })
       const [, second, third] = passesOf(repo)
       expect(second).toMatchObject({ green: false, failure: 'merge', gate: { gate: 'merge' } })
       expect(third.green).toBe(true)
@@ -589,8 +663,8 @@ describe('werk build', () => {
     test('a clash where both sides only added lines merges in code, and the pass checks the merged tree (#build-conflict-add-only)', async () => {
       const { repo, id } = movingRepo('list.txt')
       const fake = judged([{ files: { 'done.txt': '', 'list.txt': 'a\nticket\n' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '3', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { cap: 3 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo).map((p) => p.failure)).toEqual(['check', undefined])
       expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nticket\nmain')
       expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
@@ -599,22 +673,23 @@ describe('werk build', () => {
     test('a main line that has not moved merges nothing', async () => {
       const { repo, id } = setup()
       const fake = judged([{ files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
       expect(git(repo, 'log', '--merges', '--oneline', 'werk-build/B1')).toBe('')
     })
   })
 
-  test('SIGTERM ends the build as stopped', async () => {
+  test('a stop of its run ends the build as stopped', async () => {
     const { repo, id } = setup()
     const fake = fakeClaude([{ hangMs: 20_000 }])
-    const { proc, done } = startCli(repo, fake, ['build', id, '--loop-run', 'B1', '--timeout', '60', '--silence', '60'])
+    const stop = new AbortController()
+    const done = buildTicket(repo, fake, id, { passTimeoutMs: 60_000, silenceMs: 60_000, checkTimeoutMs: 300_000, signal: stop.signal })
     const start = Date.now()
     while (!boardEvents(repo).some((e) => e.type === 'ticket.build.started') && Date.now() - start < 10_000) await Bun.sleep(50)
     await Bun.sleep(300)
-    proc.kill('SIGTERM')
+    stop.abort()
     const r = await done
-    expect(r.code).toBe(1)
+    expect(r.result).toBe('stopped')
     expect(Date.now() - start).toBeLessThan(10_000)
     expect(boardOf(repo).tickets.get(id)).toMatchObject({ lastEnd: 'stopped', live: false })
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
@@ -624,7 +699,7 @@ describe('werk build', () => {
     test('the builder loop ends its own build when its ticket is archived, with no signal from outside', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ hangMs: 20_000 }])
-      const { done } = startCli(repo, fake, ['build', id, '--loop-run', 'B1', '--timeout', '60', '--silence', '60'])
+      const done = buildTicket(repo, fake, id, { passTimeoutMs: 60_000, silenceMs: 60_000, checkTimeoutMs: 300_000 })
       const start = Date.now()
       while (!boardEvents(repo).some((e) => e.type === 'ticket.build.started') && Date.now() - start < 10_000) await Bun.sleep(50)
       await Bun.sleep(300)
@@ -632,7 +707,7 @@ describe('werk build', () => {
       const r = await done
       // Within about a second, plus the time the agent takes to stop.
       expect(Date.now() - start).toBeLessThan(10_000)
-      expect(r.code).toBe(1)
+      expect(r.result).toBe('stopped')
       expect(boardOf(repo).tickets.get(id)).toMatchObject({ archived: true, column: 'building', lastEnd: 'stopped', live: false })
       // The branch stays, the worktree goes, and no pass recorded a retry.
       expect(git(repo, 'branch', '--list', 'werk-build/B1')).toContain('werk-build/B1')
@@ -644,13 +719,13 @@ describe('werk build', () => {
       const { repo, id } = setup()
       // The pass finishes at once; the check holds long enough for the archive to land during it.
       const fake = judged([{ files: { 'done.txt': '' } }])
-      const { done } = startCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+      const done = buildTicket(repo, fake, id)
       const start = Date.now()
       while (!boardEvents(repo).some((e) => e.type === 'ticket.build.started') && Date.now() - start < 10_000) await Bun.sleep(50)
       appendBoard(repo, 'ticket.archived', { id })
       const r = await done
       expect(boardEvents(repo).some((e) => e.type === 'ticket.moved' && (e.payload as any).to === 'merging')).toBe(false)
-      expect(JSON.parse(r.stdout).result).not.toBe('green')
+      expect(r.result).not.toBe('green')
     })
   })
 
@@ -660,20 +735,31 @@ describe('werk build', () => {
       const low = {
         match: 'You are the grader',
         times: 1,
-        result: 'Here:\n```json\n[{"card": "criterion-1", "score": 4}, {"card": "scope-line", "score": 4}, {"card": "#kid", "score": 2, "built": true, "gap": "kid.ts never writes the file"}, {"card": "base", "score": 4}]\n```',
+        result:
+          'Here:\n```json\n[{"card": "criterion-1", "score": 4}, {"card": "scope-line", "score": 4}, {"card": "#kid", "score": 2, "built": true, "gap": "kid.ts never writes the file"}, {"card": "base", "score": 4}]\n```',
       }
       const fake = fakeClaude([low, ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const records = passesOf(repo)
       expect(records[0]).toMatchObject({
         green: false,
         failure: 'grade',
-        grade: [{ card: 'criterion-1', score: 4 }, { card: 'scope-line', score: 4 }, { card: 'kid', score: 2 }, { card: 'base', score: 4 }],
+        grade: [
+          { card: 'criterion-1', score: 4 },
+          { card: 'scope-line', score: 4 },
+          { card: 'kid', score: 2 },
+          { card: 'base', score: 4 },
+        ],
       })
       expect(records[1]).toMatchObject({
         green: true,
-        grade: [{ card: 'criterion-1', score: 4 }, { card: 'scope-line', score: 4 }, { card: 'kid', score: 4 }, { card: 'base', score: 4 }],
+        grade: [
+          { card: 'criterion-1', score: 4 },
+          { card: 'scope-line', score: 4 },
+          { card: 'kid', score: 4 },
+          { card: 'base', score: 4 },
+        ],
       })
       const grade = fake.calls().find((c) => c.prompt.includes('You are the grader'))!
       // The ticket's criterion is a delivery line.
@@ -689,14 +775,21 @@ describe('werk build', () => {
     test('a line the grader leaves out is asked once more, a line still missing judges nothing, and an answer with no JSON fails (#build-judge-reask)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([
-        { match: 'You are the grader', times: 1, result: JSON.stringify([{ card: 'criterion-1', score: 4 }, { card: 'scope-line', score: 4 }]) },
+        {
+          match: 'You are the grader',
+          times: 1,
+          result: JSON.stringify([
+            { card: 'criterion-1', score: 4 },
+            { card: 'scope-line', score: 4 },
+          ]),
+        },
         { match: 'Lines your answer left out', times: 1, result: JSON.stringify([{ card: 'kid', score: 2, gap: 'the list is lost' }]) },
         { match: 'You are the grader', times: 1, result: 'looks fine to me' },
         { role: 'reviewer', result: '[]' },
         { files: { 'done.txt': '' } },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap' })
+      const r = await buildTicket(repo, fake, id, { cap: 2 })
+      expect(r).toMatchObject({ result: 'cap' })
       const records = passesOf(repo)
       expect(records.slice(0, 2).map((x) => x.failure)).toEqual(['grade', 'step'])
       // An answer with no JSON is the judge's defect, not the ticket's: it costs no pass.
@@ -710,14 +803,19 @@ describe('werk build', () => {
 
     const smallGap = (score: number) => ({
       match: 'You are the grader',
-      result: JSON.stringify([{ card: 'criterion-1', score: 4 }, { card: 'scope-line', score: 4 }, { card: 'kid', score, built: true, gap: 'an empty list still sends the field' }, { card: 'base', score: 4 }]),
+      result: JSON.stringify([
+        { card: 'criterion-1', score: 4 },
+        { card: 'scope-line', score: 4 },
+        { card: 'kid', score, built: true, gap: 'an empty list still sends the field' },
+        { card: 'base', score: 4 },
+      ]),
     })
 
     test('the next grade gets the gaps of the last one, and the first grade is told to name every gap (#st-grade-converge)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ ...smallGap(2), times: 1 }, ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const [first, second] = fake.calls().filter((c) => c.prompt.includes('You are the grader'))
       expect(first.prompt).toContain('Name every gap you find on a line in this one answer')
       expect(first.prompt).not.toContain('## The earlier grade of this ticket')
@@ -729,8 +827,8 @@ describe('werk build', () => {
     test('on the last counted pass, a built card with a small gap merges, and a follow-up for the gap waits for the ticket (#st-grade-defer)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([smallGap(2), ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
       expect(passesOf(repo)[0]).toMatchObject({ green: true, deferred: ['kid'] })
       // The review still runs on a pass that merges with a deferred gap.
       expect(fake.calls().some((c) => c.role === 'reviewer')).toBe(true)
@@ -744,8 +842,8 @@ describe('werk build', () => {
     test('a small gap before the last counted pass still fails the pass', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ ...smallGap(2), times: 1 }, ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { cap: 2 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo).map((p) => p.deferred)).toEqual([undefined, undefined])
       expect([...boardOf(repo).tickets.values()].some((t) => t.followUpOf === id)).toBe(false)
     })
@@ -753,8 +851,8 @@ describe('werk build', () => {
     test('a plain contradiction on the last counted pass still meets the cap', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([smallGap(1), ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 1 })
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'cap', passes: 1 })
       expect([...boardOf(repo).tickets.values()].some((t) => t.followUpOf === id)).toBe(false)
     })
 
@@ -762,13 +860,22 @@ describe('werk build', () => {
       const repo = makeRepo({ Makefile: MAKEFILE })
       writeLog(repo, [{ id: 'kid', status: 'open' }])
       const id = planTicket(repo, { text: ticket({ title: 'List', cites: 'kid', stories: '1' }), spec: SPEC })
-      const fake = judged([{ files: { 'done.txt': '' } }], [{ match: 'You are the grader', result: '[{"card": "criterion-1", "score": 5}, {"card": "scope-line", "score": 5}]' }, JUDGES[1]!])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+      const fake = judged(
+        [{ files: { 'done.txt': '' } }],
+        [{ match: 'You are the grader', result: '[{"card": "criterion-1", "score": 5}, {"card": "scope-line", "score": 5}]' }, JUDGES[1]!],
+      )
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
       const grade = fake.calls().find((c) => c.prompt.includes('You are the grader'))!
       expect(grade.prompt).toContain('- criterion-1: It works')
       expect(grade.prompt).not.toContain('### #kid')
-      expect(passesOf(repo)[0]).toMatchObject({ green: true, grade: [{ card: 'criterion-1', score: 5, gap: '' }, { card: 'scope-line', score: 5, gap: '' }] })
+      expect(passesOf(repo)[0]).toMatchObject({
+        green: true,
+        grade: [
+          { card: 'criterion-1', score: 5, gap: '' },
+          { card: 'scope-line', score: 5, gap: '' },
+        ],
+      })
       // The review still runs.
       expect(fake.calls().filter((c) => c.role === 'reviewer')).toHaveLength(1)
     })
@@ -777,8 +884,8 @@ describe('werk build', () => {
       const { repo, id } = setup()
       const big = 'x'.repeat(99) + '\n'
       const fake = judged([{ files: { 'done.txt': '', 'big.txt': big.repeat(700) } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      const base = JSON.parse(r.stdout).base
+      const r = await buildTicket(repo, fake, id)
+      const base = r.base!
       const judges = fake.calls().filter((c) => c.prompt.startsWith('You are the grader') || c.role === 'reviewer')
       expect(judges).toHaveLength(2)
       for (const j of judges) {
@@ -794,25 +901,26 @@ describe('werk build', () => {
     test('a silent grader is cancelled and counts as a failed step', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ match: 'You are the grader', times: 1, hangMs: 5000 }, ...JUDGES, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--timeout', '20', '--silence', '0.4'])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { silenceMs: 400, checkTimeoutMs: 300_000 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const pass2 = fake.calls().filter((c) => c.prompt.includes('You are pass 2'))[0]
       expect(pass2.prompt).toContain('the grader step could not judge the change: cancelled for silence')
     })
   })
 
   describe('the review (#lp-prod-review)', () => {
-    const finding = (severity: string) => JSON.stringify([{ severity, file: 'done.txt', line: 1, impact: `a ${severity} problem`, fix: 'change it' }])
-
     test('one review session reads the candidate after its checks and its grader pass, and no reviewer reads a red pass (#build-review-final)', async () => {
       const { repo, id } = setup()
       const fake = judged([{ match: 'You are pass 1 of', result: 'not yet' }, { files: { 'done.txt': '' } }])
-      await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+      await buildTicket(repo, fake, id)
       const reviews = fake.calls().filter((c) => c.role === 'reviewer')
       expect(reviews).toHaveLength(1)
       expect(reviews[0].prompt).toContain('You are the code reviewer of a change that already passed its checks and its grader.')
-      for (const area of ['design', 'maintainability', 'tests', 'security', 'performance']) expect(reviews[0].prompt).toContain(`- ${area}:`)
-      const order = fake.calls().map((c) => (c.prompt.startsWith('You are the grader') ? 'grade' : c.role === 'reviewer' ? 'review' : 'build'))
+      for (const area of ['design', 'maintainability', 'tests', 'security', 'performance'])
+        expect(reviews[0].prompt).toContain(`- ${area}:`)
+      const order = fake
+        .calls()
+        .map((c) => (c.prompt.startsWith('You are the grader') ? 'grade' : c.role === 'reviewer' ? 'review' : 'build'))
       // The grader runs beside the checks of every pass; the review only after a green one.
       expect(order).toEqual(['build', 'grade', 'build', 'grade', 'review'])
     })
@@ -821,12 +929,18 @@ describe('werk build', () => {
       const { repo, id } = setup()
       const fake = fakeClaude([
         JUDGES[0],
-        { role: 'reviewer', times: 1, result: JSON.stringify([{ area: 'tests', severity: 'HIGH', file: 'done.txt', line: 1, impact: 'a HIGH problem', fix: 'change it' }]) },
+        {
+          role: 'reviewer',
+          times: 1,
+          result: JSON.stringify([
+            { area: 'tests', severity: 'HIGH', file: 'done.txt', line: 1, impact: 'a HIGH problem', fix: 'change it' },
+          ]),
+        },
         JUDGES[1],
         { files: { 'done.txt': '' } },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo)[0]).toMatchObject({ green: false, failure: 'review', review: [{ area: 'tests', severity: 'HIGH' }] })
       const pass2 = fake.calls().filter((c) => c.prompt.includes('You are pass 2'))[0]
       expect(pass2.prompt).toContain('HIGH (tests) done.txt:1 — a HIGH problem Fix: change it')
@@ -837,26 +951,113 @@ describe('werk build', () => {
       const { repo, id } = setup()
       const high = JSON.stringify([{ area: 'design', severity: 'HIGH', impact: 'still wrong' }])
       const fake = fakeClaude([JUDGES[0], { role: 'reviewer', result: high }, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 3 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 3 })
       expect(fake.calls().filter((c) => c.role === 'reviewer')).toHaveLength(2)
     })
 
     test('a broken review is a judge defect: it costs no pass, and its error is recorded', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([JUDGES[0], { role: 'reviewer', times: 1, result: 'no JSON here' }, JUDGES[1], { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo)[0]).toMatchObject({ green: false, failure: 'step', failureRecord: { class: 'judge-defect', charged: false } })
     })
 
     test('MEDIUM and LOW findings are recorded and do not block', async () => {
       const { repo, id } = setup()
-      const fake = fakeClaude([JUDGES[0], { role: 'reviewer', result: JSON.stringify([{ area: 'design', severity: 'MEDIUM', impact: 'x' }, { area: 'performance', severity: 'low', impact: 'y' }]) }, { files: { 'done.txt': '' } }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+      const fake = fakeClaude([
+        JUDGES[0],
+        {
+          role: 'reviewer',
+          result: JSON.stringify([
+            { area: 'design', severity: 'MEDIUM', impact: 'x' },
+            { area: 'performance', severity: 'low', impact: 'y' },
+          ]),
+        },
+        { files: { 'done.txt': '' } },
+      ])
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
       const [record] = passesOf(repo)
       expect(record.review.map((f: { severity: string }) => f.severity).sort()).toEqual(['LOW', 'MEDIUM'])
+    })
+  })
+
+  describe('a lost connection to the model provider (#build-offline)', () => {
+    /** Resolves when the fake agent has been launched for the pass: the connection breaks after that. */
+    const launched = async (fake: ReturnType<typeof judged>, pass: number) => {
+      while (!fake.calls().some((c) => c.prompt.includes(`You are pass ${pass} of`))) await Bun.sleep(20)
+    }
+    /** The status the server would write: its probe at this moment. */
+    const writeStatus = (repo: string, up: boolean, reason?: string) => {
+      const now = new Date().toISOString()
+      writeFileSync(
+        join(repo, '.werk', 'connection.json'),
+        JSON.stringify({ up, since: now, checkedAt: now, ...(reason ? { reason } : {}) }),
+      )
+    }
+
+    test('a builder session cut off while the connection is down ends a free pass, and the next pass waits for the connection', async () => {
+      const { repo, id } = setup()
+      const fake = judged([
+        {
+          match: 'You are pass 1 of',
+          files: { 'half.txt': 'half\n' },
+          startMs: 1500,
+          exitCode: 1,
+          stderr: 'API Error: Unable to connect to API (ECONNRESET)',
+        },
+        { match: 'You are pass 2 of', files: { 'done.txt': '' } },
+      ])
+      writeStatus(repo, true)
+      // One free pass would end the build at once under this ceiling, so an offline pass is outside it.
+      const done = buildTicket(repo, fake, id, { checkTimeoutMs: 300_000, env: { WERK_MAX_UNCHARGED: '1' } })
+      // The connection breaks while pass 1 runs, and stays down while pass 2 waits to start.
+      await launched(fake, 1)
+      writeStatus(repo, false, 'getaddrinfo ENOTFOUND api.anthropic.com')
+      await Bun.sleep(4500)
+      expect(fake.calls().filter((c) => c.prompt.includes('You are pass 2'))).toHaveLength(0)
+      writeStatus(repo, true)
+      const r = await done
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      const records = passesOf(repo)
+      expect(records[0]).toMatchObject({ green: false, failure: 'offline', checks: [] })
+      expect(records[0].failureRecord).toMatchObject({ class: 'offline', charged: false })
+      expect(records[0].silent).toBeFalsy()
+      // The cut-off pass's edits are committed: the next pass starts from them.
+      expect(git(repo, 'show', 'werk-build/B1~1:half.txt')).toBe('half')
+      expect(boardOf(repo).tickets.get(id)).toMatchObject({ freePasses: 1 })
+    })
+
+    test('a connection error while the status says up is an ordinary infrastructure failure', async () => {
+      const { repo, id } = setup()
+      const fake = judged([
+        { match: 'You are pass 1 of', exitCode: 1, stderr: 'API Error: Unable to connect to API (ECONNRESET)' },
+        { match: 'You are pass 2 of', files: { 'done.txt': '' } },
+      ])
+      writeStatus(repo, true)
+      // No server writes a newer probe, so the wait for one is short here.
+      const r = await buildTicket(repo, fake, id, { checkTimeoutMs: 300_000, env: { WERK_CONNECTION_CONFIRM_MS: '300' } })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      expect(passesOf(repo)[0].failureRecord?.class).not.toBe('offline')
+    })
+
+    test('a silent builder while the connection is down is offline, not silent', async () => {
+      const { repo, id } = setup()
+      const fake = judged([
+        { match: 'You are pass 1 of', hangMs: 5000 },
+        { match: 'You are pass 2 of', files: { 'done.txt': '' } },
+      ])
+      writeStatus(repo, true)
+      const done = buildTicket(repo, fake, id, { silenceMs: 400, checkTimeoutMs: 300_000 })
+      await launched(fake, 1)
+      writeStatus(repo, false, 'ETIMEDOUT')
+      await Bun.sleep(1500)
+      writeStatus(repo, true)
+      const r = await done
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      expect(passesOf(repo)[0]).toMatchObject({ failure: 'offline', failureRecord: { class: 'offline' } })
     })
   })
 
@@ -868,9 +1069,9 @@ describe('werk build', () => {
         { match: 'You are pass 2 of', files: { 'done.txt': '' } },
       ])
       const start = Date.now()
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--timeout', '20', '--silence', '0.4'])
+      const r = await buildTicket(repo, fake, id, { silenceMs: 400, checkTimeoutMs: 300_000 })
       expect(Date.now() - start).toBeLessThan(4500)
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const records = passesOf(repo)
       expect(records[0]).toMatchObject({ silent: true, green: false, failure: 'silence', checks: [] })
       // The silent pass's edits are committed: the repository stays the memory.
@@ -879,32 +1080,85 @@ describe('werk build', () => {
       expect(pass2.prompt).toContain('cancelled by the overseer: cancelled: no event for 400ms')
       // #lp-overseer-mechanics: the cancel is a werk_overseer line in the session log and the live log.
       const cancel = { type: 'werk_overseer', kind: 'silence', silenceMs: 400, act: 'cancel the session' }
-      expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'pass-1.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([expect.objectContaining(cancel)])
-      expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([expect.objectContaining({ ...cancel, werk_session: 'pass-1' })])
+      expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'pass-1.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([
+        expect.objectContaining(cancel),
+      ])
+      expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([
+        expect.objectContaining({ ...cancel, werk_session: 'pass-1' }),
+      ])
     })
 
     test('a stall costs no pass, and a stall on every pass still ends the build, as silence (#build-router)', async () => {
       const { repo, id } = setup()
       const fake = judged([{ hangMs: 5000 }])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', '--timeout', '20', '--silence', '0.3'])
-      expect(r.code).toBe(1)
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'silence', passes: 6 })
-      expect(boardOf(repo).tickets.get(id)).toMatchObject({ column: 'ready', reason: 'red at the retry cap', lastEnd: 'silence', passes: 6, freePasses: 6 })
-    }, 30_000)
+      const r = await buildTicket(repo, fake, id, { cap: 2, silenceMs: 300, checkTimeoutMs: 300_000 })
+      expect(r).toMatchObject({ result: 'silence', passes: 6 })
+      // Where the ticket goes next is the run's call (#build-stuck-park), not the build's.
+      expect(boardOf(repo).tickets.get(id)).toMatchObject({
+        lastEnd: 'silence',
+        passes: 6,
+        freePasses: 6,
+      })
+    })
+  })
+
+  describe('the wall-clock cap (#build-overseer-loop)', () => {
+    test('a builder session that ends at the cap commits what it left, skips the checks, and fails a charged pass', async () => {
+      const { repo, id } = setup()
+      const fake = judged([
+        { match: 'You are pass 1 of', files: { 'half.txt': 'half\n' }, hangMs: 5000 },
+        { match: 'You are pass 2 of', files: { 'done.txt': '' } },
+      ])
+      const PATH = process.env.PATH
+      process.env.PATH = `${fake.bin}:${PATH}`
+      process.env.FAKE_CLAUDE_SCRIPT = fake.script
+      try {
+        const g = fold(readJsonl(join(repo, '.werk', 'log.jsonl')))
+        const r = await build(repo, g, id, {
+          cap: 5,
+          // Long enough for the fake to write its file first, short of its 5 s hang.
+          passTimeoutMs: 2000,
+          silenceMs: 60_000,
+          loopRun: 'B1',
+          logPath: join(repo, '.werk', 'log.jsonl'),
+          boardPath: join(repo, '.werk', 'board.jsonl'),
+          pipelinePath: join(repo, '.werk', 'pipeline.jsonl'),
+        })
+        expect(r).toMatchObject({ result: 'green', passes: 2 })
+      } finally {
+        process.env.PATH = PATH
+        delete process.env.FAKE_CLAUDE_SCRIPT
+      }
+      const first = passesOf(repo)[0]
+      expect(first).toMatchObject({ green: false, failure: 'timeout', failureRecord: { class: 'looping', charged: true } })
+      expect(first.checks).toEqual([])
+      expect(git(repo, 'show', 'werk-build/B1~1:half.txt')).toBe('half')
+      const pass2 = fake.calls().find((c) => c.prompt.includes('You are pass 2'))!
+      expect(pass2.prompt).toContain('The last pass ran out of time')
+      // The pass counts against the cap: it is not free.
+      expect(boardOf(repo).tickets.get(id)).toMatchObject({ passes: 2, freePasses: 0 })
+    })
   })
 
   describe('the overseer (#lp-overseer-progress, #lp-overseer-asks)', () => {
-    const toolUse = (n: number) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Bash', input: { command: 'make test' } }] } })
+    const toolUse = (n: number) => ({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Bash', input: { command: 'make test' } }] },
+    })
 
     test('a pass the progress classifier calls looping is cancelled, and the next pass gets the reason', async () => {
       const { repo, id } = setup()
       const fake = judged([
-        { match: 'You are the progress classifier', times: 1, result: '{"looping": true, "reason": "It runs make test again and again with no change."}' },
+        {
+          match: 'You are the progress classifier',
+          times: 1,
+          result: '{"looping": true, "reason": "It runs make test again and again with no change."}',
+        },
         { match: 'You are pass 1 of', files: { 'half.txt': 'half\n' }, events: [1, 2, 3, 4, 5, 6, 7, 8].map(toolUse), delayMs: 200 },
         { match: 'You are pass 2 of', files: { 'done.txt': '' } },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST, '--progress', '0.3'])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { overseer: { progressMs: 300 } })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const records = passesOf(repo)
       expect(records[0]).toMatchObject({ green: false, failure: 'looping' })
       const classifier = fake.calls().find((c) => c.prompt.includes('You are the progress classifier'))!
@@ -918,19 +1172,30 @@ describe('werk build', () => {
       expect(live.find((e) => e.type === 'werk_overseer' && e.kind === 'progress')).toMatchObject({ looping: true, werk_session: 'pass-1' })
       // #lp-overseer-mechanics: the verdict and its cancel are in the session log too.
       const own = readJsonl(join(repo, '.werk', 'runs', 'B1', 'pass-1.jsonl')).filter((e) => e.type === 'werk_overseer')
-      expect(own).toEqual([expect.objectContaining({ kind: 'progress', looping: true, act: 'cancel the session', reason: 'It runs make test again and again with no change.' })])
+      expect(own).toEqual([
+        expect.objectContaining({
+          kind: 'progress',
+          looping: true,
+          act: 'cancel the session',
+          reason: 'It runs make test again and again with no change.',
+        }),
+      ])
     })
 
     test('the progress classifier watches the grader too, and a looping grader fails the pass as looping', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([
-        { match: 'You are the progress classifier', times: 1, result: '{"looping": true, "reason": "It reads the same file again and again."}' },
+        {
+          match: 'You are the progress classifier',
+          times: 1,
+          result: '{"looping": true, "reason": "It reads the same file again and again."}',
+        },
         { match: 'You are the grader', times: 1, events: [1, 2, 3, 4, 5, 6, 7, 8].map(toolUse), delayMs: 200 },
         ...JUDGES,
         { files: { 'done.txt': '' } },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST, '--progress', '0.3'])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { overseer: { progressMs: 300 } })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const records = passesOf(repo)
       expect(records[0]).toMatchObject({ green: false, failure: 'looping' })
       const classifier = fake.calls().find((c) => c.prompt.includes('You are the progress classifier'))!
@@ -948,10 +1213,16 @@ describe('werk build', () => {
       const fake = judged([
         { match: 'rm -rf', result: '{"allow": false, "comment": "It deletes files outside the project."}' },
         { match: 'You are the permission classifier', result: 'I am not sure.' },
-        { asks: [{ tool: 'Bash', input: { command: 'rm -rf ~/work' } }, { tool: 'WebFetch', input: { url: 'https://example.com' } }], files: { 'done.txt': '' } },
+        {
+          asks: [
+            { tool: 'Bash', input: { command: 'rm -rf ~/work' } },
+            { tool: 'WebFetch', input: { url: 'https://example.com' } },
+          ],
+          files: { 'done.txt': '' },
+        },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
       const answers = readJsonl(`${fake.script}.asks.jsonl`).map((x) => x.response)
       expect(answers[0]).toEqual({ behavior: 'deny', message: 'It deletes files outside the project.', interrupt: false })
       // No verdict is a deny: nobody judged the call safe.
@@ -970,7 +1241,9 @@ describe('werk build', () => {
       // with its transcript. It is not a pass.
       const pipeline = readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))
       const calls = pipeline
-        .filter((e) => e.type === 'step.ended' && e.payload.step === 'session' && (e.payload as BuildStepEnded).name?.startsWith('overseer-'))
+        .filter(
+          (e) => e.type === 'step.ended' && e.payload.step === 'session' && (e.payload as BuildStepEnded).name?.startsWith('overseer-'),
+        )
         .map((e) => e.payload as BuildStepEnded)
       expect(calls.map((p) => [p.name, p.pass, p.file, stageOf(p.name!)])).toEqual([
         ['overseer-1', 1, '.werk/runs/B1/ask-1.jsonl', 'overseer'],
@@ -981,22 +1254,29 @@ describe('werk build', () => {
   })
 })
 
-describe('werk build: a decision no card makes (#st-build-missing-decision)', () => {
+describe('the builder loop: a decision no card makes (#st-build-missing-decision)', () => {
   test('a pass that names a spec gap and stays red makes the next pass a decision pass', async () => {
     const { repo, id } = setup()
     const fake = judged([
       { match: 'You are pass 1 of', result: 'started' },
-      { match: 'You are pass 2 of', result: 'tried\nCAUSE OF THE LAST FAILURE: spec-gap — no card says where the list lives' },
+      { match: 'You are pass 2 of', result: 'tried', sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`] },
       { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
     ])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '3', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 3 })
-    const prompts = fake.calls().map((c) => c.prompt).filter((p) => p.includes('You are pass'))
+    const r = await buildTicket(repo, fake, id, { cap: 3 })
+    expect(r).toMatchObject({ result: 'green', passes: 3 })
+    const prompts = fake
+      .calls()
+      .map((c) => c.prompt)
+      .filter((p) => p.includes('You are pass'))
     expect(prompts[1]).not.toContain('This is a decision pass')
     expect(prompts[2]).toContain('## This is a decision pass')
-    expect(prompts[2]).toContain('because a pass named a spec gap as the cause of a failure: no card says where the list lives')
+    expect(prompts[2]).toContain('because a pass named a spec gap as the cause of a failure: Where does the list live? — no card says it')
     expect(prompts[2]).toContain(`werk decide ${id} --question "<the question>"`)
-    expect(passesOf(repo).map((p) => p.decision)).toEqual([undefined, undefined, 'a pass named a spec gap as the cause of a failure: no card says where the list lives'])
+    expect(passesOf(repo).map((p) => p.decision)).toEqual([
+      undefined,
+      undefined,
+      'a pass named a spec gap as the cause of a failure: Where does the list live? — no card says it',
+    ])
   })
 
   test('the grader of a follow-up ticket reads each held-out scenario in full as a story of the ticket (#lp-prod-judge-scope)', async () => {
@@ -1006,20 +1286,27 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
     const text = followUpText({ steps: [{ id: '01.1', ticket: 'r1/01', text: scenario }], cites: ['kid'], checks: ['make test'] })
     const id = planTicket(repo, { num: '02', text, followUpOf: 'r1/01' })
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': '' } }])
-    await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
+    await buildTicket(repo, fake, id)
     const grade = fake.calls().find((c) => c.prompt.includes('You are the grader'))!.prompt
     expect(grade.slice(grade.indexOf('## User stories'), grade.indexOf('## Decided cards'))).toContain(scenario)
   })
 
   describe('a pass that ends on a spec gap does not count against the cap (#st-build-cap-spec-gap)', () => {
-    const asks = (card: string) => ({ match: 'You are the grader', times: 1, result: JSON.stringify([{ card, score: 2, gap: 'the ticket asks for what #kid forbids', person: true }]) })
+    const asks = (card: string) => ({
+      match: 'You are the grader',
+      times: 1,
+      result: JSON.stringify([{ card, score: 2, gap: 'the ticket asks for what #kid forbids', person: true }]),
+    })
 
     test('a grader gap only a person can settle on the last counted pass still gets its decision pass', async () => {
       const { repo, id } = setup()
       const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), ...JUDGES])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
-      const prompts = fake.calls().map((c) => c.prompt).filter((p) => p.includes('You are pass'))
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      const prompts = fake
+        .calls()
+        .map((c) => c.prompt)
+        .filter((p) => p.includes('You are pass'))
       expect(prompts[1]).toContain('because the grader said a person must settle: the ticket asks for what #kid forbids')
       expect(passesOf(repo).map((p) => p.failureRecord?.class)).toEqual(['person-gap', undefined])
       const t = boardOf(repo).tickets.get(id)!
@@ -1028,45 +1315,92 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
 
     test('the arbiter answers a gap the grader says needs a decision; the answer is on the board, and the next pass and grader hold to it (#build-arbiter)', async () => {
       const { repo, id } = setup()
-      const ruling = { rule: 'The list keeps the order items were added in.', options: [{ label: 'Insertion order', why: 'what the code does now' }, { label: 'Sorted by name', why: 'a second rule to keep' }], chosen: 'Insertion order', reason: 'It is the smallest change.', cards: ['kid'], blocking: false }
-      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const ruling = {
+        rule: 'The list keeps the order items were added in.',
+        options: [
+          { label: 'Insertion order', why: 'what the code does now' },
+          { label: 'Sorted by name', why: 'a second rule to keep' },
+        ],
+        chosen: 'Insertion order',
+        reason: 'It is the smallest change.',
+        cards: ['kid'],
+        blocking: false,
+      }
+      const fake = judged(
+        [{ files: { 'done.txt': 'ok\n' } }],
+        [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES],
+      )
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       const arbiter = fake.calls().find((c) => c.role === 'arbiter')!
       expect(arbiter.prompt).toContain('the ticket asks for what #kid forbids')
-      expect(boardOf(repo).tickets.get(id)!.decisions).toEqual([expect.objectContaining({ decision: 'd1', rule: ruling.rule, chosen: 'Insertion order', by: 'arbiter', source: 'grader', cards: ['kid'], pass: 1 })])
+      expect(boardOf(repo).tickets.get(id)!.decisions).toEqual([
+        expect.objectContaining({
+          decision: 'd1',
+          rule: ruling.rule,
+          chosen: 'Insertion order',
+          by: 'arbiter',
+          source: 'grader',
+          cards: ['kid'],
+          pass: 1,
+        }),
+      ])
       const pass2 = fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt
       expect(pass2).toContain('## Decisions made during this run')
       expect(pass2).toContain(`${id} d1: The list keeps the order items were added in.`)
-      const grader2 = fake.calls().filter((c) => c.prompt.includes('You are the grader')).at(-1)!.prompt
+      const grader2 = fake
+        .calls()
+        .filter((c) => c.prompt.includes('You are the grader'))
+        .at(-1)!.prompt
       expect(grader2).toContain(`${id} d1: The list keeps the order items were added in.`)
     })
 
     test('a builder that calls a finding wrong, met by the same finding again, gets an arbiter ruling; a waived line fails the ticket no more (#build-dispute)', async () => {
       const { repo, id } = setup()
-      const kidLow = JSON.stringify(['criterion-1', 'scope-line', 'kid', 'base'].map((card) => ({ card, score: card === 'kid' ? 2 : 4, gap: card === 'kid' ? 'the list is not sorted' : '' })))
-      const ruling = { rule: 'The kid card does not ask for a sorted list.', options: [], chosen: 'Waive the finding: the code is right for this ticket', reason: 'Kid body says nothing about order.', cards: ['kid'] }
+      const kidLow = JSON.stringify(
+        ['criterion-1', 'scope-line', 'kid', 'base'].map((card) => ({
+          card,
+          score: card === 'kid' ? 2 : 4,
+          gap: card === 'kid' ? 'the list is not sorted' : '',
+        })),
+      )
+      const ruling = {
+        rule: 'The kid card does not ask for a sorted list.',
+        options: [],
+        chosen: 'Waive the finding: the code is right for this ticket',
+        reason: 'Kid body says nothing about order.',
+        cards: ['kid'],
+      }
       const fake = judged(
         [
           { match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } },
-          { match: 'You are pass 2 of', result: 'unchanged\nCAUSE OF THE LAST FAILURE: false-finding — kid says nothing about order' },
+          { match: 'You are pass 2 of', result: 'unchanged', sh: [`werk ticket cause ${id} false-finding --lines kid --reason "kid says nothing about order"`] },
         ],
         [{ match: 'You are the grader', result: kidLow }, { role: 'arbiter', result: JSON.stringify(ruling) }, JUDGES[1]],
       )
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 2 })
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo)[1]).toMatchObject({ green: true, waived: ['kid'] })
       expect(boardOf(repo).tickets.get(id)!.decisions[0]).toMatchObject({ source: 'dispute', by: 'arbiter', waives: ['kid'] })
-      expect(fake.calls().find((c) => c.role === 'arbiter')!.prompt).toContain('The builder answered that the finding is wrong: kid says nothing about order')
+      expect(fake.calls().find((c) => c.role === 'arbiter')!.prompt).toContain(
+        'The builder answered that the finding is wrong: kid says nothing about order',
+      )
     })
 
     test('the first grade of a later build starts from the last grade of the ticket (#build-findings-ledger)', async () => {
       const { repo, id } = setup()
-      const lines = (kid: number) => JSON.stringify(['criterion-1', 'scope-line', 'kid', 'base'].map((card) => ({ card, score: card === 'kid' ? kid : 4, gap: card === 'kid' && kid < 3 ? 'the list is lost' : '' })))
+      const lines = (kid: number) =>
+        JSON.stringify(
+          ['criterion-1', 'scope-line', 'kid', 'base'].map((card) => ({
+            card,
+            score: card === 'kid' ? kid : 4,
+            gap: card === 'kid' && kid < 3 ? 'the list is lost' : '',
+          })),
+        )
       const first = judged([{ result: 'nothing' }], [{ match: 'You are the grader', result: lines(2) }, JUDGES[1]])
-      await runCli(repo, first, ['build', id, '--loop-run', 'B1', '--cap', '1', ...FAST])
+      await buildTicket(repo, first, id, { cap: 1 })
       const second = judged([{ files: { 'done.txt': '' } }], [{ match: 'You are the grader', result: lines(4) }, JUDGES[1]])
-      await runCli(repo, second, ['build', id, '--loop-run', 'B2', ...FAST])
+      await buildTicket(repo, second, id, { loopRun: 'B2' })
       const grade = second.calls().find((c) => c.prompt.includes('You are the grader'))!.prompt
       expect(grade).toContain('## The earlier grade of this ticket')
       expect(grade).toContain('- kid (score 2): the list is lost')
@@ -1074,10 +1408,20 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
 
     test('a question the arbiter can rank no option for ends the build on that question (#build-arbiter)', async () => {
       const { repo, id } = setup()
-      const ruling = { rule: 'Needs the payment provider account', options: [{ label: 'Wait for the account', why: '' }], chosen: 'Wait for the account', reason: 'No account exists.', cards: ['kid'], blocking: true }
-      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'question', passes: 1 })
+      const ruling = {
+        rule: 'Needs the payment provider account',
+        options: [{ label: 'Wait for the account', why: '' }],
+        chosen: 'Wait for the account',
+        reason: 'No account exists.',
+        cards: ['kid'],
+        blocking: true,
+      }
+      const fake = judged(
+        [{ files: { 'done.txt': 'ok\n' } }],
+        [asks('criterion-1'), { role: 'arbiter', result: JSON.stringify(ruling) }, ...JUDGES],
+      )
+      const r = await buildTicket(repo, fake, id)
+      expect(r).toMatchObject({ result: 'question', passes: 1 })
       expect(boardOf(repo).tickets.get(id)!.decisions[0]).toMatchObject({ blocking: true })
     })
 
@@ -1085,33 +1429,69 @@ describe('werk build: a decision no card makes (#st-build-missing-decision)', ()
       const { repo, id } = setup()
       const fake = judged([
         { match: 'You are pass 1 of', result: 'started' },
-        { match: 'You are pass 2 of', result: 'tried\nCAUSE OF THE LAST FAILURE: spec-gap — no card says where the list lives' },
+        { match: 'You are pass 2 of', result: 'tried', sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`] },
         { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
       ])
-      const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', '--cap', '2', ...FAST])
-      expect(JSON.parse(r.stdout)).toMatchObject({ result: 'cap', passes: 2 })
+      const r = await buildTicket(repo, fake, id, { cap: 2 })
+      expect(r).toMatchObject({ result: 'cap', passes: 2 })
       expect(passesOf(repo)[1].failureRecord).toMatchObject({ class: 'code', charged: true, hint: { cause: 'spec-gap' } })
       expect(boardOf(repo).tickets.get(id)!.freePasses).toBe(0)
     })
   })
 
-  test("a card an earlier build of the ticket proposed reaches the builder and the grader, and the green build records it on the board", async () => {
+  test('a card an earlier build of the ticket proposed reaches the builder and the grader, and the green build records it on the board', async () => {
     const { repo, id } = setup()
     const log = join(repo, '.werk', 'log.jsonl')
     const seq = readJsonl(log).length
     const events = [
       { type: 'obligation.created', payload: { id: 'build-OLD', ticket: id, cites: ['kid'] } },
-      { type: 'node.proposed', payload: { id: 'kid-where', kind: 'card', title: 'The list lives in one file', why: 'No card said where.', body: 'One file per project.', status: 'decided', obligation: 'build-OLD' } },
+      {
+        type: 'node.proposed',
+        payload: {
+          id: 'kid-where',
+          kind: 'card',
+          title: 'The list lives in one file',
+          why: 'No card said where.',
+          body: 'One file per project.',
+          status: 'decided',
+          obligation: 'build-OLD',
+        },
+      },
     ]
-    appendFileSync(log, events.map((e, i) => JSON.stringify({ seq: seq + i + 1, at: '2026-10-01T10:00:00.000Z', actor: 'agent', ...e })).join('\n') + '\n')
-    const grader = { match: 'You are the grader', result: JSON.stringify(['criterion-1', 'scope-line', 'kid', 'base', 'kid-where'].map((card) => ({ card, score: 4, gap: '' }))) }
+    appendFileSync(
+      log,
+      events.map((e, i) => JSON.stringify({ seq: seq + i + 1, at: '2026-10-01T10:00:00.000Z', actor: 'agent', ...e })).join('\n') + '\n',
+    )
+    const grader = {
+      match: 'You are the grader',
+      result: JSON.stringify(['criterion-1', 'scope-line', 'kid', 'base', 'kid-where'].map((card) => ({ card, score: 4, gap: '' }))),
+    }
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }], [grader, JUDGES[1]])
-    const r = await runCli(repo, fake, ['build', id, '--loop-run', 'B1', ...FAST])
-    expect(JSON.parse(r.stdout)).toMatchObject({ result: 'green', passes: 1 })
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
     const pass1 = fake.calls().find((c) => c.prompt.includes('You are pass 1'))!.prompt
     expect(pass1).toContain('## Decisions earlier passes of this ticket proposed')
     expect(pass1).toContain('### #kid-where — The list lives in one file')
     expect(fake.calls().find((c) => c.prompt.includes('You are the grader'))!.prompt).toContain('kid-where')
     expect(Object.keys(boardOf(repo).tickets.get(id)!.proposals ?? {})).toEqual(['kid-where'])
+  })
+})
+
+describe('the ceiling on free passes in one build (#build-died, #build-retry-cap)', () => {
+  const ev = (type: string, payload: Record<string, unknown>, seq: number): BoardEvent =>
+    ({ seq, at: '2026-10-01T10:00:00.000Z', actor: 'agent', type, payload: { id: 'r/01', ...payload } }) as BoardEvent
+  const free = (seq: number, cls = 'env') => ev('ticket.pass', { green: false, free: true, class: cls }, seq)
+
+  test('a build that goes on after a death keeps the free passes it spent, the death included', () => {
+    const events = [free(1), free(2), ev('ticket.pass', { green: false, class: 'code' }, 3), ev('ticket.build.ended', { result: 'died' }, 4)]
+    expect(freeSinceDeath(events, 'r/01')).toBe(3)
+    // A second death adds to the same build's count.
+    expect(freeSinceDeath([...events, free(5), ev('ticket.build.ended', { result: 'died' }, 6)], 'r/01')).toBe(5)
+  })
+
+  test('any other end starts the count again, and an offline pass is outside the ceiling', () => {
+    expect(freeSinceDeath([free(1), free(2), ev('ticket.build.ended', { result: 'cap' }, 3)], 'r/01')).toBe(0)
+    expect(freeSinceDeath([free(1, 'offline'), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/01')).toBe(1)
+    expect(freeSinceDeath([free(1), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/02')).toBe(0)
   })
 })

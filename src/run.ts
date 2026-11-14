@@ -59,8 +59,10 @@ import type { Graph } from './types.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 import { ownStepsGate } from './own-steps.ts'
 import { cardDecisions } from './decision-cards.ts'
+import { reviewRun } from './card-review-run.ts'
 import { digestOf } from './digest.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
+import { keepMainShots } from './visual.ts'
 
 export { lastHeldout, mergeFailure } from './run-state.ts'
 
@@ -82,7 +84,7 @@ export type RunEnd = 'done' | 'gate' | 'stuck' | 'blocked' | 'heldout' | 'checko
  *  in-flight limits start at 3 minutes, not the builder's 60 seconds. */
 export const HELDOUT_SILENCE_MS = 180_000
 
-export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure' | 'owner'> & {
+export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure'> & {
   heldoutSilenceMs?: number
   /** #build-run-budget: once the run's finished builds cost this much, no new build starts; the
    *  builds in flight finish, and the run ends at G2 with the rest listed as not built. */
@@ -273,7 +275,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const red = h.verdicts.filter((v) => v.result === 'fail')
     const detailOf = new Map(red.map((v) => [v.id, v.detail]))
     for (const [id, d] of detailOf) seenDetail.set(id, d)
-    let failed = red.map((v) => byId.get(v.id)!)
+    const failed = red.map((v) => byId.get(v.id)!)
     // #st-heldout-unbuilt-capability: a step through a capability that an unmerged ticket builds
     // is not run, and files nothing.
     const binderErrors = [
@@ -447,7 +449,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         if (n > MAX_OUTSIDE_ENDS) park(next.id, `${n} builds ended on failures outside its code, the last: ${r.error ?? r.result}`)
         else {
           console.error(`  ${next.id}: the build ended on failures outside its code (${r.error ?? r.result}); it builds again on a healthy machine`)
-          await waitHealthy()
+          // #build-machine-healthy: the board shows the wait; a stop of the run or of this ticket ends it.
+          board('run.machine.waiting', { run, id: next.id })
+          const healthy = await waitHealthy(signal)
+          board('run.machine.healthy', { run, id: next.id, ...(healthy ? {} : { stopped: true as const }) })
         }
       }
       // A main line that is gone is the run's fault, not the ticket's: no build can start.
@@ -534,9 +539,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         rechecked = false
         // #ms-merge-red-follow-up: the red checks the ticket merged with become a ticket of their own.
         if (m.failed?.length) {
-          const f = fileRedCheckFollowUp(cwd, { of: merging.id, run: merging.run, failed: m.failed, ticket: parsed, boardPath })
-          console.error(`  red checks (${failedChecks.join(', ')}): follow-up ${f}`)
+          const f = fileRedCheckFollowUp(cwd, { g: graph(), of: merging.id, run: merging.run, failed: m.failed, ticket: parsed, boardPath })
+          console.error(`  red checks (${failedChecks.join(', ')}): ${f ? `follow-up ${f}` : 'the follow-up failed its own checks and is not on the board'}`)
         }
+        // #pipe-visual-before: the screens this ticket took are the main line's screens now.
+        if (merging.loopRun) keepMainShots(join(cwd, '.werk', 'runs', merging.loopRun))
         // #val-heldout-own: a ticket's own steps ran in its build. The whole set runs once, as
         // evidence for the digest, when the run ends; no merge waits for it or files from it.
       } else {
@@ -610,8 +617,17 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const cards = cardDecisions(cwd, { logPath, boardPath, tickets: mine().all })
     if (cards.length) console.error(`  ${cards.length} decision(s) of the run proposed as cards: ${cards.map((c) => `#${c}`).join(', ')}`)
     const all = mine().all
+    // #build-run-review: the review reworks the proposed cards before the digest is written and
+    // before G2 opens. A review that fails does not stop the run: the digest says it did not run.
+    const reviewed = await reviewRun(cwd, { run, tickets: all, logPath, boardPath, pipelinePath, timeoutMs: opts.passTimeoutMs, silenceMs: heldoutSilenceMs, signal: opts.signal }).catch((e): Awaited<ReturnType<typeof reviewRun>> => ({ outcome: { ran: false, why: e instanceof Error ? e.message : String(e) }, costUsd: 0 }))
+    if (reviewed) {
+      result.costUsd += reviewed.costUsd
+      console.error(reviewed.outcome.ran ? `  card review: ${reviewed.outcome.result.groups.reduce((n, g) => n + g.cards.length, 0)} proposed card(s) in ${reviewed.outcome.result.groups.length} group(s)` : `  card review did not run to an end: ${reviewed.outcome.why}`)
+    }
+    if (reviewed && opts.signal?.aborted) return end('stopped')
     const d = digestOf({
       run,
+      review: reviewed?.outcome,
       tickets: all,
       events: readBoard(boardPath),
       passes: foldPasses(readPipeline(pipelinePath)),

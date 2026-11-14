@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { BuildOptions, BuildResult, OverseerOptions } from '../build.ts'
 import type { FakeCall, FakeRule } from './fake-claude.ts'
 
 export const SRC = join(import.meta.dir, '..')
@@ -124,6 +125,68 @@ export function startCli(repo: string, fake: Fake, args: string[], env: Record<s
   proc.stderr.on('data', (d) => (stderr += d))
   const done = new Promise<CliRun>((resolve) => proc.on('exit', (code, sig) => resolve({ code: code ?? (sig ? 128 : -1), stdout, stderr })))
   return { proc, done }
+}
+
+export type BuildTicketOptions = Partial<Omit<BuildOptions, 'overseer'>> & {
+  overseer?: Partial<OverseerOptions>
+  /** Settings the build and its children read, beside the fake's own. */
+  env?: Record<string, string>
+}
+
+/**
+ * Build one ticket the way the merge loop of a run starts a build: a call to the builder loop,
+ * since no command builds one ticket (#build-run-only). It runs in this process, inside the
+ * repo's project, with the fake claude on the PATH and the run's default limits shortened. A
+ * test stops it through `signal`, as the run does.
+ */
+export async function buildTicket(repo: string, fake: Fake, id: string, o: BuildTicketOptions = {}): Promise<BuildResult> {
+  const [{ build }, { fold }, { psProbe }, { inProject }] = await Promise.all([
+    import('../build.ts'),
+    import('../fold.ts'),
+    import('../overseer.ts'),
+    import('../project.ts'),
+  ])
+  const root = realpathSync(repo)
+  const { env: extra, overseer, ...opts } = o
+  const env: Record<string, string> = {
+    PATH: `${fake.bin}:${process.env.PATH}`,
+    FAKE_CLAUDE_SCRIPT: fake.script,
+    WERK_LOG: join(root, '.werk', 'log.jsonl'),
+    WERK_BOARD: join(root, '.werk', 'board.jsonl'),
+    WERK_PIPELINE: join(root, '.werk', 'pipeline.jsonl'),
+    ...extra,
+  }
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]))
+  Object.assign(process.env, env)
+  try {
+    return await inProject(root, () =>
+      build(root, fold(readJsonl(env.WERK_LOG)), id, {
+        cap: 5,
+        passTimeoutMs: 20_000,
+        silenceMs: 5000,
+        checkTimeoutMs: 20_000,
+        loopRun: 'B1',
+        repo: root,
+        // The overseer's starting values (#lp-overseer), as a run gives them.
+        overseer: {
+          asks: true,
+          progressMs: 300_000,
+          classifyTimeoutMs: 60_000,
+          inflight: { probe: psProbe, flatMs: 60_000, everyMs: 5000 },
+          ...overseer,
+        },
+        ...opts,
+      }),
+    )
+  } finally {
+    // A build that outlives its test, cut off at the time limit, ends during a later test: it
+    // puts back only the settings that still hold its own values, so the later test keeps its own.
+    for (const [k, v] of Object.entries(saved)) {
+      if (process.env[k] !== env[k]) continue
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  }
 }
 
 /** Put one planned ticket on the board, with its file and the plan's spec. */

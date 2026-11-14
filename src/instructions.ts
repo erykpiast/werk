@@ -13,7 +13,9 @@ export const AGENTS_DIR = join(PROMPTS, 'agents')
 /** #werk-cli-name: the folder that holds the `werk` command every agent calls. Run from source,
  *  it is the checkout's own bin/, whose launcher runs this checkout's CLI. A compiled werk is
  *  the command itself. */
-export const BIN_DIR = existsSync(join(import.meta.dirname, '..', 'bin', 'werk')) ? join(import.meta.dirname, '..', 'bin') : dirname(process.execPath)
+export const BIN_DIR = existsSync(join(import.meta.dirname, '..', 'bin', 'werk'))
+  ? join(import.meta.dirname, '..', 'bin')
+  : dirname(process.execPath)
 
 function read(path: string): string | undefined {
   try {
@@ -54,7 +56,11 @@ export function parseAgent(file: string): [string, AgentDef] | undefined {
   if (!name || !description) return undefined
   const tools = field('tools')
   const def: AgentDef = { description, prompt: m[2].trim() }
-  if (tools) def.tools = tools.split(',').map((t) => t.trim()).filter(Boolean)
+  if (tools)
+    def.tools = tools
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean)
   return [name, def]
 }
 
@@ -81,10 +87,7 @@ export function shippedAgents(cwd: string): Record<string, AgentDef> {
 export function instructionArgs(cwd: string, extra = '', rules = ''): string[] {
   const text = systemPrompt(cwd, extra, rules)
   const agents = shippedAgents(cwd)
-  return [
-    ...(text ? ['--append-system-prompt', text] : []),
-    ...(Object.keys(agents).length ? ['--agents', JSON.stringify(agents)] : []),
-  ]
+  return [...(text ? ['--append-system-prompt', text] : []), ...(Object.keys(agents).length ? ['--agents', JSON.stringify(agents)] : [])]
 }
 
 /**
@@ -113,6 +116,9 @@ export type AgentRole =
   | 'sysdiag-updater'
   | 'mark-reviewer'
   | 'arbiter'
+  | 'card-reviewer'
+  | 'visual-judge'
+  | 'titler'
 
 /** #st-build-seam-role-env-reviewer-area: the role of the reviewer of one quality area, the word
  *  reviewer, a dash and the area's short word. The five reviewers of a pass run at once, so a
@@ -121,6 +127,7 @@ export const reviewerRole = (area: string): AgentRole => `reviewer-${area}`
 
 const OPUS = 'claude-opus-5-5'
 const SONNET = 'claude-sonnet-5-5'
+const HAIKU = 'claude-haiku-5-5'
 
 /** #st-model-per-role: the model of each pipeline role. Opus where a mistake costs every later
  *  step (the plan) or where the result is judged (the grader); Sonnet with an Opus advisor for
@@ -128,10 +135,22 @@ const SONNET = 'claude-sonnet-5-5'
  *  Claude Code default. */
 export function modelArgs(role: AgentRole): string[] {
   // #build-arbiter: the arbiter's answer becomes a rule every later ticket holds to, so it is judged work.
-  if (role === 'spec-writer' || role === 'ticket-writer' || role === 'grader' || role === 'arbiter') return ['--model', OPUS]
+  // #build-run-review: the card reviewer decides what a person reads at G2, and discards and proposes cards, so it is judged work.
+  // #pipe-visual-review: the visual judge's verdict is a judgement of the look, from images.
+  if (
+    role === 'spec-writer' ||
+    role === 'ticket-writer' ||
+    role === 'grader' ||
+    role === 'arbiter' ||
+    role === 'visual-judge' ||
+    role === 'card-reviewer'
+  )
+    return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
   if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author') return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]
+  // #chat-title: a few words from two messages is the smallest job werk has.
+  if (role === 'titler') return ['--model', HAIKU]
   return []
 }
 
@@ -150,5 +169,8 @@ export function agentEnv(role: AgentRole, extra: Record<string, string> = {}): N
   // runs a scratch project would write that project's log against it, so the two come together
   // or not at all.
   if (!env.WERK_LOG) delete env.WERK_BOARD
+  // #agents-cli-args: a session tag names one session. A child gets the tag its caller passes in
+  // `extra`, never one that this process inherited, so an agent's events do not carry another's tag.
+  if (!extra.WERK_SESSION) delete env.WERK_SESSION
   return { ...backgroundBrowserEnv(env), [ROLE_ENV]: role }
 }

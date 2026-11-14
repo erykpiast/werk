@@ -1,15 +1,17 @@
 // cli.ts behaviours from #werk-test-behaviours-cli. Each runs the real command line as its
 // own process against a scratch log, and reads the log back to see what it recorded.
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fold } from './fold.ts'
 import { appendMany, readEvents } from './log.ts'
 import { cli, launches, scratchDir } from './test/harness.ts'
 
-/** A scratch repository: its own .werk/log.jsonl, its own fake-claude log. */
-function repo() {
+/** A scratch repository: its own .werk/log.jsonl, its own fake-claude log. `from` starts it as
+ *  a copy of the map of another scratch repository, so a setup that costs many processes runs once. */
+function repo(from?: string) {
   const dir = scratchDir('werk-cli-')
+  if (from) cpSync(join(from, '.werk'), join(dir, '.werk'), { recursive: true })
   const log = join(dir, '.werk', 'log.jsonl')
   const fake = join(dir, 'fake.jsonl')
   const run = (...args: string[]) => cli(args, { cwd: dir, log, env: { FAKE_CLAUDE_LOG: fake } })
@@ -98,7 +100,10 @@ describe('cli.ts', () => {
     r.run('kill', 'stamp', '--form', 'revisit')
     expect(r.run('status', 'stamp', 'decided').code).toBe(0)
 
-    const decided = r.events().filter((e) => e.type === 'status.set').map((e) => e.payload.id)
+    const decided = r
+      .events()
+      .filter((e) => e.type === 'status.set')
+      .map((e) => e.payload.id)
     expect(decided).toEqual(['mine', 'yours', 'stamp'])
   })
 
@@ -132,12 +137,32 @@ describe('cli.ts', () => {
 
     r.run('add', 'k:opt0', '--kind', 'option', '--title', 'o', '--why_not', 'w')
     r.run('link', 'k:opt0', 'k', '--type', 'alternative_to')
-    const ok = r.run('kill', 'k', '--form', 'metric', '--source', 'PostHog', '--metric', 'install time', '--threshold', '> 4 min', '--window', '7d', '--min-sample', '100', '--fallback', 'k:opt0')
+    const ok = r.run(
+      'kill',
+      'k',
+      '--form',
+      'metric',
+      '--source',
+      'PostHog',
+      '--metric',
+      'install time',
+      '--threshold',
+      '> 4 min',
+      '--window',
+      '7d',
+      '--min-sample',
+      '100',
+      '--fallback',
+      'k:opt0',
+    )
     expect(ok.code).toBe(0)
     r.run('kill', 'k', '--form', 'no-metric', '--reason', 'slow', '--text', 'trust is slow', '--review-date', '2026-12-01')
     r.run('kill-state', 'k', '1', 'fired', '--detail', 'median 5.2 min')
     const kill = r.graph().nodes.get('k')!.kill!
-    expect(kill.map((c) => [c.form, c.trigger, c.state])).toEqual([['metric', 'metric', 'fired'], ['no-metric', 'date', 'monitored']])
+    expect(kill.map((c) => [c.form, c.trigger, c.state])).toEqual([
+      ['metric', 'metric', 'fired'],
+      ['no-metric', 'date', 'monitored'],
+    ])
     expect(kill[0]).toMatchObject({ minSample: 100, fallback: 'k:opt0', detail: 'median 5.2 min' })
     r.run('kill', 'k', '--clear')
     expect(r.graph().nodes.get('k')!.kill).toBeUndefined()
@@ -160,16 +185,15 @@ describe('cli.ts', () => {
   })
 
   test('5. reopen --reason postponed pauses the closure; any other reason makes it stale', () => {
-    const chain = () => {
-      const r = repo()
-      r.card('a')
-      r.decide('a')
-      r.card('b')
-      r.card('c')
-      r.run('link', 'b', 'a', '--type', 'depends_on', '--why', 'test')
-      r.run('link', 'c', 'b', '--type', 'depends_on', '--why', 'test')
-      return r
-    }
+    // The chain a <- b <- c is built once with the command line and copied for each case.
+    const base = repo()
+    base.card('a')
+    base.decide('a')
+    base.card('b')
+    base.card('c')
+    base.run('link', 'b', 'a', '--type', 'depends_on', '--why', 'test')
+    base.run('link', 'c', 'b', '--type', 'depends_on', '--why', 'test')
+    const chain = () => repo(base.dir)
     const p = chain()
     expect(p.run('reopen', 'a', '--reason', 'postponed').stdout).toContain('2 card(s) went postponed, not stale')
     expect([[...p.graph().postponed].sort(), [...p.graph().stale]]).toEqual([['b', 'c'], []])
@@ -194,7 +218,7 @@ describe('cli.ts', () => {
     const bad = chain().run('reopen', 'a', '--reason', 'later')
     expect(bad.code).toBe(1)
     expect(bad.stderr).toContain('--reason must be postponed, invalidated, or rejected')
-  }, 30000) // about 35 CLI processes: 7s alone, over the 5s default
+  })
 
   test('5b. a depends_on link needs --why; linking again sets it; the stale trace shows it per hop', () => {
     const r = repo()
@@ -305,7 +329,10 @@ describe('cli.ts', () => {
     expect(r.run('say', 'c:ex0', 'a note is fine').code).toBe(0)
     expect(r.graph().nodes.get('c:ex0')!.text).toBe('seats are the unit we bill')
     // A repeat inside one message is refused too — #werk-excerpt-once.
-    writeFileSync(join(r.dir, '.werk', 'chat.jsonl'), JSON.stringify({ at: 't1', from: 'you', text: 'the grid wins, and the grid is faster' }) + '\n')
+    writeFileSync(
+      join(r.dir, '.werk', 'chat.jsonl'),
+      JSON.stringify({ at: 't1', from: 'you', text: 'the grid wins, and the grid is faster' }) + '\n',
+    )
     expect(r.run('quote', 'c', 'main', '--text', 'the grid').stderr).toContain('appears 2 times in one message')
   })
 
@@ -337,7 +364,10 @@ describe('cli.ts', () => {
     r.run('link', 'price:opt0', 'price', '--type', 'alternative_to')
     r.run('add', 'src-survey', '--kind', 'source', '--title', 'Buyer survey', '--finding', '8 of 10 buyers budget per seat')
     r.run('link', 'price', 'src-survey', '--type', 'supported_by')
-    writeFileSync(join(r.dir, '.werk', 'chat.jsonl'), JSON.stringify({ at: 't1', from: 'you', text: 'Seats are what the buyer counts' }) + '\n')
+    writeFileSync(
+      join(r.dir, '.werk', 'chat.jsonl'),
+      JSON.stringify({ at: 't1', from: 'you', text: 'Seats are what the buyer counts' }) + '\n',
+    )
     r.run('quote', 'price', 'main', '--text', 'Seats are what the buyer counts')
     const out = r.run('show', 'price').stdout
     expect(out).toContain('Options\n  price:opt0  We charge per project  proposed\n    why not: Projects vary in size too much')
@@ -494,6 +524,30 @@ describe('cli.ts', () => {
     expect(r.events().find((e) => e.type === 'note.added')!.payload).toMatchObject({ node: 'kid', text: '#root is the parent' })
   })
 
+  test('12b. #agents-cli-args: a command run with a session tag records it on every event, whatever the actor; one run without records none', () => {
+    const r = repo()
+    const tagged = (...args: string[]) =>
+      cli(args, { cwd: r.dir, log: r.log, env: { FAKE_CLAUDE_LOG: r.fake, WERK_SESSION: 'card-review:r1:abc' } })
+    const plain = (...args: string[]) => cli(args, { cwd: r.dir, log: r.log, env: { FAKE_CLAUDE_LOG: r.fake, WERK_SESSION: '' } })
+    expect(plain('add', 'a', '--title', 'A').code).toBe(0)
+    expect(tagged('add', 'b', '--title', 'B').code).toBe(0)
+    // The claim of a person does not drop the tag: the tag names the session, not the actor.
+    expect(tagged('accept', 'a', '--actor', 'you').code).toBe(0)
+    expect(tagged('say', 'a', 'a note').code).toBe(0)
+    expect(plain('accept', 'b', '--actor', 'you').code).toBe(0)
+    const seen = r.events().map((e) => [e.type, e.actor, e.session])
+    expect(seen).toEqual([
+      ['node.proposed', 'agent', undefined],
+      ['node.proposed', 'agent', 'card-review:r1:abc'],
+      ['change.accepted', 'you', 'card-review:r1:abc'],
+      ['note.added', 'agent', 'card-review:r1:abc'],
+      ['change.accepted', 'you', undefined],
+    ])
+    // Events that hold no tag fold as before.
+    expect(r.graph().nodes.has('a')).toBe(true)
+    expect(r.graph().nodes.has('b')).toBe(true)
+  })
+
   test('8. sample and prototype clamp n and timeout to their caps', () => {
     const r = repo()
     const brief = join(r.dir, 'brief.md')
@@ -507,11 +561,20 @@ describe('cli.ts', () => {
     expect(launches(r.fake).filter((a) => a.includes('--allowedTools'))).toHaveLength(5)
 
     const file = join(r.dir, 'fork.json')
-    writeFileSync(file, JSON.stringify({ field: 'f', options: [{ label: 'a', brief: 'x' }, { label: 'b', brief: 'y' }] }))
+    writeFileSync(
+      file,
+      JSON.stringify({
+        field: 'f',
+        options: [
+          { label: 'a', brief: 'x' },
+          { label: 'b', brief: 'y' },
+        ],
+      }),
+    )
     const p = r.run('prototype', '--fork-file', file, '--timeout', '5000')
     expect(p.stderr).toContain('--timeout 5000 capped to 900s')
     expect(p.stderr).toContain('up to 900s each')
-  }, 20000)
+  })
 
   test('14. followed closes an open obligation once, and a refused call writes nothing', () => {
     const r = repo()
@@ -599,6 +662,40 @@ describe('#werk-contract-amend-scope: a change to a decided card cannot leave it
     const q = r.graph().nodes.get('q')!
     expect(q.who).toBe('you')
     expect(q.pending).toBeUndefined()
+    // #map-contract: the waiver an amend sets keeps its written reason.
+    expect(q.noAlternativeWhy).toBe('no option was weighed')
+  })
+
+  test('a waiver keeps its written reason, and the card prints it (#map-contract)', () => {
+    const r = repo()
+    r.card('w')
+    expect(r.run('edit', 'w', '--no-basis', 'a root of the map', '--unchallenged', 'no other answer came up').code).toBe(0)
+    expect(r.graph().nodes.get('w')).toMatchObject({
+      noBasis: true,
+      noBasisWhy: 'a root of the map',
+      noAlternative: true,
+      noAlternativeWhy: 'no other answer came up',
+    })
+    const shown = r.run('show', 'w').stdout
+    expect(shown).toContain('no basis, on record: a root of the map')
+    expect(shown).toContain('unchallenged, on record: no other answer came up')
+    // A blank reason is no reason.
+    expect(r.run('edit', 'w', '--unchallenged', '  ').code).toBe(1)
+  })
+
+  test('a waiver from an older log, with no reason, still folds and prints (#map-contract)', () => {
+    const r = repo()
+    appendMany(
+      [
+        { type: 'node.added', payload: { id: 'old', kind: 'card', title: 'old', status: 'open' } },
+        { type: 'node.bodyEdited', payload: { id: 'old', patch: { noBasis: true, noAlternative: true } } },
+      ],
+      r.log,
+    )
+    const old = r.graph().nodes.get('old')!
+    expect(old).toMatchObject({ noBasis: true, noAlternative: true })
+    expect(old.noAlternativeWhy).toBeUndefined()
+    expect(r.run('show', 'old').stdout).toContain('unchallenged, on record: (no reason recorded)')
   })
 
   test('the last option cannot be unlinked from a who:you card, and a second one lets the first go', () => {
@@ -679,7 +776,10 @@ describe('#map-frozen: the words of a decided card change only by a proposal', (
     r.card('d', '--no-basis', '--who', 'me')
     r.run('kill', 'd', '--form', 'no-metric', '--text', 'none', '--reason', 'cheap')
     expect(r.run('status', 'd', 'decided').code).toBe(0)
-    for (const args of [['edit', 'd', '--why', 'new'], ['retitle', 'd', 'new title']]) {
+    for (const args of [
+      ['edit', 'd', '--why', 'new'],
+      ['retitle', 'd', 'new title'],
+    ]) {
       const out = r.run(...args)
       expect(out.code).toBe(1)
       expect(out.stderr).toContain('is an amend')
@@ -688,5 +788,15 @@ describe('#map-frozen: the words of a decided card change only by a proposal', (
     r.card('o', '--no-basis')
     expect(r.run('edit', 'o', '--why', 'new').code).toBe(0)
     expect(r.run('retitle', 'o', 'new title').code).toBe(0)
+  })
+})
+
+describe('#build-run-only: a ticket builds only inside a run', () => {
+  test('the command line has no verb that builds one ticket, and its help names none', () => {
+    const r = repo()
+    const build = r.run('build', 'r1/01')
+    expect(build.code).toBe(1)
+    expect(build.stderr).toContain('unknown command "build"')
+    expect(r.run('help').stdout).not.toMatch(/^ {2}werk build /m)
   })
 })

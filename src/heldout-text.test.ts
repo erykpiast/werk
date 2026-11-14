@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { firstDecision } from './decision-pass.ts'
-import { authorPrompt, parseReds, redAgain, redPrint, reviewPrompt, keptAfter, parseCommands, parseKept, splitBound, stepPrint, binderPrompt, BOUND_DIR, changedPaths, changedSources, contradictionPrompt, decisionStepText, diagnosisPrompt, parseDiagnosis, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, sourcesFile, stepName, stepsFile } from './heldout-text.ts'
+import { authorPrompt, parseReds, redAgain, redPrint, reviewPrompt, keptAfter, keptAfterRebind, parseRebound, testFiles, parseCommands, parseKept, splitBound, stepPrint, binderPrompt, BOUND_DIR, changedPaths, changedSources, contradictionPrompt, decisionStepText, diagnosisPrompt, parseDiagnosis, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, sourcesFile, stepName, stepsFile } from './heldout-text.ts'
 import type { ParsedTicket } from './ticket.ts'
 
 describe('held-out steps (#lp-heldout-steps)', () => {
@@ -223,6 +223,34 @@ describe('bound tests are kept per step text (#val-heldout-bind-new)', () => {
   })
 })
 
+describe('a red kept test is bound once more (#val-heldout-rebind-red)', () => {
+  const s1 = { id: '01.1', ticket: 'r/01', text: 'Scenario: a\nGiven x\nThen y' }
+  const s2 = { id: '01.2', ticket: 'r/01', text: 'Scenario: b\nGiven x\nThen z' }
+  const old = { '01.1': { print: stepPrint(s1), run: 'sh old1.sh' }, '01.2': { print: stepPrint(s2), run: 'sh old2.sh' } }
+
+  test('only a new test that passed, with a command, takes the place of the old one', () => {
+    const next = keptAfterRebind(old, [s1, s2], [{ id: '01.1', result: 'pass', detail: '' }, { id: '01.2', result: 'fail', detail: '' }], { '01.1': 'sh new1.sh', '01.2': 'sh new2.sh' })
+    expect(next).toEqual({ '01.1': { print: stepPrint(s1), run: 'sh new1.sh' }, '01.2': { print: stepPrint(s2), run: 'sh old2.sh' } })
+  })
+
+  test('a second binding that could not run, or left no command, keeps the old test', () => {
+    const next = keptAfterRebind(old, [s1, s2], [{ id: '01.1', result: 'binder-error', detail: '' }, { id: '01.2', result: 'pass', detail: '' }], { '01.1': 'sh new1.sh' })
+    expect(next).toEqual(old)
+  })
+
+  test('the test files of a command are the paths under the binder folder it names', () => {
+    expect(testFiles(`sh ${BOUND_DIR}/t03_1.sh && bun ${BOUND_DIR}/drive.ts "${BOUND_DIR}/b c" ${BOUND_DIR}/t03_1.sh`)).toEqual([`${BOUND_DIR}/t03_1.sh`, `${BOUND_DIR}/drive.ts`, `${BOUND_DIR}/b`])
+    expect(testFiles('make test')).toEqual([])
+  })
+
+  test('an unreadable list of rebound steps lists none', () => {
+    expect(parseRebound(undefined)).toEqual([])
+    expect(parseRebound('not json')).toEqual([])
+    expect(parseRebound('{"a":1}')).toEqual([])
+    expect(parseRebound('["01.1", 3]')).toEqual(['01.1'])
+  })
+})
+
 describe('the diagnosis of a capped step follow-up (#st-followup-diagnose)', () => {
   const ticket = { title: 'T', whatToBuild: 'Build it.', acceptance: ['it works'] } as ParsedTicket
   const red = [{ id: '01.1', ticket: 'r1/01', text: 'Scenario: pos\nGiven a\nThen position 3', detail: 'got 2' }]
@@ -281,5 +309,13 @@ describe('a step that is red again with the same output (#val-heldout-repeat-red
   test('the step author is told never to state that a capability is missing or not built yet', () => {
     const ticket = { title: 'T', whatToBuild: 'w', acceptance: ['a'], cites: [], blockedBy: [], stories: [] } as unknown as ParsedTicket
     expect(authorPrompt({ ticket, stories: [], cards: [] })).toContain('never states that a capability is missing or not built yet')
+  })
+
+  test('the step author enters each new entry point directly and at a near miss, within the scenario count (#val-heldout-side-entry)', () => {
+    const ticket = { title: 'T', whatToBuild: 'w', acceptance: ['a'], cites: [], blockedBy: [], stories: [] } as unknown as ParsedTicket
+    const p = authorPrompt({ ticket, stories: [], cards: [] })
+    expect(p).toContain('reaches it directly, not through a link inside the product')
+    expect(p).toContain('a near miss the product does not have')
+    expect(p).toContain('the entry-point scenarios included')
   })
 })

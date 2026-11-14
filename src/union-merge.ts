@@ -7,8 +7,7 @@
  * other. Run 5 rebuilt tickets for 31 such clashes. A clash where a side deleted or changed a
  * line of the common base is a real conflict, and stays one.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runGit } from './prototype.ts'
 
@@ -22,6 +21,38 @@ export function onlyAdds(base: string, side: string): boolean {
 }
 
 const lines = (t: string) => (t === '' ? [] : (t.endsWith('\n') ? t.slice(0, -1) : t).split('\n'))
+
+/** The lines `side` added, by place: entry i holds the lines added before base line i, and the
+ *  last entry the lines added after the last base line. Each base line matches as `onlyAdds`
+ *  matches it. */
+function insertions(base: string[], side: string[]): string[][] {
+  const out: string[][] = Array.from({ length: base.length + 1 }, () => [])
+  let i = 0
+  for (const l of side) {
+    if (i < base.length && l === base[i]) i++
+    else out[i].push(l)
+  }
+  return out
+}
+
+/**
+ * The base with the lines both sides added: at each place, ours, then theirs. A place where both
+ * sides added the same lines keeps them once. Every line a side added is kept: git's own union
+ * keeps a line both sides' additions share only once, so two tests appended to one file lose a
+ * closing line between them.
+ */
+export function unionOfAdds(base: string, ours: string, theirs: string): string {
+  const b = lines(base)
+  const o = insertions(b, lines(ours))
+  const t = insertions(b, lines(theirs))
+  const out: string[] = []
+  for (let i = 0; i <= b.length; i++) {
+    out.push(...o[i])
+    if (o[i].join('\n') !== t[i].join('\n')) out.push(...t[i])
+    if (i < b.length) out.push(b[i])
+  }
+  return out.length && [base, ours, theirs].some((s) => s.endsWith('\n')) ? `${out.join('\n')}\n` : out.join('\n')
+}
 
 /** One stage of a conflicted path: 1 the common base, 2 ours, 3 theirs. Empty when the stage is
  *  missing, as for a file both sides added. */
@@ -39,30 +70,15 @@ export async function resolveAddOnly(tree: string): Promise<{ resolved: string[]
   const conflicted = (await runGit(tree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
   const resolved: string[] = []
   const left: string[] = []
-  const scratch = mkdtempSync(join(tmpdir(), 'werk-union-'))
-  try {
-    for (const path of conflicted) {
-      const [base, ours, theirs] = await Promise.all([stage(tree, 1, path), stage(tree, 2, path), stage(tree, 3, path)])
-      if (base === undefined || ours === undefined || theirs === undefined || !onlyAdds(base, ours) || !onlyAdds(base, theirs)) {
-        left.push(path)
-        continue
-      }
-      const [o, b, t] = ['ours', 'base', 'theirs'].map((n) => join(scratch, n))
-      writeFileSync(o, ours)
-      writeFileSync(b, base)
-      writeFileSync(t, theirs)
-      const merged = await runGit(tree, ['merge-file', '-p', '--union', o, b, t])
-      // --union leaves no conflict, so any exit code but 0 is git's own error.
-      if (merged.code !== 0) {
-        left.push(path)
-        continue
-      }
-      writeFileSync(join(tree, path), merged.stdout)
-      await runGit(tree, ['add', '--', path])
-      resolved.push(path)
+  for (const path of conflicted) {
+    const [base, ours, theirs] = await Promise.all([stage(tree, 1, path), stage(tree, 2, path), stage(tree, 3, path)])
+    if (base === undefined || ours === undefined || theirs === undefined || !onlyAdds(base, ours) || !onlyAdds(base, theirs)) {
+      left.push(path)
+      continue
     }
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
+    writeFileSync(join(tree, path), unionOfAdds(base, ours, theirs))
+    await runGit(tree, ['add', '--', path])
+    resolved.push(path)
   }
   return { resolved, left }
 }

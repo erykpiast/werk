@@ -12,11 +12,12 @@ import type { Session } from './build.ts'
 import { extractJson } from './grade-parse.ts'
 import { JUDGE_TOOLS } from './grade.ts'
 import { renderCards } from './loop-prompt.ts'
+import { markChosen } from './decisions.ts'
 import type { AgentDecision, DecisionSource } from './decisions.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { GraphNode } from './types.ts'
 
-export type Ruling = Pick<AgentDecision, 'question' | 'rule' | 'options' | 'chosen' | 'reason' | 'cards'> & { blocking?: true }
+export type Ruling = Pick<AgentDecision, 'question' | 'rule' | 'options' | 'chosen' | 'chosenIndex' | 'reason' | 'review' | 'cards'> & { blocking?: true }
 
 export function arbiterPrompt(o: { question: string; source: DecisionSource; ticket: ParsedTicket; cards: GraphNode[]; made: AgentDecision[]; options?: Array<{ label: string; why: string }> }): string {
   const from: Record<DecisionSource, string> = {
@@ -60,7 +61,7 @@ ${o.made.map((d) => `- ${d.rule} — ${d.reason}`).join('\n') || '(none)'}
 
 Answer with only a JSON object:
 
-{"rule": "<the answer, as a rule in one sentence>", "options": [{"label": "<option>", "why": "<what it gives, or why it loses>"}], "chosen": "<the label of the chosen option>", "reason": "<why it wins, in one or two sentences>", "cards": ["<id of the decided card the rule refines, then any other card it rests on>"], "blocking": false}`
+{"rule": "<the answer, as a rule in one sentence>", "options": [{"label": "<option>", "why": "<what it gives, or why it loses>"}], "chosen": "<the label of the chosen option, exactly as in options>", "reason": "<why it wins, in one or two sentences>", "review": "<the condition under which a person should review this answer: what they would see, try or learn that shows it was wrong>", "cards": ["<id of the decided card the rule refines, then any other card it rests on>"], "blocking": false}`
 }
 
 /** The ruling in the arbiter's answer, or why it cannot be read. */
@@ -68,16 +69,20 @@ export function parseRuling(text: string, question: string): Ruling | string {
   const raw = extractObject(text)
   if (!raw || typeof raw !== 'object') return 'the arbiter did not answer with a JSON object'
   const r = raw as Record<string, unknown>
-  const options = Array.isArray(r.options) ? r.options.filter((x): x is { label: string; why: string } => typeof x?.label === 'string').map((x) => ({ label: x.label, why: typeof x.why === 'string' ? x.why : '' })) : []
-  const chosen = typeof r.chosen === 'string' ? r.chosen : options[0]?.label
-  if (typeof r.rule !== 'string' || !r.rule.trim() || !chosen) return 'the arbiter gave no rule or no chosen option'
-  if (!options.some((x) => x.label === chosen)) options.unshift({ label: chosen, why: '' })
+  const given = Array.isArray(r.options) ? r.options.filter((x): x is { label: string; why: string } => typeof x?.label === 'string').map((x) => ({ label: x.label, why: typeof x.why === 'string' ? x.why : '' })) : []
+  const named = typeof r.chosen === 'string' ? r.chosen : given[0]?.label
+  if (typeof r.rule !== 'string' || !r.rule.trim() || !named) return 'the arbiter gave no rule or no chosen option'
+  // The chosen option is marked by its place, so it never shows among the rejected ones.
+  const { options, chosen, chosenIndex } = markChosen(given, named)
+  const review = typeof r.review === 'string' && r.review.trim() ? r.review.trim() : undefined
   return {
     question,
     rule: r.rule.trim(),
     options,
     chosen,
+    chosenIndex,
     reason: typeof r.reason === 'string' ? r.reason : '',
+    ...(review ? { review } : {}),
     cards: Array.isArray(r.cards) ? r.cards.filter((c): c is string => typeof c === 'string').map((c) => c.replace(/^#/, '')) : [],
     ...(r.blocking === true ? { blocking: true as const } : {}),
   }
@@ -109,5 +114,5 @@ export async function arbitrate(session: Session, name: string, o: Parameters<ty
     if (typeof r !== 'string') return { ...r, cards: r.cards.length ? r.cards : o.cards.slice(0, 1).map((c) => c.id) }
   }
   const first = o.options?.[0] ?? { label: 'Build the plainest reading of the ticket', why: 'the arbiter gave no readable answer' }
-  return { question: o.question, rule: first.label, options: o.options?.length ? o.options : [first], chosen: first.label, reason: 'The arbiter gave no readable answer, so the first named option stands.', cards: o.cards.slice(0, 1).map((c) => c.id), fallback: true }
+  return { question: o.question, rule: first.label, options: o.options?.length ? o.options : [first], chosen: first.label, chosenIndex: 0, reason: 'The arbiter gave no readable answer, so the first named option stands.', cards: o.cards.slice(0, 1).map((c) => c.id), fallback: true }
 }

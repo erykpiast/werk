@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ago, findQuote, listConvos, rawPath, recall, resolveConvo } from './convos.ts'
-import { append, appendMany, readEvents } from './log.ts'
+import { append as logAppend, appendMany as logAppendMany, readEvents } from './log.ts'
 import { findRoot, hasMap, paths, projectRoot } from './project.ts'
 import { addProject, devMode, SELF_ROOT } from './projects.ts'
 import { foldLog } from './fold-time.ts'
@@ -16,24 +16,25 @@ import { prototype } from './prototype.ts'
 import { plan } from './plan.ts'
 import { findVerb, loadVerbs, verbHelp } from './verbs.ts'
 import { decidedClosure, loop } from './loop.ts'
-import { build } from './build.ts'
 import { failReport, renderFailReport } from './fails.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
 import { RUN_PARALLEL, runPlan } from './run.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { setTarget, targetFor } from './target.ts'
-import { appendBoard, endUnfinishedWork, foldBoard, readBoard, restartLines, restartPlan, signalBuild, startRefusal } from './board.ts'
-import { nextDecisionId } from './decisions.ts'
+import { appendBoard, endUnfinishedWork, foldBoard, readBoard, restartLines, restartPlan, startRefusal } from './board.ts'
+import { markChosen, nextDecisionId, splitOption } from './decisions.ts'
 import { alive } from './board-routes.ts'
 import { planBlockers } from './plan-tickets.ts'
+import { builtCards } from './ticket-watch.ts'
 import { psProbe } from './overseer.ts'
 import { renderOpsMarkdown, splitBlocks } from '../web/diff.js'
 import { buildCriterion, describe as describeKill, type KillInput } from './kill.ts'
+import { startReviewAfterAccept } from './mark-review.ts'
 import { amendRefusal, contractProblems, pendingChange, type Change } from './amend.ts'
 import { acceptClosure, ancestorsOf, discardClosure, planRemoval } from './stage.ts'
 import { MARK_KINDS, markList, renderMarks, type MarkKind } from './stale-list.ts'
-import { importMissingSessions, importPipelineCosts, importPlanTurns } from './cost-history.ts'
-import { foldPlanCost } from './cost.ts'
+import { importMissingSessions, importPipelineCosts, importPlanTurns, importTurnSettings } from './cost-history.ts'
+import { foldModelUsage, foldPlanCost } from './cost.ts'
 import { greenMerges, reworkedCards, reworkReport } from './outcomes.ts'
 import { reworkedCode } from './rework-code.ts'
 import { brokenByMoves, lineageRefusal, parentRefusal } from './lineage.ts'
@@ -42,6 +43,17 @@ import type { PrototypeResult } from './prototype.ts'
 import type { BodyOp, EdgeType, Graph, GraphNode, Pending, Rollup } from './types.ts'
 
 type Removal = ReturnType<typeof planRemoval>
+
+// #agents-cli-args: a command run from a pipeline agent's session records the session's tag on
+// every event it appends, whatever the actor. Only a command line reads the variable. The
+// server appends through the log directly, so a person's action in the map never carries it.
+const SESSION = process.env.WERK_SESSION || undefined
+const append: typeof logAppend = (type, payload, opts = {}) => logAppend(type, payload, { ...opts, session: SESSION })
+const appendMany: typeof logAppendMany = (events, path) =>
+  logAppendMany(
+    events.map((e) => ({ ...e, session: SESSION })),
+    path,
+  )
 
 const HELP = `werk — a visual layer over Claude Code.
 
@@ -128,10 +140,21 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
        --cards <id>,<id>...           see #werk-cli-followed. Each card must be decided and in
                                       the map. Refused when the obligation is unknown or closed
   werk decide <ticket-id>             record a decision no card gives, made during a build —
-       --question "..." --rule "..."  see #build-agent-decisions. It goes on the board, shows on
-       --why "..." --chosen "<label>" the ticket and its plan, and becomes a proposed card when
-       [--option "<label> — <why>"]   the run ends
-       [--card <id>]
+       --question "..." --rule "..."  see #build-agent-decisions. Only a choice a person can
+       --why "..." --chosen "<label>" judge from its words (#build-decision-scope). It goes on
+       --review "..."                 the board, shows on the ticket and its plan, and becomes
+       [--option "<label> — <why>"]   a proposed, decided card when the run ends
+       [--card <id>]                  (#build-decision-card). --review is the condition under
+                                      which the choice should be reviewed: the card's kill
+                                      criterion. --chosen names one of the options; it is
+                                      marked by its place, and a text that names none joins
+                                      them. The first --card is the card it refines; each
+       [--basis "<id> — <what the     other --card becomes a depends_on of the card. A
+         choice takes from it>"]      --basis line gives that edge its reason; its id must
+                                      be one of the --card ids, or the call is refused
+       [--unchallenged "<why no other A call whose only option is the chosen one is refused
+         option was weighed>"]        without it (#build-decision-card-builder-decision-only-one);
+                                      the card carries the statement as written
   werk inbox [--since <seq>] [-n 20]  read the notes you typed in the map
   werk convos                         every conversation: home card, session id, last activity
   werk recall <card|session|name>     read another conversation's transcript
@@ -186,10 +209,13 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        touches a ticket that started to build, and archives an
                                        open ticket the spec no longer needs. A decision
                                        no card gives is proposed as a card under the subtree.
-                                       The scope is the subtree plus every card it links, one
-                                       hop out: depends_on targets and #card-id references
-                                       (#st-spec-linked). An open or proto card in the scope stops the
-                                       run before any agent call. Exit 1 when a check fails.
+                                       The scope is the subtree plus every decided card it
+                                       depends on, followed down and never up (#plan-scope).
+                                       A built card comes in, but the walk stops at it
+                                       (#plan-scope-built). An open or proto card that is not
+                                       built, in the subtree or linked from it by depends_on
+                                       or a #card-id reference, stops the run before any agent
+                                       call. Exit 1 when a check fails.
                                        Prints JSON {ok, run, spec, tickets, planned, archived,
                                        checks, proposed} on stdout
   werk loop "<brief>" --check "..."    build one ticket in a throwaway worktree until the checks
@@ -206,31 +232,28 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        store. Recorded on the board (project.target). Refused
                                        when the path is not a directory, has no main line, or
                                        holds or lies inside werk's store. There is no default
-  werk build <ticket-id>              build one planned ticket — see #st-build-ticket. Fresh
-       [--cap 5] [--timeout 600]       passes in a worktree off the tip of the target's main
-       [--silence 60]                  line, the branch main (#st-plan-main), until the checks,
-       [--check-timeout 300]           the grader and the review pass. Refused when no target
-       [--loop-run <id>]               is set (werk target) or main does not exist.
-                                       Appends a card obligation to the log first
+  werk run <plan-run>                 the merge loop over one planned run — see #st-build-run.
+       [--cap 5] [--timeout 600]       Every build, merge and held-out run happens in the
+       [--silence 60]                  target's main line (werk target). A ticket builds only
+       [--check-timeout 300]           inside a run (#build-run-only): fresh passes in a
+                                       worktree off the tip of main (#st-plan-main) until the
+                                       checks, the grader and the review pass. Each build
+                                       appends a card obligation to the log first
                                        (#st-build-card), then the board's started, pass and
-                                       ended events; green moves the ticket to merging.
-                                       Branch werk-build/<loop run> is kept. A started and an
-                                       ended event per build, pass, session and check in
-                                       .werk/pipeline.jsonl, or $WERK_PIPELINE (#ms-store);
-                                       every session's transcript and check's output in
-                                       .werk/runs/<loop run>/. SIGTERM ends it as
-                                       'stopped'. Exit 0 only on green
+                                       ended events. Branch werk-build/<loop run> is kept. A
+                                       started and an ended event per build, pass, session and
+                                       check in .werk/pipeline.jsonl, or $WERK_PIPELINE
+                                       (#ms-store); every session's transcript and check's
+                                       output in .werk/runs/<loop run>/
+       [--budget <usd>]                no new build starts once the run's finished builds cost
+                                       this much; the run then ends at G2 (#build-run-budget)
        [--progress 300]                the overseer (#lp-overseer): a classifier checks for a
        [--classify-timeout 60]         loop every --progress seconds; a running tool call whose
        [--inflight 60]                 process tree uses no CPU for --inflight seconds is
        [--probe-every 5]               killed (ps, sampled every --probe-every seconds); a
        [--no-asks]                     classifier answers every permission ask, logged as a
-                                       werk_overseer event. --no-asks turns the asks off
-  werk run <plan-run>                 the merge loop over one planned run — see #st-build-run.
-       [same flags as build]           Every build, merge and held-out run happens in the
-       [--budget <usd>]                no new build starts once the run's finished builds cost
-                                       this much; the run then ends at G2 (#build-run-budget)
-                                       target's main line (werk target). Records the feature
+                                       werk_overseer event. --no-asks turns the asks off.
+                                       Records the feature
                                        tier (run.tier). Up to 3 tickets build at once, and two
                                        whose touches: lines share a module never do
                                        (#st-build-parallel). Builds a ticket once every blocker
@@ -290,12 +313,15 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk events [-n 20]                 tail the log
   werk cost [--top 15] [--json]       plan cost per card and per day, folded from the
                                       pipeline log's plan turns — see #ms-cost-history
+  werk cost models [--json]           chat turns, tokens and dollars per model setting —
+                                      see #ms-cost-model
   werk cost import                    append every finished turn in this checkout's
                                       transcripts that the pipeline log does not hold yet,
                                       and correct every pipeline session whose cost left out
                                       its subagents and forks. Safe to run again
 
-Every command takes --actor you|agent (default agent).`
+Every command takes --actor you|agent (default agent). A command run with WERK_SESSION set
+(a pipeline agent's session) records that tag on every event, whatever the actor.`
 
 type Flags = Record<string, string | true>
 
@@ -417,7 +443,7 @@ function humanize(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** The limits `werk build` and `werk run` share. #st-build-seam: every time limit is a
+/** The limits `werk run` gives each build. #st-build-seam: every time limit is a
  *  parameter, so a test can set it to milliseconds. */
 function buildFlags(flags: Flags) {
   const capRaw = Number(str(flags, 'cap') ?? 5)
@@ -486,16 +512,10 @@ function rollupLine(r: Rollup | undefined): string | undefined {
  * until accepted, like every other node an agent writes. Returns the source id, or undefined
  * when the option has no card behind it.
  */
-function linkEvidence(
-  optionId: string | undefined,
-  r: PrototypeResult,
-  tier: string,
-  runId: string,
-  flags: Flags,
-): string | undefined {
+function linkEvidence(optionId: string | undefined, r: PrototypeResult, tier: string, runId: string, flags: Flags): string | undefined {
   const g = graph()
   const opt = optionId ? g.nodes.get(optionId) : undefined
-  if (!opt || opt.kind !== 'option') return undefined
+  if (opt?.kind !== 'option') return undefined
   const kept = join('.werk', 'prototypes', `${slug(opt.id)}-${runId}`)
   cpSync(r.artifactDir, kept, { recursive: true })
   const patch = r.patchPath ? join(kept, 'option.patch') : undefined
@@ -610,10 +630,31 @@ function commitRemoval(g: Graph, id: string, removal: Removal): void {
  * '#card'`, the second argument of `quote`), which reads the `#` itself.
  */
 const ID_POSITIONS: Record<string, number[]> = {
-  add: [0], link: [0, 1], unlink: [0, 1], status: [0], kill: [0], 'kill-state': [0], reopen: [0],
-  rederive: [0], move: [0], retitle: [0], edit: [0], propose: [0], accept: [0], discard: [0],
-  remove: [0], restore: [0], say: [0], quote: [0], show: [0], find: [0], stale: [0],
-  'sample-options': [0], plan: [0], ticket: [1], followup: [0],
+  add: [0],
+  link: [0, 1],
+  unlink: [0, 1],
+  status: [0],
+  kill: [0],
+  'kill-state': [0],
+  reopen: [0],
+  rederive: [0],
+  move: [0],
+  retitle: [0],
+  edit: [0],
+  propose: [0],
+  accept: [0],
+  discard: [0],
+  remove: [0],
+  restore: [0],
+  say: [0],
+  quote: [0],
+  show: [0],
+  find: [0],
+  stale: [0],
+  'sample-options': [0],
+  plan: [0],
+  ticket: [1],
+  followup: [0],
 }
 const ID_FLAGS = ['parent', 'under', 'obligation', 'fallback', 'fork', 'card']
 const unhash = (s: string) => s.replace(/^#/, '')
@@ -651,7 +692,14 @@ switch (command) {
     if (!devMode() && (await handOff(port, here))) break
     // #werk-hmr-swap-serve-reexec: a plain serve waits on one child that runs with hot reload
     // on. The child holds the lock and the port, and stops when this process is gone.
-    const role = serveRole({ execPath: process.execPath, execArgv: process.execArgv, argv: process.argv, env: process.env, pid: process.pid, isBun: !!process.versions.bun })
+    const role = serveRole({
+      execPath: process.execPath,
+      execArgv: process.execArgv,
+      argv: process.argv,
+      env: process.env,
+      pid: process.pid,
+      isBun: !!process.versions.bun,
+    })
     if (role.role === 'parent') {
       process.exit(await runChild(role.command, role.env))
     }
@@ -685,8 +733,7 @@ switch (command) {
     }
     if (str(flags, 'status') === 'decided') {
       fail(
-        'add cannot set --status decided directly. Add it as open or proto, link its facts, then run:\n' +
-          `    werk status ${id} decided`,
+        'add cannot set --status decided directly. Add it as open or proto, link its facts, then run:\n' + `    werk status ${id} decided`,
       )
     }
     // An excerpt has a transcript match behind it or it does not exist — #werk-excerpt-event.
@@ -700,6 +747,11 @@ switch (command) {
     }
     if (flags['no-basis'] === true) payload.noBasis = true
     if (flags.unchallenged === true) payload.noAlternative = true
+    // A reason given with a waiver is kept with it (#map-contract).
+    if (typeof flags['no-basis'] === 'string' && flags['no-basis'].trim())
+      Object.assign(payload, { noBasis: true, noBasisWhy: flags['no-basis'].trim() })
+    if (typeof flags.unchallenged === 'string' && flags.unchallenged.trim())
+      Object.assign(payload, { noAlternative: true, noAlternativeWhy: flags.unchallenged.trim() })
     if (payload.kind === 'card' && !payload.status) payload.status = 'open'
     // The parent is checked before anything is written, and travels inside the one event:
     // the card and its place succeed or fail together — #pr-log-one-event. Fold holds the
@@ -707,7 +759,8 @@ switch (command) {
     const parent = str(flags, 'parent')
     if (parent) {
       requireNode(parent)
-      if (payload.kind === 'option') fail(`an option has no parent. Link it to its card instead: werk link ${id} ${parent} --type alternative_to`)
+      if (payload.kind === 'option')
+        fail(`an option has no parent. Link it to its card instead: werk link ${id} ${parent} --type alternative_to`)
       // The new card is a ghost, so only a loop can refuse here. Checked the same way anyway.
       refuseParent(id, parent, true)
       payload.parent = parent
@@ -762,7 +815,9 @@ switch (command) {
     if (command === 'unlink' && type === 'depends_on') amendCheck(from, { dropEdge: { from, to, type } }, true)
     if (command === 'unlink' && type === 'alternative_to') amendCheck(to, { dropEdge: { from, to, type } }, false)
     append(command === 'link' ? 'edge.added' : 'edge.removed', { from, to, type, ...(why ? { why } : {}) }, { actor: actor(flags) })
-    console.log(`${command === 'link' ? 'linked' : 'unlinked'} ${from} ${command === 'link' ? '--' : 'x-'}${type}--> ${to}${why ? `\n  why: ${why}` : ''}`)
+    console.log(
+      `${command === 'link' ? 'linked' : 'unlinked'} ${from} ${command === 'link' ? '--' : 'x-'}${type}--> ${to}${why ? `\n  why: ${why}` : ''}`,
+    )
     // An edge on a ghost is drawn but derives nothing. It goes live with the card, so this
     // is a note, not a warning: the link is recorded, it just is not load-bearing yet.
     const ghosts = [from, to].filter((x) => graph().proposed.has(x))
@@ -795,7 +850,18 @@ switch (command) {
       break
     }
     const input: KillInput = {}
-    for (const k of ['form', 'text', 'source', 'metric', 'threshold', 'window', 'min-sample', 'review-date', 'reason', 'fallback'] as const) {
+    for (const k of [
+      'form',
+      'text',
+      'source',
+      'metric',
+      'threshold',
+      'window',
+      'min-sample',
+      'review-date',
+      'reason',
+      'fallback',
+    ] as const) {
       const v = str(flags, k)
       if (v !== undefined) input[k] = v
     }
@@ -865,9 +931,15 @@ switch (command) {
     const stale = g.stale.has(id)
     if (stale) {
       const outgoing = g.edges.filter((e) => e.type === 'depends_on' && e.from === id).map((e) => e.to)
-      const read = (str(flags, 'confirm') ?? '').split(',').map((s) => unhash(s.trim())).filter(Boolean)
+      const read = (str(flags, 'confirm') ?? '')
+        .split(',')
+        .map((s) => unhash(s.trim()))
+        .filter(Boolean)
       const unknown = read.filter((t) => !outgoing.includes(t))
-      if (unknown.length > 0) fail(`"${id}" has no depends_on link to ${unknown.map((t) => `"${t}"`).join(', ')}. It depends on: ${outgoing.join(', ') || 'nothing'}.`)
+      if (unknown.length > 0)
+        fail(
+          `"${id}" has no depends_on link to ${unknown.map((t) => `"${t}"`).join(', ')}. It depends on: ${outgoing.join(', ') || 'nothing'}.`,
+        )
       const missing = (g.unread.get(id) ?? []).filter((l) => !read.includes(l.to))
       if (missing.length > 0) {
         const all = [...new Set([...read, ...missing.map((l) => l.to)])].join(',')
@@ -928,7 +1000,10 @@ switch (command) {
     // still be set on a ghost; anything a person reads may not — see #werk-propose-new.
     const words = ['body', 'why', 'finding', 'why_not', 'url', 'text', 'context'].filter((k) => k in patch)
     // An excerpt takes no change at all, not only a change of its words — #werk-excerpt-event-frozen-all.
-    if (requireNode(id).node.kind === 'excerpt' && (Object.keys(patch).length || flags['no-basis'] !== undefined || flags.unchallenged !== undefined)) {
+    if (
+      requireNode(id).node.kind === 'excerpt' &&
+      (Object.keys(patch).length || flags['no-basis'] !== undefined || flags.unchallenged !== undefined)
+    ) {
       frozen(id, 'edit')
     }
     if (words.length) {
@@ -937,10 +1012,12 @@ switch (command) {
     }
     // A waiver needs a written reason, so each of these two flags takes one as its value.
     for (const k of ['no-basis', 'unchallenged'] as const) {
-      if (flags[k] === true) fail(`--${k} needs the reason as its value: --${k} "<why>"`)
+      if (flags[k] === true || (typeof flags[k] === 'string' && !(flags[k] as string).trim()))
+        fail(`--${k} needs the reason as its value: --${k} "<why>"`)
     }
-    if (typeof flags['no-basis'] === 'string') patch.noBasis = true
-    if (typeof flags.unchallenged === 'string') patch.noAlternative = true
+    // The reason is stored with the waiver, so it prints wherever the card prints (#map-contract).
+    if (typeof flags['no-basis'] === 'string') Object.assign(patch, { noBasis: true, noBasisWhy: flags['no-basis'].trim() })
+    if (typeof flags.unchallenged === 'string') Object.assign(patch, { noAlternative: true, noAlternativeWhy: flags.unchallenged.trim() })
     if (Object.keys(patch).length === 0) {
       fail('edit needs at least one of --body --why --finding --why_not --url --who --no-basis --unchallenged')
     }
@@ -953,7 +1030,12 @@ switch (command) {
     if (Object.keys(facts).length && requireNode(id).node.status === 'decided') {
       fail(
         `"${id}" is decided, so a change to who decides or to a waiver is an amend. Stage it:\n` +
-          `      werk propose ${id} ${Object.entries(patch).filter(([k]) => k === 'who').map(([, v]) => `--who ${v} `).join('')}${patch.noBasis ? `--no-basis ${JSON.stringify(flags['no-basis'])} ` : ''}${patch.noAlternative ? `--unchallenged ${JSON.stringify(flags.unchallenged)}` : ''}`.trimEnd(),
+          `      werk propose ${id} ${Object.entries(patch)
+            .filter(([k]) => k === 'who')
+            .map(([, v]) => `--who ${v} `)
+            .join(
+              '',
+            )}${patch.noBasis ? `--no-basis ${JSON.stringify(flags['no-basis'])} ` : ''}${patch.noAlternative ? `--unchallenged ${JSON.stringify(flags.unchallenged)}` : ''}`.trimEnd(),
       )
     }
     append('node.bodyEdited', { id, patch }, { actor: actor(flags) })
@@ -984,10 +1066,11 @@ switch (command) {
     }
     // A waiver needs a written reason, so each of these two flags takes one as its value.
     for (const k of ['no-basis', 'unchallenged'] as const) {
-      if (flags[k] === true) fail(`--${k} needs the reason as its value: --${k} "<why>"`)
+      if (flags[k] === true || (typeof flags[k] === 'string' && !(flags[k] as string).trim()))
+        fail(`--${k} needs the reason as its value: --${k} "<why>"`)
     }
-    if (typeof flags['no-basis'] === 'string') facts.noBasis = true
-    if (typeof flags.unchallenged === 'string') facts.noAlternative = true
+    if (typeof flags['no-basis'] === 'string') Object.assign(facts, { noBasis: true, noBasisWhy: flags['no-basis'].trim() })
+    if (typeof flags.unchallenged === 'string') Object.assign(facts, { noAlternative: true, noAlternativeWhy: flags.unchallenged.trim() })
     if (title === undefined && why === undefined && ops === undefined && !Object.keys(facts).length) {
       fail('propose needs at least one of --title --why --ops --who --no-basis --unchallenged')
     }
@@ -1030,10 +1113,7 @@ switch (command) {
     // The gate is the whole point. An agent that can accept its own proposal has not been
     // gated, it has been given a longer path to the same silent append — #werk-propose-new.
     if (actor(flags) !== 'you') {
-      fail(
-        `accept is Eryk's. Click the ✓ on the card in the map.\n` +
-          `  If he asked you to do it from here, say so and pass --actor you.`,
-      )
+      fail(`accept is Eryk's. Click the ✓ on the card in the map.\n` + `  If he asked you to do it from here, say so and pass --actor you.`)
     }
     if (node.pending?.remove) {
       let removal: Removal
@@ -1050,9 +1130,15 @@ switch (command) {
     // after it — #werk-contract-amend-scope. A ghost's accept is not a change of a decided card.
     if (!node.proposed) amendCheck(id, pendingChange(node.pending), true)
     const ids = node.proposed ? acceptClosure(g, id) : [id]
+    const fromSeq = readEvents(paths.log).at(-1)?.seq ?? 0
     // One write: a failure leaves none of the events in the log — #werk-propose-new-node-events.
     appendMany(ids.map((each) => ({ type: 'change.accepted' as const, payload: { id: each }, actor: 'you' as const })))
     console.log(`${id}: accepted`)
+    // #map-review-start: the accept of an amend starts the reviewer, with or without a server.
+    if (!node.proposed && !process.env.WERK_NO_MARK_REVIEW) {
+      const marked = startReviewAfterAccept({ logPath: paths.log, werkDir: paths.werk, cwd: projectRoot(), fromSeq })
+      if (marked.length) console.log(`  reviewer started for ${marked.join(', ')}`)
+    }
     for (const each of ids.filter((x) => x !== id)) {
       console.log(`  and ${each} — ${g.nodes.get(each)?.title ?? ''}`)
     }
@@ -1197,6 +1283,9 @@ switch (command) {
       if (node.pending.remove) console.log(`  remove this card${node.pending.reparent ? ', children move up' : ' and its subtree'}`)
       if (node.pending.title) console.log(`  title: ${node.pending.title}`)
       if (node.pending.why) console.log(`  why: ${node.pending.why}`)
+      const f = node.pending.facts
+      if (f?.noBasis) console.log(`  no basis: ${f.noBasisWhy ?? '(no reason recorded)'}`)
+      if (f?.noAlternative) console.log(`  unchallenged: ${f.noAlternativeWhy ?? '(no reason recorded)'}`)
       for (const r of node.pending.rejected ?? []) {
         console.log(`  REJECTED (${r.reason}): "${'old' in r.op ? r.op.old : ''}"`)
       }
@@ -1228,11 +1317,20 @@ switch (command) {
       const child = e.type === 'refines' ? rollupLine(g.rollup.get(e.from)) : undefined
       console.log(`  <- ${e.type.padEnd(15)} ${e.from}  ${g.nodes.get(e.from)?.title ?? ''}${child ? `  (${child})` : ''}`)
     }
+    // #map-contract: a waiver prints with its written reason wherever the card prints.
+    if (node.noBasis) console.log(`no basis, on record: ${node.noBasisWhy ?? '(no reason recorded)'}`)
+    if (node.noAlternative) console.log(`unchallenged, on record: ${node.noAlternativeWhy ?? '(no reason recorded)'}`)
     // #vi-detail-cli-proof: the proof with its words, so the agent never needs a second
     // query to learn why an option was rejected or what was said.
     const proposedTag = (n: GraphNode) => (n.proposed ? '  proposed' : '')
-    const options = inc.filter((e) => e.type === 'alternative_to').map((e) => g.nodes.get(e.from)).filter((n) => n !== undefined)
-    const cited = out.filter((e) => e.type === 'supported_by').map((e) => g.nodes.get(e.to)).filter((n) => n !== undefined)
+    const options = inc
+      .filter((e) => e.type === 'alternative_to')
+      .map((e) => g.nodes.get(e.from))
+      .filter((n) => n !== undefined)
+    const cited = out
+      .filter((e) => e.type === 'supported_by')
+      .map((e) => g.nodes.get(e.to))
+      .filter((n) => n !== undefined)
     const excerpts = cited.filter((n) => n.kind === 'excerpt')
     const sources = cited.filter((n) => n.kind === 'source')
     if (options.length) {
@@ -1280,10 +1378,7 @@ switch (command) {
     const found = resolveConvo(ref)
     if (!found) fail(`no conversation matches "${ref}". Run "werk convos" to see them.`)
     if ('ambiguous' in found) {
-      fail(
-        `"${ref}" matches ${found.ambiguous.length} conversations: ` +
-          `${found.ambiguous.map((c) => c.name).join(', ')}. Name one.`,
-      )
+      fail(`"${ref}" matches ${found.ambiguous.length} conversations: ` + `${found.ambiguous.map((c) => c.name).join(', ')}. Name one.`)
     }
     const { convo } = found
     const grep = multi(rest, 'grep')
@@ -1337,10 +1432,7 @@ switch (command) {
     const found = resolveConvo(ref)
     if (!found) fail(`no conversation matches "${ref}". Run "werk convos" to see them.`)
     if ('ambiguous' in found) {
-      fail(
-        `"${ref}" matches ${found.ambiguous.length} conversations: ` +
-          `${found.ambiguous.map((c) => c.name).join(', ')}. Name one.`,
-      )
+      fail(`"${ref}" matches ${found.ambiguous.length} conversations: ` + `${found.ambiguous.map((c) => c.name).join(', ')}. Name one.`)
     }
     const { convo } = found
     const match = findQuote(convo, text)
@@ -1357,12 +1449,25 @@ switch (command) {
       fail(`"${text}" appears ${match.repeated} times in one message in ${convo.name}. Quote more of the sentence so it is unique.`)
     }
     // A pointer with a part missing cannot be followed, so the quote refuses before it writes — #werk-excerpt-event-shape.
-    const lacking = [['speaker', match.speaker], ['time', match.at], ['session', convo.sessionId]].filter(([, v]) => !v).map(([k]) => k)
-    if (lacking.length) fail(`the matched message in ${convo.name} has no ${lacking.join(', ')}, so the excerpt's pointer would be incomplete.`)
+    const lacking = [
+      ['speaker', match.speaker],
+      ['time', match.at],
+      ['session', convo.sessionId],
+    ]
+      .filter(([, v]) => !v)
+      .map(([k]) => k)
+    if (lacking.length)
+      fail(`the matched message in ${convo.name} has no ${lacking.join(', ')}, so the excerpt's pointer would be incomplete.`)
     // An id stays taken while its card is out of the map, ghost or removed — #werk-write-remove-links.
     const g = graph()
     const taken = (k: string) => g.nodes.has(k) || g.removed.some((r) => r.id === k)
-    const exId = str(flags, 'id') ?? `${id}:ex${(() => { let n = 0; while (taken(`${id}:ex${n}`)) n++; return n })()}`
+    const exId =
+      str(flags, 'id') ??
+      `${id}:ex${(() => {
+        let n = 0
+        while (taken(`${id}:ex${n}`)) n++
+        return n
+      })()}`
     if (taken(exId)) fail(`"${exId}" is already taken. Pick another --id.`)
     // An excerpt is verified verbatim against a real transcript, and it still stages: every
     // kind does, so there is one rule and no list of exceptions to remember. The excerpt and
@@ -1389,12 +1494,15 @@ switch (command) {
       },
       { actor: actor(flags) },
     )
-    console.log(`${exId}: proposed, supports ${id}: conversation ${convo.name}, message ${match.msgIndex}, span ${match.span[0]}..${match.span[1]}`)
+    console.log(
+      `${exId}: proposed, supports ${id}: conversation ${convo.name}, message ${match.msgIndex}, span ${match.span[0]}..${match.span[1]}`,
+    )
     break
   }
 
   case 'sample': {
-    const briefFile = str(flags, 'brief-file') ?? fail('sample needs --brief-file <path> — briefs are multi-line, so they do not fit a shell-quoted flag')
+    const briefFile =
+      str(flags, 'brief-file') ?? fail('sample needs --brief-file <path> — briefs are multi-line, so they do not fit a shell-quoted flag')
     if (!existsSync(briefFile)) fail(`no file at "${briefFile}"`)
     const brief = readFileSync(briefFile, 'utf8')
     if (!brief.trim()) fail(`"${briefFile}" is empty`)
@@ -1601,12 +1709,15 @@ switch (command) {
     if (str(flags, 'run')) fail('plan takes no --run: the subtree id is the key of its spec and tickets (#st-plan-extend)')
     refuseWhileRunInProgress(subtreeId)
 
-    // The same silence limit as `werk build --silence` (#lp-overseer-silence).
+    // The same silence limit as `werk run --silence` (#lp-overseer-silence).
     const silenceRaw = Number(str(flags, 'silence'))
     const silenceMs = Number.isFinite(silenceRaw) && silenceRaw > 0 ? silenceRaw * 1000 : undefined
 
-    console.error(`planning #${subtreeId}, up to ${timeoutSec}s...`)
-    plan(projectRoot(), graph(), subtreeId, { timeoutMs: timeoutSec * 1000, silenceMs }).then((result) => {
+    // #plan-reads-target: a project with no target yet plans from the cards alone.
+    const planTarget = targetFor()
+    const target = 'repo' in planTarget ? planTarget.repo : undefined
+    console.error(`planning #${subtreeId}, up to ${timeoutSec}s${target ? `, reading the code in ${target}` : ''}...`)
+    plan(projectRoot(), graph(), subtreeId, { timeoutMs: timeoutSec * 1000, silenceMs, target }).then((result) => {
       if (!result.ok && result.reason === 'blocked') {
         console.error(`blocked: ${result.blockedBy.length} open or proto card(s) in the subtree:`)
         for (const id of result.blockedBy) console.error(`  #${id}`)
@@ -1670,30 +1781,6 @@ switch (command) {
     break
   }
 
-  case 'build': {
-    const id = positional[0] ?? fail('build needs <ticket-id>, for example "st-build-steps/03"')
-    const o = buildFlags(flags)
-    console.error(`building ${id}, cap ${o.cap}, up to ${o.passTimeoutMs / 1000}s per session, silence ${o.silenceMs / 1000}s...`)
-    // The board spawns a build detached and says so in WERK_BUILD_GROUP: this process then
-    // leads its own process group, and a stop signals the whole group (board-routes.ts).
-    const owner = { pid: process.pid, group: process.env.WERK_BUILD_GROUP === '1' }
-    // #st-build-target: the project's target, with no default.
-    const t = targetFor()
-    if ('error' in t) fail(t.error)
-    build(projectRoot(), graph(), id, { ...o, repo: t.repo, loopRun: str(flags, 'loop-run'), owner })
-      .then((r) => {
-        // #st-build-ticket-hand-off: a build of one ticket that the merge loop did not start
-        // leaves no session on the ticket when it ends red at the retry cap, so the ticket goes
-        // back to ready with the reason. A green end moved it to merging in the build itself.
-        if (r.result === 'cap' || r.result === 'silence') appendBoard('ticket.moved', { id, to: 'ready', reason: 'red at the retry cap' })
-        if (r.result === 'refused') console.error(`werk: ${r.error}`)
-        else console.error(`${r.result} after ${r.passes} pass(es)${r.branch ? `, branch ${r.branch}` : ''}${r.error ? `: ${r.error}` : ''}`)
-        console.log(JSON.stringify(r, null, 2))
-        process.exitCode = r.result === 'green' ? 0 : 1
-      })
-    break
-  }
-
   case 'run': {
     const run = positional[0] ?? fail('run needs <plan-run>, the run name "werk plan" printed')
     const o = buildFlags(flags)
@@ -1703,13 +1790,16 @@ switch (command) {
     // #build-run-budget: no new build starts once the run's finished builds cost this much.
     const budget = Number(str(flags, 'budget'))
     const budgetUsd = Number.isFinite(budget) && budget > 0 ? budget : undefined
-    console.error(`running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket${budgetUsd ? `, budget $${budgetUsd}` : ''}...`)
-    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...(budgetUsd ? { budgetUsd } : {}) })
-      .then((r) => {
-        console.error(`${r.end}${r.detail ? `: ${r.detail}` : ''} — ${r.merges.filter((m) => m.green).length} merged, $${r.costUsd.toFixed(2)}`)
-        console.log(JSON.stringify(r, null, 2))
-        process.exitCode = r.end === 'done' || r.end === 'gate' ? 0 : 1
-      })
+    console.error(
+      `running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket${budgetUsd ? `, budget $${budgetUsd}` : ''}...`,
+    )
+    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...(budgetUsd ? { budgetUsd } : {}) }).then((r) => {
+      console.error(
+        `${r.end}${r.detail ? `: ${r.detail}` : ''} — ${r.merges.filter((m) => m.green).length} merged, $${r.costUsd.toFixed(2)}`,
+      )
+      console.log(JSON.stringify(r, null, 2))
+      process.exitCode = r.end === 'done' || r.end === 'gate' ? 0 : 1
+    })
     break
   }
 
@@ -1721,16 +1811,18 @@ switch (command) {
     const t = targetFor()
     if ('error' in t) fail(t.error)
     refuseWhileRunInProgress(id)
-    const blocked = planBlockers(graph(), id)
+    const g = graph()
+    const blocked = planBlockers(g, id, builtCards(g, foldBoard(readBoard())))
     if (blocked.length) fail(`open or proto cards in the scope: ${blocked.join(', ')}. Nothing was ended.`)
     const lines = restartLines(id, restartPlan(foldBoard(readBoard()), id))
     if (flags.yes !== true) {
       for (const l of lines) console.error(l)
       fail(`nothing was ended. Run "werk restart ${id} --yes" to end this work and plan again.`)
     }
-    const ended = endUnfinishedWork(foldBoard(readBoard()), id, { actor: actor(flags), stop: (x) => signalBuild(x, alive) })
-    for (const x of ended.cancelled) console.error(`  cancelled the build of ${x}; its branch stays`)
-    for (const x of ended.archived) console.error(`  archived ${x}; "werk ticket restore ${x}" puts it back`)
+    // A build runs only inside a run (#build-run-only), and the guard above refused a live one,
+    // so no build process is left to signal: the archive ends any build that still reads it.
+    const ended = endUnfinishedWork(foldBoard(readBoard()), id, { actor: actor(flags), stop: () => false })
+    for (const x of ended.archived) console.error(`  archived ${x}; "werk ticket restore ${x} --reason \\"...\\"" puts it back`)
     // The plan and the run are this command's children, so the start guard does not see this
     // process as a run in progress.
     const self = [process.execPath, process.argv[1]]
@@ -1745,16 +1837,23 @@ switch (command) {
     const g2 = foldBoard(readBoard()).runs.get(run)?.gates.G2
     if (verb && verb !== 'approve') fail(`unknown gate verb "${verb}". Use: werk gate <run> approve --actor you`)
     // A gate is a pause for a person (#st-gates). Like accept, it needs the claim that one asked.
-    if (verb && actor(flags) !== 'you') fail('gate approve is a person\'s call: it needs --actor you')
+    if (verb && actor(flags) !== 'you') fail("gate approve is a person's call: it needs --actor you")
     // #st-build-target: G2 belongs to the tip of the target's main line.
     const t = targetFor()
     if ('error' in t) fail(t.error)
     ;(async () => {
       const tip = await mainLineTip(t.repo).catch((e: Error) => fail(`${t.repo}: ${e.message}`))
-      const moved = g2?.waiting && tip !== g2.waiting ? ` ${MAIN_LINE} of ${t.repo} has moved on to ${tip.slice(0, 8)}: run "werk run ${run}" to open G2 for it.` : ''
+      const moved =
+        g2?.waiting && tip !== g2.waiting
+          ? ` ${MAIN_LINE} of ${t.repo} has moved on to ${tip.slice(0, 8)}: run "werk run ${run}" to open G2 for it.`
+          : ''
       if (!verb) {
         console.log(
-          (!g2?.waiting ? `G2 of ${run} is not open.` : g2.passed === g2.waiting ? `G2 of ${run} is passed for ${g2.passed.slice(0, 8)}.` : `G2 of ${run} waits for ${g2.waiting.slice(0, 8)}: ${g2.reason}`) + moved,
+          (!g2?.waiting
+            ? `G2 of ${run} is not open.`
+            : g2.passed === g2.waiting
+              ? `G2 of ${run} is passed for ${g2.passed.slice(0, 8)}.`
+              : `G2 of ${run} waits for ${g2.waiting.slice(0, 8)}: ${g2.reason}`) + moved,
         )
         return
       }
@@ -1852,9 +1951,13 @@ switch (command) {
       if (r.changed) parts.push(`lines changed: ${r.changed} of ${r.lines}`)
       console.log(`${r.ticket}  ${parts.join('  ')}`)
     }
-    console.log(`${report.totals.tickets} tickets with rework: ${report.totals.cards} cards reopened, ${report.totals.changed} lines changed`)
+    console.log(
+      `${report.totals.tickets} tickets with rework: ${report.totals.cards} cards reopened, ${report.totals.changed} lines changed`,
+    )
     console.log(`${report.open.length} merges with the window still open${report.open.length ? `: ${report.open.join(', ')}` : ''}`)
-    console.log(`${report.gone.length} merges whose commits the repository no longer holds${report.gone.length ? `: ${report.gone.join(', ')}` : ''}`)
+    console.log(
+      `${report.gone.length} merges whose commits the repository no longer holds${report.gone.length ? `: ${report.gone.join(', ')}` : ''}`,
+    )
     break
   }
 
@@ -1864,7 +1967,10 @@ switch (command) {
     const id = positional[0] ?? fail('followed needs an obligation id')
     const list = str(flags, 'cards')
     if (!list) fail('--cards is required')
-    const cards = list.split(',').map((c) => unhash(c.trim())).filter(Boolean)
+    const cards = list
+      .split(',')
+      .map((c) => unhash(c.trim()))
+      .filter(Boolean)
     if (cards.length === 0) fail('--cards is required')
     const g = graph()
     const o = g.obligations.get(id) ?? fail(`no obligation "${id}"`)
@@ -1887,15 +1993,48 @@ switch (command) {
     const question = str(flags, 'question') ?? fail('--question is required')
     const rule = str(flags, 'rule') ?? fail('--rule is required: the chosen answer, as a rule in one sentence')
     const reason = str(flags, 'why') ?? fail('--why is required: why the chosen answer wins')
-    const options = multi(rest, 'option').map((o) => {
-      const [label, ...why] = o.split(/\s+(?:—|--)\s+/)
-      return { label: label.trim(), why: why.join(' — ').trim() }
-    })
-    const chosen = str(flags, 'chosen') ?? options[0]?.label ?? fail('--chosen is required')
-    if (!options.some((o) => o.label === chosen)) options.unshift({ label: chosen, why: '' })
+    // #build-decision-card: the review condition becomes the card's kill criterion.
+    const review = str(flags, 'review')?.trim() || fail('--review is required: the condition under which the choice should be reviewed')
+    const given = multi(rest, 'option').map(splitOption)
+    // The chosen option is marked by its place, so it never shows among the rejected ones.
+    const { options, chosen, chosenIndex } = markChosen(given, str(flags, 'chosen') ?? given[0]?.label ?? fail('--chosen is required'))
+    // #build-decision-card-builder-decision-only-one: a decision with no rejected option needs
+    // the builder's own statement that no other option was weighed. The refusal prints the fix.
+    const unchallenged = str(flags, 'unchallenged')?.trim()
+    if (options.length === 1 && !unchallenged) {
+      const quoted = rawRest.filter((a, i) => a !== '--unchallenged' && rawRest[i - 1] !== '--unchallenged').map((a) => (/^[\w#./:-]+$/.test(a) ? a : `"${a.replace(/(["\\$`])/g, '\\$1')}"`))
+      fail(
+        `the only option is the chosen one, so the call needs --unchallenged: why no other option was weighed. Add another --option, or run:\n` +
+          `    werk decide ${quoted.join(' ')} --unchallenged "<why no other option was weighed>"`,
+      )
+    }
     const cards = multi(rest, 'card').map(unhash).filter(Boolean)
+    // What the choice takes from each cited card: the reason of the card's depends_on edge.
+    const basis: Record<string, string> = {}
+    for (const b of multi(rest, 'basis')) {
+      const { label, why } = splitOption(b)
+      const card = unhash(label)
+      if (!why) fail(`--basis "${b}" needs a reason: --basis "<id> — <what the choice takes from it>"`)
+      if (!cards.includes(card)) fail(`--basis names "${card}", which no --card cites. Add --card ${card}, or drop the --basis line.`)
+      basis[card] = why
+    }
     const decision = nextDecisionId(t.decisions)
-    appendBoard('ticket.decision', { id: ticketId, decision, question, rule, options, chosen, reason, by: 'builder', source: 'builder', cards })
+    appendBoard('ticket.decision', {
+      id: ticketId,
+      decision,
+      question,
+      rule,
+      options,
+      chosen,
+      chosenIndex,
+      reason,
+      review,
+      by: 'builder',
+      source: 'builder',
+      cards,
+      ...(Object.keys(basis).length ? { basis } : {}),
+      ...(options.length === 1 && unchallenged ? { unchallenged } : {}),
+    })
     console.log(`${ticketId} ${decision}: ${rule}`)
     break
   }
@@ -1916,16 +2055,16 @@ switch (command) {
     const all = readEvents()
     // A note above a later proposal of the same id was about the earlier words — #werk-propose-new-discard-thread-inbox.
     const reproposed = (node: string, seq: number) => all.some((x) => x.type === 'node.proposed' && x.payload.id === node && x.seq > seq)
-    const notes = all
-      .filter((e) => e.type === 'note.added' && e.seq > since && e.actor === 'you')
-      .slice(-Number(str(flags, 'n') ?? 20))
+    const notes = all.filter((e) => e.type === 'note.added' && e.seq > since && e.actor === 'you').slice(-Number(str(flags, 'n') ?? 20))
     if (notes.length === 0) {
       console.log('The inbox is empty.')
       break
     }
     for (const e of notes) {
       const n = g.nodes.get(e.payload.node)
-      console.log(`\n[${e.seq}] #${e.payload.node} — ${n?.title ?? '?'}${g.stale.has(e.payload.node) ? '  STALE' : ''}${reproposed(e.payload.node, e.seq) ? '  (on earlier words, proposed again since)' : ''}`)
+      console.log(
+        `\n[${e.seq}] #${e.payload.node} — ${n?.title ?? '?'}${g.stale.has(e.payload.node) ? '  STALE' : ''}${reproposed(e.payload.node, e.seq) ? '  (on earlier words, proposed again since)' : ''}`,
+      )
       console.log(`  ${e.payload.text}`)
     }
     break
@@ -1947,10 +2086,34 @@ switch (command) {
     if (positional[0] === 'import') {
       const { added, skipped } = importPlanTurns()
       console.log(`${added} turns added to ${paths.pipeline}. ${skipped} were already there.`)
+      const t = importTurnSettings()
+      console.log(`${t.added} chat turns given the model setting rebuilt from their transcripts. ${t.lost} have no transcript left.`)
       const m = importMissingSessions()
-      console.log(`${m.added} pipeline sessions with no event written from their transcripts. ${m.unclassified} (${m.unclassifiedUsd.toFixed(0)}) have no known role and were left out.`)
+      console.log(
+        `${m.added} pipeline sessions with no event written from their transcripts. ${m.unclassified} (${m.unclassifiedUsd.toFixed(0)}) have no known role and were left out.`,
+      )
       const s = importPipelineCosts()
-      console.log(`${s.corrected} pipeline sessions corrected. ${s.unchanged} were right, ${s.skipped} already corrected, ${s.notRebuilt} have no transcript left.`)
+      console.log(
+        `${s.corrected} pipeline sessions corrected. ${s.unchanged} were right, ${s.skipped} already corrected, ${s.notRebuilt} have no transcript left.`,
+      )
+      break
+    }
+    if (positional[0] === 'models') {
+      const usage = foldModelUsage(readPipeline())
+      if (flags.json) {
+        console.log(JSON.stringify(usage, null, 2))
+        break
+      }
+      if (usage.length === 0) {
+        console.log('The pipeline log holds no chat turns yet. Run "werk cost import" first.')
+        break
+      }
+      for (const u of usage) {
+        const pct = (x: number) => `${Math.round(x * 100)}%`.padStart(4)
+        console.log(
+          `${u.setting.padEnd(52)} ${String(u.turns).padStart(5)} turns ${pct(u.turnShare)}  $${u.dollars.toFixed(2).padStart(8)} ${pct(u.dollarShare)}`,
+        )
+      }
       break
     }
     const h = foldPlanCost(readPipeline(), readEvents())
@@ -1997,7 +2160,9 @@ switch (command) {
   case 'events': {
     const n = Number(str(flags, 'n') ?? 20)
     for (const e of readEvents().slice(-n)) {
-      console.log(`${String(e.seq).padStart(4)} ${e.at.slice(11, 19)} ${e.actor.padEnd(5)} ${e.type.padEnd(16)} ${JSON.stringify(e.payload).slice(0, 90)}`)
+      console.log(
+        `${String(e.seq).padStart(4)} ${e.at.slice(11, 19)} ${e.actor.padEnd(5)} ${e.type.padEnd(16)} ${JSON.stringify(e.payload).slice(0, 90)}`,
+      )
     }
     break
   }

@@ -2,11 +2,11 @@
  * The decisions agents make during a run, and how they reach the map. See #build-agent-decisions
  * and #build-arbiter.
  *
- * A run makes many small choices that no decided card gives: a builder picks a name or a data
- * shape, the arbiter settles a gap the grader says needs a decision. None of them waits for a
- * person. Each is a line on the board, shown on its ticket and its plan while the run goes on,
- * and each becomes a proposed card on the map when the run ends, so the person reviews them all
- * at once and reworks only what they disagree with.
+ * A run makes choices that no decided card gives: a builder picks a behaviour a person can judge
+ * from its words (#build-decision-scope), the arbiter settles a gap the grader says needs a
+ * decision. None of them waits for a person. Each is a line on the board, shown on its ticket and its plan while the run goes on,
+ * and each becomes a proposed card on the map when the run ends, already decided, so the person
+ * reviews them all at once and reworks only what they disagree with (#build-decision-card).
  *
  * Pure: the text of a decision and of its card.
  */
@@ -26,12 +26,24 @@ export type AgentDecision = {
   options: Array<{ label: string; why: string }>
   /** The label of the chosen option. */
   chosen: string
+  /** The place of the chosen option in `options`. It, not the label, marks the chosen one
+   *  (#build-decision-card). Records older than it have none. */
+  chosenIndex?: number
   /** Why the chosen option wins: the why of its card. */
   reason: string
+  /** The condition under which the choice should be reviewed: the kill criterion of its card
+   *  (#build-decision-card). Records older than it have none. */
+  review?: string
   by: DecisionBy
   source: DecisionSource
   /** The decided cards the choice rests on; the first is the card it refines. */
   cards: string[]
+  /** What the choice takes from each cited card, by card id: the reason of its depends_on edge
+   *  (#build-decision-card). A cited card with none gets a plain reason. */
+  basis?: Record<string, string>
+  /** Why no other option was weighed, in the words of whoever made the choice. A decision with
+   *  only the chosen option has it (#build-decision-card-builder-decision-only-one). */
+  unchallenged?: string
   /** The arbiter could rank no option: the ticket waits for a person. */
   blocking?: true
   pass?: number
@@ -41,6 +53,11 @@ export type AgentDecision = {
   /** #build-dispute: the grade lines the arbiter ruled wrong for this ticket. */
   waives?: string[]
 }
+
+/** Whether a decision becomes a card when its run ends. An arbiter's ruling on a dispute
+ *  between the builder and the grader (#build-dispute) binds the run and shows in its digest,
+ *  but stays on the board: it rules on one ticket's code, not on the product. */
+export const becomesCard = (d: Pick<AgentDecision, 'source'>) => d.source !== 'dispute'
 
 /** The next free decision id of a ticket. */
 export const nextDecisionId = (made: AgentDecision[]) => `d${made.length + 1}`
@@ -64,13 +81,65 @@ export function cardIdOf(d: AgentDecision, taken: (id: string) => boolean): stri
   return id
 }
 
-/** The card a decision becomes: the rule as its title, the reason as its why, the question and
- *  the options weighed in its body. Each option not chosen becomes a rejected option. */
-export function cardTextOf(d: AgentDecision): { title: string; why: string; body: string; rejected: Array<{ title: string; whyNot: string }> } {
-  const chosen = d.options.find((o) => o.label === d.chosen)
-  const body = [`It answers: ${d.question}`, chosen && chosen.why && chosen.why !== d.reason ? chosen.why : ''].filter(Boolean).join('\n\n')
-  const rejected = d.options.filter((o) => o.label !== d.chosen).map((o) => ({ title: o.label, whyNot: o.why || 'not chosen' }))
-  return { title: d.rule, why: d.reason, body, rejected }
+/** The answer an option or a chosen text names: the part before a " — " reason, without a
+ *  closing period, in lower case. Agents often write the chosen answer with its reason
+ *  attached, while the option's label has none. */
+const answerOf = (s: string) =>
+  s
+    .split(/\s+(?:—|--)\s+/)[0]
+    .trim()
+    .replace(/[.\s]+$/, '')
+    .toLowerCase()
+
+/** Whether two texts name the same answer: equal once the reason is cut, or one is the other
+ *  with a clause added after a comma, semicolon, colon or bracket. */
+export function sameAnswer(a: string, b: string): boolean {
+  const x = answerOf(a)
+  const y = answerOf(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  const [short, long] = x.length < y.length ? [x, y] : [y, x]
+  return long.startsWith(short) && /^\s*[,;:(]/.test(long.slice(short.length))
+}
+
+/** Split an option as an agent writes it, "<label> — <why>". */
+export function splitOption(text: string): { label: string; why: string } {
+  const [label, ...why] = text.split(/\s+(?:—|--)\s+/)
+  return { label: label.trim(), why: why.join(' — ').trim() }
+}
+
+/** The options of a new decision with the chosen one marked by its place. A chosen text that
+ *  names no option joins them, first. */
+export function markChosen(options: Array<{ label: string; why: string }>, chosen: string): { options: Array<{ label: string; why: string }>; chosen: string; chosenIndex: number } {
+  const i = options.findIndex((o) => o.label === chosen)
+  const at = i >= 0 ? i : options.findIndex((o) => sameAnswer(o.label, chosen))
+  if (at >= 0) return { options, chosen: options[at].label, chosenIndex: at }
+  const own = splitOption(chosen)
+  return { options: [own, ...options], chosen: own.label, chosenIndex: 0 }
+}
+
+/** The place of the chosen option: the recorded index, or for an older record the first option
+ *  whose label names the chosen answer. -1 when none does. */
+export function chosenIndexOf(d: Pick<AgentDecision, 'options' | 'chosen' | 'chosenIndex'>): number {
+  if (Number.isInteger(d.chosenIndex) && d.options[d.chosenIndex as number]) return d.chosenIndex as number
+  const exact = d.options.findIndex((o) => o.label === d.chosen)
+  return exact >= 0 ? exact : d.options.findIndex((o) => sameAnswer(o.label, d.chosen))
+}
+
+/** The card a decision becomes (#build-decision-card): the rule as its title, the reason as its
+ *  why, and as its body the chosen option's own reasoning when it says more than the why. Each
+ *  option not chosen becomes a rejected option. A record with an index marks the chosen one by
+ *  its place alone. In an older record, an option that names the chosen answer again — it holds
+ *  the chosen text twice, once with its reason and once without — is the chosen one too. */
+export function cardTextOf(d: AgentDecision): { title: string; why: string; body: string; review?: string; rejected: Array<{ title: string; whyNot: string }> } {
+  const at = chosenIndexOf(d)
+  const chosenLabel = at >= 0 ? d.options[at].label : d.chosen
+  const marked = Number.isInteger(d.chosenIndex) && at === d.chosenIndex
+  const isChosen = (o: { label: string }, i: number) => i === at || (!marked && (o.label === d.chosen || sameAnswer(o.label, chosenLabel) || sameAnswer(o.label, d.chosen)))
+  const own = [splitOption(d.chosen).why, ...d.options.filter(isChosen).map((o) => o.why)].find((w) => w && w !== d.reason) ?? ''
+  const rejected = d.options.filter((o, i) => !isChosen(o, i)).map((o) => ({ title: o.label, whyNot: o.why || 'not chosen' }))
+  const review = d.review?.trim()
+  return { title: d.rule.trim().replace(/\.$/, ''), why: d.reason, body: own, ...(review ? { review } : {}), rejected }
 }
 
 /** A decision as a line of a brief or a digest. */

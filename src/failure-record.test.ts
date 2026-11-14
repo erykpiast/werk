@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { classify, envSignature, fingerprintOf, gradeOf, isCharged, moneyCeiling, nextRung, recurringTests, redTestsIn, withoutLines } from './failure-record.ts'
+import {
+  classify,
+  envSignature,
+  fingerprintOf,
+  gradeOf,
+  isCharged,
+  moneyLines,
+  nextRung,
+  recurringTests,
+  redTestsIn,
+  withoutLines,
+} from './failure-record.ts'
 import type { Failure } from './build-prompt.ts'
 
 const check = (tail = ''): Failure => ({ kind: 'check', cmd: 'make test', code: 1, tail })
@@ -15,7 +26,13 @@ describe('the failure record (#build-failure-record)', () => {
       '(pass) list > shows it',
       '(fail) list > adds an item [9ms]',
     ].join('\n')
-    expect(redTestsIn(out)).toEqual(['TestParse', '[chromium] › e2e/a.spec.ts:4:1 › opens the map', 'list > adds an item', 'removes an item', 'tests/test_a.py::test_b'])
+    expect(redTestsIn(out)).toEqual([
+      'TestParse',
+      '[chromium] › e2e/a.spec.ts:4:1 › opens the map',
+      'list > adds an item',
+      'removes an item',
+      'tests/test_a.py::test_b',
+    ])
     expect(redTestsIn('all good')).toEqual([])
   })
 
@@ -30,9 +47,17 @@ describe('the failure record (#build-failure-record)', () => {
   test('a check: infra, then env, then inherited from the base, then recurring, then code', () => {
     expect(classify({ failure: check(), checkInfra: 'command not found' })).toMatchObject({ class: 'infra', charged: false })
     expect(classify({ failure: check(), output: 'fork: EAGAIN' })).toMatchObject({ class: 'env', charged: false })
-    expect(classify({ failure: check(), redTests: ['a'], baseRedTests: ['a', 'b'] })).toMatchObject({ class: 'inherited', charged: false, masked: ['a'] })
+    expect(classify({ failure: check(), redTests: ['a'], baseRedTests: ['a', 'b'] })).toMatchObject({
+      class: 'inherited',
+      charged: false,
+      masked: ['a'],
+    })
     expect(classify({ failure: check(), redTests: ['a'], recurring: ['a'] })).toMatchObject({ class: 'env', charged: false })
-    expect(classify({ failure: check(), redTests: ['a', 'c'], baseRedTests: ['a'], recurring: ['a'] })).toMatchObject({ class: 'code', charged: true, redTests: ['a', 'c'] })
+    expect(classify({ failure: check(), redTests: ['a', 'c'], baseRedTests: ['a'], recurring: ['a'] })).toMatchObject({
+      class: 'code',
+      charged: true,
+      redTests: ['a', 'c'],
+    })
     expect(classify({ failure: check() }).why).toBe('the check is red: make test (exit 1)')
   })
 
@@ -41,14 +66,31 @@ describe('the failure record (#build-failure-record)', () => {
     expect(classify({ failure: { kind: 'silence', detail: 'no event' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'died', detail: 'gone' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'looping', reason: 'again' } })).toMatchObject({ class: 'looping', charged: true })
-    expect(classify({ failure: { kind: 'merge', cmd: 'git merge main', code: 1, tail: '', conflict: true } })).toMatchObject({ class: 'conflict', charged: false })
+    // #build-overseer-loop: a builder session that ended at the wall-clock cap counts against the cap.
+    expect(classify({ failure: { kind: 'timeout', detail: 'killed after 2400ms wall-clock cap' } })).toMatchObject({ class: 'looping', charged: true })
+    expect(classify({ failure: { kind: 'merge', cmd: 'git merge main', code: 1, tail: '', conflict: true } })).toMatchObject({
+      class: 'conflict',
+      charged: false,
+    })
     expect(classify({ failure: { kind: 'merge', cmd: 'make test', code: 2, tail: '' } }).class).toBe('code')
     expect(classify({ failure: { kind: 'step', step: 'grader', detail: 'no JSON' } }).class).toBe('judge-defect')
     expect(classify({ failure: { kind: 'step', step: 'held-out', detail: 'x' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x', person: true }] } }).class).toBe('person-gap')
-    expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x' }] }, named })).toMatchObject({ class: 'judge', charged: true, hint: named })
+    expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x' }] }, named })).toMatchObject({
+      class: 'judge',
+      charged: true,
+      hint: named,
+    })
     expect(classify({ failure: { kind: 'review', findings: [{ area: 'security', severity: 'HIGH', impact: 'x' }] } }).class).toBe('judge')
     expect(isCharged('env')).toBe(false)
+  })
+
+  test('a pass the connection cut off is offline and free, ahead of infra and env (#build-offline)', () => {
+    const cut = { kind: 'offline' as const, detail: 'getaddrinfo ENOTFOUND api.anthropic.com' }
+    expect(classify({ failure: cut })).toMatchObject({ class: 'offline', charged: false })
+    // The failure of a check beside it does not change the class: the facts say offline first.
+    expect(classify({ failure: { ...cut, also: [check()] }, checkInfra: 'timeout', output: 'fork: EAGAIN' }).class).toBe('offline')
+    expect(isCharged('offline')).toBe(false)
   })
 
   test('two passes on the same tree with the same red ids share a fingerprint', () => {
@@ -56,7 +98,13 @@ describe('the failure record (#build-failure-record)', () => {
     expect(fingerprintOf('t1', check('other text'), ['y', 'x'])).toBe(a)
     expect(fingerprintOf('t2', check(), ['x', 'y'])).not.toBe(a)
     expect(fingerprintOf('t1', check(), ['x'])).not.toBe(a)
-    const both: Failure = { ...check(), also: [{ kind: 'grade', lines: [{ card: 'kid', score: 1, gap: '' }] }, { kind: 'looping', reason: '' }] }
+    const both: Failure = {
+      ...check(),
+      also: [
+        { kind: 'grade', lines: [{ card: 'kid', score: 1, gap: '' }] },
+        { kind: 'looping', reason: '' },
+      ],
+    }
     expect(fingerprintOf('t1', both)).not.toBe(fingerprintOf('t1', check()))
     expect(fingerprintOf(undefined, { kind: 'step', step: 'grader', detail: '' })).toMatch(/^[0-9a-f]{12}$/)
     expect(fingerprintOf('t', { kind: 'review', findings: [{ area: 'a', severity: 'HIGH', impact: '' }] })).toMatch(/^[0-9a-f]{12}$/)
@@ -81,10 +129,10 @@ describe('the router (#build-router)', () => {
     expect([...recurringTests(lines, 'v0/3', Date.parse('2026-10-31T11:00:00Z'))]).toEqual(['b'])
   })
 
-  test('the money ceiling is three times the median green ticket, from five tickets on (#build-budget-money)', () => {
-    expect(moneyCeiling([1, 2, 3])).toBe(20)
-    expect(moneyCeiling([1, 2, 3, 4, 50])).toBe(9)
-    expect(moneyCeiling([1, 2, 3, 4, 5, 6])).toBe(10.5)
+  test('the money lines are three and ten times the median green ticket, from five tickets on (#build-budget-money, #build-budget-money-hard)', () => {
+    expect(moneyLines([1, 2, 3])).toEqual({ over: 20, stop: 66.67 })
+    expect(moneyLines([1, 2, 3, 4, 50])).toEqual({ over: 9, stop: 30 })
+    expect(moneyLines([1, 2, 3, 4, 5, 6])).toEqual({ over: 10.5, stop: 35 })
   })
 })
 
@@ -102,6 +150,9 @@ describe('a waived grade line (#build-dispute)', () => {
     expect(withoutLines(grade(['a']), ['a'])).toBeUndefined()
     expect(withoutLines(grade(['a', 'b']), ['a'])).toEqual(grade(['b']))
     expect(withoutLines({ ...grade(['a']), also: [check()] } as Failure, ['a'])).toEqual(check())
-    expect(withoutLines({ ...check(), also: [grade(['a']), { kind: 'looping', reason: 'x' }] } as Failure, ['a'])).toEqual({ ...check(), also: [{ kind: 'looping', reason: 'x' }] })
+    expect(withoutLines({ ...check(), also: [grade(['a']), { kind: 'looping', reason: 'x' }] } as Failure, ['a'])).toEqual({
+      ...check(),
+      also: [{ kind: 'looping', reason: 'x' }],
+    })
   })
 })

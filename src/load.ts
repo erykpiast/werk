@@ -39,15 +39,39 @@ export function processPressure(): number {
   }
 }
 
-/** #build-watchdog: wait until the machine is quiet and has room for new processes, or `maxMs`
- *  has passed. Says whether it is healthy now. */
-export async function waitHealthy(maxMs = QUIET_WAIT_MS * 5, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<boolean> {
-  const until = Date.now() + maxMs
-  while (processPressure() >= PROCESS_PRESSURE) {
-    if (Date.now() >= until) return false
-    await sleep(Math.min(QUIET_POLL_MS * 6, Math.max(1, until - Date.now())))
+/** How often a wait for a healthy machine reads the machine again (#build-machine-healthy). */
+export const HEALTHY_POLL_MS = 30_000
+
+/** #build-machine-healthy: the one-minute load average is below the number of processors, and
+ *  the user's processes are below PROCESS_PRESSURE of the user's process limit. */
+export const isHealthy = (load = loadavg()[0], cores = cpus().length, pressure = processPressure()) =>
+  load < Math.max(1, cores) && pressure < PROCESS_PRESSURE
+
+/** A sleep that a stop ends early. */
+const sleepUnless = (signal: AbortSignal | undefined) => (ms: number) =>
+  new Promise<void>((r) => {
+    const t = setTimeout(done, ms)
+    function done() {
+      clearTimeout(t)
+      signal?.removeEventListener('abort', done)
+      r()
+    }
+    signal?.addEventListener('abort', done, { once: true })
+  })
+
+/** #build-machine-healthy: wait until the machine is healthy, reading both facts together every
+ *  HEALTHY_POLL_MS. The wait has no time limit: only a stop ends it early. Says whether it is
+ *  healthy now; false means the stop ended it. */
+export async function waitHealthy(
+  signal?: AbortSignal,
+  healthy: () => boolean = () => isHealthy(),
+  sleep = sleepUnless(signal),
+): Promise<boolean> {
+  while (!signal?.aborted) {
+    if (healthy()) return true
+    await sleep(HEALTHY_POLL_MS)
   }
-  return waitQuiet(Math.max(0, until - Date.now()))
+  return false
 }
 
 /** Wait until the machine is quiet, or `maxMs` has passed. Says whether it is quiet now. */

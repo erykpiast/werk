@@ -51,3 +51,12 @@ src/failure-record.ts
 src/decisions.ts
 src/digest.ts
 src/plan-shape.ts
+web/next-offers.js
+src/next-answers.ts
+src/visual-parse.ts
+src/visual-cost.ts
+src/convo-title.ts
+src/retry-share.ts
+src/card-review.ts
+src/end-of-turn.ts
+src/connection-text.ts

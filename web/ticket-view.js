@@ -6,7 +6,7 @@
 //
 // Nothing here guesses. A detail the pipeline log does not hold says "not recorded".
 
-export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 const ST_LABEL = { pass: 'passed', fail: 'failed', skip: 'failed, not counted', run: 'running', idle: 'not started', wait: 'waiting' }
 const ST_WORD = { run: 'running', fail: 'failed', skip: 'failed, does not count against the cap', pass: 'passed', idle: 'not started' }
@@ -40,7 +40,9 @@ const FAILED_ENDS = new Set(['cap', 'error', 'silence', 'died', 'red'])
  *  ticket's runs of the agent from 1, P counts the rows inside that run (#ui-board-pipeline). The
  *  words for them never show in the view. */
 export function rowsOf(pipe) {
-  return (pipe?.attempts ?? []).flatMap((att) => att.passes.map((ps) => ({ b: att.n, p: ps.pass, label: `${att.n} - ${ps.pass}`, att, ps })))
+  return (pipe?.attempts ?? []).flatMap((att) =>
+    att.passes.map((ps) => ({ b: att.n, p: ps.pass, label: `${att.n} - ${ps.pass}`, att, ps })),
+  )
 }
 
 /** The state a step box shows. A red step in a pass that does not count against the retry cap is
@@ -70,38 +72,79 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
   const sinceText = t.column === 'building' ? `in building` : `${t.column} ${ago(since)} ago`
   // The reason of the last move (a refused build, a stop) is part of the second line.
   const why = t.reason ? esc(t.reason) : ''
-  const out = (st, sent, sub) => ({ st, sent, sub: why && !sub.includes(why) ? `${sub} ${why}` : sub, sinceText, building: t.column === 'building' })
+  const out = (st, sent, sub) => ({
+    st,
+    sent,
+    sub: why && !sub.includes(why) ? `${sub} ${why}` : sub,
+    sinceText,
+    building: t.column === 'building',
+  })
 
   if (t.column === 'done') {
     const commit = t.lastMerge?.green && t.lastMerge.commit ? `merged at ${esc(t.lastMerge.commit.slice(0, 8))}` : 'merged'
-    return out('pass', `Done: ${commit}`, rows.length ? `${rows.length} row${rows.length === 1 ? '' : 's'}. The last row is green.` : `${t.passes} run${t.passes === 1 ? '' : 's'} of the agent.`)
+    return out(
+      'pass',
+      `Done: ${commit}`,
+      rows.length
+        ? `${rows.length} row${rows.length === 1 ? '' : 's'}. The last row is green.`
+        : `${t.passes} run${t.passes === 1 ? '' : 's'} of the agent.`,
+    )
   }
   if (t.column === 'blocked' && t.openBlockers?.length) {
     const parts = t.openBlockers.map((id) => `${esc(id)} is ${blockerWhy(tickets.get(id))}`)
-    return out('wait', `Blocked by ${t.openBlockers.map(esc).join(', ')}`, `${parts.join(' · ')}. This ticket starts when ${t.openBlockers.length === 1 ? 'it is' : 'all are'} done.`)
+    return out(
+      'wait',
+      `Blocked by ${t.openBlockers.map(esc).join(', ')}`,
+      `${parts.join(' · ')}. This ticket starts when ${t.openBlockers.length === 1 ? 'it is' : 'all are'} done.`,
+    )
   }
   if (t.column === 'blocked') {
-    return out('wait', t.heldBy ? `Held by a failed set check: ${esc(t.heldBy)}` : 'Blocked', t.reason ? esc(t.reason) : 'No open blocker is recorded.')
+    return out(
+      'wait',
+      t.heldBy ? `Held by a failed set check: ${esc(t.heldBy)}` : 'Blocked',
+      t.reason ? esc(t.reason) : 'No open blocker is recorded.',
+    )
   }
   if (t.column === 'merging') {
-    return out('run', 'Merging into the main line', t.lastMerge && !t.lastMerge.green ? 'The last merge try was red.' : 'The merge queue runs the checks on the main line.')
+    return out(
+      'run',
+      'Merging into the main line',
+      t.lastMerge && !t.lastMerge.green ? 'The last merge try was red.' : 'The merge queue runs the checks on the main line.',
+    )
   }
   if (t.column === 'building') {
-    if (!row) return out(t.live ? 'run' : 'wait', t.live ? 'Starting: the first row begins' : 'No session is running', t.live ? 'The log has no step for this ticket yet.' : 'The board says building, but no agent process is alive.')
+    if (!row)
+      return out(
+        t.live ? 'run' : 'wait',
+        t.live ? 'Starting: the first row begins' : 'No session is running',
+        t.live ? 'The log has no step for this ticket yet.' : 'The board says building, but no agent process is alive.',
+      )
     const running = row.ps.boxes.filter((b) => b.state === 'run').map((b) => b.label.toLowerCase())
     const prev = rows.slice(0, -1).findLast((r) => r.ps.green === false)
     const first = running.length ? `${running.join(' and ')} running` : t.live ? 'between steps' : 'no session is running'
-    return out(t.live ? 'run' : 'wait', `Running ${row.label}: ${first}`, prev ? `${prev.label} stopped: ${esc(prev.ps.short ?? 'red')}.${running.length > 1 ? ' These steps run together.' : ''}` : 'This is the first row.')
+    return out(
+      t.live ? 'run' : 'wait',
+      `Running ${row.label}: ${first}`,
+      prev
+        ? `${prev.label} stopped: ${esc(prev.ps.short ?? 'red')}.${running.length > 1 ? ' These steps run together.' : ''}`
+        : 'This is the first row.',
+    )
   }
   // ready: a ticket that failed its last run, or one that waits to start.
   const red = lastRed(pipe)
   if (red && (FAILED_ENDS.has(red.att.result) || red.att.result === 'unfinished')) {
     const p = red.ps
     const earlier = rows.slice(0, -1).findLast((r) => r.ps.green === false)
-    const cause = p.fail?.cause ? `Named cause: ${esc(p.fail.cause.cause)}${p.fail.cause.why ? ` — ${esc(p.fail.cause.why)}` : ''}.` : 'No cause is named: nothing ran after it.'
+    const cause = p.fail?.cause
+      ? `Named cause: ${esc(p.fail.cause.cause)}${p.fail.cause.why ? ` — ${esc(p.fail.cause.why)}` : ''}.`
+      : 'No cause is named: nothing ran after it.'
     const gate = p.fail ? `Gate: ${esc(p.fail.gate)}. ${esc(p.fail.why)}. ` : ''
     const capText = red.att.result === 'cap' ? `The agent stopped at its cap${red.att.cap ? ` of ${red.att.cap}` : ''}. ` : ''
-    return out('fail', `Failed at ${red.label}: ${refsIn(esc(p.short ?? 'red'), ref)}`, `${capText}${gate}${cause}${earlier ? ` ${earlier.label} stopped: ${esc(earlier.ps.short ?? 'red')}.` : ''}`)
+    return out(
+      'fail',
+      `Failed at ${red.label}: ${refsIn(esc(p.short ?? 'red'), ref)}`,
+      `${capText}${gate}${cause}${earlier ? ` ${earlier.label} stopped: ${esc(earlier.ps.short ?? 'red')}.` : ''}`,
+    )
   }
   if (t.lastEnd && FAILED_ENDS.has(t.lastEnd)) {
     return out('fail', `Failed: the last run ended with ${esc(t.lastEnd)}`, 'The log has no row for it.')
@@ -121,12 +164,16 @@ function blockerWhy(t) {
   return t.column
 }
 
-export const stateOfTicket = (t, pipe) => (t.column === 'ready' && lastRed(pipe) && FAILED_ENDS.has(lastRed(pipe).att.result) ? 'fail' : (COLUMN_ST[t.column] ?? 'idle'))
+export const stateOfTicket = (t, pipe) =>
+  t.column === 'ready' && lastRed(pipe) && FAILED_ENDS.has(lastRed(pipe).att.result) ? 'fail' : (COLUMN_ST[t.column] ?? 'idle')
 
 /** The banner above the rows: one sentence, the detail, and the time in the state. */
 export function bannerHTML(t, pipe, ctx = {}) {
   const s = statusOf(t, pipe, ctx)
-  const since = s.building && t.since ? `${s.sinceText} <span class="td-since" data-since="${esc(t.since)}">${esc(sinceClock(t.since, ctx.now))}</span>` : esc(s.sinceText)
+  const since =
+    s.building && t.since
+      ? `${s.sinceText} <span class="td-since" data-since="${esc(t.since)}">${esc(sinceClock(t.since, ctx.now))}</span>`
+      : esc(s.sinceText)
   return `<div class="banner st-${s.st}">${ico(s.st)}<div><div class="sent">${s.sent}</div><div class="sub">${s.sub}</div></div><div class="since">${since}</div></div>`
 }
 
@@ -154,7 +201,9 @@ export function miniHTML(t, tickets) {
   }
   const col = (ids) => (ids.length ? ids.map(node).join('') : '<div class="none">none</div>')
   const blocks = blocksOf(t.id, tickets)
-  const why = t.blockedBy.length ? `<p class="dim mini-why">${t.blockedBy.map((id) => `${esc(id)}: ${esc(blockerWhy(tickets.get(id)))}`).join(' · ')}</p>` : ''
+  const why = t.blockedBy.length
+    ? `<p class="dim mini-why">${t.blockedBy.map((id) => `${esc(id)}: ${esc(blockerWhy(tickets.get(id)))}`).join(' · ')}</p>`
+    : ''
   return `<div class="mini-cap"><span>Blocked by</span><span></span><span></span><span></span><span class="r">Blocks</span></div>
     <div class="mini"><div class="col">${col(t.blockedBy)}</div><div class="arr"></div><div class="me st-${stateOfTicket(t, null)}">${esc(t.id)}</div><div class="arr"></div><div class="col">${col(blocks)}</div></div>${why}`
 }
@@ -196,7 +245,8 @@ export function tabsHTML(pipe, sel) {
     .join('')}</div>`
 }
 
-const boxTime = (b) => (b.state === 'run' && b.startedAt ? `<span data-since="${esc(b.startedAt)}">${esc(sinceClock(b.startedAt))}</span>` : esc(wall(b.ms)))
+const boxTime = (b) =>
+  b.state === 'run' && b.startedAt ? `<span data-since="${esc(b.startedAt)}">${esc(sinceClock(b.startedAt))}</span>` : esc(wall(b.ms))
 
 /** The selected row: its stage boxes in columns, with lines between them. The columns come from
  *  the row itself: the server groups the steps that ran together (#ui-board-pipeline). The lines
@@ -208,13 +258,14 @@ export function pipelineHTML(pipe, sel) {
   const byKey = new Map(ps.boxes.map((b) => [b.key, b]))
   const cols = ps.columns
     .map(
-      (c) => `<div class="grp"><div class="ghead">${esc(c.title)}</div>${c.keys
-        .map((k) => byKey.get(k))
-        .map((b) => {
-          const on = sel.k === b.key
-          return `<button type="button" class="box st-${boxState(ps, b)}${on ? ' sel' : ''}" data-p="${sel.p}" data-k="${esc(b.key)}" title="${esc(b.label)}${b.state === 'idle' ? ': not started' : ''}"${b.state === 'idle' ? ' tabindex="-1"' : ''}>${ico(boxState(ps, b))}<span class="nm">${esc(b.label)}</span><span class="tm">${boxTime(b)}</span></button>`
-        })
-        .join('')}</div>`,
+      (c) =>
+        `<div class="grp"><div class="ghead">${esc(c.title)}</div>${c.keys
+          .map((k) => byKey.get(k))
+          .map((b) => {
+            const on = sel.k === b.key
+            return `<button type="button" class="box st-${boxState(ps, b)}${on ? ' sel' : ''}" data-p="${sel.p}" data-k="${esc(b.key)}" title="${esc(b.label)}${b.state === 'idle' ? ': not started' : ''}"${b.state === 'idle' ? ' tabindex="-1"' : ''}>${ico(boxState(ps, b))}<span class="nm">${esc(b.label)}</span><span class="tm">${boxTime(b)}</span></button>`
+          })
+          .join('')}</div>`,
     )
     .join('')
   return `<div class="pipe"><div class="lane">${'<svg></svg>'}${cols}</div></div>`
@@ -223,8 +274,10 @@ export function pipelineHTML(pipe, sel) {
 /** What a ticket with no recorded step shows in place of the pipeline. */
 export function noBuildHTML(t, loaded, failed = false) {
   if (!loaded) return '<div class="tv-empty">Loading…</div>'
-  if (failed) return '<div class="tv-empty">The server did not return the rows of this ticket. If werk serve started before this view was added, restart it.</div>'
-  if (t.column === 'blocked' && t.openBlockers?.length) return `<div class="tv-empty">Nothing has run. This ticket waits for ${t.openBlockers.map(esc).join(' and ')}. The rows appear here when it starts.</div>`
+  if (failed)
+    return '<div class="tv-empty">The server did not return the rows of this ticket. If werk serve started before this view was added, restart it.</div>'
+  if (t.column === 'blocked' && t.openBlockers?.length)
+    return `<div class="tv-empty">Nothing has run. This ticket waits for ${t.openBlockers.map(esc).join(' and ')}. The rows appear here when it starts.</div>`
   if (t.passes > 0) return '<div class="tv-empty">The log holds no step for this ticket. Its runs were not recorded.</div>'
   return '<div class="tv-empty">Nothing has run.</div>'
 }
@@ -252,7 +305,9 @@ function implHTML(d) {
     d.result ? `<span>Session <b>${esc(d.result)}</b></span>` : '',
   ].join('')
   return `${kv ? `<div class="kv">${kv}</div>` : ''}${d.error ? `<p class="td-red">${esc(d.error)}</p>` : ''}${
-    d.causeOfLast ? `<p>The builder named the cause of the last failure: <b>${esc(d.causeOfLast.cause)}</b>${d.causeOfLast.why ? ` — ${esc(d.causeOfLast.why)}` : ''}</p>` : ''
+    d.causeOfLast
+      ? `<p>The builder named the cause of the last failure: <b>${esc(d.causeOfLast.cause)}</b>${d.causeOfLast.why ? ` — ${esc(d.causeOfLast.why)}` : ''}</p>`
+      : ''
   }${d.decision ? `<p>A decision pass: ${esc(d.decision)}</p>` : ''}${NOT_RECORDED('The files this row changed and the builder’s summary')}${d.transcript ? `<p class="dim">Transcript: <code>${esc(d.transcript)}</code></p>` : ''}`
 }
 
@@ -282,7 +337,30 @@ function reviewHTML(d) {
   if (!d.findings) return `${d.error ? `<p class="td-red">${esc(d.error)}</p>` : ''}${NOT_RECORDED('The findings of this reviewer')}`
   if (!d.findings.length) return `<p style="margin:0">No findings.</p>${d.error ? `<p class="td-red">${esc(d.error)}</p>` : ''}`
   return d.findings
-    .map((f) => `<div class="finding"><span class="sev ${sevClass(f.severity)}">${esc(String(f.severity).toLowerCase())}</span>${esc(f.impact)}${f.file ? ` <code>${esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : ''}${f.fix ? `<div class="dim fix">Fix: ${esc(f.fix)}</div>` : ''}</div>`)
+    .map(
+      (f) =>
+        `<div class="finding"><span class="sev ${sevClass(f.severity)}">${esc(String(f.severity).toLowerCase())}</span>${f.area ? `<b>${esc(f.area)}</b> ` : ''}${esc(f.impact)}${f.file ? ` <code>${esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : ''}${f.fix ? `<div class="dim fix">Fix: ${esc(f.fix)}</div>` : ''}</div>`,
+    )
+    .join('')
+}
+
+const OUT_LABEL = {
+  vacuous: 'left the gate: it passes on the base commit too',
+  repeated: 'left the gate: red twice the same way',
+  'not-run': 'not run',
+}
+
+function heldoutHTML(d) {
+  return d.steps
+    .map((s) => {
+      const bad = s.result === 'fail'
+      const note = s.out
+        ? ` <span class="dim">${esc(OUT_LABEL[s.out] ?? s.out)}</span>`
+        : s.proven
+          ? ' <span class="dim">red on the base commit</span>'
+          : ''
+      return `<div class="score ${bad ? 'st-fail' : 'st-pass'}"><span>Step ${esc(s.id)}</span><span><b>${esc(s.result)}</b></span><span class="gap">${note}</span></div>`
+    })
     .join('')
 }
 
@@ -296,15 +374,19 @@ export function detailHTML(pipe, sel, { ref = (c) => `#${esc(c)}`, outputs = new
   const d = b.detail
   let body = ''
   if (b.state === 'fail' && b.fail) {
-    const cause = b.fail.cause ? ` · Named cause: <b>${esc(b.fail.cause.cause)}</b>${b.fail.cause.why ? ` — ${esc(b.fail.cause.why)}` : ''}` : ' · No cause named: nothing ran after it'
+    const cause = b.fail.cause
+      ? ` · Named cause: <b>${esc(b.fail.cause.cause)}</b>${b.fail.cause.why ? ` — ${esc(b.fail.cause.why)}` : ''}`
+      : ' · No cause named: nothing ran after it'
     body += `<div class="cause"><b>Red</b><span>Gate: <b>${esc(b.fail.gate)}</b> · ${esc(b.fail.why)}${cause}</span></div>`
   }
-  if (b.state === 'run') body += `<p style="margin:0 0 8px">Running for <b data-since="${esc(b.startedAt ?? '')}">${esc(b.startedAt ? sinceClock(b.startedAt) : '')}</b>. The result appears here when the step ends.</p>`
+  if (b.state === 'run')
+    body += `<p style="margin:0 0 8px">Running for <b data-since="${esc(b.startedAt ?? '')}">${esc(b.startedAt ? sinceClock(b.startedAt) : '')}</b>. The result appears here when the step ends.</p>`
   if (b.state === 'idle') body += `<p class="dim" style="margin:0">${esc(b.note ?? 'Not started: an earlier step was red.')}</p>`
   else if (d?.kind === 'impl') body += implHTML(d)
   else if (d?.kind === 'check') body += checkHTML(d, b, outputs)
   else if (d?.kind === 'grader') body += b.state === 'run' ? '' : graderHTML(d, ref)
   else if (d?.kind === 'review') body += b.state === 'run' ? '' : reviewHTML(d)
+  else if (d?.kind === 'heldout') body += heldoutHTML(d)
   if (b.note && b.state !== 'idle') body += `<p class="dim">${esc(b.note)}</p>`
   if (d?.kind === 'impl' && ps.notes.length) body += ps.notes.map((n) => `<p class="dim">${esc(n)}</p>`).join('')
   return `<div class="detail"><div class="dh"><span class="st-${boxState(ps, b)}">${ico(boxState(ps, b))}</span><b>${esc(row.label)} · ${esc(b.label)}</b><span class="dim">${ST_LABEL[boxState(ps, b)]}</span><span class="m">${b.ms !== undefined ? `wall ${esc(wall(b.ms))}` : ''}</span></div><div class="db">${body}</div></div>`
@@ -318,11 +400,23 @@ export function decisionsHTML(decisions, { ref = (c) => `#${esc(c)}`, ticketOf =
   if (!decisions?.length) return ''
   return `<div class="agent-decs">${decisions
     .map((d) => {
+      // #build-decision-card: the place marks the chosen option; an older record has only its label.
+      const isChosen = (o, i) => (Number.isInteger(d.chosenIndex) ? i === d.chosenIndex : o.label === d.chosen)
       const opts = (d.options ?? [])
-        .map((o) => `<li class="${o.label === d.chosen ? 'chosen' : ''}"><span class="ad-mark">${o.label === d.chosen ? '✓' : '·'}</span> ${esc(o.label)}${o.why ? ` <span class="dim">— ${esc(o.why)}</span>` : ''}</li>`)
+        .map(
+          (o, i) =>
+            `<li class="${isChosen(o, i) ? 'chosen' : ''}"><span class="ad-mark">${isChosen(o, i) ? '✓' : '·'}</span> ${esc(o.label)}${o.why ? ` <span class="dim">— ${esc(o.why)}</span>` : ''}</li>`,
+        )
         .join('')
       const who = d.by === 'arbiter' ? 'the arbiter' : 'the builder'
-      const foot = [ticketOf ? esc(d.ticket) : '', `by ${who}`, d.pass ? `pass ${d.pass}` : '', d.card ? `proposed as ${ref(d.card)}` : 'not on the map yet'].filter(Boolean).join(' · ')
+      const foot = [
+        ticketOf ? esc(d.ticket) : '',
+        `by ${who}`,
+        d.pass ? `pass ${d.pass}` : '',
+        d.card ? `proposed as ${ref(d.card)}` : d.source === 'dispute' ? 'a ruling on a dispute, kept on the board' : 'not on the map yet',
+      ]
+        .filter(Boolean)
+        .join(' · ')
       return `<div class="agent-dec${d.blocking ? ' blocking' : ''}">
         <div class="ad-title">${d.blocking ? '<span class="ad-q">question for you</span> ' : ''}${esc(d.rule)}</div>
         ${d.reason ? `<div class="ad-why">${esc(d.reason)}</div>` : ''}

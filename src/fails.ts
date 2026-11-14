@@ -30,6 +30,12 @@ export type FailReport = {
 /** The first guesses of #ms-fail, until data shows which are noisy. */
 export const THRESHOLDS = { capHitShare: 0.1, capHitMinBuilds: 10, streak: 3, falseShare: 0.2, falseMinFails: 5 }
 
+/** A held-out check is named by the step ids it ran (`held-out step 01.1, 01.3`), so each ticket and
+ *  run would be its own row. Every held-out check is one row. */
+export function checkName(name: string): string {
+  return name.startsWith('held-out step') ? 'held-out steps' : name
+}
+
 /** One gate can fail on several things at once: each card a grader failed, each review area
  *  and severity. Each is its own key, so the report counts what failed, not only where. */
 export function gateKeys(g: GateDetail): string[] {
@@ -37,13 +43,15 @@ export function gateKeys(g: GateDetail): string[] {
     case 'check':
     case 'merge':
     case 'step':
-      return [`${g.gate}: ${g.name}`]
+      return [`${g.gate}: ${checkName(g.name)}`]
     case 'grader':
       return g.cards.length ? [...new Set(g.cards.map((c) => `grader: #${c}`))] : ['grader']
     case 'review':
       return g.findings.length ? [...new Set(g.findings.map((f) => `review: ${f.area} ${f.severity}`))] : ['review']
     case 'looping':
+    case 'timeout':
     case 'silence':
+    case 'offline':
     case 'died':
       return [g.gate]
   }
@@ -73,7 +81,7 @@ export function failReport(records: FailInput[]): FailReport {
     }
     for (const r of list) {
       // #ms-fail-cause: a flaky check does not fail its pass, green or red, but it is counted.
-      for (const cmd of r.flakyChecks ?? []) fails.push({ ticket: r.ticket, loopRun, pass: r.pass, at: r.at, keys: [`check: ${cmd}`], cause: 'flaky-check' })
+      for (const cmd of r.flakyChecks ?? []) fails.push({ ticket: r.ticket, loopRun, pass: r.pass, at: r.at, keys: [`check: ${checkName(cmd)}`], cause: 'flaky-check' })
       if (r.green) continue
       const next = list.find((n) => n.pass === r.pass + 1)
       const keys = r.gate ? gateKeys(r.gate) : [r.failure ?? 'unknown']
@@ -107,7 +115,10 @@ export function failReport(records: FailInput[]): FailReport {
   for (const key of rows.keys()) {
     let run = 0
     let best = 0
-    for (const s of keysOf) best = Math.max(best, (run = s.has(key) ? run + 1 : 0))
+    for (const s of keysOf) {
+      run = s.has(key) ? run + 1 : 0
+      best = Math.max(best, run)
+    }
     if (best >= THRESHOLDS.streak) signals.push(`"${key}" failed ${best} builds in a row: make it a check or a rubric line`)
   }
   // A false finding is a judge's fault, so the share is per judge: the grader, each review area.

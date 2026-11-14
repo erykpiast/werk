@@ -2,7 +2,17 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentEnv, AGENTS_DIR, BIN_DIR, INSTRUCTIONS_PATH, instructionArgs, modelArgs, parseAgent, shippedAgents, systemPrompt } from './instructions.ts'
+import {
+  agentEnv,
+  AGENTS_DIR,
+  BIN_DIR,
+  INSTRUCTIONS_PATH,
+  instructionArgs,
+  modelArgs,
+  parseAgent,
+  shippedAgents,
+  systemPrompt,
+} from './instructions.ts'
 
 const project = () => mkdtempSync(join(tmpdir(), 'werk-instr-'))
 
@@ -31,6 +41,18 @@ describe('agent instructions', () => {
     expect(env.BROWSER).toBe(join(BIN_DIR, 'open'))
     for (const name of ['open', 'xdg-open']) expect(statSync(join(BIN_DIR, name)).mode & 0o111).toBeGreaterThan(0)
     expect(readFileSync(join(BIN_DIR, 'open'), 'utf8')).toContain('-g -j -n')
+  })
+
+  test('an agent gets a session tag only from its caller, never one the process inherited (#agents-cli-args)', () => {
+    const was = process.env.WERK_SESSION
+    try {
+      process.env.WERK_SESSION = 'inherited'
+      expect(agentEnv('chat').WERK_SESSION).toBeUndefined()
+      expect(agentEnv('card-reviewer', { WERK_SESSION: 'card-review:r1:abc' }).WERK_SESSION).toBe('card-review:r1:abc')
+    } finally {
+      if (was === undefined) delete process.env.WERK_SESSION
+      else process.env.WERK_SESSION = was
+    }
   })
 
   test('an agent gets the board only together with a log', () => {
@@ -125,7 +147,8 @@ describe('a subagent file', () => {
 
 describe('the model of each pipeline role (#st-model-per-role)', () => {
   test('the planners and the grader run on Opus', () => {
-    for (const role of ['spec-writer', 'ticket-writer', 'grader'] as const) expect(modelArgs(role)).toEqual(['--model', 'claude-opus-5-5'])
+    for (const role of ['spec-writer', 'ticket-writer', 'grader', 'card-reviewer'] as const)
+      expect(modelArgs(role)).toEqual(['--model', 'claude-opus-5-5'])
   })
 
   test('the builder runs on Sonnet with an Opus advisor', () => {
@@ -133,7 +156,8 @@ describe('the model of each pipeline role (#st-model-per-role)', () => {
   })
 
   test('the reviewers, the binder, the step author and the classifiers run on Sonnet', () => {
-    for (const role of ['reviewer-security', 'binder', 'step-author', 'ask-classifier', 'progress-classifier'] as const) expect(modelArgs(role)).toEqual(['--model', 'claude-sonnet-5-5'])
+    for (const role of ['reviewer-security', 'binder', 'step-author', 'ask-classifier', 'progress-classifier'] as const)
+      expect(modelArgs(role)).toEqual(['--model', 'claude-sonnet-5-5'])
   })
 
   test('a role outside the pipeline keeps the Claude Code default', () => {

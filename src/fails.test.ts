@@ -24,6 +24,9 @@ describe('gateKeys', () => {
     expect(gateKeys({ gate: 'step', name: 'grader' })).toEqual(['step: grader'])
     expect(gateKeys({ gate: 'merge', name: 'make test' })).toEqual(['merge: make test'])
     expect(gateKeys({ gate: 'silence' })).toEqual(['silence'])
+    expect(gateKeys({ gate: 'timeout' })).toEqual(['timeout'])
+    expect(gateKeys({ gate: 'check', name: 'held-out step 01.1, 01.3' })).toEqual(['check: held-out steps'])
+    expect(gateKeys({ gate: 'check', name: 'held-out step 07.2' })).toEqual(['check: held-out steps'])
   })
 })
 

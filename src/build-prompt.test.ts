@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { asksCause, buildPrompt, gateOf, parseCause, rejectedOf, renderFailure, storyLines } from './build-prompt.ts'
+import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, renderFailure, storyLines } from './build-prompt.ts'
 import type { Failure } from './build-prompt.ts'
+import type { BoardEvent, BoardEventMap } from './board.ts'
 import { fold } from './fold.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Event } from './types.ts'
@@ -97,6 +98,23 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
     expect(p).toContain('followed build-B1 --cards <card-id>,<card-id>')
   })
 
+  test('the builder learns that a decision with one option needs its own statement that no other was weighed (#build-decision-card-builder-decision-only-one)', () => {
+    for (const p of [brief({ ticketId: 'r1/01' }), brief({ decision: 'the grader failed the same area twice', ticketId: 'r1/01' })]) {
+      expect(p).toContain('[--unchallenged "<why no other option was weighed>"]')
+      expect(p).toContain('a call with one option and no --unchallenged is refused')
+    }
+  })
+
+  test('the builder records only a choice a person can judge, with the condition to review it (#build-decision-scope, #build-decision-card)', () => {
+    for (const p of [brief({ ticketId: 'r1/01' }), brief({ decision: 'the grader failed twice', ticketId: 'r1/01' })]) {
+      expect(p).toContain('A name, a path, an address, a port, a message format, a tool setting, or the inside of one module is not a decision')
+      expect(p).toContain('could a person who reads only the rule prefer another answer for a reason of their own? If not, it is not a decision — pick it and let the code hold it.')
+      expect(p).toContain('--review "<the condition under which the choice should be reviewed>"')
+      expect(p).toContain(`--basis "<that card's id> — <what the choice takes from it>"`)
+      expect(p).toContain('For each of those other cards, add one --basis line that says what the choice takes from it.')
+    }
+  })
+
   test('the decisions of the run so far reach the brief (#build-agent-decisions)', () => {
     expect(brief({ decisions: '## Decisions made during this run\n\n- r1/01 d1: Lists are sorted by name.' })).toContain('- r1/01 d1: Lists are sorted by name.')
   })
@@ -120,6 +138,7 @@ describe('renderFailure', () => {
   test('each kind of failure says what the next pass must know', () => {
     const cases: Array<[Failure, string[]]> = [
       [{ kind: 'silence', detail: 'no event for 400ms' }, ['cancelled by the overseer: no event for 400ms', 'not evidence that the ticket cannot be built']],
+      [{ kind: 'timeout', detail: 'killed after 800ms wall-clock cap' }, ['ran out of time: killed after 800ms wall-clock cap', 'the checks did not run']],
       [{ kind: 'check', cmd: 'make test', code: 2, tail: 'boom' }, ['Command: `make test` (exit 2)', '```\nboom\n```']],
       [
         { kind: 'grade', lines: [{ card: 'criterion-1', score: 2, gap: 'no test' }, { card: 'kid', score: 2, gap: 'no file' }, { card: 'base', score: 1, gap: 'nothing' }] },
@@ -194,11 +213,14 @@ describe('buildPrompt', () => {
     expect(p).toContain('- for #kid: Bare\n')
   })
 
-  test('the last failure goes at the end, then the ask for its cause', () => {
-    const p = brief({ lastFailure: { kind: 'check', cmd: 'make test', code: 2, tail: 'boom' } })
+  test('the last failure goes at the end, then the ask to record its cause with the cause subverb (#build-dispute-builder-names-cause-last)', () => {
+    const p = brief({ lastFailure: { kind: 'check', cmd: 'make test', code: 2, tail: 'boom' }, ticketId: 'r1/01' })
     expect(p).toContain('```\nboom\n```\n\n## Cause of the last failure')
-    expect(p).toContain('CAUSE OF THE LAST FAILURE: <cause> — <one sentence why>')
-    expect(p.trimEnd().endsWith('the code was right, and you fixed the test')).toBe(true)
+    expect(p).toContain('werk ticket cause r1/01 <cause> --reason "<one sentence why>"')
+    expect(p).toContain('Add --question "<the question no card answers>"')
+    expect(p).toContain('Add --lines <id>,<id>')
+    expect(p).not.toContain('CAUSE OF THE LAST FAILURE')
+    expect(p.trimEnd().endsWith('The record never makes a pass free. When no cause fits, record nothing.')).toBe(true)
   })
 
   test('only a check or a merge failure offers a wrong test as a cause', () => {
@@ -229,26 +251,38 @@ describe('gateOf (#ms-fail)', () => {
       [{ kind: 'review', findings: [{ area: 'tests', severity: 'HIGH', impact: 'i' }] }, { gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }] }],
       [{ kind: 'step', step: 'review-tests', detail: 'd' }, { gate: 'step', name: 'review-tests' }],
       [{ kind: 'looping', reason: 'r' }, { gate: 'looping' }],
+      [{ kind: 'timeout', detail: 'd' }, { gate: 'timeout' }],
       [{ kind: 'silence', detail: 'd' }, { gate: 'silence' }],
     ]
     for (const [f, g] of cases) expect(gateOf(f)).toEqual(g)
   })
 })
 
-describe('parseCause (#ms-fail-cause)', () => {
-  test('reads the cause and its reason from the last cause line, in any case', () => {
-    const text = 'Fixed it.\nCAUSE OF THE LAST FAILURE: builder-error — wrong field\nmore\nCause of the last failure: spec-gap: the ticket did not say which order'
-    expect(parseCause(text)).toEqual({ cause: 'spec-gap', why: 'the ticket did not say which order' })
+describe('causeNamed (#build-dispute-builder-names-cause-last)', () => {
+  const cause = (seq: number, payload: BoardEventMap['ticket.cause']) => ({ seq, at: 't', actor: 'agent', type: 'ticket.cause', payload }) as BoardEvent
+  const moved = { seq: 4, at: 't', actor: 'agent', type: 'ticket.moved', payload: { id: 'r/01', to: 'ready' } } as BoardEvent
+
+  test('reads the last cause the pass recorded for its ticket after the pass started', () => {
+    const events = [
+      cause(1, { id: 'r/01', cause: 'builder-error', reason: 'from an earlier pass' }),
+      cause(3, { id: 'r/01', cause: 'builder-error', reason: 'wrong field' }),
+      moved,
+      cause(5, { id: 'r/01', cause: 'false-finding', reason: 'the card says nothing on order', lines: ['kid'] }),
+      cause(6, { id: 'r/02', cause: 'test-wrong', reason: 'another ticket' }),
+    ]
+    expect(causeNamed(events, 'r/01', 2)).toEqual({ cause: 'false-finding', why: 'the card says nothing on order', lines: ['kid'] })
   })
 
-  test('a wrong test is a cause the next pass names', () => {
-    expect(parseCause('CAUSE OF THE LAST FAILURE: test-wrong — it asserted the old order')).toEqual({ cause: 'test-wrong', why: 'it asserted the old order' })
+  test("a spec gap's why leads with the question no card answers", () => {
+    expect(causeNamed([cause(2, { id: 'r/01', cause: 'spec-gap', reason: 'no card says it', question: 'Where does the list live?' })], 'r/01', 1)).toEqual({
+      cause: 'spec-gap',
+      why: 'Where does the list live? — no card says it',
+    })
   })
 
-  test('no line, an unknown cause, or no text gives nothing', () => {
-    expect(parseCause('done')).toBeUndefined()
-    expect(parseCause('CAUSE OF THE LAST FAILURE: weather — rain')).toBeUndefined()
-    expect(parseCause(undefined)).toBeUndefined()
+  test('no cause recorded during the pass, or a line of the answer text, gives nothing', () => {
+    expect(causeNamed([cause(1, { id: 'r/01', cause: 'builder-error', reason: 'old' }), moved], 'r/01', 1)).toBeUndefined()
+    expect(causeNamed([], 'r/01', 0)).toBeUndefined()
   })
 
   test('only a gate that judged the code asks for a cause', () => {

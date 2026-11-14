@@ -17,10 +17,7 @@ export type Reopen = { reason: ReopenReason; why?: string; at: string }
 
 /** A change to a card's body, proposed as blocks instead of a flat replacement.
  *  See #al-diff-cli and web/diff.js, which computes and renders these. */
-export type BodyOp =
-  | { tag: 'elaborated'; old: string; new: string }
-  | { tag: 'new'; new: string }
-  | { tag: 'removed'; old: string }
+export type BodyOp = { tag: 'elaborated'; old: string; new: string } | { tag: 'new'; new: string } | { tag: 'removed'; old: string }
 
 /** A change awaiting `werk accept`/`werk discard`. Cleared by either. */
 export type Pending = {
@@ -32,7 +29,7 @@ export type Pending = {
   remove?: boolean
   reparent?: boolean
   /** Who decides and the waivers a proposal sets. On a decided card the ✓ is an amend — #werk-contract-amend-who. */
-  facts?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noAlternative'>>
+  facts?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noBasisWhy' | 'noAlternative' | 'noAlternativeWhy'>>
 }
 
 /** What a kill criterion is made of — #kill-shape. */
@@ -79,8 +76,12 @@ export type GraphNode = {
   who?: Who
   /** decided with no depends_on edge, on record as intentional (a root card, a source). */
   noBasis?: boolean
+  /** The written reason for noBasis (#map-contract). Older logs carry the waiver alone. */
+  noBasisWhy?: string
   /** decided, who: you, with no alternative_to option, on record as intentional. */
   noAlternative?: boolean
+  /** The written reason for noAlternative: why no option was weighed (#map-contract). */
+  noAlternativeWhy?: string
   /** Kill criteria, in the order recorded. Missing means none are on record — #kill. */
   kill?: KillCriterion[]
   /** A proposed change not yet accepted or discarded. Derived, never stored directly —
@@ -152,6 +153,9 @@ export type Event = {
   actor: 'you' | 'agent'
   type: EventType
   payload: any
+  /** The session tag of the pipeline agent whose command appended the event (#agents-cli-args).
+   *  An event of a person in the map has none, and neither does an event from before the tag. */
+  session?: string
 }
 
 export type Note = { seq: number; at: string; node: string; from: 'you' | 'agent'; text: string }

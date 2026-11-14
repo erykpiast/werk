@@ -23,13 +23,30 @@ export type BoxFail = { gate: string; why: string; cause?: { cause: string; why:
 type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 export type BoxDetail =
-  | { kind: 'impl'; result?: string; costUsd?: number; tokens?: Tokens; turns?: number; responses?: number; subagents?: number; error?: string; commit?: string; decision?: string; causeOfLast?: { cause: string; why: string }; transcript?: string }
+  | {
+      kind: 'impl'
+      result?: string
+      costUsd?: number
+      tokens?: Tokens
+      turns?: number
+      responses?: number
+      subagents?: number
+      error?: string
+      commit?: string
+      decision?: string
+      causeOfLast?: { cause: string; why: string }
+      transcript?: string
+    }
   | { kind: 'check'; cmd: string; code?: number; outputFile?: string; flaky?: boolean; infra?: string; rerun?: boolean }
   | { kind: 'grader'; gate: number; lines: GradeRow[] | null; error?: string; costUsd?: number }
   | { kind: 'review'; area: string; findings: FindingRow[] | null; error?: string; costUsd?: number }
+  | { kind: 'heldout'; steps: OwnStepRow[] }
+
+/** One held-out step of the ticket as its run recorded it: `out` says why it left the gate. */
+export type OwnStepRow = { id: string; result: string; proven?: boolean; out?: string }
 
 export type GradeRow = { card: string; score: number; gap: string; person?: boolean; regression?: boolean; missing?: boolean }
-export type FindingRow = { severity: string; file?: string; line?: number; impact: string; fix?: string }
+export type FindingRow = { severity: string; file?: string; line?: number; impact: string; fix?: string; area?: string }
 
 export type Box = {
   key: string
@@ -61,7 +78,7 @@ export type PassView = {
   short?: string
   fail?: BoxFail
   /** Set on a red pass that does not count against the retry cap, and why (#build-retry-cap). */
-  uncounted?: 'spec-gap' | 'conflict' | 'infra'
+  uncounted?: 'spec-gap' | 'conflict' | 'infra' | 'offline'
   /** Facts of the pass record that no box carries. */
   notes: string[]
   boxes: Box[]
@@ -109,7 +126,11 @@ function checkBox(cmd: string, evs: StepEvent[], orphan: boolean): Built {
   const flaky = !!last && last.result === 'ok' && ends.length > 1 && ends.slice(0, -1).some((e) => e.end?.result === 'red')
   const wall = ends.reduce((sum, e) => sum + (e.end?.ms ?? 0), 0)
   if (open) {
-    if (orphan) return { box: { ...base, state: 'idle', note: 'The log has no end for this check.', detail: { kind: 'check', cmd } }, iv: iv && { ...iv, e: iv.s } }
+    if (orphan)
+      return {
+        box: { ...base, state: 'idle', note: 'The log has no end for this check.', detail: { kind: 'check', cmd } },
+        iv: iv && { ...iv, e: iv.s },
+      }
     return { box: { ...base, state: 'run', startedAt: evs.findLast((e) => e.start)?.start, detail: { kind: 'check', cmd } }, iv }
   }
   if (!last) return { box: { ...base, state: 'idle', detail: { kind: 'check', cmd } } }
@@ -143,7 +164,11 @@ const lowLines = (grade: GradeRow[]) => grade.filter((l) => l.score < GRADE_PASS
 function graderWhy(lines: GradeRow[]): string {
   const low = lowLines(lines)
   if (!low.length) return 'The grader failed the row.'
-  return low.map((l) => (l.missing ? `${l.card} had no line in the grader's reply` : `${l.card} scored ${l.score} of 5, under the gate of ${GRADE_PASS}`)).join('; ')
+  return low
+    .map((l) =>
+      l.missing ? `${l.card} had no line in the grader's reply` : `${l.card} scored ${l.score} of 5, under the gate of ${GRADE_PASS}`,
+    )
+    .join('; ')
 }
 
 type Rec = { [k: string]: unknown } | undefined
@@ -152,9 +177,20 @@ type GateRec = { gate: string; name?: string; cards?: string[]; findings?: { are
 const asGrade = (v: unknown): GradeRow[] | null | undefined => (Array.isArray(v) ? (v as GradeRow[]) : v === null ? null : undefined)
 
 /** A pass before its columns are known: they need the other passes of the ticket. */
-type Draft = { view: PassView; times: Map<string, Interval>; failures: { box: Box; why: string; short: string }[]; next?: Cause; freed?: number }
+type Draft = {
+  view: PassView
+  times: Map<string, Interval>
+  failures: { box: Box; why: string; short: string }[]
+  next?: Cause
+  freed?: number
+}
 
-function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], opts: { orphan: boolean; next?: Cause }): Draft {
+function draftPass(
+  n: number,
+  evs: PipelineEvent[],
+  planned: readonly string[],
+  opts: { orphan: boolean; next?: Cause; perArea?: boolean },
+): Draft {
   const steps = new Map<string, StepEvent[]>()
   const add = (k: string, e: StepEvent) => steps.set(k, [...(steps.get(k) ?? []), e])
   let passEnd: BuildStepEnded | undefined
@@ -171,7 +207,7 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
     add(key, e.type === 'step.started' ? { at: e.at, seq: e.seq, start: e.at } : { at: e.at, seq: e.seq, end: p })
   }
   const rec: Rec = passEnd?.pass_end
-  const gates: GateRec[] = rec?.gate ? [rec.gate as GateRec, ...(((rec.alsoFailed as GateRec[]) ?? []))] : []
+  const gates: GateRec[] = rec?.gate ? [rec.gate as GateRec, ...((rec.alsoFailed as GateRec[]) ?? [])] : []
   const grade = asGrade(rec?.grade)
   const review = (rec?.review as (FindingRow & { area: string })[] | undefined) ?? undefined
   const reviewErrors = (rec?.reviewErrors as { area: string; error: string }[] | undefined) ?? []
@@ -242,8 +278,41 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
     iv: gs.iv,
   })
 
-  // The reviewers: one session per area.
-  for (const area of REVIEW_AREAS) {
+  // The review. A build now runs one review session for every area, after the grader (#build-ticket).
+  // Older builds ran one session per area, side by side: `opts.perArea` says this one did.
+  if (!opts.perArea) {
+    const rs = sessionState(steps.get(`session:review-${n}`) ?? [], opts.orphan)
+    const blocked = gates.some((g) => g.gate === 'review' && g.findings?.some((f) => f.area !== 'visual'))
+    let state: BoxState = rs.state
+    let note: string | undefined
+    if (rs.end && passEnd?.pass_end) state = blocked || review === null || rs.state === 'fail' ? 'fail' : 'pass'
+    else if (rs.end) {
+      state = rs.state === 'pass' ? 'wait' : 'fail'
+      if (state === 'wait') note = 'The session ended. The findings are written when the row ends.'
+    }
+    put({
+      box: {
+        key: 'review:review',
+        kind: 'review',
+        label: 'Review',
+        state,
+        ms: rs.end?.ms,
+        startedAt: rs.state === 'run' ? rs.startedAt : undefined,
+        ...(note ? { note } : {}),
+        detail: {
+          kind: 'review',
+          area: 'review',
+          findings: review ?? null,
+          error: rs.end?.error,
+          costUsd: rs.end?.costUsd,
+        },
+      },
+      iv: rs.iv,
+    })
+  }
+
+  // The reviewers of an older build: one session per area.
+  for (const area of opts.perArea ? REVIEW_AREAS : []) {
     const rs = sessionState(steps.get(`session:review-${area.key}-${n}`) ?? [], opts.orphan)
     const blocked = gates.some((g) => g.gate === 'review' && g.findings?.some((f) => f.area === area.key))
     const broken = reviewErrors.find((e) => e.area === area.key)
@@ -275,6 +344,50 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
     })
   }
 
+  // The visual judge, after the review. A pass with no changed screen runs none, and shows none.
+  const vs = sessionState(steps.get(`session:visual-${n}`) ?? [], opts.orphan)
+  const visual = rec?.visual as FindingRow[] | null | undefined
+  if (vs.state !== 'idle' || visual !== undefined) {
+    const blocked = gates.some((g) => g.gate === 'review' && g.findings?.some((f) => f.area === 'visual'))
+    let state: BoxState = vs.state
+    if (vs.end && passEnd?.pass_end) state = blocked || visual === null || vs.state === 'fail' ? 'fail' : 'pass'
+    else if (vs.end) state = vs.state === 'pass' ? 'wait' : 'fail'
+    put({
+      box: {
+        key: 'review:visual',
+        kind: 'review',
+        label: 'Visual',
+        state,
+        ms: vs.end?.ms,
+        startedAt: vs.state === 'run' ? vs.startedAt : undefined,
+        detail: {
+          kind: 'review',
+          area: 'visual',
+          findings: visual ? visual.map(({ area: _a, ...f }: FindingRow & { area?: string }) => f) : null,
+          error: vs.end?.error,
+          costUsd: vs.end?.costUsd,
+        },
+      },
+      iv: vs.iv,
+    })
+  }
+
+  // The ticket's own held-out steps, which run on a candidate after its review. A pass whose
+  // earlier gates were red ran none, and shows none.
+  const own = (Array.isArray(rec?.ownSteps) ? rec.ownSteps : []) as OwnStepRow[]
+  if (own.length) {
+    const red = own.filter((s) => s.result === 'fail').length
+    put({
+      box: {
+        key: 'heldout',
+        kind: 'heldout',
+        label: 'Held-out',
+        state: red ? 'fail' : 'pass',
+        detail: { kind: 'heldout', steps: own },
+      },
+    })
+  }
+
   // What failed the pass, and the box that carries it (#ms-fail).
   const green = passEnd?.pass_end ? passEnd.pass_end.green === true : null
   const failures: Draft['failures'] = []
@@ -282,38 +395,68 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
     const hit = (box: Box | undefined, why: string, short: string) => failures.push({ box: box ?? implBox, why, short })
     for (const g of gates) {
       if (g.gate === 'check') {
-        const box = boxes.find((b) => b.key === `check:${g.name}`)
+        // A red held-out step is a check gate whose name lists the steps; its box is the held-out box.
+        const box = g.name?.startsWith('held-out step')
+          ? boxes.find((b) => b.key === 'heldout')
+          : boxes.find((b) => b.key === `check:${g.name}`)
         const code = box?.detail?.kind === 'check' ? box.detail.code : undefined
         hit(box, `${g.name} failed${code !== undefined ? ` with exit code ${code}` : ''}`, `${checkLabel(g.name ?? 'check')} red`)
       } else if (g.gate === 'grader') {
         const lines = grade ?? []
         const low = lowLines(lines)
         const cards = low.length ? low.map((l) => `#${l.card}`) : (g.cards ?? []).map((c) => `#${c}`)
-        hit(boxes.find((b) => b.key === 'grader'), low.length ? graderWhy(lines) : `The grader failed these cards: ${cards.join(', ')}`, `grader gap on ${cards.join(', ') || 'a card'}`)
+        hit(
+          boxes.find((b) => b.key === 'grader'),
+          low.length ? graderWhy(lines) : `The grader failed these cards: ${cards.join(', ')}`,
+          `grader gap on ${cards.join(', ') || 'a card'}`,
+        )
       } else if (g.gate === 'review') {
         for (const area of new Set((g.findings ?? []).map((f) => f.area))) {
           const count = (g.findings ?? []).filter((f) => f.area === area).length
-          hit(boxes.find((b) => b.key === `review:${area}`), `${count} blocking finding${count === 1 ? '' : 's'} in ${area}`, `review blocked on ${area}`)
+          hit(
+            // The one review of a build names its finding's area, and shows it in one box.
+            boxes.find((b) => b.key === `review:${area}`) ?? (area === 'visual' ? undefined : boxes.find((b) => b.key === 'review:review')),
+            `${count} blocking finding${count === 1 ? '' : 's'} in ${area}`,
+            `review blocked on ${area}`,
+          )
         }
       } else if (g.gate === 'step') {
         // A broken grader or reviewer: its box is red already, with the step's reason.
-        const box = g.name === 'grader' ? boxes.find((b) => b.key === 'grader') : boxes.find((b) => b.kind === 'review' && g.name?.startsWith('review'))
+        const box =
+          g.name === 'grader'
+            ? boxes.find((b) => b.key === 'grader')
+            : boxes.find((b) => b.kind === 'review' && g.name?.startsWith('review'))
         hit(box, `The step ${g.name} failed`, `${g.name} failed`)
       } else {
         // merge clash, looping, silence, died: the pass stopped before or inside the builder.
-        const why = g.gate === 'merge' ? `${g.name ?? 'The merge of the main line'} clashed with the ticket's branch` : g.gate === 'looping' ? 'The overseer stopped a looping session' : g.gate === 'silence' ? 'The session went silent and was cancelled' : 'The build process died'
+        const why =
+          g.gate === 'merge'
+            ? `${g.name ?? 'The merge of the main line'} clashed with the ticket's branch`
+            : g.gate === 'looping'
+              ? 'The overseer stopped a looping session'
+              : g.gate === 'silence'
+                ? 'The session went silent and was cancelled'
+                : g.gate === 'offline'
+                  ? 'The connection to the model provider was down'
+                  : g.gate === 'timeout'
+                    ? 'The session reached its wall-clock cap'
+                    : 'The build process died'
         hit(implBox, why, g.gate === 'merge' ? 'merge clash with the main line' : `builder ${g.gate}`)
       }
     }
   }
   const notes: string[] = []
-  if (rec?.flakyChecks && (rec.flakyChecks as string[]).length) notes.push(`Flaky: ${(rec.flakyChecks as string[]).join(', ')} was red, then green on the rerun.`)
+  if (rec?.flakyChecks && (rec.flakyChecks as string[]).length)
+    notes.push(`Flaky: ${(rec.flakyChecks as string[]).join(', ')} was red, then green on the rerun.`)
   if (rec?.infra) notes.push(`Check infrastructure: ${rec.infra}`)
   if (rec?.uncounted === 'infra') notes.push('This row failed because a check could not judge the code. It does not count against the cap.')
+  if (rec?.uncounted === 'offline')
+    notes.push('This row ended on a lost connection to the model provider. It does not count against the cap.')
   if (rec?.uncounted === 'conflict') notes.push('This row failed on a clash with the main line. It does not count against the cap.')
   if (rec?.free) notes.push('This row ended on a spec gap and does not count against the cap.')
   if (rec?.freed) notes.push(`This row named an earlier row (${rec.freed}) a spec gap; that row does not count against the cap.`)
-  if (rec?.deferred && (rec.deferred as string[]).length) notes.push(`Small gaps deferred to a follow-up: ${(rec.deferred as string[]).map((c) => `#${c}`).join(', ')}.`)
+  if (rec?.deferred && (rec.deferred as string[]).length)
+    notes.push(`Small gaps deferred to a follow-up: ${(rec.deferred as string[]).map((c) => `#${c}`).join(', ')}.`)
   if (rec?.gateOfLast) notes.push('This row started from a red merge.')
   if (rec?.silent) notes.push('The builder session went silent.')
   // #build-failure-record: the class of a red pass, from facts, and whether it was charged.
@@ -321,13 +464,44 @@ function draftPass(n: number, evs: PipelineEvent[], planned: readonly string[], 
   if (fr) notes.push(`Failure record: ${fr.class}, ${fr.charged ? 'counts against the cap' : 'does not count against the cap'}. ${fr.why}`)
   if (rec?.rung === 'fresh') notes.push('This row repeated an earlier row: the same tree and the same failure. The next row is told so.')
   if (rec?.rung === 'stop') notes.push('This row repeated an earlier row a second time, so the build stopped.')
-  if (Array.isArray(rec?.masked) && (rec.masked as string[]).length) notes.push(`Red on the base commit too, so masked: ${(rec.masked as string[]).join(', ')}.`)
-  if (Array.isArray(rec?.waived) && (rec.waived as string[]).length) notes.push(`The arbiter waived the grader's line on ${(rec.waived as string[]).map((c) => `#${c}`).join(', ')}.`)
-  const costUsd = evs.reduce((sum, e) => sum + (e.type === 'step.ended' && (e.payload as Ended).step === 'session' ? ((e.payload as Ended).costUsd ?? 0) : 0), 0)
+  if (Array.isArray(rec?.masked) && (rec.masked as string[]).length)
+    notes.push(`Red on the base commit too, so masked: ${(rec.masked as string[]).join(', ')}.`)
+  if (Array.isArray(rec?.waived) && (rec.waived as string[]).length)
+    notes.push(`The arbiter waived the grader's line on ${(rec.waived as string[]).map((c) => `#${c}`).join(', ')}.`)
+  const costUsd = evs.reduce(
+    (sum, e) => sum + (e.type === 'step.ended' && (e.payload as Ended).step === 'session' ? ((e.payload as Ended).costUsd ?? 0) : 0),
+    0,
+  )
   const noGate = green === false && gates.length === 0 ? { short: `failed: ${rec?.failure ?? 'no gate recorded'}` } : {}
-  const notCharged = fr && !fr.charged ? (fr.class === 'conflict' ? 'conflict' : fr.class === 'person-gap' ? 'spec-gap' : 'infra') : undefined
-  const uncounted = green === false ? ((rec?.uncounted as PassView['uncounted']) ?? notCharged ?? (rec?.free ? 'spec-gap' : undefined)) : undefined
-  return { view: { pass: n, columns: [], startedAt, ms: passEnd?.ms, green, costUsd, commit: rec?.commit as string | undefined, ...noGate, ...(uncounted ? { uncounted } : {}), notes, boxes }, times, failures, next: opts.next, ...(typeof rec?.freed === 'number' ? { freed: rec.freed } : {}) }
+  const notCharged =
+    fr && !fr.charged
+      ? fr.class === 'conflict' || fr.class === 'offline'
+        ? fr.class
+        : fr.class === 'person-gap'
+          ? 'spec-gap'
+          : 'infra'
+      : undefined
+  const uncounted =
+    green === false ? ((rec?.uncounted as PassView['uncounted']) ?? notCharged ?? (rec?.free ? 'spec-gap' : undefined)) : undefined
+  return {
+    view: {
+      pass: n,
+      columns: [],
+      startedAt,
+      ms: passEnd?.ms,
+      green,
+      costUsd,
+      commit: rec?.commit as string | undefined,
+      ...noGate,
+      ...(uncounted ? { uncounted } : {}),
+      notes,
+      boxes,
+    },
+    times,
+    failures,
+    next: opts.next,
+    ...(typeof rec?.freed === 'number' ? { freed: rec.freed } : {}),
+  }
 }
 
 /** Put each pass's boxes in columns, and name the gate of each red box by its column. */
@@ -367,7 +541,11 @@ function finishPasses(drafts: Draft[]): PassView[] {
  * box. `live` says a builder session runs now: with it unset, a step that has a start and no
  * end is not drawn as running.
  */
-export function foldTicketPipeline(id: string, events: PipelineEvent[], opts: { planned?: readonly string[]; live?: boolean } = {}): TicketPipeline {
+export function foldTicketPipeline(
+  id: string,
+  events: PipelineEvent[],
+  opts: { planned?: readonly string[]; live?: boolean } = {},
+): TicketPipeline {
   const planned = opts.planned ?? []
   const byBuild = new Map<string, PipelineEvent[]>()
   for (const e of events) {
@@ -384,18 +562,23 @@ export function foldTicketPipeline(id: string, events: PipelineEvent[], opts: { 
     const endEv = buildEvs.findLast((e) => e.type === 'step.ended')
     const end = endEv?.payload as Ended | undefined
     const running = !end && opts.live === true
-    const numbers = [...new Set(evs.map((e) => (e.payload as { pass?: number }).pass).filter((x): x is number => typeof x === 'number'))].sort((a, b) => a - b)
+    const numbers = [
+      ...new Set(evs.map((e) => (e.payload as { pass?: number }).pass).filter((x): x is number => typeof x === 'number')),
+    ].sort((a, b) => a - b)
     const causes = new Map<number, Cause | undefined>()
     for (const e of evs) {
       const p = e.payload as BuildStepEnded
-      if (e.type === 'step.ended' && p.step === 'pass' && p.pass !== undefined) causes.set(p.pass, p.pass_end?.causeOfLast as Cause | undefined)
+      if (e.type === 'step.ended' && p.step === 'pass' && p.pass !== undefined)
+        causes.set(p.pass, p.pass_end?.causeOfLast as Cause | undefined)
     }
+    // An older build ran one reviewer session for each area: `review-design-3`, not `review-3`.
+    const perArea = evs.some((e) => /^review-[a-z]+-\d+$/.test((e.payload as { name?: string }).name ?? ''))
     const drafts = numbers.map((n) =>
       draftPass(
         n,
         evs.filter((e) => (e.payload as { pass?: number }).pass === n),
         planned,
-        { orphan: !running, next: causes.get(n + 1) },
+        { orphan: !running, next: causes.get(n + 1), perArea },
       ),
     )
     found.push({ build, evs, drafts })
@@ -410,15 +593,20 @@ export function foldTicketPipeline(id: string, events: PipelineEvent[], opts: { 
     })
   }
   // A pass that a later pass of the same build named a spec gap does not count either.
-  for (const f of found) for (const d of f.drafts) if (d.freed) for (const e of f.drafts) if (e.view.pass === d.freed) e.view.uncounted ??= 'spec-gap'
+  for (const f of found)
+    for (const d of f.drafts) if (d.freed) for (const e of f.drafts) if (e.view.pass === d.freed) e.view.uncounted ??= 'spec-gap'
   // One reference layout for the whole ticket, so a step that never ran sits where it sat before.
   const all = finishPasses(found.flatMap((f) => f.drafts))
   const attempts: AttemptView[] = []
   let at = 0
   for (const f of found) {
-    attempts.push({ ...meta.get(f.build)!, n: 0, passes: all.slice(at, (at += f.drafts.length)) })
+    const passes = all.slice(at, at + f.drafts.length)
+    at += f.drafts.length
+    attempts.push({ ...meta.get(f.build)!, n: 0, passes })
   }
   attempts.sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
-  attempts.forEach((a, i) => (a.n = i + 1))
+  attempts.forEach((a, i) => {
+    a.n = i + 1
+  })
   return { id, attempts }
 }

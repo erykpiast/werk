@@ -6,12 +6,16 @@
 import { isCriterion, SCOPE_LINE, UNRECORDED_LINE } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
 import { section } from './ticket.ts'
+import { PORT_FIRST_ENV, PORT_LAST_ENV } from './ports.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
+import type { BoardEvent, BoardEventMap } from './board.ts'
 
 /** Why a pass did not go green. The next pass gets it in its brief. */
 type FailureKind =
   | { kind: 'silence'; detail: string }
+  /** A model session that the connection to the provider cut off (#build-offline). */
+  | { kind: 'offline'; detail: string }
   | { kind: 'check'; cmd: string; code: number; tail: string }
   | { kind: 'grade'; lines: Array<{ card: string; score: number; gap: string; person?: true }> }
   | { kind: 'review'; findings: Array<{ area: string; severity: string; file?: string; line?: number; impact: string; fix?: string }> }
@@ -19,6 +23,9 @@ type FailureKind =
   | { kind: 'step'; step: string; detail: string }
   /** The progress classifier said the pass was looping (#lp-overseer-progress). */
   | { kind: 'looping'; reason: string }
+  /** The builder session reached its wall-clock cap after its last stretch. Its work is
+   *  committed and the checks do not run (#build-overseer-loop). */
+  | { kind: 'timeout'; detail: string }
   /** The build process died mid-pass, and the server started the build again (#st-build-died). */
   | { kind: 'died'; detail: string }
   /** Green alone, red on the main line plus the ticket (#st-build-run). `conflict`: git could
@@ -37,7 +44,7 @@ export type GateDetail =
   | { gate: 'grader'; cards: string[] }
   | { gate: 'review'; findings: Array<{ area: string; severity: string }> }
   | { gate: 'step'; name: string }
-  | { gate: 'looping' | 'silence' | 'died' }
+  | { gate: 'looping' | 'timeout' | 'silence' | 'died' | 'offline' }
 
 export function gateOf(f: Failure): GateDetail {
   switch (f.kind) {
@@ -51,7 +58,9 @@ export function gateOf(f: Failure): GateDetail {
     case 'step':
       return { gate: 'step', name: f.step }
     case 'looping':
+    case 'timeout':
     case 'silence':
+    case 'offline':
     case 'died':
       return { gate: f.kind }
   }
@@ -64,35 +73,41 @@ export const NAMED_CAUSES = ['builder-error', 'spec-gap', 'false-finding', 'test
 export type NamedCause = (typeof NAMED_CAUSES)[number]
 export type Cause = NamedCause | 'flaky-check' | 'check-infra' | 'unknown'
 
-const CAUSE_LINE = 'CAUSE OF THE LAST FAILURE:'
-
-/** The cause the builder named on the last line of its answer that carries one. */
-export function parseCause(text: string | undefined): { cause: NamedCause; why: string } | undefined {
-  const lines = (text ?? '').split('\n').filter((l) => l.toUpperCase().includes(CAUSE_LINE))
-  const line = lines.at(-1)
-  if (!line) return undefined
-  const rest = line.slice(line.toUpperCase().indexOf(CAUSE_LINE) + CAUSE_LINE.length).trim()
-  const cause = NAMED_CAUSES.find((c) => rest.toLowerCase().startsWith(c))
-  if (!cause) return undefined
-  return { cause, why: rest.slice(cause.length).replace(/^[\s—–:-]+/, '').trim() }
+/**
+ * The cause the builder recorded on the board during its pass: the last cause event for the
+ * ticket after board line `since` (#build-dispute-builder-names-cause-last). A spec gap's `why`
+ * leads with its open question; a false finding carries the grader lines it disputes.
+ */
+export function causeNamed(
+  events: BoardEvent[],
+  ticket: string,
+  since: number,
+): { cause: NamedCause; why: string; lines?: string[] } | undefined {
+  const e = events.findLast((x) => x.type === 'ticket.cause' && x.seq > since && (x.payload as { id: string }).id === ticket)
+  if (!e) return undefined
+  const p = e.payload as BoardEventMap['ticket.cause']
+  return { cause: p.cause, why: p.question ? `${p.question} — ${p.reason}` : p.reason, ...(p.lines?.length ? { lines: p.lines } : {}) }
 }
 
 /** Only a gate that judged the code has a cause to name. A stall, a loop, or a broken grader
  *  says nothing about the code. */
 export const asksCause = (f: Failure): boolean => f.kind === 'check' || f.kind === 'grade' || f.kind === 'review' || f.kind === 'merge'
 
-function causeAsk(f: Failure): string {
+// #build-dispute-builder-names-cause-last: the builder records the cause with a board
+// operation, not a line of its answer, so the loop parses no text.
+function causeAsk(f: Failure, cli: string, ticketId: string): string {
   return `## Cause of the last failure
 
-When your work is done, end your final answer with one line in this form:
+When your work is done, record the cause of the last failure on the board, with one command:
 
-    ${CAUSE_LINE} <cause> — <one sentence why>
+    ${cli} ticket cause ${ticketId} <cause> --reason "<one sentence why>"
 
 <cause> is one of:
 - builder-error: an earlier pass got the code wrong, and the ticket and cards were clear enough to get it right
-- spec-gap: the ticket or the cards were wrong, silent, or ambiguous on the point that failed
-- false-finding: the failure named something that is not wrong; you changed nothing for it
-${f.kind === 'check' || f.kind === 'merge' ? '- test-wrong: the test asserts old or wrong behaviour, the code was right, and you fixed the test\n' : ''}${f.kind === 'merge' ? '- conflict: the ticket clashes with work that merged after it was built\n' : ''}`
+- spec-gap: the ticket or the cards were wrong, silent, or ambiguous on the point that failed. Add --question "<the question no card answers>"
+- false-finding: the failure named something that is not wrong; you changed nothing for it. Add --lines <id>,<id>: the findings you dispute, each grader line by its card id
+${f.kind === 'check' || f.kind === 'merge' ? '- test-wrong: the test asserts old or wrong behaviour, the code was right, and you fixed the test\n' : ''}${f.kind === 'merge' ? '- conflict: the ticket clashes with work that merged after it was built\n' : ''}
+The record never makes a pass free. When no cause fits, record nothing.`
 }
 
 /** The spec lines of the stories a ticket delivers (#st-ticket-stories). */
@@ -124,6 +139,8 @@ export function renderFailure(f: Failure | undefined): string {
 
 function renderOne(f: FailureKind): string {
   switch (f.kind) {
+    case 'offline':
+      return `The last pass was cut off by a lost connection to the model provider: ${f.detail}. That is not evidence that the ticket cannot be built. Its file changes were committed as they stood. Read the repository and carry on.`
     case 'silence':
       return `The last pass was cancelled by the overseer: ${f.detail}. A stall like that is not evidence that the ticket cannot be built. Its file changes were committed as they stood. Read the repository and carry on.`
     case 'check':
@@ -135,9 +152,11 @@ function renderOne(f: FailureKind): string {
     case 'review':
       return `The quality review found blocking issues:\n\n${f.findings
         .map((x) => `- ${x.severity} (${x.area}) ${x.file ?? ''}${x.line ? `:${x.line}` : ''} — ${x.impact}${x.fix ? ` Fix: ${x.fix}` : ''}`)
-        .join('\n')}`
+        .join('\n')}${f.findings.some((x) => x.area === 'visual') ? '\n\nA visual finding names the screenshot the visual judge looked at. Open it with the Read tool to see what it saw. Your checks take new screenshots, and the judge looks again.' : ''}`
     case 'looping':
       return `The overseer stopped the last pass because it was looping: ${f.reason} Its file changes were committed as they stood. Do not repeat what it did; try a different approach.`
+    case 'timeout':
+      return `The last pass ran out of time: ${f.detail}. Its file changes were committed as they stood, and the checks did not run. Read what it left, then finish the work in smaller steps.`
     case 'died':
       return `The last pass did not finish: ${f.detail}. Nothing is known to be wrong with its work, but the file changes it did not commit are gone. Read the repository and carry on.`
     case 'merge':
@@ -156,6 +175,18 @@ function renderOne(f: FailureKind): string {
   }
 }
 
+/** #build-decision-scope: what a builder records as a decision, and what it picks and leaves to
+ *  the code. */
+export const DECISION_SCOPE = `Record a decision only for a choice a person can judge from its words: a behaviour that a person or another agent sees, a limit on what the product may do, or a structure that later tickets must follow. A name, a path, an address, a port, a message format, a tool setting, or the inside of one module is not a decision: pick it, and let the code hold it. When unsure, ask: could a person who reads only the rule prefer another answer for a reason of their own? If not, it is not a decision — pick it and let the code hold it.`
+
+/** How a decision names the cards it rests on (#build-decision-card), and the statement a
+ *  one-option decision needs (#build-decision-card-builder-decision-only-one). */
+const BASIS_HINT = `Give --card first the cited card the rule refines, then each other card the choice rests on. For each of those other cards, add one --basis line that says what the choice takes from it. If you weighed no other answer, give only the chosen --option and add --unchallenged "<why no other option was weighed>"; a call with one option and no --unchallenged is refused.`
+
+/** The command that records one decision (#build-decision-card). */
+const decideCommand = (cli: string, ticketId: string, question: string, other: string) =>
+  `    ${cli} decide ${ticketId} --question "${question}" --option "<an answer> — <what it gives>" --option "${other}" --chosen "<the label of the chosen option, the words before its dash>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --review "<the condition under which the choice should be reviewed>" --card <the cited card it refines> [--card <another card it rests on> --basis "<that card's id> — <what the choice takes from it>" ...] [--unchallenged "<why no other option was weighed>"]`
+
 /** #st-build-missing-decision: the guideline and the commands of a decision pass. */
 export function decisionSection(cli: string, ticketId: string, why: string): string {
   return `## This is a decision pass
@@ -165,12 +196,17 @@ The loop made this pass a decision pass because ${why}. A failure that keeps com
 1. Name the question no card answers, in one sentence. Read the failures above and the cited cards again before you write it. Then search the map for its terms (\`${cli} search "<term>"\`), at least twice with different words. If a decided card or a recorded decision answers it, build to that and record nothing.
 2. List the answers you can see: two to four.
 3. Pick one by this guideline, in order: the answer a careful engineer would recommend; the answer that is safest when it turns out wrong; deny by default; the least privilege that makes the ticket work; the smallest interface; no data deleted; the answer easiest to undo. When two answers are equal, pick the one that changes the fewest decided cards. Never stop to ask: no person is here.
-4. Record it. The person reviews it after the run; you never write a card for it.
+4. Record it, if it is a decision. ${DECISION_SCOPE} The person reviews a recorded decision after the run; you never write a card for it.
 
-    ${cli} decide ${ticketId} --question "<the question>" --option "<an answer> — <what it gives>" --option "<a rejected answer> — <why the guideline rejected it>" --chosen "<the chosen answer, as written in its option>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --card <the cited card it refines>
+${decideCommand(cli, ticketId, '<the question>', '<a rejected answer> — <why the guideline rejected it>')}
+
+   --review is the condition under which a person should review the choice: what they would see, try or learn that shows it was wrong. ${BASIS_HINT}
 
 5. Then build the ticket to that rule, all of it, not only the last finding. The grader judges the ticket against the decision you recorded.`
 }
+
+/** #build-tree-ports: other trees run their checks at the same time, each in its own range. */
+export const PORTS_LINE = `Other builds and merges run their checks on this machine at the same time. Every server you or a test start takes its port from the range \`$${PORT_FIRST_ENV}\` to \`$${PORT_LAST_ENV}\` in your environment, and the checks get the same range. Never fix one port in code or in a test.`
 
 export function buildPrompt(p: {
   ticket: ParsedTicket
@@ -218,6 +254,8 @@ ${history}
 
 Do not weaken, skip, or delete a test to make a check pass.
 
+${PORTS_LINE}
+
 ## Ticket: ${t.title}
 
 ### What to build
@@ -261,11 +299,15 @@ This build has a card obligation, \`${p.obligation}\`. Close it before you finis
 
 A. Each time you make a decision that no card gives — not a cited card, not a card your search found, and not a decision listed above — record it at the moment you make it, and build on it. Never stop to ask: no person is here, and the person reviews every recorded decision after the run. Do not add, link or change cards yourself.
 
-Pick the answer by this guideline, in order: the answer a careful engineer would recommend; the one that is safest when it turns out wrong; the easiest to undo; the smallest change; the closest to what the code already does. A list of values, a configuration, or the inside of one helper is not a decision.
+${DECISION_SCOPE}
 
-    ${cli} decide ${p.ticketId ?? '<ticket-id>'} --question "<the question no card answers>" --option "<an answer> — <what it gives>" --option "<another answer> — <why it loses>" --chosen "<the chosen answer, as written in its option>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --card <the cited card it refines>
+Pick the answer by this guideline, in order: the answer a careful engineer would recommend; the one that is safest when it turns out wrong; the easiest to undo; the smallest change; the closest to what the code already does.
 
-B. When every choice in your diff came from a cited card, a card your search found, or a recorded decision, record that, and name those cards.
+${decideCommand(cli, p.ticketId ?? '<ticket-id>', '<the question no card answers>', '<another answer> — <why it loses>')}
+
+Write --chosen exactly as the label of its option, the words before the dash. Give --review the condition under which a person should review the choice: what they would see, try or learn that shows it was wrong. ${BASIS_HINT}
+
+B. When every choice in your diff came from a cited card, a card your search found, or a recorded decision, or is not a decision by the rule above, record that, and name those cards.
 
     ${cli} followed ${p.obligation} --cards <card-id>,<card-id>
 
@@ -273,5 +315,5 @@ WERK_LOG and WERK_BOARD are already set, so the decision or the record lands in 
 ${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}
 ## Last failure
 
-${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure)}` : ''}`
+${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure, cli, p.ticketId ?? '<ticket-id>')}` : ''}`
 }

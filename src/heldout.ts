@@ -27,9 +27,9 @@ import { basename, join, relative } from 'node:path'
 import { appendBoard } from './board.ts'
 import { appendPipeline } from './pipeline.ts'
 import { paths } from './project.ts'
-import { writeTicketFile } from './follow-up.ts'
+import { fileStepFollowUp } from './follow-up.ts'
 import type { Ticket } from './board.ts'
-import { authorPrompt, binderPrompt, BOUND_DIR, changedPaths, BASE_VAR, COMMANDS_FILE, keptAfter, keptDir, KEPT_FILE, parseCommands, parseKept, parseReds, redsFile, reviewPrompt, splitBound, changedSources, contradictionPrompt, diagnosisPrompt, parseDiagnosis, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, SETUP_FILE, sourcesFile, stepsFile, ticketNum } from './heldout-text.ts'
+import { authorPrompt, binderPrompt, BOUND_DIR, changedPaths, BASE_VAR, COMMANDS_FILE, keptAfter, keptAfterRebind, keptDir, KEPT_FILE, parseCommands, parseRebound, REBOUND_FILE, testFiles, type Kept, parseKept, parseReds, redsFile, reviewPrompt, splitBound, changedSources, contradictionPrompt, diagnosisPrompt, parseDiagnosis, followUpText, heldoutDir, holdFile, NO_STEPS, parseContradictions, parseSteps, parseVerdicts, rewritePrompt, SETUP_FILE, sourcesFile, stepsFile, ticketNum } from './heldout-text.ts'
 import { textPrint } from './ticket-watch.ts'
 import type { Diagnosis, Hold, RedStep, Reds, Step, StepVerdict, Unmerged } from './heldout-text.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
@@ -37,7 +37,7 @@ import { runCheck } from './loop.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import type { HeadlessResult, InflightWatch } from './prototype.ts'
 import type { ParsedTicket } from './ticket.ts'
-import type { GraphNode } from './types.ts'
+import type { Graph, GraphNode } from './types.ts'
 
 export {
   authorPrompt,
@@ -376,6 +376,10 @@ export async function runHeldout(
     /** The run's tickets that are not merged yet: the owners the binder may name for a
      *  capability the main line lacks (#st-heldout-unbuilt-capability). */
     unmerged?: Unmerged[]
+    /** #val-heldout-rebind-red: a kept test that fails is not bound again. Set by a run that
+     *  expects red, such as the probe of a test on the base commit. A rebind happens only in a
+     *  ticket's build and in the final run. */
+    noRebind?: boolean
   },
 ): Promise<HeldoutRun> {
   const repo = o.repo ?? cwd
@@ -399,7 +403,7 @@ export async function runHeldout(
     // #val-heldout-bind-new: a step with a bound test for its current text is run without the
     // binder; only the steps with none are bound.
     const keptPath = keptDir(cwd, o.run)
-    const kept = parseKept(existsSync(join(keptPath, KEPT_FILE)) ? readFileSync(join(keptPath, KEPT_FILE), 'utf8') : undefined)
+    let kept = parseKept(existsSync(join(keptPath, KEPT_FILE)) ? readFileSync(join(keptPath, KEPT_FILE), 'utf8') : undefined)
     const { bound: haveTest, fresh } = splitBound(o.steps, kept)
     // The kept setup script goes with the kept tests, even when every step in this run needs the binder.
     if (existsSync(keptPath)) cpSync(keptPath, join(tree, BOUND_DIR), { recursive: true, filter: (p) => basename(p) !== KEPT_FILE })
@@ -425,47 +429,108 @@ export async function runHeldout(
       const byId = new Map(parts.flat().map((v) => [v.id, v]))
       return o.steps.map((s) => byId.get(s.id)!)
     }
-    const freshError = (detail: string) => fresh.map((s): StepVerdict => ({ id: s.id, result: 'binder-error', detail }))
-    if (!fresh.length) return { verdicts: inOrder(await runBound()), costUsd: 0, reused: haveTest.length }
-    mkdirSync(o.sessionDir, { recursive: true })
-    const transcript = join(o.sessionDir, `binder-${o.label}.jsonl`)
-    const out: HeadlessResult = await sessionStep(cwd, { ...o, ticket: o.after ?? `${o.run}/${o.label}`, name: `heldout-binder-${o.label}` }, transcript, () =>
-      runHeadless(tree, binderPrompt(fresh, unmerged), {
-        timeoutMs: binderTimeoutMs(o.timeoutMs, fresh.length),
-        silenceMs: o.silenceMs,
-        signal: o.signal,
-        inflight: o.inflight,
-        tools: BINDER_TOOLS,
-        role: 'binder',
-        logPath: transcript,
-      }),
-    )
-    const costUsd = out.costUsd ?? 0
-    // Keep what the binder wrote, for a person; it never goes into the main line.
+    let costUsd = 0
     let bound: string | undefined
-    if (existsSync(join(tree, BOUND_DIR))) {
-      bound = join(heldoutDir(cwd, o.run), 'bound', o.label)
-      cpSync(join(tree, BOUND_DIR), bound, { recursive: true })
+    /** One binder session over `steps`. What it wrote is kept for a person, and, when its report
+     *  holds, the commands it recorded become the kept tests (`record` decides which). */
+    const bind = async (steps: Step[], label: string, record: (verdicts: StepVerdict[], commands: Record<string, string>) => Kept): Promise<{ verdicts: StepVerdict[]; error?: string }> => {
+      const failAll = (detail: string) => steps.map((s): StepVerdict => ({ id: s.id, result: 'binder-error', detail }))
+      mkdirSync(o.sessionDir, { recursive: true })
+      const transcript = join(o.sessionDir, `binder-${label}.jsonl`)
+      // #val-heldout-base-env: the base path lives in the session's environment, so every shell
+      // command of the binder has it. An export of its own lasts one command, and a copy from
+      // the empty path that follows copies the whole root filesystem.
+      const binderBase = mkdtempSync(join(tmpdir(), 'werk-heldout-base-'))
+      bases.push(binderBase)
+      const out: HeadlessResult = await sessionStep(cwd, { ...o, ticket: o.after ?? `${o.run}/${o.label}`, name: `heldout-binder-${label}` }, transcript, () =>
+        runHeadless(tree, binderPrompt(steps, unmerged), {
+          timeoutMs: binderTimeoutMs(o.timeoutMs, steps.length),
+          silenceMs: o.silenceMs,
+          signal: o.signal,
+          inflight: o.inflight,
+          tools: BINDER_TOOLS,
+          role: 'binder',
+          logPath: transcript,
+          env: { [BASE_VAR]: binderBase },
+          ownTree: true,
+        }),
+      )
+      costUsd += out.costUsd ?? 0
+      // Keep what the binder wrote, for a person; it never goes into the main line.
+      if (existsSync(join(tree, BOUND_DIR))) {
+        bound = join(heldoutDir(cwd, o.run), 'bound', label)
+        cpSync(join(tree, BOUND_DIR), bound, { recursive: true })
+      }
+      if (out.error) return { verdicts: failAll(`the binder session failed: ${out.error}`), error: out.error }
+      // #lp-heldout-binder rule 2: a binder that touched the product has fitted it to the test.
+      // -z: raw paths. Without it git quotes a path with unusual characters, and the quote hides
+      // the test directory prefix.
+      const status = (await runGit(tree, ['status', '--porcelain', '-z', '--untracked-files=all'])).stdout
+      const touched = changedPaths(status).filter((f) => !f.startsWith(`${BOUND_DIR}/`) && f !== 'node_modules' && !f.startsWith('node_modules/'))
+      if (touched.length) return { verdicts: failAll(`the binder changed files outside ${BOUND_DIR}/: ${touched.join(', ')}`) }
+      const verdicts = parseVerdicts(out.result ?? '', steps, unmerged.map((t) => t.id))
+      if (typeof verdicts === 'string') return { verdicts: failAll(verdicts) }
+      // Bind once: what the binder wrote stays, with the command that runs it, for the next merge.
+      const commandsPath = join(tree, BOUND_DIR, COMMANDS_FILE)
+      kept = record(verdicts, parseCommands(existsSync(commandsPath) ? readFileSync(commandsPath, 'utf8') : undefined))
+      mkdirSync(keptPath, { recursive: true })
+      if (existsSync(join(tree, BOUND_DIR))) cpSync(join(tree, BOUND_DIR), keptPath, { recursive: true, filter: (p) => basename(p) !== COMMANDS_FILE })
+      writeFileSync(join(keptPath, KEPT_FILE), JSON.stringify(kept, null, 2))
+      return { verdicts }
     }
-    const done = async (binderVerdicts: StepVerdict[], extra: { error?: string } = {}): Promise<HeldoutRun> => ({ verdicts: inOrder(await runBound(), binderVerdicts), costUsd, reused: haveTest.length, bound, ...extra })
-    // `return await`: the bound tests run inside `done`, and the finally below removes the
-    // worktree they run in.
-    if (out.error) return await done(freshError(`the binder session failed: ${out.error}`), { error: out.error })
-    // #lp-heldout-binder rule 2: a binder that touched the product has fitted it to the test.
-    // -z: raw paths. Without it git quotes a path with unusual characters, and the quote hides
-    // the test directory prefix.
-    const status = (await runGit(tree, ['status', '--porcelain', '-z', '--untracked-files=all'])).stdout
-    const touched = changedPaths(status).filter((f) => !f.startsWith(`${BOUND_DIR}/`) && f !== 'node_modules' && !f.startsWith('node_modules/'))
-    if (touched.length) return await done(freshError(`the binder changed files outside ${BOUND_DIR}/: ${touched.join(', ')}`))
-    const verdicts = parseVerdicts(out.result ?? '', fresh, unmerged.map((t) => t.id))
-    if (typeof verdicts === 'string') return await done(freshError(verdicts))
-    // Bind once: what the binder wrote stays, with the command that runs it, for the next merge.
-    const commandsPath = join(tree, BOUND_DIR, COMMANDS_FILE)
-    const next = keptAfter(kept, fresh, verdicts, parseCommands(existsSync(commandsPath) ? readFileSync(commandsPath, 'utf8') : undefined))
-    mkdirSync(keptPath, { recursive: true })
-    if (existsSync(join(tree, BOUND_DIR))) cpSync(join(tree, BOUND_DIR), keptPath, { recursive: true, filter: (p) => basename(p) !== COMMANDS_FILE })
-    writeFileSync(join(keptPath, KEPT_FILE), JSON.stringify(next, null, 2))
-    return await done(verdicts)
+
+    /** #val-heldout-rebind-red: a kept test that fails gets its step bound once more, from the
+     *  step text alone, before the step counts red. Once per step per run. */
+    const rebindReds = async (keptVerdicts: StepVerdict[]): Promise<StepVerdict[]> => {
+      const reboundPath = join(heldoutDir(cwd, o.run), REBOUND_FILE)
+      const rebound = new Set(parseRebound(existsSync(reboundPath) ? readFileSync(reboundPath, 'utf8') : undefined))
+      const reds = keptVerdicts.filter((v) => v.result === 'fail' && !rebound.has(v.id))
+      if (!reds.length || o.signal?.aborted) return keptVerdicts
+      const steps = o.steps.filter((s) => reds.some((v) => v.id === s.id))
+      // Recorded before the session, so a session that dies still used the step's one rebind.
+      for (const s of steps) rebound.add(s.id)
+      writeFileSync(reboundPath, JSON.stringify([...rebound]))
+      // The binder does not see the old tests: their files leave the tree, unless another kept
+      // test still runs them. Its old commands go too.
+      const others = Object.entries(kept).filter(([id]) => !steps.some((s) => s.id === id)).map(([, k]) => k.run)
+      // Only a pass replaces a kept test, so the old test files in the kept store are put back
+      // for every step that keeps its old command: the binder may have written a failed test
+      // over the same path.
+      const old = new Map<string, { run: string; files: Map<string, Buffer> }>()
+      for (const s of steps) {
+        const files = new Map<string, Buffer>()
+        for (const file of testFiles(kept[s.id].run)) {
+          const p = join(keptPath, file.slice(BOUND_DIR.length + 1))
+          if (existsSync(p)) files.set(p, readFileSync(p))
+        }
+        old.set(s.id, { run: kept[s.id].run, files })
+      }
+      for (const s of steps) {
+        for (const file of testFiles(kept[s.id].run)) if (!others.some((r) => r.includes(file))) rmSync(join(tree, file), { force: true })
+      }
+      rmSync(join(tree, BOUND_DIR, COMMANDS_FILE), { force: true })
+      const second = await bind(steps, `${o.label}-rebind`, (verdicts, commands) => keptAfterRebind(kept, steps, verdicts, commands))
+      for (const s of steps) {
+        const before = old.get(s.id)!
+        if (kept[s.id]?.run !== before.run) continue
+        for (const [p, content] of before.files) writeFileSync(p, content)
+      }
+      return keptVerdicts.map((v) => {
+        const n = second.verdicts.find((x) => x.id === v.id)
+        if (!n) return v
+        if (n.result === 'pass') return { id: v.id, result: 'pass', detail: `the kept test failed, and a new binding of the step passed: ${n.detail}` }
+        if (n.result === 'fail') return { id: v.id, result: 'fail', detail: `The kept test failed:\n${v.detail}\n\nA new binding of the step failed too:\n${n.detail}` }
+        return n
+      })
+    }
+
+    let binderVerdicts: StepVerdict[] = []
+    let error: string | undefined
+    if (fresh.length) ({ verdicts: binderVerdicts, error } = await bind(fresh, o.label, (verdicts, commands) => keptAfter(kept, fresh, verdicts, commands)))
+    // The bound tests run after the binder, in the worktree the finally below removes.
+    const ranBound = await runBound()
+    const keptVerdicts = o.noRebind ? ranBound : await rebindReds(ranBound)
+    return { verdicts: inOrder(keptVerdicts, binderVerdicts), costUsd, reused: haveTest.length, bound, ...(error ? { error } : {}) }
   } finally {
     for (const b of bases) rmSync(b, { recursive: true, force: true })
     const removed = await runGit(repo, ['worktree', 'remove', '--force', tree])
@@ -492,16 +557,13 @@ export function extendFollowUp(
   return o.open.id
 }
 
-/** Write a follow-up ticket file and put it on the board, in ready. Returns its id. */
+/** Write a follow-up ticket file and place it alone, in ready (#build-followup-file). Returns its
+ *  id, or undefined when it failed its own checks and is not filed. */
 export function fileFollowUp(
+  g: Graph,
   cwd: string,
   o: { run: string; of: Ticket; steps: Step[]; cites: string[]; checks: string[]; touches?: string[]; boardPath: string },
-): string {
-  const { id, file } = writeTicketFile(cwd, o.run, followUpText(o))
-  appendBoard(
-    'ticket.planned',
-    { id, run: o.run, file, title: `Follow-up for ${o.of.id}: ${o.steps.map((s) => s.id).join(', ')}`, blockedBy: [], followUpOf: o.of.id, steps: o.steps.map((s) => s.id) },
-    { path: o.boardPath },
-  )
-  return id
+): string | undefined {
+  const title = `Follow-up for ${o.of.id}: ${o.steps.map((s) => s.id).join(', ')}`
+  return fileStepFollowUp(g, cwd, { run: o.run, of: o.of.id, text: followUpText(o), title, steps: o.steps.map((s) => s.id), boardPath: o.boardPath })
 }

@@ -67,7 +67,7 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
     // A passing test not yet proven runs on the base: green there too means it tests nothing new.
     const unproven = steps.filter((s) => byId.get(s.id)?.result === 'pass' && !proven.has(s.id))
     if (unproven.length) {
-      const base = await inTurn(() => runHeldout(cwd, { ...limits, steps: unproven, label: `own-${num}-${ctx.pass}-base`, tip: ctx.base, unmerged: [] }))
+      const base = await inTurn(() => runHeldout(cwd, { ...limits, steps: unproven, label: `own-${num}-${ctx.pass}-base`, tip: ctx.base, unmerged: [], noRebind: true }))
       o.cost(base.costUsd)
       for (const v of base.verdicts) {
         if (v.result === 'fail') proven.add(v.id)

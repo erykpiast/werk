@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { PORTS_LINE } from './build-prompt.ts'
 import { DECISION_MARK } from './decision-pass.ts'
 import { extractJson } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
@@ -96,6 +97,38 @@ export function keptAfter(kept: Kept, fresh: Step[], verdicts: StepVerdict[], co
   return next
 }
 
+/** #val-heldout-rebind-red: the file in the run's held-out folder that lists the steps already
+ *  bound a second time in this run. */
+export const REBOUND_FILE = 'rebound.json'
+
+export function parseRebound(text: string | undefined): string[] {
+  try {
+    const raw = JSON.parse(text ?? '[]')
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** The files under the binder's folder that a kept test's command names. */
+export function testFiles(command: string): string[] {
+  return [...new Set(command.match(new RegExp(`${BOUND_DIR.replace(/[.]/g, '\\.')}/[^\\s'"]+`, 'g')) ?? [])]
+}
+
+/** The record after a second binding (#val-heldout-rebind-red): only a step whose new test
+ *  passed, with a command, takes the new test. Any other step keeps its old test: a new test
+ *  that failed proves nothing about the step, and the one rebind of the step is used up, so a
+ *  second binding that failed or could not run never leaves the step for a third. */
+export function keptAfterRebind(kept: Kept, steps: Step[], verdicts: StepVerdict[], commands: Record<string, string>): Kept {
+  const next = { ...kept }
+  for (const s of steps) {
+    const v = verdicts.find((x) => x.id === s.id)
+    const run = commands[s.id]
+    if (v?.result === 'pass' && run) next[s.id] = { print: stepPrint(s), run }
+  }
+  return next
+}
+
 const KEYWORD = /^(Scenario|Given|When|Then|And|But)\b/
 
 /** The scenarios in an author's answer. A block with no Then is not a step. */
@@ -160,8 +193,9 @@ Rules for a scenario:
 - Each line names a user action or a thing the user sees. It names no selector, file, function, or command-line flag the user would not type.
 - Each scenario starts with "Scenario: <name>", then Given, When, Then lines; And and But continue the line above.
 - It states what the product does once this ticket is built. It never states that a capability is missing or not built yet ("no server exists yet", "the command does nothing yet"): a later ticket builds it, and the scenario is then red with nothing to fix. Check only what this ticket builds.
+- For each entry point this ticket adds or changes — an address a user types or reloads in a browser, or a command a user types in a shell — write one scenario that reaches it directly, not through a link inside the product, and one that reaches a near miss the product does not have, such as the address with an extra path part. The near-miss scenario names what the user sees, such as a not-found message. Skip both when the ticket adds or changes no entry point.
 
-Write between two and five scenarios. Answer with only the scenarios, separated by blank lines.
+Write between two and five scenarios, the entry-point scenarios included. Answer with only the scenarios, separated by blank lines.
 
 ## The ticket: ${p.ticket.title}
 
@@ -360,7 +394,7 @@ Two rules you must keep:
 1. You cannot change the text of a step. You only map it to actions and checks.
 2. You do not make a test pass. When a test fails, record the failure and move on. Fix only your own errors, such as a wrong name or a typo in your test. Do not change any file outside \`${BOUND_DIR}/\`; a change there voids your whole report. Do not add a wait, a reload, or a retry that a user would not do.
 
-Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. Test your setup script once with \`${BASE_VAR}=$(mktemp -d) sh ${BOUND_DIR}/${SETUP_FILE}\`. A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
+Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. In this session \`$${BASE_VAR}\` is already set to an empty folder, in every shell command you run: build the base there once with \`sh ${BOUND_DIR}/${SETUP_FILE}\`, and copy from it. Never set, export or change \`${BASE_VAR}\` yourself. ${PORTS_LINE} A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
 
 "Not found" can be your error or a missing feature. Say which one you think it is.
 ${unmerged.length ? `
