@@ -1,7 +1,10 @@
 // Plans a decided subtree: checks the run guard and the scope, runs the spec writer and the ticket writer,
 // proposes their answers and places the tickets. See #agents-cli-plan, #plan-stage and #build-run-guard. Exit 0 when every check passes, 1 when a check fails, 2 when the plan stops.
 import { openBoard } from "../../board/store";
+import { parseBudget } from "../../pipeline/run-budget";
+import { driveRun } from "../../pipeline/run-drive";
 import { runGuard } from "../../pipeline/run-guard";
+import { parallelSetting, startRun } from "../../pipeline/run-loop";
 import { takeStamp } from "../../pipeline/stamp";
 import { planRun, runSpecStage, Stop } from "../../plan/spec-stage";
 import { runTicketStage } from "../../plan/ticket-stage";
@@ -9,6 +12,7 @@ import { Refused, register } from "../registry";
 
 const DEFAULT_TIMEOUT = 600;
 const DEFAULT_SILENCE = 60;
+const DEFAULT_CAP = 5;
 
 /** A cap in whole seconds, or undefined when the text is not a number of 1 or more. */
 function seconds(text: string | undefined, fallback: number): number | undefined {
@@ -20,11 +24,14 @@ function seconds(text: string | undefined, fallback: number): number | undefined
 register({
   verb: "plan",
   summary:
-    "Plan a decided subtree: check its scope, run the spec writer and the ticket writer, propose their answers as ghost cards and place the tickets on the board; --timeout caps a writer's seconds (600), --silence its seconds without output (60); exit 1 when a check fails, 2 when the plan stops",
+    "Plan a decided subtree: check its scope, run the spec writer and the ticket writer, propose their answers as ghost cards and place the tickets on the board; --timeout caps a writer's seconds (600), --silence its seconds without output (60); --run starts the merge loop over the tickets in the same process when the plan ends ok, with --cap and --budget as for run; exit 1 when a check fails, 2 when the plan stops",
   positionals: [{ name: "subtree", kind: "id" }],
   flags: [
     { name: "timeout", kind: "text" },
     { name: "silence", kind: "text" },
+    { name: "run" },
+    { name: "cap", kind: "text" },
+    { name: "budget", kind: "text" },
   ],
   async run(call, io, ctx) {
     const subtree = call.positionals.subtree as string;
@@ -33,6 +40,16 @@ register({
     if (timeout === undefined || silence === undefined) {
       throw new Refused("plan: --timeout and --silence are whole numbers of seconds, 1 or more");
     }
+    const withRun = call.flags.run !== undefined;
+    const cap = call.flags.cap === undefined ? DEFAULT_CAP : Number(call.flags.cap);
+    if (!Number.isInteger(cap) || cap < 1) {
+      throw new Refused("plan: --cap is a whole number of 1 or more");
+    }
+    const budgetText = call.flags.budget;
+    const budget = budgetText === undefined ? undefined : parseBudget(budgetText);
+    if (budgetText !== undefined && budget === undefined) {
+      throw new Refused("plan: --budget is a number of dollars, 0 or more");
+    }
     const store = await openBoard(ctx.map.dir);
     const board = store.read().board;
     const { map } = ctx.read();
@@ -40,6 +57,11 @@ register({
     if (blocked !== undefined) {
       io.err(`plan: ${blocked}`);
       return 2;
+    }
+    if (withRun && board.target === undefined) {
+      throw new Refused(
+        "plan: no target is set; set one first with the target command, a run never guesses a location",
+      );
     }
     const plan = planRun(subtree);
     store.write([
@@ -71,9 +93,22 @@ register({
         say: io.out,
       });
       for (const line of [...tickets.failures, ...tickets.report]) io.out(line);
-      if (tickets.failures.length === 0) end("ok", "the tickets are placed and every check passed");
-      else end("failed", tickets.failures.slice(0, 3).join("; "));
-      return tickets.failures.length === 0 ? 0 : 1;
+      if (tickets.failures.length !== 0) {
+        end("failed", tickets.failures.slice(0, 3).join("; "));
+        return 1;
+      }
+      end("ok", "the tickets are placed and every check passed");
+      if (!withRun || board.target === undefined) return 0;
+      const handle = startRun({
+        subtree,
+        target: board.target,
+        cap,
+        parallel: parallelSetting(),
+        map: ctx.map,
+        plan,
+        ...(budget === undefined ? {} : { budget }),
+      });
+      return driveRun(handle, io);
     } catch (error) {
       if (!(error instanceof Stop)) {
         end("failed", error instanceof Error ? error.message || "the plan broke" : String(error));
