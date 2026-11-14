@@ -143,3 +143,4 @@ server/ticket/follow-up-text.ts
 server/board/events/gate-opened.ts
 server/pipeline/run-measures.ts
 server/pipeline/run-digest.ts
+server/ticket/plan-scope.ts
