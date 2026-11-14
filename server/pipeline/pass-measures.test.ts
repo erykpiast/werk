@@ -169,26 +169,32 @@ test("an archive-stopped pass changes no number", () => {
 test("false findings are shared per judge, with a minimum of five fails", () => {
   const builds: Record<string, Build> = {};
   const log: Partial<BoardPass>[] = [];
+  const tree = (t: string) => ({ fingerprint: { tree: t, red: [] } });
   for (let i = 1; i <= 5; i++) {
     builds[`g${i}`] = { ended: "green" };
-    log.push(red(`g${i}`, { kind: "grader", card: "c" }, "judge"), green(`g${i}`));
+    // g1 and g2: the next pass is green on the same tree, so the finding was false.
+    // The others: the code changed, so the finding was real.
+    log.push(
+      { ...red(`g${i}`, { kind: "grader", card: "c" }, "judge"), ...tree("t1") },
+      { ...green(`g${i}`), ...tree(i <= 2 ? "t1" : "t2") },
+    );
   }
   builds.r1 = { ended: "green" };
-  log.push(red("r1", { kind: "review", area: "design", severity: "HIGH" }, "judge"), green("r1"));
-  const causes = [
-    { build: "g1", cause: "false finding" },
-    { build: "g2", cause: "false finding" },
-    { build: "r1", cause: "spec gap" },
-  ];
-  const m = passMeasuresOf(board(builds, log, causes), []);
+  const area: Gate = { kind: "review", area: "design", severity: "HIGH" };
+  log.push(
+    { ...red("r1", area, "judge"), ...tree("t1") },
+    { ...red("r1", area, "judge"), ...tree("t1") },
+    green("r1"),
+  );
+  const m = passMeasuresOf(board(builds, log), []);
   expect(m.judges).toEqual([
     { judge: "grader", fails: 5, falseFindings: 2 },
-    { judge: "review", fails: 1, falseFindings: 0 },
+    { judge: "review", fails: 2, falseFindings: 0 },
   ]);
   const lines = passMeasureLines(m);
   expect(lines[6]).toContain("false findings of the grader: 2 of 5 fails (40%)");
   expect(lines[6]).toContain("over, fix its prompt");
-  expect(lines[7]).toContain("false findings of the review: not enough data (1 of 5 fails");
+  expect(lines[7]).toContain("false findings of the review: not enough data (2 of 5 fails");
 });
 
 test("flaky and check-infrastructure causes count only in the steps of counted builds", () => {

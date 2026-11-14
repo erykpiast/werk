@@ -1,7 +1,7 @@
 // Where the builder loop spends its passes: a pure fold of the board log and the pipeline log.
 // See #ms-fail. A build is one run of the builder loop over one ticket; a pass that an archive stopped
 // counts in none of the numbers.
-import type { BoardState } from "../board/fold";
+import type { BoardPass, BoardState } from "../board/fold";
 import { median } from "./budget-line";
 import { CAUSE_FLAKY, CAUSE_INFRA } from "./check-verdict";
 import type { Gate } from "./gate";
@@ -61,6 +61,30 @@ const bump = (counts: Record<string, number>, key: string) => {
   counts[key] = (counts[key] ?? 0) + 1;
 };
 
+/**
+ * A judge finding is false when the next pass of the build is not red on the same gate while the code
+ * it names is unchanged (the same tree), or when the arbiter waived the line. See #ms-fail.
+ */
+function isFalseFinding(
+  board: BoardState,
+  build: string,
+  red: BoardPass,
+  next: BoardPass | undefined,
+): boolean {
+  const gate = red.gate;
+  const line =
+    gate?.kind === "grader" ? gate.card : gate?.kind === "review" ? gate.area : undefined;
+  if (
+    line !== undefined &&
+    board.rulings?.some((r) => r.build === build && r.line === line && r.ruling === "waive")
+  )
+    return true;
+  if (next === undefined || (next.result === "red" && gateKey(next.gate) === gateKey(gate)))
+    return false;
+  const tree = red.fingerprint?.tree;
+  return tree !== undefined && tree === next.fingerprint?.tree;
+}
+
 /** Folds the two logs. Only ended builds count; a stopped pass is set aside before anything is counted. */
 export function passMeasuresOf(board: BoardState, steps: MeasureStep[]): PassMeasures {
   const passLog = (board.passLog ?? []).filter((p) => p.stoppedBy === undefined);
@@ -91,11 +115,9 @@ export function passMeasuresOf(board: BoardState, steps: MeasureStep[]): PassMea
     counts.push(passes.length);
     if (first.result === "green") out.firstPass++;
     if (build.ended === "capped") out.capHits++;
-    const named = board.causes?.some((c) => c.build === id && c.cause === "false finding");
-    const reds = passes.filter((p) => p.result === "red");
-    const lastRed = reds.at(-1);
     const keys = new Set<string>();
-    for (const red of reds) {
+    for (const [at, red] of passes.entries()) {
+      if (red.result !== "red") continue;
       bump(out.byCause, red.class ?? "unknown");
       const key = gateKey(red.gate);
       bump(out.byGate, key);
@@ -104,7 +126,7 @@ export function passMeasuresOf(board: BoardState, steps: MeasureStep[]): PassMea
       const share = judge === undefined ? undefined : fails[judge];
       if (share) {
         share.fails++;
-        if (named && red === lastRed) share.falseFindings++;
+        if (isFalseFinding(board, id, red, passes[at + 1])) share.falseFindings++;
       }
     }
     for (const key of Object.keys(running)) if (!keys.has(key)) running[key] = 0;
