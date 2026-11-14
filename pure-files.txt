@@ -148,3 +148,7 @@ server/ticket/shape.ts
 server/ticket/writer-lists.ts
 server/ticket/extend.ts
 server/ticket/plan-prompt.ts
+server/board/plan-card.ts
+server/board/events/plan-started.ts
+server/board/events/plan-stepped.ts
+server/board/events/plan-ended.ts

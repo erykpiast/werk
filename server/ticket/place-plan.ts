@@ -20,6 +20,8 @@ export type PlaceInput = {
   /** The version of a card in the decision log. */
   version: (card: string) => number;
   actor?: string;
+  /** The id of the plan that places the tickets; each planned ticket records it. */
+  plan?: string;
 };
 
 export type Placement = {
@@ -40,7 +42,7 @@ function failureReason(set: Failure[], name: string): string | undefined {
 }
 
 export function placeEvents(input: PlaceInput): Placement {
-  const { subtree, board, actor } = input;
+  const { subtree, board, actor, plan } = input;
   const events: Event[] = [];
   const moves: Event[] = [];
   const report: string[] = [];
@@ -70,6 +72,7 @@ export function placeEvents(input: PlaceInput): Placement {
       title: t.header.title ?? "",
       blocked_by: blockers,
       cards,
+      ...(plan === undefined ? {} : { plan }),
     });
     const failed = failureReason(input.set, t.name);
     const open = blockers.filter((b) => board.tickets.get(b)?.column !== "done");

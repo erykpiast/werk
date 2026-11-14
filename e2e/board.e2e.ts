@@ -385,7 +385,7 @@ test("a folded sidebar stays folded after a reload", async ({ page }) => {
 
 const stampOf = { commit: "e2e" };
 
-test("a subtree with a stopped run offers Resume and Restart… on its card and its board line, and a running ancestor disables both", async ({
+test("a subtree with a stopped run offers Resume and Restart… on its card and its plan card, and a running ancestor disables both", async ({
   page,
 }) => {
   append(
@@ -396,8 +396,8 @@ test("a subtree with a stopped run offers Resume and Restart… on its card and 
   );
   await page.setViewportSize({ width: 1800, height: 900 });
   await page.goto("/board");
-  const line = page.locator('[data-subtree-line="retry-delay"]');
-  await expect(line.locator('[data-part="run-state"]')).toContainText("stopped by SIGINT");
+  const line = page.locator('[data-plan-card="retry-delay"]');
+  await expect(line.locator('[data-part="plan-detail"]')).toContainText("stopped by SIGINT");
   await expect(line.locator('[data-action="resume"]')).toBeEnabled();
   await expect(line.locator('[data-action="restart"]')).toBeEnabled();
 
@@ -443,4 +443,132 @@ test("a Resume request without the token is refused", async ({ page }) => {
   expect(refused.status()).toBe(403);
   const restart = await page.request.post("/api/subtree-restart/retry-delay");
   expect(restart.status()).toBe(403);
+});
+
+const DEAD_PID = 999999;
+
+test("a plan card shows each of the five states, links to its subtree and stays four lines high at the minimum width", async ({
+  page,
+}) => {
+  append(
+    // creating: the plan runs and its process is alive.
+    {
+      type: "plan_started",
+      plan: "plan-pc-creating",
+      subtree: "pc-creating",
+      pid: process.pid,
+      stamp: stampOf,
+    },
+    { type: "plan_stepped", plan: "plan-pc-creating", step: "ticket writer" },
+    // building: a ticket of the subtree is not done.
+    {
+      type: "plan_started",
+      plan: "plan-pc-building",
+      subtree: "pc-building",
+      pid: DEAD_PID,
+      stamp: stampOf,
+    },
+    {
+      type: "ticket_planned",
+      id: "pc-building/1",
+      title: "Still to build",
+      plan: "plan-pc-building",
+    },
+    {
+      type: "ticket_planned",
+      id: "pc-building/2",
+      title: "Also to build",
+      plan: "plan-pc-building",
+    },
+    { type: "plan_ended", plan: "plan-pc-building", how: "ok", reason: "the tickets are placed" },
+    // final check: every ticket is done and the run has not ended.
+    { type: "ticket_planned", id: "pc-final/1", title: "Merged ticket" },
+    {
+      type: "run_started",
+      run: "pc-final-run",
+      subtree: "pc-final",
+      pid: process.pid,
+      stamp: stampOf,
+    },
+    { type: "ticket_moved", id: "pc-final/1", to: "building" },
+    { type: "ticket_moved", id: "pc-final/1", to: "merging" },
+    { type: "ticket_moved", id: "pc-final/1", to: "done" },
+    // done: the run ended finished.
+    { type: "ticket_planned", id: "pc-done/1", title: "Merged ticket" },
+    {
+      type: "run_started",
+      run: "pc-done-run",
+      subtree: "pc-done",
+      pid: process.pid,
+      stamp: stampOf,
+    },
+    { type: "ticket_moved", id: "pc-done/1", to: "building" },
+    { type: "ticket_moved", id: "pc-done/1", to: "merging" },
+    { type: "ticket_moved", id: "pc-done/1", to: "done" },
+    { type: "run_ended", run: "pc-done-run", how: "finished", reason: "every ticket merged" },
+    // stopped: the plan ended on an open card.
+    {
+      type: "plan_started",
+      plan: "plan-pc-stopped",
+      subtree: "pc-stopped",
+      pid: process.pid,
+      stamp: stampOf,
+    },
+    {
+      type: "plan_ended",
+      plan: "plan-pc-stopped",
+      how: "stopped",
+      reason: "the scope has an open card #pc-open",
+    },
+    // stopped: a dead process with no end.
+    {
+      type: "plan_started",
+      plan: "plan-pc-dead",
+      subtree: "pc-dead",
+      pid: DEAD_PID,
+      stamp: stampOf,
+    },
+  );
+  const card = (name: string) => page.locator(`[data-plan-card="${name}"]`);
+  const states: Record<string, string> = {
+    "pc-creating": "creating",
+    "pc-building": "building",
+    "pc-final": "final check",
+    "pc-done": "done",
+    "pc-stopped": "stopped",
+    "pc-dead": "stopped",
+  };
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/board");
+  for (const [name, state] of Object.entries(states)) {
+    await expect(card(name)).toHaveAttribute("data-plan-state", state);
+    await expect(card(name).locator('[data-part="plan-state"]')).toHaveText(state);
+  }
+  await expect(card("pc-creating").locator('[data-part="pulse"]')).toBeVisible();
+  await expect(card("pc-creating").locator('[data-part="plan-detail"]')).toHaveText(
+    "ticket writer",
+  );
+  await expect(card("pc-building").locator('[data-part="plan-detail"]')).toHaveText("2 tickets");
+  await expect(card("pc-final").locator('[data-part="pulse"]')).toHaveCount(0);
+  await expect(card("pc-stopped").locator('[data-part="plan-detail"]')).toContainText("#pc-open");
+  await expect(card("pc-dead").locator('[data-part="plan-detail"]')).toContainText(
+    "its process is gone with no end",
+  );
+  await expect(card("pc-building").locator('[data-part="plan-name"]')).toHaveAttribute(
+    "href",
+    "/map/pc-building",
+  );
+  await expect(page.locator("[data-plan-card]").first()).toBeVisible();
+  await shoot(page, "plan-cards");
+
+  // The pane's minimum width: every card stays within four lines of its own text height.
+  await page.setViewportSize({ width: 800, height: 900 });
+  const tall = await page.locator("[data-plan-card]").evaluateAll((els) =>
+    els.map((el) => {
+      const line = Number.parseFloat(getComputedStyle(el).lineHeight) || 20;
+      return (el as HTMLElement).offsetHeight / line;
+    }),
+  );
+  for (const lines of tall) expect(lines).toBeLessThanOrEqual(4);
+  await expectPrinciples(page);
 });

@@ -1,5 +1,5 @@
 // The hero island of a subtree's map card: reads the subtree's run state and draws the same controls
-// as the board line. It draws nothing for a subtree with no unfinished work. See #ui-build-resume.
+// as the board plan card. It draws nothing for a subtree with no unfinished work. See #ui-build-resume.
 import { useEffect, useState } from "react";
 import type { SubtreeState } from "../../server/board/subtree-run";
 import { type Send, SubtreeRunControls } from "./subtree-run";

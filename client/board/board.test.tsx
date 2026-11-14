@@ -170,3 +170,21 @@ test("an archived ticket stays in its column, marked archived, and opens its dra
   const card = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
   expect(card.querySelector('[data-part="ticket-archived"]')?.textContent).toBe("archived");
 });
+
+test("the board draws one plan card for each subtree above the columns", async () => {
+  const plan = (subtree: string, state: "building" | "stopped") => ({
+    subtree,
+    plan: { subtree, state, tickets: 1 },
+    tickets: 1,
+    unfinished: 1,
+    run: { state: "none" as const },
+    restart: { builds: [], tickets: [], done: 0 },
+  });
+  await draw(async () => ({
+    ...view([ticket("a/1", "ready")]),
+    subtrees: [plan("a", "building"), plan("b", "stopped")],
+  }));
+  const cards = [...host.querySelectorAll("[data-plan-card]")];
+  expect(cards.map((c) => c.getAttribute("data-plan-card"))).toEqual(["a", "b"]);
+  expect(host.querySelector('[data-part="plan-cards"]')?.nextElementSibling).not.toBeNull();
+});

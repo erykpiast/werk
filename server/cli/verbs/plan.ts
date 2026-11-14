@@ -2,7 +2,8 @@
 // proposes their answers and places the tickets. See #agents-cli-plan, #plan-stage and #build-run-guard. Exit 0 when every check passes, 1 when a check fails, 2 when the plan stops.
 import { openBoard } from "../../board/store";
 import { runGuard } from "../../pipeline/run-guard";
-import { runSpecStage, Stop } from "../../plan/spec-stage";
+import { takeStamp } from "../../pipeline/stamp";
+import { planRun, runSpecStage, Stop } from "../../plan/spec-stage";
 import { runTicketStage } from "../../plan/ticket-stage";
 import { Refused, register } from "../registry";
 
@@ -32,14 +33,23 @@ register({
     if (timeout === undefined || silence === undefined) {
       throw new Refused("plan: --timeout and --silence are whole numbers of seconds, 1 or more");
     }
-    const board = (await openBoard(ctx.map.dir)).read().board;
+    const store = await openBoard(ctx.map.dir);
+    const board = store.read().board;
     const { map } = ctx.read();
     const blocked = runGuard(board, (id) => map.nodes.get(id)?.parent, subtree);
     if (blocked !== undefined) {
       io.err(`plan: ${blocked}`);
       return 2;
     }
+    const plan = planRun(subtree);
+    store.write([
+      { type: "plan_started", plan, subtree, pid: process.pid, stamp: takeStamp(ctx.map.dir) },
+    ]);
+    const step = (name: string) => store.write([{ type: "plan_stepped", plan, step: name }]);
+    const end = (how: string, reason: string) =>
+      store.write([{ type: "plan_ended", plan, how, reason }]);
     try {
+      step("spec writer");
       const spec = await runSpecStage({
         subtree,
         map: ctx.map,
@@ -48,8 +58,11 @@ register({
         silence,
         say: io.out,
       });
+      step("ticket writer");
       const tickets = await runTicketStage({
         subtree,
+        plan,
+        step,
         map: ctx.map,
         scope: spec.scope,
         spec: spec.spec,
@@ -58,9 +71,15 @@ register({
         say: io.out,
       });
       for (const line of [...tickets.failures, ...tickets.report]) io.out(line);
+      if (tickets.failures.length === 0) end("ok", "the tickets are placed and every check passed");
+      else end("failed", tickets.failures.slice(0, 3).join("; "));
       return tickets.failures.length === 0 ? 0 : 1;
     } catch (error) {
-      if (!(error instanceof Stop)) throw error;
+      if (!(error instanceof Stop)) {
+        end("failed", error instanceof Error ? error.message || "the plan broke" : String(error));
+        throw error;
+      }
+      end("stopped", error.message);
       io.err(error.message);
       return 2;
     }

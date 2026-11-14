@@ -3,7 +3,10 @@
 // See #ui-build-resume and #build-run-guard.
 import { type BlockingRun, blockingRun } from "../pipeline/run-guard";
 import type { BoardState, DigestSection } from "./fold";
+import { type PlanCard, planCard, plannedSubtrees, subtreeOf } from "./plan-card";
 import { processAlive } from "./running";
+
+export { subtreeOf };
 
 /** The columns whose tickets are unfinished work. */
 export const UNFINISHED_COLUMNS = ["ready", "blocked", "building", "merging"];
@@ -25,6 +28,8 @@ export type RestartPreview = {
 
 export type SubtreeState = {
   subtree: string;
+  /** The subtree's plan card on the board. See #ui-board-plan. */
+  plan: PlanCard;
   /** Tickets of the subtree that are not archived. */
   tickets: number;
   /** Tickets that are ready, blocked, building or merging. */
@@ -36,11 +41,6 @@ export type SubtreeState = {
   blocked?: Pick<BlockingRun, "run" | "subtree" | "same">;
   restart: RestartPreview;
 };
-
-/** The subtree a ticket id belongs to: the id up to its last slash. */
-export function subtreeOf(ticketId: string): string {
-  return ticketId.slice(0, Math.max(0, ticketId.lastIndexOf("/")));
-}
 
 /** The unfinished tickets, the live builds and the done count that a restart of the subtree touches. */
 export function restartPreview(board: BoardState, subtree: string): RestartPreview {
@@ -88,6 +88,7 @@ export function subtreeState(
   const block = blockingRun(board, parentOf, subtree, alive);
   return {
     subtree,
+    plan: planCard(board, subtree, alive),
     tickets: mine.length,
     unfinished: mine.filter((t) => UNFINISHED_COLUMNS.includes(t.column)).length,
     run,
@@ -101,13 +102,11 @@ export function subtreeState(
   };
 }
 
-/** One state for each subtree that has a ticket on the board, in the order the subtrees were planned. */
+/** One state for each planned subtree and each subtree with a ticket, in the order the subtrees were first planned. */
 export function subtreeStates(
   board: BoardState,
   parentOf: (id: string) => string | undefined,
   alive: (pid: number) => boolean = processAlive,
 ): SubtreeState[] {
-  const subtrees = new Set<string>();
-  for (const id of board.tickets.keys()) subtrees.add(subtreeOf(id));
-  return [...subtrees].map((subtree) => subtreeState(board, parentOf, subtree, alive));
+  return plannedSubtrees(board).map((subtree) => subtreeState(board, parentOf, subtree, alive));
 }

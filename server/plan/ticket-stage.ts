@@ -47,6 +47,10 @@ export type TicketStageInput = {
   /** The spec stage's scope. */
   scope: ScopeCard[];
   spec: string;
+  /** The id of the plan that places the tickets; each placed ticket records it. */
+  plan?: string;
+  /** Called with the name of the step that begins. */
+  step?: (name: string) => void;
   /** Seconds. */
   timeout: number;
   /** Seconds. */
@@ -232,6 +236,7 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
   }
   say(`plan: ${proposed.length} answers proposed as ghost cards under ${subtree}`);
 
+  input.step?.("placing the tickets");
   const boardStore = await openBoard(store.dir);
   const versions = cardVersions(readFileSync(join(store.dir, LOG_FILE), "utf8"));
   const placement = placeEvents({
@@ -240,6 +245,7 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
     board: boardStore.read().board,
     version: (card) => versionOf(versions, card),
     actor: "me",
+    ...(input.plan === undefined ? {} : { plan: input.plan }),
   });
   boardStore.write(placement.events);
   // Only a ticket that is still ready or blocked is archived. See #plan-archive.

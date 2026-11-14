@@ -32,6 +32,9 @@ export const ticketPlanned: BoardEventType = {
     if (event.source !== undefined && !isTicketId(event.source)) {
       return "source is the id of the ticket that the follow-up comes from";
     }
+    if (event.plan !== undefined && (typeof event.plan !== "string" || event.plan === "")) {
+      return "plan is the id of the plan that placed the ticket";
+    }
     if (cardsOf(event) === undefined) return "cards maps each cited card id to its version";
     const ticket = board.tickets.get(event.id);
     if (ticket && !["blocked", "ready"].includes(ticket.column)) {
@@ -49,6 +52,7 @@ export const ticketPlanned: BoardEventType = {
       ticket.title = title;
       ticket.blockedBy = blockedBy;
       ticket.cards = cards;
+      if (typeof event.plan === "string") ticket.plan = event.plan;
       delete ticket.marked;
       return;
     }
@@ -57,6 +61,7 @@ export const ticketPlanned: BoardEventType = {
       title,
       blockedBy,
       cards,
+      ...(typeof event.plan === "string" ? { plan: event.plan } : {}),
       ...(typeof event.source === "string" ? { source: event.source } : {}),
       column: "ready",
       reason: "",

@@ -27,7 +27,7 @@ export type BoardViewTicket = {
 export type BoardView = {
   columns: readonly Column[];
   tickets: BoardViewTicket[];
-  /** One line above the columns for each subtree with tickets. See #ui-build-resume. */
+  /** The plan card above the columns for each planned subtree, with its run controls. See #ui-board-plan and #ui-build-resume. */
   subtrees: SubtreeState[];
 };
 

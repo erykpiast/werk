@@ -10,6 +10,8 @@ export type BoardTicket = {
   title: string;
   /** Ids of the tickets that block it. A ticket that is not done, or not on the board, is open. */
   blockedBy: string[];
+  /** The plan that placed the ticket, or the latest plan that replanned it. See #ui-board-plan. */
+  plan?: string;
   /** The ticket whose build filed this one as a follow-up. See #build-grade-defer. */
   source?: string;
   /** The version of each card the ticket cites, as of the plan that last wrote it. */
@@ -54,6 +56,8 @@ export type BoardState = {
   heldOut?: BoardHeldOut[];
   /** Every gate that a run opened, with the digest it opened on. See #build-run-digest. */
   gates?: BoardGate[];
+  /** Every plan by id, in the order its subtree was first planned. See #ui-board-plan. */
+  plans?: Record<string, BoardPlan>;
   /** Every ticket by id, in the order they were planned. */
   tickets: Map<string, BoardTicket>;
 };
@@ -69,6 +73,17 @@ export type BoardGate = {
   /** The tip of the main line the gate belongs to. */
   commit: string;
   sections: DigestSection[];
+};
+
+/** One plan of a subtree: the process that holds it, the step it reached and how it ended. */
+export type BoardPlan = {
+  subtree: string;
+  pid: number;
+  /** How many runs the board held when the plan started; a later run supersedes a failed plan. */
+  runsBefore: number;
+  step?: string;
+  ended?: string;
+  reason?: string;
 };
 
 /** One run of the merge loop: the process that holds it, and how it ended. Absent while it runs. */
