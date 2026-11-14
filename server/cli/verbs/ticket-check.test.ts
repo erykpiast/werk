@@ -82,6 +82,22 @@ describe("ticket check", () => {
     expect(r.out).toContain("1-b.md: number:");
   });
 
+  test("the cards flag sets the cards that must be cited, and a ghost in it is never named", () => {
+    const { folder, spec } = setup();
+    run("add", "other", "--title", "Other", "--why", "w", "--parent", "sub", "--who", "me");
+    writeFileSync(join(folder, "01-a.md"), ticket("other"));
+    const cards = (list: string) =>
+      run("ticket", "check", folder, "--spec", spec, "--subtree", "sub", "--cards", list);
+    const r = cards("sub,other,ghost");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("no ticket cites #sub");
+    expect(r.out).not.toContain("#other");
+    expect(r.out).not.toContain("#ghost");
+    expect(cards("other,ghost").code).toBe(0);
+    // without the flag, the subtree's decided cards are read as before
+    expect(check(folder, spec).out).toContain("no ticket cites #sub");
+  });
+
   test("a missing folder or spec exits 2", () => {
     const { folder, spec } = setup();
     expect(check(join(project.dir, "nosuch"), spec).code).toBe(2);
