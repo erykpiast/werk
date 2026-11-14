@@ -478,10 +478,78 @@ describe("plan", () => {
     expect(map.nodes.get("second")).toMatchObject({ ghost: true });
   });
 
+  describe("with the run flag", () => {
+    const withTarget = () => {
+      writeFileSync(join(target, "Makefile"), "test:\n\tfalse\n");
+      for (const args of [
+        ["init", "--quiet", "-b", "main"],
+        ["add", "Makefile"],
+        ["commit", "--quiet", "-m", "base"],
+      ]) {
+        Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+          cwd: target,
+        });
+      }
+      expect(project.run(["target", target]).code).toBe(0);
+    };
+    const events = async () =>
+      readFileSync((await openBoard(dir())).path, "utf8")
+        .split("\n")
+        .filter((l) => l !== "")
+        .map((l) => JSON.parse(l) as { type: string; plan?: string });
+
+    test("a plan that ends ok runs the merge loop, and the run start names the plan id", async () => {
+      withTarget();
+      // A red check in a one-pass build parks the ticket, so the run ends at once.
+      const idle = { replies: Array.from({ length: 12 }, () => [{ event: result }]) };
+      const scripted = writer(SPEC, []);
+      play({ roles: { ...scripted.roles, builder: idle } });
+      project.run(["plan", "app", "--run", "--cap", "1"]);
+      const types = (await events()).map((e) => e.type);
+      expect(types.indexOf("run_started")).toBeGreaterThan(types.indexOf("plan_ended"));
+      const started = (await events()).find((e) => e.type === "run_started");
+      expect(started?.plan).toBe("plan-app");
+    });
+
+    test("a plan that stops on an open card writes no run start", async () => {
+      withTarget();
+      (await openStore(dir())).write(openCard("app-open", "app"));
+      play(writer(SPEC, []));
+      expect(project.run(["plan", "app", "--run"]).code).toBe(2);
+      expect((await events()).some((e) => e.type === "run_started")).toBe(false);
+    });
+
+    test("a run in progress on an ancestor refuses the call before any agent launch", async () => {
+      withTarget();
+      (await openBoard(dir())).write([
+        {
+          type: "run_started",
+          run: "r-top",
+          subtree: "what",
+          pid: process.pid,
+          stamp: { commit: "abc" },
+        },
+      ]);
+      play(writer(SPEC, []));
+      const refused = project.run(["plan", "app", "--run"]);
+      expect(refused.code).toBe(2);
+      expect(refused.err).toContain("r-top");
+      expect(launches()).toEqual([]);
+    });
+
+    test("a plan without the flag writes no run start", async () => {
+      withTarget();
+      play(writer(SPEC, []));
+      expect(project.run(["plan", "app"]).code).toBe(0);
+      expect((await events()).some((e) => e.type === "run_started")).toBe(false);
+    });
+  });
+
   test("the help lists the plan verb with its flags", () => {
     const help = project.run(["help"]).out;
     expect(help).toContain("plan");
     expect(help).toContain("--timeout");
     expect(help).toContain("--silence");
+    expect(help).toContain("--run");
   });
 });

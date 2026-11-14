@@ -52,6 +52,8 @@ export type RunRequest = {
   /** The most tickets that build at once. */
   parallel: number;
   map: MapStore;
+  /** The plan whose process starts this run, when a plan call runs it in the same process. */
+  plan?: string;
   /** The run's budget in dollars; absent for a run with no budget. See #build-run-budget. */
   budget?: number;
   /** Reads the facts of the machine; the default reads the real one. */
@@ -139,7 +141,16 @@ async function runLoop(
   const prefix = `${subtree}/`;
 
   const stamp = takeStamp(map.dir);
-  board.write([{ type: "run_started", run, subtree, pid: process.pid, stamp }]);
+  board.write([
+    {
+      type: "run_started",
+      run,
+      subtree,
+      pid: process.pid,
+      stamp,
+      ...(request.plan === undefined ? {} : { plan: request.plan }),
+    },
+  ]);
 
   const children = new Map<string, Child>();
   const conflicts = new Map<string, number>();

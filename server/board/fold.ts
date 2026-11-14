@@ -91,6 +91,8 @@ export type BoardPlan = {
 export type BoardRun = {
   subtree: string;
   pid: number;
+  /** The plan whose process started the run, when a plan call ran it. See #ui-build-button. */
+  plan?: string;
   ended?: string;
   /** Why it ended, as the end recorded it. */
   reason?: string;
