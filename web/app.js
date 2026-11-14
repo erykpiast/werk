@@ -3,10 +3,24 @@
 // First: it scopes every /api request of this page to the project in the address.
 import { BASE, projectKey } from './project.js'
 import { initProjects, refreshProjects } from './projects.js'
-import { cardHref, cardLinks, cardOfHref, HOME, HOW, md, mdInline, nextPhrase, WHAT } from './md.js'
+import { cardHref, cardLinks, cardOfHref, HOME, HOW, md, mdInline, WHAT } from './md.js'
+import { nextOffers } from './next-offers.js'
 import { renderInlineDiff, renderOpsMarkdown } from './diff.js'
-import { initBoard, mountBoard, onPlanLog, onTicketLog, openPlan, redrawDrawer, refreshBoard, restartSubtree, resumeSubtree, unmountBoard } from './board.js'
+import {
+  initBoard,
+  mountBoard,
+  onPlanLog,
+  onTicketLog,
+  openPlan,
+  redrawDrawer,
+  refreshBoard,
+  restartSubtree,
+  resumeSubtree,
+  unmountBoard,
+} from './board.js'
 import { flowScope, initFlow, mountFlow, refreshFlow, setFlowScope, unmountFlow } from './flow.js'
+import { canvasFocus, initGraphCanvas, mountGraphCanvas, refreshGraphCanvas, selectCanvasCard, unmountGraphCanvas } from './graph-canvas.js'
+import { graphTreeFocus, initGraphTree, mountGraphTree, refreshGraphTree, selectGraphCard, unmountGraphTree } from './graph-tree.js'
 import { initMeasure, mountMeasure, refreshMeasure, unmountMeasure } from './measure.js'
 
 // #werk-projects: with no project that opens in the address, there is no map to start. The
@@ -14,6 +28,16 @@ import { initMeasure, mountMeasure, refreshMeasure, unmountMeasure } from './mea
 if (!(await initProjects())) await new Promise(() => {})
 
 let G = null
+/** #ui-header-index: id -> title of every card, read in one small request. It reaches the page
+ *  before the whole map does, so a card page can name its card while the map still loads. */
+let headerIndex = null
+fetch('/api/index')
+  .then((r) => r.json())
+  .then((d) => {
+    headerIndex = new Map(d.nodes.map((n) => [n.id, n.title]))
+    if (!G) paintLoadingCard()
+  })
+  .catch(() => {})
 
 // ---------- routes ----------
 // #vi-routes: each view has its own address. `/map/<id>` and `/flow/<id>` carry a card, the
@@ -23,6 +47,8 @@ const VIEWS = ['map', 'graph', 'diagram', 'board', 'flow', 'measure']
 let mapCard = HOME
 /** Subtrees with a running plan (#vi-board-plan). */
 let livePlans = new Set()
+/** Stale cards a live reviewer is reading (#map-review-live). */
+let liveReviews = new Set()
 
 /** A malformed escape such as `%` is kept as typed: the page then says no such card exists. */
 function decodeId(s) {
@@ -63,13 +89,17 @@ else if (!parseRoute().view) {
   const place = localStorage.getItem(projectKey('werk-place'))
   const mapPath = pathFor('map')
   const onMap = !VIEWS.includes(v) || v === 'map'
-  history.replaceState(null, '', onMap && place && (place === mapPath || place.startsWith(`${mapPath}/`)) ? place : pathFor(VIEWS.includes(v) ? v : 'map'))
+  history.replaceState(
+    null,
+    '',
+    onMap && place && (place === mapPath || place.startsWith(`${mapPath}/`)) ? place : pathFor(VIEWS.includes(v) ? v : 'map'),
+  )
 }
 /** Did the first address name a map card? Then it wins over the active tab's position. */
 const startedOnCard = parseRoute().view === 'map' && parseRoute().id !== HOME
 
 const el = (id) => document.getElementById(id)
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 const node = (id) => G.byId.get(id)
 /**
@@ -86,8 +116,14 @@ const titleOf = (n) => n?.title || n?.context || (n?.text ?? '').slice(0, 90) ||
  * reachable, or it is a card nobody can accept. #werk-propose-new.
  */
 const allEdges = () => (G.ghostEdges?.length ? G.edges.concat(G.ghostEdges) : G.edges)
-const out = (id, type) => allEdges().filter((e) => e.from === id && e.type === type).map((e) => e.to)
-const inc = (id, type) => allEdges().filter((e) => e.to === id && e.type === type).map((e) => e.from)
+const out = (id, type) =>
+  allEdges()
+    .filter((e) => e.from === id && e.type === type)
+    .map((e) => e.to)
+const inc = (id, type) =>
+  allEdges()
+    .filter((e) => e.to === id && e.type === type)
+    .map((e) => e.from)
 /** A depends_on link's reason — #vi-prop-linkwhy. Older links have none. */
 const linkWhy = (from, to) =>
   allEdges().find((e) => e.from === from && e.to === to && e.type === 'depends_on')?.why ?? 'No reason recorded.'
@@ -142,8 +178,7 @@ function rollupBar(r) {
     .filter(([, n]) => n > 0)
     .map(([k, n, nPostponed]) => {
       const active = n - nPostponed
-      const activeBar =
-        active > 0 ? `<i style="flex:${active};background-color:var(--${k})" title="${active} ${k}"></i>` : ''
+      const activeBar = active > 0 ? `<i style="flex:${active};background-color:var(--${k})" title="${active} ${k}"></i>` : ''
       const postponedBar =
         nPostponed > 0
           ? `<i class="bar-postponed" style="flex:${nPostponed};background-color:var(--${k})" title="${nPostponed} ${k}, postponed"></i>`
@@ -196,7 +231,7 @@ function rollupLine(r, label, compact = false) {
 function classOf(id) {
   const n = node(id)
   if (!n) return ''
-  const parts = [n.kind === 'card' ? n.status ?? 'open' : n.kind]
+  const parts = [n.kind === 'card' ? (n.status ?? 'open') : n.kind]
   if (G.stale.has(id)) parts.push('is-stale')
   // The postponed card itself carries the mark too, not only the cards downstream of it.
   else if (G.postponed.has(id) || G.postponedOrigins.has(id)) parts.push('is-postponed')
@@ -216,7 +251,8 @@ function cardHTML(id) {
   // The same badge as the hero: blue for a proposed card or edit, red for a pending removal.
   if (n.proposed) meta.push('<span class="tag ghost">proposed</span>')
   else if (n.pending) meta.push(`<span class="tag pending${n.pending.remove ? ' removing' : ''}">proposed</span>`)
-  if (livePlans.has(id)) meta.push(`<span class="planning" title="A plan of this subtree is running"><span class="pulse"></span>planning</span>`)
+  if (livePlans.has(id))
+    meta.push(`<span class="planning" title="A plan of this subtree is running"><span class="pulse"></span>planning</span>`)
   if (kidCount) meta.push(`<span>${kidCount} below</span>`)
   if (evidence) meta.push(`<span>${evidence} evidence</span>`)
   if (n.who) {
@@ -268,9 +304,7 @@ function inlineDiffHTML(oldText, newText) {
 function pendingHTML(n) {
   // A proposed removal keeps the body as it is: the ✓ takes the whole card out — #werk-remove.
   if (n.pending.remove) {
-    const what = n.pending.reparent
-      ? 'Its child cards move up one level.'
-      : 'Its refines subtree, options and excerpts go with it.'
+    const what = n.pending.reparent ? 'Its child cards move up one level.' : 'Its refines subtree, options and excerpts go with it.'
     return `<p class="why">Proposed: remove this card. ${what} The ✓ removes it.</p>${n.body ? `<div class="body">${md(n.body, knows)}</div>` : ''}`
   }
   const rejected = (n.pending.rejected ?? [])
@@ -318,7 +352,10 @@ function killHTML(id, n) {
       'Kill criteria',
       `<div class="depwhy-list">${drafts
         .map(
-          ([form, text]) => `<div class="depwhy kill draft"><div class="l1"><span class="tag">suggested</span><span class="tag kind">${form}</span></div>
+          ([
+            form,
+            text,
+          ]) => `<div class="depwhy kill draft"><div class="l1"><span class="tag">suggested</span><span class="tag kind">${form}</span></div>
             <div class="l2"><span class="kc">${esc(text)}</span></div></div>`,
         )
         .join('')}</div>`,
@@ -327,7 +364,10 @@ function killHTML(id, n) {
   const rows = kill.map((c) => {
     const flagged = c.state === 'fired' ? 'stale' : c.state === 'unmonitored' ? 'postponed' : ''
     const trigger = c.trigger === 'date' ? `review ${esc(c.reviewDate ?? '')}` : c.trigger === 'none' ? 'not tracked' : esc(c.trigger)
-    const fb = c.fallback && knows(c.fallback) ? `<span class="sp"><a class="ref" href="${esc(cardHref(c.fallback))}">→ #${esc(c.fallback)}</a></span>` : ''
+    const fb =
+      c.fallback && knows(c.fallback)
+        ? `<span class="sp"><a class="ref" href="${esc(cardHref(c.fallback))}">→ #${esc(c.fallback)}</a></span>`
+        : ''
     return `<div class="depwhy kill ${flagged}">
       <div class="l1"><i class="ring ${flagged}"></i><span class="tag ${c.state === 'fired' ? 'fired' : flagged}">${esc(c.state)}</span><span class="tag kind">${trigger}</span>${fb}</div>
       <div class="l2"><span class="kc">${words(c)}</span></div>
@@ -402,9 +442,7 @@ function flaggedDependsOnHTML(id) {
         <div class="t">${detail}</div>
       </div>`
     })
-  return rows.length
-    ? `<section><h2>Why a dependency is flagged</h2><div class="depwhy-list">${rows.join('')}</div></section>`
-    : ''
+  return rows.length ? `<section><h2>Why a dependency is flagged</h2><div class="depwhy-list">${rows.join('')}</div></section>` : ''
 }
 
 /** #st-build-howto-titles: the two top cards of every map, the root of the requirements and the
@@ -429,7 +467,8 @@ function homeRollup() {
 function homeColumnHTML({ id, label, note }) {
   const n = node(id)
   const head = `<div class="home-label"><b>${label}</b> ${esc(note)}${n ? ` <span class="tag id">#${esc(id)}</span>` : ''}</div>`
-  if (!n) return `<div class="home-col"><div class="hero home-top">${head}<p class="why">This map has no #${esc(id)} card yet.</p></div></div>`
+  if (!n)
+    return `<div class="home-col"><div class="hero home-top">${head}<p class="why">This map has no #${esc(id)} card yet.</p></div></div>`
   const kids = children(id)
   return `<div class="home-col">
     <button type="button" class="hero home-top ${classOf(id)}" data-go="${esc(id)}" title="Open this card">
@@ -456,16 +495,90 @@ function renderHome() {
   paintRunningCards()
 }
 
+// ---------- #ui-card-page-empty ----------
+const STARTER_TEXT = 'Propose the first decisions under this card'
+function emptyPanelHTML() {
+  return `<section class="empty-panel" data-empty-panel>
+    <h2>Nothing under this card yet</h2>
+    <p>Ask the agent to propose the first decisions. The message waits in the chat for you to edit and send.</p>
+    <button type="button" class="empty-btn" data-starter>${esc(STARTER_TEXT)}</button>
+  </section>`
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-starter]')) fillComposer(STARTER_TEXT)
+})
+
+// ---------- #ui-card-page-notfound ----------
+/** The date of a removal: "3 Nov", and the year too when it is not this year. */
+function removedOn(at) {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  const sameYear = d.getFullYear() === new Date().getFullYear()
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
+}
+
+/** Edit distance between two ids, to find the cards with the nearest ids. */
+function editDistance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]
+}
+
+/** Up to three real cards whose ids are nearest to the one typed, nearest first. An id too far
+ *  from the typed one is no help, so it is left out. */
+function nearestIds(id) {
+  const want = id.toLowerCase()
+  const reach = Math.max(2, Math.floor(want.length / 2))
+  return [...G.byId.keys()]
+    .filter((c) => !isGhost(c))
+    .map((c) => ({ c, d: editDistance(want, c.toLowerCase()) }))
+    .filter((x) => x.d <= reach)
+    .sort((a, b) => a.d - b.d || a.c.localeCompare(b.c))
+    .slice(0, 3)
+    .map((x) => x.c)
+}
+
+/** An address that names no card on the map. The log still holds a removed card, so the page
+ *  tells it from an id that never existed. The header and its search stay. */
+function renderNotFound(id) {
+  el('crumbs').innerHTML =
+    `<div class="crumbs-row"><button class="crumb" data-go="${HOME}">Home</button><span class="sep">›</span><span class="crumb now">#${esc(id)}</span></div>`
+  el('counts').innerHTML = ''
+  el('alarms').innerHTML = ''
+  const gone = (G.removed ?? []).find((r) => r.id === id)
+  if (gone) {
+    const when = removedOn(gone.at)
+    el('hero').innerHTML = `<div class="hero notfound removed" data-notfound="removed">
+      <div class="tags"><span class="tag id">#${esc(id)}</span></div>
+      <h1 class="gone">${titleHTML(gone.title || id)}</h1>
+      <p class="why"><b>Removed from the map${when ? `, ${esc(when)}` : ''}.</b> A restore puts it back.</p>
+      <p><button type="button" class="tag" data-restore="${esc(id)}">restore</button></p>
+    </div>`
+    document.title = `${gone.title || id} (removed) — werk`
+  } else {
+    const near = nearestIds(id)
+    el('hero').innerHTML = `<div class="hero notfound unknown" data-notfound="unknown">
+      <h1>No card #${esc(id)}</h1>
+      <p class="why">${
+        near.length
+          ? `Nearest: ${near.map((c) => `<a class="ref" href="${esc(cardHref(c))}">#${esc(c)}</a>`).join(', ')}`
+          : `The map holds no card with a similar id. Use the search box, or <a href="${cardHref(HOME)}">go to the home</a>.`
+      }</p>
+    </div>`
+    document.title = `No card #${id} — werk`
+  }
+  el('sections').innerHTML = ''
+  renderContext()
+}
+
 function render() {
   const id = mapCard
   if (id === HOME) return renderHome()
-  if (!node(id)) {
-    el('hero').innerHTML = `<div class="hero"><h1>No node "${esc(id)}"</h1>
-      <p class="why">The log has ${G.nodes.length} nodes. <a href="${cardHref(HOME)}">Go to the home</a>.</p></div>`
-    el('sections').innerHTML = ''
-    el('crumbs').innerHTML = ''
-    return
-  }
+  if (!node(id)) return renderNotFound(id)
   const n = node(id)
   const chain = ancestors(id)
   const depth = Math.min(chain.length, 3)
@@ -503,12 +616,16 @@ function render() {
     `<span class="tag kind">${esc(n.kind)}</span>`,
     n.status ? `<span class="tag ${n.status}">${esc(n.status)}</span>` : '',
     G.stale.has(id) ? `<span class="tag stale">stale</span>` : '',
+    // #ui-review-mark: a ring that turns, apart from the conversation dot.
+    G.stale.has(id) && liveReviews.has(id)
+      ? `<span class="tag reviewing" title="A reviewer is reading this stale card"><i class="ring-spin"></i>under review</span>`
+      : '',
     G.postponed.has(id) ? `<span class="tag postponed">paused</span>` : '',
     G.postponedOrigins.has(id) ? `<span class="tag postponed" title="Postponed, not wrong. Work on it waits.">postponed</span>` : '',
     n.pending ? `<span class="tag pending${removing}">proposed</span>` : '',
     n.proposed ? `<span class="tag ghost">proposed</span>` : '',
     G.unchallenged.has(id)
-      ? `<span class="tag unchallenged"><i class="ring unchallenged"></i>no option weighed</span>`
+      ? `<span class="tag unchallenged"${n.noAlternativeWhy ? ` title="${esc(n.noAlternativeWhy)}"` : ''}><i class="ring unchallenged"></i>no option weighed</span>`
       : '',
     livePlans.has(id)
       ? `<button type="button" class="tag planning" data-open-plan="${esc(id)}" title="A plan of this subtree is running — open it on the board"><span class="pulse"></span>planning</button>`
@@ -532,7 +649,7 @@ function render() {
           ? `<button type="button" class="locate-btn build-btn" data-build-subtree="${esc(id)}" disabled title="Checking whether this subtree can be built…" aria-label="Build this subtree">▶</button>`
           : ''
       }
-      <button type="button" class="locate-btn" data-locate="${esc(id)}" title="Find this card in the 3D graph" aria-label="Find this card in the 3D graph">⌖</button>
+      <button type="button" class="locate-btn" data-locate="${esc(id)}" title="Find this card in the graph" aria-label="Find this card in the graph">⌖</button>
       <button type="button" class="locate-btn" data-locate-diagram="${esc(id)}" title="Find this card in the system diagram" aria-label="Find this card in the system diagram">▦</button>
     </div>
     <div class="tags">${tags}</div>
@@ -561,33 +678,93 @@ function render() {
 
   el('sections').innerHTML = [
     killHTML(id, n),
-    section(
-      `${kids.length} below${kids.filter(isGhost).length ? ` · ${kids.filter(isGhost).length} proposed` : ''}`,
-      kids.length ? `<div class="grid">${kids.map(cardHTML).join('')}</div>` : '',
-    ),
+    // #ui-card-page-empty: a top card with nothing below shows the panel in place of the section.
+    // A card deeper in the tree has no panel: its detail fills the page.
+    isTop(id) && !kids.length
+      ? emptyPanelHTML()
+      : section(
+          `${kids.length} below${kids.filter(isGhost).length ? ` · ${kids.filter(isGhost).length} proposed` : ''}`,
+          kids.length ? `<div class="grid">${kids.map(cardHTML).join('')}</div>` : '',
+        ),
     section(
       'Refines',
-      parents.length ? `<div class="list">${rowsHTML(parents, () => 'refines', null, (to) => heldLink(id, to, 'refines'))}</div>` : '',
+      parents.length
+        ? `<div class="list">${rowsHTML(
+            parents,
+            () => 'refines',
+            null,
+            (to) => heldLink(id, to, 'refines'),
+          )}</div>`
+        : '',
     ),
     section(
       'Alternative to',
-      alternativeTo.length ? `<div class="list">${rowsHTML(alternativeTo, () => 'alternative to', null, (to) => heldLink(id, to, 'alternative_to'))}</div>` : '',
+      alternativeTo.length
+        ? `<div class="list">${rowsHTML(
+            alternativeTo,
+            () => 'alternative to',
+            null,
+            (to) => heldLink(id, to, 'alternative_to'),
+          )}</div>`
+        : '',
     ),
-    section('Options', options.length ? `<div class="grid">${options.map(cardHTML).join('')}</div>` : ''),
-    section('Evidence', evidence.length ? `<div class="list">${rowsHTML(evidence, (x) => x.kind, null, (to) => heldLink(id, to, 'supported_by'))}</div>` : ''),
+    // #map-contract: a waiver shows with its written reason.
+    section(
+      'Options',
+      options.length
+        ? `<div class="grid">${options.map(cardHTML).join('')}</div>`
+        : n.noAlternative
+          ? `<p class="why">No option weighed: ${esc(n.noAlternativeWhy ?? 'no reason recorded')}</p>`
+          : '',
+    ),
+    section(
+      'Evidence',
+      evidence.length
+        ? `<div class="list">${rowsHTML(
+            evidence,
+            (x) => x.kind,
+            null,
+            (to) => heldLink(id, to, 'supported_by'),
+          )}</div>`
+        : '',
+    ),
     flagWhyHTML(id),
     flaggedDependsOnHTML(id),
     section(
       'Depends on',
-      dependsOn.length ? `<div class="list">${rowsHTML(dependsOn, () => 'depends on', (to) => linkWhy(id, to), (to) => heldLink(id, to, 'depends_on'))}</div>` : '',
+      dependsOn.length
+        ? `<div class="list">${rowsHTML(
+            dependsOn,
+            () => 'depends on',
+            (to) => linkWhy(id, to),
+            (to) => heldLink(id, to, 'depends_on'),
+          )}</div>`
+        : n.noBasis
+          ? `<p class="why">No basis: ${esc(n.noBasisWhy ?? 'no reason recorded')}</p>`
+          : '',
     ),
     section(
       'Depend on this card',
       dependedBy.length
-        ? `<div class="list">${rowsHTML(dependedBy, () => 'dependent', (from) => linkWhy(from, id), (from) => heldLink(from, id, 'depends_on'))}</div>`
+        ? `<div class="list">${rowsHTML(
+            dependedBy,
+            () => 'dependent',
+            (from) => linkWhy(from, id),
+            (from) => heldLink(from, id, 'depends_on'),
+          )}</div>`
         : '',
     ),
-    section('Cited by', citedBy.length ? `<div class="list">${rowsHTML(citedBy, (x) => x.status ?? x.kind, null, (from) => heldLink(from, id, 'supported_by'))}</div>` : ''),
+    section(
+      'Cited by',
+      citedBy.length
+        ? `<div class="list">${rowsHTML(
+            citedBy,
+            (x) => x.status ?? x.kind,
+            null,
+            (from) => heldLink(from, id, 'supported_by'),
+          )}</div>`
+        : '',
+    ),
     threadHTML(id),
   ].join('')
 
@@ -633,20 +810,26 @@ function buildControlsHTML(id, s) {
   const blockLine = blocked
     ? `<button type="button" class="build-blocked" data-open-plan="${esc(blocked)}" title="Open the plan card of #${esc(blocked)} on the board">Blocked by the run on ${esc(name(blocked))} →</button>`
     : ''
-  if (s.action !== 'resume') return blockLine
-  if (s.blockedBy === id) {
-    return `<button type="button" class="build-blocked" data-open-plan="${esc(id)}" title="Open its plan card on the board">Running — open its plan card →</button>`
-  }
+  // #ui-build-resume: a run on the subtree itself disables Resume and Restart… too; they stay
+  // visible, and the line links to its plan card.
+  const runLine =
+    s.blockedBy === id
+      ? `<button type="button" class="build-blocked" data-open-plan="${esc(id)}" title="Open its plan card on the board">Running — open its plan card →</button>`
+      : ''
+  if (s.action !== 'resume') return blockLine || runLine
+  const busy = s.blockedBy === id ? 'A run is in progress on this subtree' : blocked ? `Blocked by the run on ${name(blocked)}` : null
   const dead = (u) => (u.column === 'building' && !u.live ? ' (process dead)' : '')
   // One group per column, so a ticket number does not read as a count: "7 blocked (tickets 73, 74, …)".
   const byColumn = new Map()
   for (const u of s.unfinished) byColumn.set(u.column, [...(byColumn.get(u.column) ?? []), `${u.id.split('/').pop()}${dead(u)}`])
-  const work = [...byColumn].map(([column, ids]) => `${ids.length} ${column} (ticket${ids.length > 1 ? 's' : ''} ${ids.join(', ')})`).join('; ')
+  const work = [...byColumn]
+    .map(([column, ids]) => `${ids.length} ${column} (ticket${ids.length > 1 ? 's' : ''} ${ids.join(', ')})`)
+    .join('; ')
   const why = (r) => (r ? ` disabled title="${esc(r)}"` : '')
   return `<span class="build-work" title="${esc(s.unfinished.map((u) => `${u.id} ${u.column}${dead(u)}`).join('\n'))}">Unfinished work: ${esc(work)}</span>
-    <button type="button" class="build-resume" data-resume-subtree="${esc(id)}"${why(s.refusal)}${s.refusal ? '' : ' title="Start the merge loop again over the same tickets"'}>Resume</button>
-    <button type="button" class="build-restart" data-restart-subtree="${esc(id)}"${why(s.restartRefusal)}${s.restartRefusal ? '' : ' title="End the unfinished work, then plan and run again. Asks first."'}>Restart…</button>
-    ${blockLine}`
+    <button type="button" class="build-resume" data-resume-subtree="${esc(id)}"${why(busy ?? s.refusal)}${busy ?? s.refusal ? '' : ' title="Start the merge loop again over the same tickets"'}>Resume</button>
+    <button type="button" class="build-restart" data-restart-subtree="${esc(id)}"${why(busy ?? s.restartRefusal)}${busy ?? s.restartRefusal ? '' : ' title="End the unfinished work, then plan and run again. Asks first."'}>Restart…</button>
+    ${blockLine || runLine}`
 }
 
 /** A tab is running while its turn is, and while a background agent it launched still is
@@ -666,7 +849,7 @@ function paintRunningCards() {
   for (const b of el('sections').querySelectorAll('.card[data-go], .row[data-go]')) {
     b.classList.toggle('convo-running', homes.has(b.dataset.go))
   }
-  // An ancestor in the breadcrumbs too. The 3D graph and the system diagram do not show it.
+  // An ancestor in the breadcrumbs too. The graph view and the system diagram do not show it.
   for (const b of el('crumbs').querySelectorAll('.crumb[data-go]')) {
     b.classList.toggle('convo-running', homes.has(b.dataset.go))
   }
@@ -699,6 +882,7 @@ const chatInput = el('chat-input')
 const chatState = el('chat-state')
 const interruptBtn = el('interrupt-btn')
 const modelSelect = el('model-select')
+const effortSelect = el('effort-select')
 const contextPie = el('context-pie')
 const contextPop = el('context-pop')
 const contextPopText = el('context-pop-text')
@@ -708,10 +892,18 @@ const tabScroll = el('tab-scroll')
 const tabChips = el('tab-chips')
 const tabMore = el('tab-more')
 const parkedMenu = el('tab-parked-menu')
+const tabSearch = el('tab-search')
+const tabRows = el('tab-rows')
 const tabAdd = el('tab-add')
 const addMenu = el('tab-add-menu')
 const deadBar = el('dead-bar')
 const bgLine = el('bg-line')
+const deadLine = el('dead-line')
+const deadText = el('dead-text')
+const deadCopy = el('dead-copy')
+const chatToast = el('chat-toast')
+/** What the composer says when no agent is dead. #chat-pane-dead swaps it and puts it back. */
+const COMPOSER_HINT = chatInput.placeholder
 
 const MAX_VISIBLE_TABS = 5
 const TABS_KEY = projectKey('werk-tabs-v1')
@@ -736,6 +928,9 @@ const tabs = new Map()
 let tabOrder = []
 /** Parked, hidden from the strip, listed in the "…" menu. #werk-mc-park. */
 let parkedOrder = []
+/** Set once the saved strip is loaded, so a status that arrives first cannot park a tab
+ *  whose own status is not known yet. */
+let tabsReady = false
 let activeName = 'main'
 
 function loadTabsState() {
@@ -802,7 +997,7 @@ function ensureTab(name, home) {
 /** The card a tab shows in its chip — the card it was forked at, or its own name for `main`. */
 const tabLabel = (name) => {
   const home = tabs.get(name)?.home
-  return home === HOME ? 'Home' : home ?? name
+  return home === HOME ? 'Home' : (home ?? name)
 }
 
 /**
@@ -813,7 +1008,7 @@ const tabLabel = (name) => {
 function openGroup(tab, host = tab.logEl) {
   const details = document.createElement('details')
   details.className = 'tool-group'
-  details.innerHTML = '<summary></summary><div class="tool-calls"></div>'
+  details.innerHTML = '<summary><span class="sum-text"></span><span class="sum-time"></span></summary><div class="tool-calls"></div>'
   host.append(details)
   tab.toolGroup = { el: details, summary: details.querySelector('summary'), calls: details.querySelector('.tool-calls') }
   return tab.toolGroup
@@ -828,9 +1023,62 @@ function updateSummary(group) {
   const calls = [...group.calls.children]
   const n = calls.length
   const last = calls[n - 1]?.querySelector('.txt')?.textContent.trim() ?? ''
-  group.summary.textContent = `${last} · ${n} ${n === 1 ? 'call' : 'calls'}`
-  group.el.classList.toggle('has-error', calls.some((c) => c.querySelector('.tool-out.failed')))
+  group.summary.querySelector('.sum-text').textContent = `${last} · ${n} ${n === 1 ? 'call' : 'calls'}`
+  paintTimer(group.el)
+  group.el.classList.toggle(
+    'has-error',
+    calls.some((c) => c.querySelector('.tool-out.failed')),
+  )
 }
+
+// ---------- #chat-pane-running: the tool call in progress counts its seconds ----------
+// A call starts when its block is complete and ends with its result, with the next message
+// of the agent, or when the turn leaves the running state. Its time shows beside the call in
+// the opened run, and the run's line shows the latest call's time, counting while it runs.
+
+/** The whole seconds a call has run, up to its end, or up to now while it still runs. */
+function callSeconds(node) {
+  const end = node.dataset.end ? Number(node.dataset.end) : Date.now()
+  return `${Math.max(0, Math.floor((end - Number(node.dataset.start)) / 1000))}s`
+}
+
+function paintCallTime(node) {
+  if (!node.dataset.start) return
+  let span = node.querySelector(':scope > .tool-time')
+  if (!span) {
+    span = document.createElement('span')
+    span.className = 'tool-time'
+    node.querySelector(':scope > .txt')?.after(span)
+  }
+  span.textContent = ` · ${callSeconds(node)}`
+}
+
+/** The timer on a run's line is the latest call's. */
+function paintTimer(details) {
+  const sum = details.querySelector(':scope > summary > .sum-time')
+  const last = details.querySelector(':scope > .tool-calls')?.lastElementChild
+  if (sum) sum.textContent = last?.dataset.start ? ` · ${callSeconds(last)}` : ''
+}
+
+/** Every call of this tab that has no end yet ends at `ms`. */
+function endOpenCalls(tab, ms) {
+  const groups = new Set()
+  for (const node of tab.logEl.querySelectorAll('.tool-call[data-start]:not([data-end])')) {
+    node.dataset.end = String(Math.max(ms, Number(node.dataset.start)))
+    paintCallTime(node)
+    const details = node.closest('.tool-group')
+    if (details) groups.add(details)
+  }
+  for (const details of groups) paintTimer(details)
+}
+
+setInterval(() => {
+  for (const node of document.querySelectorAll('.tool-call[data-start]:not([data-end])')) {
+    paintCallTime(node)
+    const details = node.closest('.tool-group')
+    if (details) paintTimer(details)
+  }
+}, 250)
 
 /**
  * #werk-chat-turn-id: where a message goes. A message with a turn goes into its turn's
@@ -897,8 +1145,7 @@ function bubble(tab, id, from, turn) {
     tab.toolGroup = null
     node_.className = `msg ${from}`
     // `raw` keeps the newlines of unrendered text. It goes when Markdown replaces it.
-    node_.innerHTML =
-      from === 'thinking' ? '<span class="on">thinking</span><div class="txt raw"></div>' : '<div class="txt raw"></div>'
+    node_.innerHTML = from === 'thinking' ? '<span class="on">thinking</span><div class="txt raw"></div>' : '<div class="txt raw"></div>'
     host.append(node_)
   }
   tab.bubbles.set(id, node_)
@@ -917,7 +1164,13 @@ function applyDelta(tab, { id, from, text, turn }) {
   const node_ = bubble(tab, id, from, turn)
   const txt = node_.querySelector('.txt')
   txt.textContent += text
-  if (from === 'tool') updateSummary(tab.toolGroup)
+  if (from === 'tool') {
+    // The first part of a call starts its timer. The finished block restarts it from the
+    // server's own time.
+    if (!node_.dataset.start) node_.dataset.start = String(Date.now())
+    paintCallTime(node_)
+    updateSummary(tab.toolGroup)
+  }
   keepDown(tab.logEl, was)
 }
 
@@ -928,12 +1181,19 @@ function addChat(tab, m) {
     tab.openTurns.push(m.turn)
   }
   if (m.done && m.turn) endTurn(tab, m.turn)
+  if (m.from === 'you') tab.logEl.querySelector(':scope > .chat-empty')?.remove()
   if (m.from === 'system' && !m.text) return
   const was = atBottomOf(tab.logEl)
+  // Anything the agent says after a call, or its result, ends the call. A message of the
+  // person does not: it can arrive while the call runs.
+  if (m.from !== 'tool' && m.from !== 'you' && m.at) endOpenCalls(tab, Date.parse(m.at))
 
   if (m.from === 'tool') {
     const node_ = bubble(tab, m.id, 'tool', m.turn)
     node_.innerHTML = bodyHTML(m)
+    node_.dataset.start = String(Date.parse(m.at) || Date.now())
+    delete node_.dataset.end
+    paintCallTime(node_)
     updateSummary(tab.toolGroup)
     keepDown(tab.logEl, was)
     return
@@ -952,13 +1212,13 @@ function addChat(tab, m) {
   // tool call still belongs in it, above the message.
   if (!(m.from === 'you' && m.turn)) tab.toolGroup = null
   // A suggested next action is only an offer until the next message is sent.
-  if (m.from === 'you') for (const b of tab.logEl.querySelectorAll('.next-btn')) b.remove()
+  if (m.from === 'you') for (const b of tab.logEl.querySelectorAll('.next-btns')) b.remove()
   // #werk-mc-asks: an unclicked offer blinks the tab like a pending ask does.
   if (m.from === 'you' || m.from === 'agent') {
-    const offer = m.from === 'agent' && !!nextPhrase(m.text)
+    const offer = m.from === 'agent' && nextOffers(m.text).length > 0
     if (!!tab.offer !== offer) {
       tab.offer = offer
-      renderTabStrip()
+      settleTabs()
     }
   }
   const node_ = m.id ? bubble(tab, m.id, m.from, m.turn) : null
@@ -972,16 +1232,34 @@ function addChat(tab, m) {
     // #werk-mc-fork-notice: a fork's "continued from" link finds this message by its time.
     node_.dataset.at = m.at
   } else {
-    host.insertAdjacentHTML(
-      'beforeend',
-      `<div class="msg ${esc(m.from)}${m.error ? ' failed' : ''}" data-at="${esc(m.at)}">${html}</div>`,
-    )
+    host.insertAdjacentHTML('beforeend', `<div class="msg ${esc(m.from)}${m.error ? ' failed' : ''}" data-at="${esc(m.at)}">${html}</div>`)
     if (m.from === 'you' && m.turn && tab.openTurns[0] !== m.turn && tab.openTurns.includes(m.turn)) {
       host.insertAdjacentHTML('beforeend', '<div class="turn-wait">waits for the reply above</div>')
     }
   }
   keepDown(tab.logEl, was)
 }
+
+// ---------- #chat-pane-empty ----------
+// A conversation with no message of the person offers starter messages. A click puts one in
+// the composer to edit and send; it never sends.
+const STARTERS = ['Explain this card', 'Find gaps under this card', 'Propose the next decision']
+
+function paintEmpty(tab) {
+  tab.logEl.querySelector(':scope > .chat-empty')?.remove()
+  if (tab.logEl.querySelector('.msg.you')) return
+  tab.logEl.insertAdjacentHTML(
+    'beforeend',
+    `<section class="chat-empty"><h3>Ask about the open card</h3><div class="starters">${STARTERS.map(
+      (t) => `<button type="button" class="starter" data-chat-starter>${esc(t)}</button>`,
+    ).join('')}</div></section>`,
+  )
+}
+
+document.addEventListener('click', (e) => {
+  const starter = e.target.closest('[data-chat-starter]')
+  if (starter) fillComposer(starter.textContent)
+})
 
 function shotsHTML(paths) {
   if (!paths?.length) return ''
@@ -996,21 +1274,24 @@ function shotsHTML(paths) {
 }
 
 /**
- * #werk-mc-nextbtn: the phrase in a last line like `Next: say "merge it", and I ...` or
- * `Next: reply "go" and I ...`, or null. The format comes from the user's global
- * instructions, so only those shapes count.
+ * #chat-next-button: one button for each reply that the last line of an agent message offers,
+ * in the order written. #chat-next-shapes decides which lines offer what.
  */
 function bodyHTML(m) {
   const card = m.card ? `<span class="on">${m.card === HOME ? 'Home' : `#${esc(m.card)}`}</span>` : ''
   if (m.from === 'you') return `${card}${shotsHTML(m.images)}<div class="txt raw">${cardLinks(esc(m.text), knows)}</div>`
   if (m.from === 'agent') {
-    const phrase = nextPhrase(m.text)
-    const next = phrase ? `<button type="button" class="next-btn" data-say="${esc(phrase)}">${esc(phrase)}</button>` : ''
+    const offers = nextOffers(m.text)
+    const next = offers.length
+      ? `<div class="next-btns">${offers.map((o) => `<button type="button" class="next-btn" data-say="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
+      : ''
     return `${card}<div class="txt">${md(m.text, knows)}</div>${next}`
   }
   if (m.forkOf) {
     const { convo, at } = m.forkOf
-    const jump = at ? ` <button type="button" class="fork-jump" data-convo="${esc(convo)}" data-at="${esc(at)}">Go to the last message before the fork</button>` : ''
+    const jump = at
+      ? ` <button type="button" class="fork-jump" data-convo="${esc(convo)}" data-at="${esc(at)}">Go to the last message before the fork</button>`
+      : ''
     return `<div class="txt">Continued from <b>${esc(convo)}</b>.${jump}</div>`
   }
   if (m.from === 'thinking') return `<span class="on">thinking</span><div class="txt">${esc(m.text)}</div>`
@@ -1018,7 +1299,10 @@ function bodyHTML(m) {
   if (m.from === 'result') {
     const lines = m.text.split('\n')
     const head = lines.slice(0, 6).join('\n')
-    const rest = lines.length > 6 ? `<details><summary>${lines.length - 6} more lines</summary><pre>${esc(lines.slice(6).join('\n'))}</pre></details>` : ''
+    const rest =
+      lines.length > 6
+        ? `<details><summary>${lines.length - 6} more lines</summary><pre>${esc(lines.slice(6).join('\n'))}</pre></details>`
+        : ''
     return `<div class="txt"><pre>${esc(head)}</pre>${rest}</div>`
   }
   return `${card}<div class="txt">${esc(m.text)}</div>`
@@ -1035,10 +1319,7 @@ const askBar = el('asks')
 // Keyed by ask id, then by question index, to a Set of chosen option labels. A reload
 // restores it from the stash — #werk-mc-reload-storm.
 const pendingAnswers = new Map(
-  Object.entries(takeStashed('werk-answers')).map(([id, byQ]) => [
-    id,
-    new Map(byQ.map(([qi, picked]) => [Number(qi), new Set(picked)])),
-  ]),
+  Object.entries(takeStashed('werk-answers')).map(([id, byQ]) => [id, new Map(byQ.map(([qi, picked]) => [Number(qi), new Set(picked)]))]),
 )
 
 /** questions[] straight off the AskUserQuestion call, or [] if this is not that tool. */
@@ -1108,11 +1389,7 @@ function renderAsks() {
         <div class="ask-head">${
           questions.length ? `is asking a question. The turn is waiting.` : `<b>${esc(a.tool)}</b> wants to run. The turn is waiting.`
         }</div>
-        ${
-          questions.length
-            ? questions.map((q, qi) => renderQuestion(a.id, qi, q)).join('')
-            : `<pre class="ask-cmd">${esc(a.label)}</pre>`
-        }
+        ${questions.length ? questions.map((q, qi) => renderQuestion(a.id, qi, q)).join('') : `<pre class="ask-cmd">${esc(a.label)}</pre>`}
         ${
           // Claude Code's own word for why its permission engine could not settle this
           // call. Shown raw, because werk does not know every value it can take, and
@@ -1182,10 +1459,7 @@ askBar.addEventListener('click', async (e) => {
   const a = lastOpen.find((x) => x.id === id)
   // A picked answer is not a denial, but it travels back on the same channel: `deny` is the
   // only response type that carries free text to the model. See #werk-mc-askqa.
-  const body =
-    answer === 'submit-answer'
-      ? { id, decision: 'deny', message: answerMessage(a) }
-      : { id, decision: answer }
+  const body = answer === 'submit-answer' ? { id, decision: 'deny', message: answerMessage(a) } : { id, decision: answer }
   // Answer once. A second click on a resolved id is harmless, but the wait reads as broken.
   for (const b of askBar.querySelectorAll('button')) b.disabled = true
   await fetch('/api/ask/answer', {
@@ -1248,6 +1522,55 @@ function renderBgLine() {
     : ''
 }
 
+/** The header row's state: a dot, then one line of text that is cut when the row is narrow. */
+function setState(dotHTML, text) {
+  chatState.innerHTML = `${dotHTML}<span class="state-text">${esc(text)}</span>`
+  chatState.title = text
+}
+
+/** 2100 as "2.1k"; a smaller count as it is. */
+const tokensText = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n))
+
+// ---------- #chat-pane-dead ----------
+/** The whole error output of the agent that stopped, for the Copy error button. */
+let deadError = ''
+
+/** While the active conversation is dead: one red line with the first line of the error, a
+ *  button that copies all of it, and a composer that says the next message starts a new agent. */
+function paintDead(s) {
+  const dead = s.state === 'dead'
+  deadLine.hidden = !dead
+  chatInput.placeholder = dead ? 'Your next message starts a new agent' : COMPOSER_HINT
+  if (!dead) return
+  deadError = s.detail ?? ''
+  const first =
+    deadError
+      .split('\n')
+      .find((l) => l.trim())
+      ?.trim() ?? ''
+  deadText.textContent = `The agent stopped: ${first}`
+  deadText.title = first
+  deadCopy.textContent = 'Copy error'
+}
+
+deadCopy.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(deadError)
+  } catch {
+    // No clipboard permission: select the text in a scratch field and copy it the old way.
+    const scratch = document.createElement('textarea')
+    scratch.value = deadError
+    document.body.append(scratch)
+    scratch.select()
+    document.execCommand('copy')
+    scratch.remove()
+  }
+  deadCopy.textContent = 'Copied'
+  setTimeout(() => {
+    if (deadCopy.textContent === 'Copied') deadCopy.textContent = 'Copy error'
+  }, 1500)
+})
+
 function paintStatusUI(s) {
   const running = turnRunning(s)
   const bg = tabs.get(activeName)?.background ?? []
@@ -1255,30 +1578,35 @@ function paintStatusUI(s) {
   renderBgLine()
   // Switching models restarts the child, which would kill a turn in flight.
   modelSelect.disabled = running
+  effortSelect.disabled = running
   // Waiting for you already has its own way out — answer or deny the ask — so the button
   // only needs to cover the turn actually running unattended.
   interruptBtn.hidden = s.state !== 'thinking' && s.state !== 'running' && s.state !== 'writing'
   clearInterval(ticker)
   ticker = null
+  paintDead(s)
+  chatState.classList.toggle('waiting', s.state === 'asking')
   if (s.state === 'dead') {
-    chatState.innerHTML = `<i class="pulse dead"></i>turn failed — see the log below`
+    setState('<i class="pulse dead"></i>', 'agent stopped')
     return
   }
   if (!running) {
     chatState.innerHTML = ''
+    chatState.title = ''
     return
   }
   const startedAt = tabs.get(activeName)?.startedAt || Date.now()
   const paint = () => {
-    const seconds = Math.round((Date.now() - startedAt) / 100) / 10
+    const seconds = Math.floor((Date.now() - startedAt) / 1000)
+    // #chat-pane-waiting: a still amber dot, and the word says the agent waits for the person.
     if (s.state === 'asking') {
-      chatState.innerHTML = `<i class="pulse wait"></i>waiting for you · ${esc(s.detail ?? '')}`
+      setState('<i class="pulse wait"></i>', `waits for you · ${seconds}s`)
       return
     }
-    const what = s.state === 'running' ? (s.detail ?? 'working') : s.state === 'writing' ? 'writing' : 'thinking'
-    // #werk-progress: a pulse, what the agent is doing, seconds, and tokens.
-    const tokens = s.tokens ? ` · ${s.tokens.toLocaleString()} tokens` : ''
-    chatState.innerHTML = `<i class="pulse"></i>${esc(what)} · ${seconds.toFixed(1)}s${tokens}`
+    // #chat-pane-running: a pulse, what the agent is doing, seconds, and tokens.
+    const what = s.state === 'running' ? `running ${s.detail ?? 'a tool'}` : s.state === 'writing' ? 'writing' : 'thinking'
+    const tokens = s.tokens ? ` · ${tokensText(s.tokens)} tokens` : ''
+    setState('<i class="pulse"></i>', `${what} · ${seconds}s${tokens}`)
   }
   ticker = setInterval(paint, 200)
   paint()
@@ -1331,13 +1659,19 @@ deadBar.addEventListener('click', (e) => {
 // to replace the whole #tab-strip) destroyed the parked menu the moment it was open, since
 // a chat/status event repaints the strip far more often than anyone has it open.
 function renderTabStrip() {
+  // #chat-tabs-strip: a chip adds the conversation's title only when another chip on the
+  // strip has the same card, so two tabs on one card read differently.
+  const sharedLabels = new Set(tabOrder.map(tabLabel).filter((l, i, all) => all.indexOf(l) !== i))
   tabChips.innerHTML = tabOrder
     .map((name, i) => {
       const tab = tabs.get(name) ?? ensureTab(name)
       const label = tabLabel(name)
       const n = node(label)
-      const title = n ? titleOf(n) : label
+      const cardTitle = n ? titleOf(n) : label
+      const withTitle = sharedLabels.has(label) && tab.title
+      const title = tab.title ? `${cardTitle} — ${tab.title}` : cardTitle
       const cls = ['tab-chip']
+      if (withTitle) cls.push('titled')
       if (name === activeName) cls.push('active')
       if (isRunning(tab)) cls.push('running')
       if (tab.status?.state === 'asking' || tab.offer) cls.push('waiting')
@@ -1347,7 +1681,7 @@ function renderTabStrip() {
       // The last visible chip has no close control: the strip is never empty. #werk-mc-close.
       const close = tabOrder.length > 1 ? `<span class="tab-close" data-close="${esc(name)}" role="button" aria-label="Close">×</span>` : ''
       return `<button type="button" class="${cls.join(' ')}" data-tab="${esc(name)}" title="${esc(title)}">
-        <span class="tab-status"><i class="tab-dot"></i>${close}</span><span class="tab-label">${name === 'main' ? 'main' : `#${esc(label)}`}</span>${i < 5 ? `<span class="tab-key">⌘${i + 1}</span>` : ''}
+        <span class="tab-status"><i class="tab-dot"></i>${close}</span><span class="tab-label">${name === 'main' ? 'main' : `#${esc(label)}`}${withTitle ? ` · ${esc(tab.title)}` : ''}</span>${i < 5 ? `<span class="tab-key">⌘${i + 1}</span>` : ''}
       </button>`
     })
     .join('')
@@ -1367,28 +1701,78 @@ function renderTabStrip() {
   paintRunningCards()
 }
 
+/** #chat-tabs-search: a conversation matches when every typed word is in its card id, the
+ *  card's title or its own title, in any case and any order. No text matches all. */
+function tabMatches(name, query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const label = tabLabel(name)
+  const hay = `${name} ${label} ${titleOf(node(label))} ${tabs.get(name)?.title ?? ''}`.toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
+
 function renderAllTabsMenu() {
   // Oldest touched at top, most recent at the bottom — nearest the ⋯ button that opened it.
-  const ordered = [...tabOrder, ...parkedOrder].sort(
-    (a, b) => (tabs.get(a)?.lastTouch ?? 0) - (tabs.get(b)?.lastTouch ?? 0),
-  )
-  parkedMenu.innerHTML = ordered
-    .map((name) => {
-      const label = tabLabel(name)
-      const tab = tabs.get(name)
-      const cls = ['tab-parked-row']
-      if (name === activeName) cls.push('active')
-      if (tab?.dead) cls.push('dead')
-      else if (tab?.status?.state === 'asking' || tab?.offer) cls.push('waiting')
-      const mark = name === activeName ? '●' : parkedOrder.includes(name) ? '⋯' : '○'
-      return `<div class="${cls.join(' ')}" data-pick="${esc(name)}">
+  const ordered = [...tabOrder, ...parkedOrder]
+    .filter((name) => tabMatches(name, tabSearch.value))
+    .sort((a, b) => (tabs.get(a)?.lastTouch ?? 0) - (tabs.get(b)?.lastTouch ?? 0))
+  // Enter picks the first row left: the top one, as #chat-tabs-search says.
+  const first = tabSearch.value.trim() ? ordered[0] : null
+  const keep = tabRows.scrollTop
+  tabRows.innerHTML = !ordered.length
+    ? '<div class="tab-none">No conversation matches</div>'
+    : ordered
+        .map((name) => {
+          const label = tabLabel(name)
+          const tab = tabs.get(name)
+          const cls = ['tab-parked-row']
+          if (name === activeName) cls.push('active')
+          if (name === first) cls.push('first')
+          if (tab?.dead) cls.push('dead')
+          else if (tab?.status?.state === 'asking' || tab?.offer) cls.push('waiting')
+          const mark = name === activeName ? '●' : parkedOrder.includes(name) ? '⋯' : '○'
+          return `<div class="${cls.join(' ')}" data-pick="${esc(name)}">
         <span><i class="tab-dot"></i>${esc(mark)} ${name === 'main' ? 'main' : `#${esc(label)}`}</span>
         <small>${esc(tab?.title ?? '')}</small>
       </div>`
-    })
-    .join('')
+        })
+        .join('')
+  tabRows.scrollTop = keep
   return parkedMenu
 }
+
+/** #chat-tabs-search: the menu opens with an empty box that has the focus, and the list
+ *  scrolled to its end, where the most recently used conversation is. */
+function openAllTabsMenu() {
+  tabSearch.value = ''
+  renderAllTabsMenu()
+  parkedMenu.hidden = false
+  positionParkedMenu()
+  tabRows.scrollTop = tabRows.scrollHeight
+  tabSearch.focus()
+  refreshTitles()
+}
+
+tabSearch.addEventListener('input', () => {
+  renderAllTabsMenu()
+  tabRows.scrollTop = 0
+})
+tabSearch.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    const row = tabRows.querySelector('[data-pick]')
+    if (!row) return
+    parkedMenu.hidden = true
+    switchTo(row.dataset.pick)
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    if (tabSearch.value) {
+      tabSearch.value = ''
+      renderAllTabsMenu()
+    } else parkedMenu.hidden = true
+  }
+})
 
 /** #werk-mc-desc: a session's title appears after its first turns, so the menu re-reads
  *  them each time it opens, and repaints if it is still open when they arrive. */
@@ -1465,7 +1849,7 @@ addMenu.addEventListener('click', (e) => {
   const tab = tabs.get(activeName)
   const atCard = tab?.at ?? mapCard
   if (row.dataset.add === 'empty') startEmptyAt(atCard)
-  else forkAt(activeName, atCard, { plus: true })
+  else forkAt(activeName, atCard)
 })
 
 tabStrip.addEventListener('click', (e) => {
@@ -1475,17 +1859,13 @@ tabStrip.addEventListener('click', (e) => {
       return
     }
     const tab = tabs.get(activeName)
-    forkAt(activeName, tab?.at ?? mapCard, { plus: true })
+    forkAt(activeName, tab?.at ?? mapCard)
     return
   }
   if (e.target.closest('#tab-more')) {
     addMenu.hidden = true
-    const menu = renderAllTabsMenu()
-    menu.hidden = !menu.hidden
-    if (!menu.hidden) {
-      positionParkedMenu()
-      refreshTitles()
-    }
+    if (parkedMenu.hidden) openAllTabsMenu()
+    else parkedMenu.hidden = true
     return
   }
   const close = e.target.closest('[data-close]')
@@ -1495,8 +1875,32 @@ tabStrip.addEventListener('click', (e) => {
     return
   }
   const chip = e.target.closest('[data-tab]')
-  if (chip) switchTo(chip.dataset.tab)
+  if (!chip) return
+  const name = chip.dataset.tab
+  const now = Date.now()
+  const twice = lastChipClick.name === name && now - lastChipClick.at < DOUBLE_CLICK_MS
+  lastChipClick = twice ? { name: '', at: 0 } : { name, at: now }
+  if (twice) renameTab(name)
+  else switchTo(name)
 })
+
+// #chat-title: a double click on a chip renames the conversation. An empty answer gives the
+// generated title back; Cancel changes nothing. The strip repaints on every click, which
+// destroys the chip before the browser can fire a double click, so two clicks on the same
+// chip in a short time are counted here.
+const DOUBLE_CLICK_MS = 400
+let lastChipClick = { name: '', at: 0 }
+async function renameTab(name) {
+  const answer = prompt('Title of this conversation (empty for the generated title)', tabs.get(name)?.title ?? '')
+  if (answer === null) return
+  try {
+    await fetch('/api/convo/rename', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, title: answer }),
+    })
+  } catch {}
+}
 
 /** #werk-mc-close: parks a tab immediately, ahead of the five-tab cap. If it was the active
  *  tab, switches to whichever remaining visible tab was touched most recently. `main` closes
@@ -1521,32 +1925,56 @@ function touch(name) {
   saveTabsState()
 }
 
+/** #chat-tabs-park: a tab is busy while its turn runs (thinking, running, writing), while an
+ *  ask waits for an answer, while next-step offers wait for a click, and while a background
+ *  agent it launched runs. A busy tab is never parked. */
+const isBusy = (tab) => isRunning(tab) || tab?.status?.state === 'asking' || Boolean(tab?.offer)
+
+/** Parks the least recently touched idle tab, again and again, until the strip is at the cap
+ *  or no idle tab is left. `keep` is never parked. If every other tab is busy, the strip runs
+ *  over the cap until one goes idle: renderTabStrip calls this on every status, background
+ *  and offer change, so that moment is not missed. Returns whether a tab was parked. */
+function parkOverCap(keep) {
+  let parked = false
+  while (tabOrder.length > MAX_VISIBLE_TABS) {
+    const victim = tabOrder
+      .filter((n) => n !== keep && !isBusy(tabs.get(n)))
+      .sort((a, b) => (tabs.get(a)?.lastTouch ?? 0) - (tabs.get(b)?.lastTouch ?? 0))[0]
+    if (!victim) break
+    moveToParked(victim)
+    parked = true
+  }
+  if (parked) saveTabsState()
+  return parked
+}
+
+/** A tab may just have gone idle: its turn ended, its ask was answered, its offer was used or
+ *  its background agent stopped. A strip over the cap parks down to five, then repaints. The
+ *  tab in view is never the one parked. */
+function settleTabs() {
+  if (tabsReady) parkOverCap(activeName)
+  renderTabStrip()
+}
+
 /** Adds a tab to the visible strip. Over the cap of five, the least-recently-touched other
- *  tab is parked — never the one just added, and never a busy one. #werk-mc-park: a tab
- *  with a turn running, a pending ask, or a background agent is not idle. If every other
- *  tab is busy, the strip runs over the cap until one goes idle. */
+ *  tab is parked — never the one just added, and never a busy one. #werk-mc-park */
 function addTabToStrip(name) {
   touch(name)
   if (tabOrder.includes(name)) return
   tabOrder.push(name)
-  if (tabOrder.length > MAX_VISIBLE_TABS) {
-    const candidates = tabOrder.filter((n) => {
-      if (n === name) return false
-      const tab = tabs.get(n)
-      const s = tab?.status?.state
-      return s !== 'running' && s !== 'thinking' && s !== 'asking' && !tab?.background?.length
-    })
-    const victim = candidates.sort((a, b) => (tabs.get(a)?.lastTouch ?? 0) - (tabs.get(b)?.lastTouch ?? 0))[0]
-    if (victim) parkTab(victim)
-  }
+  parkOverCap(name)
   saveTabsState()
   renderTabStrip()
 }
 
-function parkTab(name) {
+function moveToParked(name) {
   tabOrder = tabOrder.filter((n) => n !== name)
   if (!parkedOrder.includes(name)) parkedOrder.push(name)
   fetch('/api/convo/park', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })
+}
+
+function parkTab(name) {
+  moveToParked(name)
   saveTabsState()
   renderTabStrip()
 }
@@ -1561,19 +1989,31 @@ function unparkTab(name) {
   addTabToStrip(name)
 }
 
+/** #chat-tabs-clear: `oldName` leaves the strip for the list and `newName` takes its place, so
+ *  the positions of the other chips do not move. `main` keeps its name through a clear: its
+ *  old conversation is then the archived one, which is only added to the list. */
+function replaceTab(oldName, newName) {
+  if (!tabs.has(newName)) ensureTab(newName, tabs.get(oldName)?.home ?? null)
+  const tab = tabs.get(newName)
+  tab.title = ''
+  tab.lastTouch = Date.now()
+  ensureTab(oldName)
+  parkedOrder = parkedOrder.filter((n) => n !== newName)
+  if (!parkedOrder.includes(oldName)) parkedOrder.push(oldName)
+  if (!tabOrder.includes(newName)) {
+    const at = tabOrder.indexOf(oldName)
+    tabOrder.splice(at < 0 ? tabOrder.length : at, 0, newName)
+  }
+  tabOrder = tabOrder.filter((n) => n !== oldName)
+  saveTabsState()
+  renderTabStrip()
+}
+
 /** #werk-mc-open: shift+click forks and focuses. A plain click still navigates — see the
  *  document click handler below, which only reaches here when shift is held. */
-async function forkAt(fromName, atCard, { plus = false } = {}) {
-  // Shift+click again on a card that already has a tab switches to it. It does not fork
-  // twice — see #werk-mc-open. Only the "+" button skips `fromName` itself: right after a
-  // fork, a tab's own `at` equals its own `home`, so without this "+" matched the tab you
-  // are already on and the button looked dead. A Shift+click on the active tab's own home
-  // card matches it, and switching to yourself is the right no-op.
-  const existing = [...tabs.entries()].find(([name, t]) => (!plus || name !== fromName) && t.home === atCard)
-  if (existing) {
-    switchTo(existing[0])
-    return
-  }
+async function forkAt(fromName, atCard) {
+  // #chat-tabs-open: a fork always forks, also on a card that another tab has as its home.
+  // The strip and the menu are how a person returns to an existing tab.
   try {
     const res = await fetch('/api/convo/fork', {
       method: 'POST',
@@ -1680,7 +2120,11 @@ async function hydrateTab(name) {
   tab.openTurns = []
   for (const m of messages) addChat(tab, m)
   tab.status = status ?? { state: 'idle' }
-  if (!turnRunning(tab.status)) endAllTurns(tab)
+  if (!turnRunning(tab.status)) {
+    endAllTurns(tab)
+    endOpenCalls(tab, Date.parse(messages.at(-1)?.at) || Date.now())
+  }
+  paintEmpty(tab)
   tab.model = model
   tab.context = context
   tab.background = background ?? []
@@ -1712,9 +2156,7 @@ const token = (i) => `[Image #${i + 1}]`
 function renderShots() {
   shots.innerHTML = pending
     .map((s, i) => {
-      const thumb = s.name
-        ? `<img src="/api/image?name=${encodeURIComponent(s.name)}" alt="">`
-        : `<span class="spin"></span>`
+      const thumb = s.name ? `<img src="/api/image?name=${encodeURIComponent(s.name)}" alt="">` : `<span class="spin"></span>`
       return `<span class="shot${s.name ? '' : ' loading'}">${thumb}
         <span class="shot-n">${token(i)}</span>
         <button type="button" data-drop="${i}" title="Remove">×</button></span>`
@@ -1871,9 +2313,19 @@ caretMirror.style.cssText =
   'position:fixed;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:break-word;pointer-events:none;top:0;left:0'
 document.body.append(caretMirror)
 const MIRROR_PROPS = [
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-  'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-  'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'lineHeight',
+  'letterSpacing',
 ]
 
 /** Where the caret sits, in pixels relative to the composer — the box cmd-menu positions in. */
@@ -1967,11 +2419,26 @@ chatInput.addEventListener('input', () => {
 // the page still blurs the textarea, and the menu must not outlive that.
 chatInput.addEventListener('blur', closeCmdMenu)
 
+/** Puts text in the composer for the person to edit. It never sends. A draft already there
+ *  stays: the text goes after it, on a new line. */
+function fillComposer(text) {
+  chatInput.value = chatInput.value.trim() ? `${chatInput.value.replace(/\s+$/, '')}\n${text}` : text
+  const tab = tabs.get(activeName)
+  if (tab) tab.draft = chatInput.value
+  chatInput.focus()
+  chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length)
+}
+
 el('chat-composer').addEventListener('submit', async (e) => {
   e.preventDefault()
+  // #ui-unreachable: a message that cannot reach the server stays in the composer.
+  if (unreachable) return
   const text = chatInput.value.trim()
   const images = pending.filter((p) => p.path).map((p) => p.path)
   if (!text && images.length === 0) return
+  const typed = chatInput.value
+  const held = pending
+  const convo = activeName
   chatInput.value = ''
   const tab = tabs.get(activeName)
   if (tab) tab.draft = ''
@@ -1979,13 +2446,54 @@ el('chat-composer').addEventListener('submit', async (e) => {
   renderShots()
   closeCmdMenu()
   paintStatusUI({ state: 'thinking' })
-  await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    // #werk-chat-turn-id: the turn is named here, when the message is sent.
-    body: JSON.stringify({ text, images, card: chatCard(), convo: activeName, turn: turnName() }),
-  })
+  // #werk-chat-turn-id: the turn is named here, when the message is sent.
+  const reason = await postChat({ text, images, card: chatCard(), convo, turn: turnName() })
+  if (reason === null) return
+  // #chat-pane-refused: the message never entered the log. Its text and images go back.
+  const back = tabs.get(convo)
+  if (convo === activeName) {
+    chatInput.value = chatInput.value ? `${typed}\n${chatInput.value}` : typed
+    pending = [...held, ...pending]
+    renderShots()
+    paintStatusUI(back?.status ?? { state: 'idle' })
+  }
+  if (back) back.draft = convo === activeName ? chatInput.value : `${typed}${back.draft ? `\n${back.draft}` : ''}`
+  showToast(`Message not sent: ${reason}`)
 })
+
+// ---------- #chat-pane-refused ----------
+/** One send to the server. Null when it took the message, else the reason it did not. */
+async function postChat(body) {
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.ok) return null
+    const said = await res.json().catch(() => null)
+    return said?.error ? String(said.error) : `the server answered ${res.status}`
+  } catch {
+    return 'server not reachable'
+  }
+}
+
+const TOAST_MS = 5000
+let toastTimer = null
+/** A line at the bottom of the pane that fades after a few seconds. */
+function showToast(text) {
+  clearTimeout(toastTimer)
+  chatToast.textContent = `⚠ ${text}`
+  chatToast.title = text
+  chatToast.hidden = false
+  chatToast.classList.remove('fading')
+  void chatToast.offsetWidth
+  chatToast.classList.add('fading')
+  toastTimer = setTimeout(() => {
+    chatToast.hidden = true
+    chatToast.classList.remove('fading')
+  }, TOAST_MS)
+}
 
 // #werk-mc-fork-notice: the fork's first line jumps to the parent tab, at the message that
 // was last when the fork was made. A message past the 200-line history window is not in the
@@ -2002,24 +2510,36 @@ document.addEventListener('click', async (e) => {
   target.classList.add('fork-point')
 })
 
-// #werk-mc-nextbtn: a click sends the phrase as a normal message. It goes straight to
-// /api/chat, so a draft in the composer and its pending images stay where they are.
+// #chat-next-button: a click sends the reply as a normal message. It goes straight to
+// /api/chat, so a draft in the composer and its pending images stay where they are. The
+// message records that a button sent it, which #chat-next-clicks counts.
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.next-btn')
   if (!btn) return
   const text = btn.dataset.say
-  btn.disabled = true
+  for (const b of btn.parentElement.querySelectorAll('.next-btn')) b.disabled = true
   const tab = tabs.get(activeName)
+  const hadOffer = Boolean(tab?.offer)
   if (tab?.offer) {
     tab.offer = false
-    renderTabStrip()
+    settleTabs()
   }
   paintStatusUI({ state: 'thinking' })
-  await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, images: [], card: chatCard(), convo: activeName, turn: turnName() }),
-  })
+  const convo = activeName
+  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'button' })
+  if (reason === null) return
+  // #chat-pane-refused: the reply never entered the log, so it goes to the composer, and the
+  // offer's buttons work again.
+  for (const b of btn.parentElement?.querySelectorAll('.next-btn') ?? []) b.disabled = false
+  if (tab && hadOffer) {
+    tab.offer = true
+    settleTabs()
+  }
+  if (convo === activeName) {
+    fillComposer(text)
+    paintStatusUI(tabs.get(convo)?.status ?? { state: 'idle' })
+  }
+  showToast(`Message not sent: ${reason}`)
 })
 
 chatInput.addEventListener('keydown', (e) => {
@@ -2093,8 +2613,7 @@ function searchHits(raw) {
   const byId = raw.startsWith('#')
   const q = (byId ? raw.slice(1) : raw).toLowerCase()
   if (!q) return []
-  if (!byId)
-    return G.nodes.filter((n) => `${n.id} ${titleOf(n)} ${n.why ?? ''} ${n.finding ?? ''}`.toLowerCase().includes(q))
+  if (!byId) return G.nodes.filter((n) => `${n.id} ${titleOf(n)} ${n.why ?? ''} ${n.finding ?? ''}`.toLowerCase().includes(q))
   const rank = (id) => (id === q ? 0 : id.startsWith(q) ? 1 : id.includes(q) ? 2 : 3)
   return G.nodes
     .filter((n) => rank(n.id.toLowerCase()) < 3)
@@ -2136,7 +2655,9 @@ jump.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     sel = Math.max(0, Math.min(items.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))
-    items.forEach((b, i) => b.classList.toggle('sel', i === sel))
+    items.forEach((b, i) => {
+      b.classList.toggle('sel', i === sel)
+    })
   } else if (e.key === 'Enter' && items[sel]) {
     go(items[sel].dataset.go)
   }
@@ -2357,361 +2878,77 @@ document.addEventListener('click', (e) => {
   else if (!e.target.closest('#jump')) results.hidden = true
 })
 
-// ---------- the 3D graph view ----------
-// The tree view (refines) hides a depends_on edge that crosses subtrees: the two ends sit
-// in different branches, so no single-parent layout can show both at once. A 3D
-// force-directed graph plots every node once and draws every edge, tree and cross-tree
-// alike, so a dependency that skips across the map is as visible as one that does not.
+// ---------- the graph view ----------
+// A 2D tree centred on the selected card, with the card's other links in side columns. See
+// #ui-graph-tree and #ui-graph-tree-links. The tree itself lives in graph-tree.js.
 
 const viewToggle = el('view-toggle')
 const mapView = el('map-view')
 const graphView = el('graph-view')
 const diagramView = el('diagram-view')
-const g3dPanel = el('g3d-panel')
 
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+initGraphTree({
+  root: el('graph-tree'),
+  graph: () => G,
+  openCard: go,
+  classOf,
+  titleOf: (id) => titleOf(node(id)),
+  fallback: WHAT,
+})
 
-let g3dColors = null
-function colorsFor3D() {
-  if (!g3dColors) {
-    g3dColors = {
-      decided: cssVar('--decided'),
-      open: cssVar('--open'),
-      proto: cssVar('--proto'),
-      stale: cssVar('--stale'),
-      postponed: cssVar('--postponed'),
-      source: cssVar('--src'),
-      option: cssVar('--opt'),
-      excerpt: cssVar('--line2'),
-    }
-  }
-  return g3dColors
-}
+initGraphCanvas({
+  root: el('graph-canvas'),
+  graph: () => G,
+  openCard: go,
+  classOf,
+  fallback: WHAT,
+})
 
-// Postponed does not get its own color here — same rule as the 2D rollup bar. A postponed card
-// keeps the color of its real status; postponed is drawn as a hatch on top of it, in
-// buildNodeObject, not a replacement color. Otherwise a postponed-but-decided card and a
-// postponed-but-open card would look identical, and status would be lost as soon as
-// something froze it.
-function baseNodeColor3D(n) {
-  const c = colorsFor3D()
-  if (n.stale) return c.stale
-  if (n.kind === 'card') return c[n.status ?? 'open']
-  return c[n.kind] ?? c.excerpt
-}
+// The Graph view has two layouts: the focus tree and the canvas of the whole map
+// (#ui-graph-canvas). The button group in its top left switches them, and the browser keeps
+// the choice per project.
+const graphModeEl = el('graph-mode')
+const graphModeKey = projectKey('werk-graph-mode')
+let graphMode = localStorage.getItem(graphModeKey) === 'canvas' ? 'canvas' : 'tree'
 
-// A node is at hop 0 (itself) or hop 1 (a direct link, any type, either direction) reads
-// at full color. Past that, it fades toward the background — the farther, the fainter —
-// so distance in the graph is a distance you can see, not just a click count.
-const G3D_BG = [5, 7, 10] // matches --background #05070a used by the 3D canvas
-const hexToRgb = (hex) => {
-  const n = parseInt(hex.replace('#', ''), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-// A node with no BFS path to the selection (h undefined) is treated as maximally far,
-// not as unselected — a node in a disconnected part of the map should read as distant,
-// not snap back to full color.
-const fadeForHop = (h) => {
-  const hop = h ?? Infinity
-  return hop <= 1 ? 0 : Math.min(0.82, 0.26 * (hop - 1))
-}
-function fadeToward(hex, t) {
-  if (t <= 0) return hex
-  const [r, g, b] = hexToRgb(hex)
-  const mix = (a, bg) => Math.round(a + (bg - a) * t)
-  return `rgb(${mix(r, G3D_BG[0])},${mix(g, G3D_BG[1])},${mix(b, G3D_BG[2])})`
-}
-
-// The selected node used to turn solid white, which read as "picked" but threw its
-// status/kind color away — the one thing you're trying to place in the graph. It keeps
-// its real color now; buildNodeObject adds a white glow around it instead, so selection
-// is a mark next to the node, not a color that replaces the node's own.
-function nodeColor3D(n) {
-  const base = baseNodeColor3D(n)
-  if (!g3dHops) return base
-  return fadeToward(base, fadeForHop(g3dHops.get(n.id)))
-}
-
-const EDGE_COLOR_3D = {
-  refines: 'rgba(139,152,168,0.5)',
-  depends_on: 'rgba(210,153,34,0.85)',
-  supported_by: 'rgba(163,113,247,0.55)',
-  alternative_to: 'rgba(255,158,100,0.7)',
-}
-function endId(x) {
-  return typeof x === 'object' ? x.id : x
-}
-function linkColor3D(l) {
-  const base = EDGE_COLOR_3D[l.type] ?? 'rgba(139,152,168,0.4)'
-  if (!g3dHops) return base
-  const h = Math.min(g3dHops.get(endId(l.source)) ?? Infinity, g3dHops.get(endId(l.target)) ?? Infinity)
-  const fade = fadeForHop(h)
-  if (fade <= 0) return base
-  return base.replace(/[\d.]+\)$/, (a) => `${(parseFloat(a) * (1 - fade)).toFixed(2)})`)
-}
-function nodeVal3D(n) {
-  const base = n.kind === 'card' ? 3 : 1.6
-  return n.id === g3dSelected ? base * 1.8 : base
-}
-
-/**
- * The same diagonal hatch as .rollup i.bar-postponed, baked into a small canvas and wrapped
- * onto the sphere: the base fill is the node's real status color, the stripes are the
- * postponed color painted over it. Regenerated per call — cheap at this node count, and it
- * has to be, since the fill and stripe colors both change with the hop-distance fade.
- */
-function stripeTexture(baseColor, stripeColor) {
-  const size = 64
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = baseColor
-  ctx.fillRect(0, 0, size, size)
-  ctx.strokeStyle = stripeColor
-  ctx.lineWidth = size / 8
-  ctx.save()
-  ctx.translate(size / 2, size / 2)
-  ctx.rotate((135 * Math.PI) / 180)
-  for (let x = -size * 1.5; x <= size * 1.5; x += size / 4) {
-    ctx.beginPath()
-    ctx.moveTo(x, -size * 1.5)
-    ctx.lineTo(x, size * 1.5)
-    ctx.stroke()
-  }
-  ctx.restore()
-  const tex = new THREE3.CanvasTexture(canvas)
-  tex.wrapS = tex.wrapT = THREE3.RepeatWrapping
-  tex.repeat.set(2, 2)
-  return tex
-}
-
-/**
- * A soft radial falloff, white at the center to transparent at the edge. One canvas,
- * reused for every selected node — there is only ever one at a time, and the color never
- * changes, so nothing about this needs to be rebuilt per call the way the hatch does.
- */
-let g3dGlowTex = null
-function glowTexture() {
-  if (g3dGlowTex) return g3dGlowTex
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-  grad.addColorStop(0, 'rgba(255,255,255,0.95)')
-  grad.addColorStop(0.35, 'rgba(255,255,255,0.4)')
-  grad.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, size, size)
-  g3dGlowTex = new THREE3.CanvasTexture(canvas)
-  return g3dGlowTex
-}
-
-/** nodeThreeObject: the mesh IS the visual now, so stale/postponed/fade all have to be
- *  decided here, once per node, rather than left to the library's own coloring. */
-function buildNodeObject(n) {
-  const radius = Math.cbrt(nodeVal3D(n)) * 4
-  const geometry = new THREE3.SphereGeometry(radius, 12, 12)
-  const showHatch = !n.stale && n.postponed
-  let material
-  if (showHatch) {
-    const fade = g3dHops ? fadeForHop(g3dHops.get(n.id)) : 0
-    const base = fadeToward(baseNodeColor3D(n), fade)
-    const stripe = fadeToward(colorsFor3D().postponed, fade)
-    material = new THREE3.MeshBasicMaterial({ map: stripeTexture(base, stripe) })
+/** Mounts the layout `graphMode` names, focused on `id`, and unmounts the other one. */
+function mountGraph(id) {
+  for (const b of graphModeEl.querySelectorAll('button')) b.classList.toggle('active', b.dataset.mode === graphMode)
+  el('graph-tree').hidden = graphMode !== 'tree'
+  el('graph-canvas').hidden = graphMode !== 'canvas'
+  if (graphMode === 'tree') {
+    unmountGraphCanvas()
+    mountGraphTree(id)
   } else {
-    material = new THREE3.MeshBasicMaterial({ color: nodeColor3D(n) })
+    unmountGraphTree()
+    mountGraphCanvas(id)
   }
-  const mesh = new THREE3.Mesh(geometry, material)
-  if (n.id !== g3dSelected) return mesh
-
-  const group = new THREE3.Group()
-  group.add(mesh)
-  const glow = new THREE3.Sprite(
-    new THREE3.SpriteMaterial({
-      map: glowTexture(),
-      transparent: true,
-      depthWrite: false,
-      blending: THREE3.AdditiveBlending,
-    }),
-  )
-  glow.scale.set(radius * 5, radius * 5, 1)
-  group.add(glow)
-  return group
 }
 
-/** BFS over every edge, either direction, any type — "how far" means how far in the map. */
-function hopsFrom(id, links) {
-  const adj = new Map()
-  const link = (a, b) => {
-    if (!adj.has(a)) adj.set(a, [])
-    adj.get(a).push(b)
-  }
-  for (const l of links) {
-    const s = endId(l.source)
-    const t = endId(l.target)
-    link(s, t)
-    link(t, s)
-  }
-  const dist = new Map([[id, 0]])
-  const queue = [id]
-  while (queue.length) {
-    const cur = queue.shift()
-    for (const nb of adj.get(cur) ?? []) {
-      if (!dist.has(nb)) {
-        dist.set(nb, dist.get(cur) + 1)
-        queue.push(nb)
-      }
-    }
-  }
-  return dist
+function unmountGraph() {
+  unmountGraphTree()
+  unmountGraphCanvas()
 }
 
-function graphData3D() {
-  const nodes = G.nodes.map((n) => ({
-    id: n.id,
-    title: titleOf(n),
-    kind: n.kind,
-    status: n.status,
-    stale: G.stale.has(n.id),
-    postponed: G.postponed.has(n.id),
-  }))
-  const ids = new Set(nodes.map((n) => n.id))
-  const links = G.edges
-    .filter((e) => ids.has(e.from) && ids.has(e.to))
-    .map((e) => ({ source: e.from, target: e.to, type: e.type }))
-  return { nodes, links }
-}
+graphModeEl.addEventListener('click', (e) => {
+  const mode = e.target.closest('button')?.dataset.mode
+  if (!mode || mode === graphMode) return
+  graphMode = mode
+  localStorage.setItem(graphModeKey, mode)
+  // The layout that opens keeps the card the other one had in the centre.
+  mountGraph(mode === 'canvas' ? graphTreeFocus() : canvasFocus())
+})
 
-function g3dLegendHTML() {
-  const c = colorsFor3D()
-  const dot = (color, label) => `<div class="g3d-row"><i class="swatch" style="background:${color}"></i>${esc(label)}</div>`
-  const line = (color, label, dashed) => `<div class="g3d-row"><i class="line${dashed ? ' dashed' : ''}" style="border-color:${color}"></i>${esc(label)}</div>`
-  return [
-    dot(c.decided, 'decided'),
-    dot(c.open, 'open'),
-    dot(c.proto, 'proto'),
-    dot(c.source, 'source'),
-    dot(c.option, 'option'),
-    dot(c.stale, 'stale'),
-    `<div class="g3d-row"><i class="swatch hatch" style="background:${c.open};--stripe:${c.postponed}"></i>postponed</div>`,
-    line('rgba(139,152,168,0.8)', 'refines', false),
-    line('rgba(210,153,34,0.9)', 'depends on →', false),
-    line('rgba(163,113,247,0.8)', 'supported by', true),
-    line('rgba(255,158,100,0.9)', 'alternative to', true),
-  ].join('')
-}
+/** The card the graph shows next. The locate button names one; otherwise the open map card. */
+let graphPick = null
 
-let ForceGraph3D = null
-/** The three.js module 3d-force-graph itself resolved via the "three" import map entry —
- *  buildNodeObject needs the exact same instance to hand back meshes the renderer owns. */
-let THREE3 = null
-let g3d = null
-let g3dResizeObs = null
-/** The id of the node the graph is centered on, or null when nothing is picked. */
-let g3dSelected = null
-/** Map<id, hops> from g3dSelected, or null when nothing is picked. */
-let g3dHops = null
-
-/** Recolors and resizes every node and link for the current g3dSelected/g3dHops. */
-function applyHighlight(id) {
-  g3dSelected = id
-  g3dHops = id ? hopsFrom(id, g3d.graphData().links) : null
-  // Kapsule accessors re-run their paint pass on any set, even to their own current value —
-  // this is the library's own documented way to force a repaint after mutating state that
-  // the accessor closures read (see the "highlight" example in the 3d-force-graph docs).
-  // nodeThreeObject rebuilds every mesh from scratch on this call, which is what picks up
-  // the new selected/fade colors — there is no cheaper per-mesh update hook for this.
-  g3d.nodeThreeObject(g3d.nodeThreeObject()).linkColor(g3d.linkColor())
-}
-
-function focusCamera(n) {
-  const distRatio = 1 + 60 / Math.hypot(n.x, n.y, n.z || 1)
-  g3d.cameraPosition({ x: n.x * distRatio, y: n.y * distRatio, z: n.z * distRatio }, n, 700)
-}
-
-/** Called from the "Locate in graph" button on a card. Switches view, then waits out the
- *  library's lazy import and the force layout's first tick before the node has real x/y/z. */
+/** Called from the locate button on a card. Switches to the Graph view centred on that card. */
 function locateInGraph(id) {
+  graphPick = id
   setView('graph')
-  const attempt = (triesLeft) => {
-    const n = g3d?.graphData().nodes.find((x) => x.id === id)
-    if (n && Number.isFinite(n.x)) {
-      focusCamera(n)
-      applyHighlight(n.id)
-      showG3DPanel(n)
-    } else if (triesLeft > 0) {
-      setTimeout(() => attempt(triesLeft - 1), 150)
-    }
-  }
-  attempt(30)
-}
-
-function showG3DPanel(n) {
-  const full = node(n.id)
-  if (!full) {
-    g3dPanel.hidden = true
-    return
-  }
-  g3dPanel.hidden = false
-  g3dPanel.style.borderLeftColor = baseNodeColor3D(n)
-  g3dPanel.innerHTML = `
-    <h3>${titleHTML(titleOf(full))}</h3>
-    <p>#${esc(full.id)} · ${esc(full.kind)}${full.status ? ` · ${esc(full.status)}` : ''}</p>
-    ${full.why ? `<p>${esc(full.why)}</p>` : ''}
-    <button type="button">Open in map</button>`
-  g3dPanel.querySelector('button').onclick = () => {
-    go(full.id)
-  }
-}
-
-async function mountGraph3D() {
-  if (!G) return
-  const container = el('graph3d')
-  el('g3d-legend').innerHTML = g3dLegendHTML()
-  if (!ForceGraph3D) {
-    try {
-      const [mod, three] = await Promise.all([import('3d-force-graph'), import('three')])
-      ForceGraph3D = mod.default
-      THREE3 = three
-    } catch (err) {
-      // A failed dynamic import used to fail silently into a small, easy-to-miss line of
-      // dim text — a real outage here reads as "the graph area is just black". Logging the
-      // real error is what turns that into a two-minute fix instead of a debugging session.
-      console.error('werk: failed to load the 3D graph libraries', err)
-      container.innerHTML = `<p class="empty" style="padding:16px;color:var(--stale)">Could not load the 3D graph library from esm.sh.<br>${esc(String(err?.message ?? err))}<br>Check the browser console, then reopen this view.</p>`
-      return
-    }
-  }
-  if (!g3d) {
-    g3d = ForceGraph3D()(container)
-      .backgroundColor('#05070a')
-      .nodeLabel((n) => `${esc(titleOf(n))} · ${esc(n.kind)}`)
-      .nodeVal(nodeVal3D)
-      .nodeThreeObject(buildNodeObject)
-      .linkColor(linkColor3D)
-      .linkWidth((l) => (l.type === 'depends_on' ? 1.4 : 0.7))
-      .linkCurvature((l) => (l.type === 'refines' ? 0 : 0.22))
-      .linkDirectionalArrowLength((l) => (l.type === 'depends_on' ? 5 : 0))
-      .linkDirectionalArrowRelPos(1)
-      .onNodeClick((n) => {
-        focusCamera(n)
-        applyHighlight(n.id)
-        showG3DPanel(n)
-      })
-      .onBackgroundClick(() => {
-        g3dPanel.hidden = true
-        applyHighlight(null)
-      })
-    g3dResizeObs = new ResizeObserver(() => g3d.width(container.clientWidth).height(container.clientHeight))
-    g3dResizeObs.observe(container)
-  }
-  g3d.graphData(graphData3D())
-  g3d.resumeAnimation()
-}
-
-function unmountGraph3D() {
-  g3d?.pauseAnimation()
+  selectGraphCard(id)
+  selectCanvasCard(id)
+  graphPick = null
 }
 
 // #vi-sysdiag-render decided grid over the hand-drawn SVG, the intent+resolver router,
@@ -2821,7 +3058,7 @@ diagramScrollEl.addEventListener(
     e.preventDefault()
     setDiagramZoom(diagramScale() * (e.deltaY < 0 ? 1.1 : 1 / 1.1))
   },
-  { passive: false }
+  { passive: false },
 )
 
 new ResizeObserver(() => {
@@ -2837,9 +3074,7 @@ let pendingDiagramLocate = null
 /** Every node and edge group whose data-cards list names this map card. */
 function diagramElementsFor(cardId) {
   return [...diagramSvgInlineEl.querySelectorAll('[data-cards]')].filter((g) =>
-    (g.getAttribute('data-cards') || '')
-      .split(',')
-      .some((c) => c === cardId)
+    (g.getAttribute('data-cards') || '').split(',').some((c) => c === cardId),
   )
 }
 
@@ -2956,21 +3191,21 @@ diagramDebugBtn.addEventListener('click', () => {
   applyDiagramDebug()
 })
 
-// Mirrors the COLORS map in src/gridsys/render.ts.
+// The legend colours match the palette that the diagram renderer draws with.
 const DIAGRAM_LEGEND = [
-  ['#5fb0c9', 'browser reading from the server'],
-  ['#5c8fd6', "reading today's state"],
-  ['#9d7bd8', 'running the agent'],
-  ['#d99a4e', 'permission checks'],
-  ['#5fbf8f', 'writing a decision'],
-  ['#8a93a6', 'talking to an outside tool'],
-  ['#d9718a', 'the dev reload loop'],
+  ['var(--diagram-read)', 'browser reading from the server'],
+  ['var(--diagram-state)', "reading today's state"],
+  ['var(--diagram-agent)', 'running the agent'],
+  ['var(--diagram-perm)', 'permission checks'],
+  ['var(--diagram-write)', 'writing a decision'],
+  ['var(--diagram-ext)', 'talking to an outside tool'],
+  ['var(--diagram-dev)', 'the dev reload loop'],
 ]
 const diagramLegendEl = el('diagram-legend')
 function renderDiagramLegend() {
   diagramLegendEl.hidden = false
-  diagramLegendEl.innerHTML = DIAGRAM_LEGEND.map(([color, label]) =>
-    `<span class="lg-group"><span class="lg-dot" style="background:${color}"></span>${label}</span>`
+  diagramLegendEl.innerHTML = DIAGRAM_LEGEND.map(
+    ([color, label]) => `<span class="lg-group"><span class="lg-dot" style="background:${color}"></span>${label}</span>`,
   ).join('')
 }
 renderDiagramLegend()
@@ -3033,12 +3268,37 @@ function applyRoute() {
   if (v === 'flow') setFlowScope(id)
   if (v !== shownView) showView(v)
   if (G) render()
+  else paintLoadingCard()
+}
+
+// ---------- #ui-card-page-loading ----------
+/** A card page while the map is not read yet: the id and the title from the header index at
+ *  once, and shimmering blocks in the places of the why, the body and the neighbours. With no
+ *  title yet, the id stands and a block holds the title's place. Never a blank pane. */
+function paintLoadingCard() {
+  if (G || routeView() !== 'map') return
+  const id = parseRoute().id
+  if (id === HOME) return
+  const title = headerIndex?.get(id)
+  const blocks = (widths) => widths.map((w) => `<i class="sk" style="width:${w}%"></i>`).join('')
+  el('crumbs').innerHTML =
+    `<div class="crumbs-row"><button class="crumb" data-go="${HOME}">Home</button><span class="sep">›</span><span class="crumb now">#${esc(id)}</span></div>`
+  el('alarms').innerHTML = ''
+  el('hero').innerHTML = `<div class="hero loading" data-loading="${esc(id)}" aria-busy="true">
+    <div class="tags"><span class="tag id">#${esc(id)}</span></div>
+    ${title ? `<h1>${titleHTML(title)}</h1>` : `<h1 class="sk-title"><i class="sk" style="width:55%"></i></h1>`}
+    <div class="sk-lines why">${blocks([92, 78])}</div>
+    <div class="sk-lines body">${blocks([96, 88, 94, 60])}</div>
+  </div>`
+  el('sections').innerHTML =
+    `<section class="sk-section" aria-hidden="true"><div class="sk-lines list">${blocks([70, 64, 76])}</div></section>`
+  document.title = `${title ?? id} — werk`
 }
 
 function showView(v) {
   shownView = v
   localStorage.setItem(projectKey('werk-view'), v)
-  viewToggle.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.view === v))
+  for (const b of viewToggle.querySelectorAll('button')) b.classList.toggle('active', b.dataset.view === v)
   document.body.classList.toggle('view-graph', v === 'graph')
   document.body.classList.toggle('view-diagram', v === 'diagram')
   document.body.classList.toggle('view-board', v === 'board')
@@ -3050,8 +3310,8 @@ function showView(v) {
   boardView.hidden = v !== 'board'
   flowView.hidden = v !== 'flow'
   measureView.hidden = v !== 'measure'
-  if (v === 'graph') mountGraph3D()
-  else unmountGraph3D()
+  if (v === 'graph') mountGraph(graphPick ?? (mapCard === HOME ? WHAT : mapCard))
+  else unmountGraph()
   if (v === 'diagram') mountDiagram()
   if (v === 'board') mountBoard()
   else unmountBoard()
@@ -3121,7 +3381,8 @@ async function load() {
     removed: data.removed ?? [],
   }
   render()
-  if (g3d) g3d.graphData(graphData3D())
+  refreshGraphTree()
+  refreshGraphCanvas()
   refreshFlow()
   refreshMeasure()
   redrawDrawer()
@@ -3154,11 +3415,18 @@ document.addEventListener('click', (e) => {
 contextClear.addEventListener('click', async () => {
   contextClear.disabled = true
   try {
-    const res = await fetch(`/api/context/clear?convo=${encodeURIComponent(activeName)}`, { method: 'POST' })
+    // #chat-tabs-clear: the conversation stays whole and is parked; an empty one takes its place.
+    const res = await fetch('/api/convo/clear', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: activeName }),
+    })
     const out = await res.json()
     if (!out.ok) throw new Error(out.error)
     contextPop.hidden = true
-    await hydrateTab(activeName)
+    replaceTab(out.old, out.name)
+    await switchTo(out.name)
+    refreshTitles()
   } catch (err) {
     alert(`werk could not clear the context: ${err.message}`)
   } finally {
@@ -3191,20 +3459,24 @@ interruptBtn.addEventListener('click', async () => {
 // disables itself while a turn is running, and the server refuses the switch if it isn't.
 
 /** {model, advisor} <-> the one option value the <select> shows. */
-const setModelSelect = ({ model, advisor }) => {
-  modelSelect.value = model === 'claude-sonnet-5-5[1m]' && advisor === 'claude-opus-5-5' ? 'sonnet+advisor' : model
+const setModelSelect = ({ model, effort }) => {
+  modelSelect.value = model === 'claude-sonnet-5-5[1m]' ? 'sonnet+advisor' : model
+  // A setting with no effort shows the model's start value, never the previous tab's.
+  effortSelect.value = effort ?? startEffort(modelSelect.value)
 }
 const settingFor = (option) =>
   option === 'sonnet+advisor' ? { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5' } : { model: option, advisor: null }
 
-modelSelect.addEventListener('change', async () => {
-  const setting = settingFor(modelSelect.value)
+// A model change sends no effort, so the server applies that model's default. An effort
+// change keeps the model that is showing.
+const switchModel = async (body) => {
   modelSelect.disabled = true
+  effortSelect.disabled = true
   try {
     const res = await fetch('/api/model', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...setting, convo: activeName }),
+      body: JSON.stringify({ ...body, convo: activeName }),
     })
     const out = await res.json()
     if (!out.ok) throw new Error(out.error)
@@ -3212,23 +3484,159 @@ modelSelect.addEventListener('change', async () => {
     alert(`werk could not switch models: ${err.message}`)
     hydrateTab(activeName)
   } finally {
-    modelSelect.disabled = chatState.classList.contains('busy')
+    const busy = chatState.classList.contains('busy')
+    modelSelect.disabled = busy
+    effortSelect.disabled = busy
   }
+}
+// The start effort of each model, as in #chat-effort. The server applies the same values.
+const startEffort = (option) => (option === 'sonnet+advisor' ? 'high' : 'medium')
+modelSelect.addEventListener('change', () => {
+  effortSelect.value = startEffort(modelSelect.value)
+  switchModel(settingFor(modelSelect.value))
 })
+effortSelect.addEventListener('change', () => switchModel({ ...settingFor(modelSelect.value), effort: effortSelect.value }))
 
 // #werk-mc-follow: navigating the map inside a tab updates only that tab's position.
 // Switching away and back restores it — see switchTo, which sets the address the other way.
 addEventListener('popstate', () => applyRoute())
 
-const stream = new EventSource('/api/live')
+// ---------- #ui-unreachable ----------
+// While the live channel is down every view keeps its content. A banner across the top counts
+// down to the next try, and every control that writes is disabled. The browser's own retry is
+// off (the channel is closed on an error) so the countdown is the page's retry: one try each
+// RETRY_S seconds, or at once with Retry now. A connect reads the whole map, so the banner
+// goes with the first read.
+const RETRY_S = 3
+const WRITE_CONTROLS = [
+  '[data-accept-change]',
+  '[data-remove]',
+  '[data-restore]',
+  '[data-build-subtree]',
+  '[data-resume-subtree]',
+  '[data-restart-subtree]',
+  '[data-stop-build]',
+  '[data-trigger]',
+  '[data-archive]',
+  '[data-answer]',
+  '.next-btn',
+  '.rd-all',
+  '.rd-up',
+  '#interrupt-btn',
+  '#context-clear',
+  '#model-select',
+  '#effort-select',
+  '#tab-add',
+].join(',')
+const unreachableBar = el('unreachable')
+let unreachable = false
+let retryIn = 0
+let retryTimer = null
+
+/** Disables each write control now on the page, and remembers which ones it disabled. */
+function lockWrites() {
+  for (const c of document.querySelectorAll(WRITE_CONTROLS)) {
+    if (c.disabled) continue
+    c.disabled = true
+    c.dataset.lockedByUnreachable = ''
+  }
+  el('chat-composer').classList.add('writes-off')
+}
+function unlockWrites() {
+  for (const c of document.querySelectorAll('[data-locked-by-unreachable]')) {
+    c.disabled = false
+    delete c.dataset.lockedByUnreachable
+  }
+  el('chat-composer').classList.remove('writes-off')
+  // The model controls follow the running turn again, not only the connection.
+  const running = turnRunning(tabs.get(activeName)?.status ?? {})
+  modelSelect.disabled = running
+  effortSelect.disabled = running
+}
+// A view redraws its controls from a template, so a control that arrives while the channel is
+// down is disabled as it arrives.
+// Code that enables a control by its own rule is caught the same way.
+new MutationObserver(() => {
+  if (unreachable) lockWrites()
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+
+function paintUnreachable() {
+  unreachableBar.querySelector('.ur-text').textContent =
+    retryIn > 0 ? `werk is not reachable. Reconnecting in ${retryIn} s` : 'werk is not reachable. Reconnecting…'
+}
+
+function setUnreachable(on) {
+  if (on === unreachable) return
+  unreachable = on
+  unreachableBar.hidden = !on
+  document.body.classList.toggle('is-unreachable', on)
+  if (on) lockWrites()
+  else unlockWrites()
+}
+
+function startCountdown() {
+  clearInterval(retryTimer)
+  retryIn = RETRY_S
+  paintUnreachable()
+  retryTimer = setInterval(() => {
+    retryIn -= 1
+    if (retryIn > 0) return paintUnreachable()
+    retryNow()
+  }, 1000)
+}
+
+function retryNow() {
+  clearInterval(retryTimer)
+  retryIn = 0
+  paintUnreachable()
+  stream.connect()
+}
+
+unreachableBar.querySelector('.ur-retry').addEventListener('click', retryNow)
+
+/** The live channel: a thin layer over EventSource that keeps every listener, so a new
+ *  connection carries them again after a retry. */
+function liveStream(url) {
+  const kept = []
+  let source = null
+  const self = {
+    onopen: null,
+    onerror: null,
+    addEventListener(type, fn) {
+      kept.push([type, fn])
+      source?.addEventListener(type, fn)
+    },
+    connect() {
+      source?.close()
+      source = new EventSource(url)
+      for (const [type, fn] of kept) source.addEventListener(type, fn)
+      const mine = source
+      source.onopen = (e) => mine === source && self.onopen?.(e)
+      source.onerror = (e) => mine === source && self.onerror?.(e)
+    },
+  }
+  self.connect()
+  return self
+}
+
+const stream = liveStream('/api/live')
 // #werk-write-watch-start: a write before this connect sent no push to this page — the server
 // was down, or the page was not connected yet. So every connect, the first included and every
 // reconnect after a restart, fetches the whole map. No timer polls the log.
 stream.onopen = () => {
+  clearInterval(retryTimer)
   el('live').classList.add('on')
-  load()
+  // The banner stays until the whole map is read: the controls work on a map that is current.
+  load().then(
+    () => setUnreachable(false),
+    () => stream.onerror(),
+  )
 }
-stream.onerror = () => el('live').classList.remove('on')
+stream.onerror = () => {
+  el('live').classList.remove('on')
+  setUnreachable(true)
+  startCountdown()
+}
 stream.addEventListener('changed', load)
 stream.addEventListener('measure', refreshMeasure)
 // #werk-projects-switcher: a project was added or removed, or a turn started or ended in one.
@@ -3244,7 +3652,13 @@ function showDiagramSync(s) {
   diagramSyncEl.classList.toggle('failed', s.state === 'failed')
   diagramSyncEl.classList.toggle('restructure', kind === 'restructure')
   diagramSyncEl.textContent =
-    s.state === 'running' ? 'updating…' : s.state === 'failed' ? 'diagram update failed — showing the last good one' : kind === 'restructure' ? `last redraw: restructure — ${s.last.reason}` : 'last redraw: local edit'
+    s.state === 'running'
+      ? 'updating…'
+      : s.state === 'failed'
+        ? 'diagram update failed — showing the last good one'
+        : kind === 'restructure'
+          ? `last redraw: restructure — ${s.last.reason}`
+          : 'last redraw: local edit'
   diagramSyncEl.title = s.state === 'failed' ? (s.last?.detail ?? '') : kind ? (s.last.reason ?? '') : ''
   if (s.state === 'idle' && s.last?.result === 'updated' && svgLoaded) {
     svgLoaded = false
@@ -3252,7 +3666,9 @@ function showDiagramSync(s) {
   }
 }
 stream.addEventListener('diagram', (e) => showDiagramSync(JSON.parse(e.data)))
-fetch('/api/diagram-sync').then((r) => r.json()).then(showDiagramSync, () => {})
+fetch('/api/diagram-sync')
+  .then((r) => r.json())
+  .then(showDiagramSync, () => {})
 // #vi-board: board.jsonl or a ticket file changed, and new lines from a live build session.
 stream.addEventListener('board', refreshBoard)
 stream.addEventListener('ticket-log', (e) => onTicketLog(JSON.parse(e.data)))
@@ -3271,6 +3687,21 @@ async function refreshLivePlans() {
 }
 stream.addEventListener('board', refreshLivePlans)
 refreshLivePlans()
+// #map-review-live: the stale cards a live reviewer is reading.
+async function refreshLiveReviews() {
+  let next
+  try {
+    next = new Set((await (await fetch('/api/mark-review')).json()).cards ?? [])
+  } catch {
+    return
+  }
+  if ([...next].join() === [...liveReviews].join()) return
+  liveReviews = next
+  if (G && routeView() === 'map') render()
+}
+stream.addEventListener('mark-review', refreshLiveReviews)
+stream.addEventListener('changed', refreshLiveReviews)
+refreshLiveReviews()
 // A file under web/ changed. The page is running the old code, so reload it. The open card
 // is in the hash, each tab's position and the strip are in localStorage, and the
 // transcripts are on the server. Only the drafts and half-filled question forms live in
@@ -3319,9 +3750,12 @@ stream.addEventListener('status', (e) => {
   tab.wasRunning = running
   tab.status = s
   tab.dead = s.state === 'dead'
+  // #chat-pane-running: a call ends when the agent turns to thinking, writing or stops. It does
+  // not end while a question waits: the call has not run yet.
+  if (['thinking', 'writing', 'idle', 'dead'].includes(s.state)) endOpenCalls(tab, Date.now())
   if (tab.name === activeName) paintStatusUI(s)
   if (s.state === 'dead' && tab.name !== activeName) noteDead(tab.name)
-  renderTabStrip()
+  settleTabs()
 })
 stream.addEventListener('asks', (e) => applyOpenAsks(JSON.parse(e.data)))
 stream.addEventListener('model', (e) => {
@@ -3334,6 +3768,10 @@ stream.addEventListener('model', (e) => {
 stream.addEventListener('cleared', (e) => {
   const d = JSON.parse(e.data)
   if (tabs.has(d.convo || 'main')) hydrateTab(d.convo || 'main')
+})
+// #chat-title: a title came or changed in some page, so every page reads the titles again.
+stream.addEventListener('title', () => {
+  refreshTitles().then(renderTabStrip)
 })
 stream.addEventListener('context', (e) => {
   const d = JSON.parse(e.data)
@@ -3348,7 +3786,7 @@ stream.addEventListener('background', (e) => {
   const tab = ensureTab(d.convo || 'main')
   tab.background = d.tasks ?? []
   if (tab.name === activeName) paintStatusUI(tab.status)
-  renderTabStrip()
+  settleTabs()
 })
 
 /** Every conversation this browser had open, live or parked, reappears — #werk-mc-park:
@@ -3396,6 +3834,7 @@ async function hydrateInitialTabs() {
   if (!chatInput.value) chatInput.value = active.draft
   await Promise.all([...tabOrder].map((name) => hydrateTab(name)))
   for (const [name, tab] of tabs) tab.logEl.hidden = name !== activeName
+  tabsReady = true
   renderTabStrip()
   saveTabsState()
 }

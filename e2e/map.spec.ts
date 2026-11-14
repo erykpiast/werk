@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
     chatPosts.push(route.request().postData() ?? '')
     await route.abort()
   })
-  // The 3D graph loads its library from esm.sh. Kept offline, so a run never depends on it.
+  // No view loads a library from esm.sh. Kept offline, so a run never depends on it.
   await page.route('https://esm.sh/**', (route) => route.abort())
   await page.addInitScript(() => localStorage.clear())
 })
@@ -209,10 +209,11 @@ test('an option id is a valid encoded address, and a card not in the map gets a 
   await page.goto(`/map/${encodeURIComponent('upstream:opt0')}`)
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Store a snapshot instead')
 
+  // The page for an address with no card is pinned in states.spec.ts (#ui-card-page-notfound).
   await page.goto('/map/no-such-card')
-  await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('No node "no-such-card"')
+  await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('No card #no-such-card')
   await page.goto('/map/%')
-  await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('No node "%"')
+  await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('No card #%')
   await evidence(page, 'route-missing-card')
 })
 

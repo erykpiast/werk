@@ -17,3 +17,11 @@
   without a log entry, but never blocks. It belongs in a Claude Code hook, since judging
   "did this turn settle something" needs reading conversation content, which no deterministic
   check can do.
+- **UI principle** — a rule for the look of every screen, at any content, width and theme,
+  written so that a program or a reader can check it. Not a layout for one screen: that is a
+  product choice on the screen's own card (see `#how-ui-bar`).
+- **Colour role** — a named colour, such as muted text or the decided status, with one value
+  in the light theme and one in the dark theme. A screen names a role, never a colour value
+  (see `#how-ui-colour-roles`).
+- **Visual reference** — one named product whose density, type and colour use the client's
+  look starts from, where the principles and the cards leave the look open (see `#how-ui-ref`).

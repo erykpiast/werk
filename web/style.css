@@ -4,6 +4,98 @@
   --ink:#e6edf3; --dim:#8b98a8; --faint:#5d6b7d;
   --decided:#3fb950; --open:#d29922; --proto:#58a6ff; --stale:#f85149; --postponed:#8b98a8;
   --src:#a371f7; --opt:#ff9e64;
+  /* Surfaces and ink */
+  --chat-bg:#11161d;
+  --code-bg:#0b0f14;
+  --canvas-bg:#05070a;
+  --header-bg:rgba(13,17,23,.96);
+  --ink-soft:#cdd9e5;
+  --ink-strong:#fff;
+  --link:#79c0ff;
+  --tool-ink:#9fb4cc;
+  /* Overlays and shadows */
+  --scrim:rgba(0,0,0,.55);
+  --shadow-menu:rgba(0,0,0,.4);
+  --shadow-lift:rgba(0,0,0,.5);
+  --shadow-deep:rgba(0,0,0,.55);
+  --shadow-focus:rgba(0,0,0,.6);
+  --shadow-diagram:#000a;
+  --mask-opaque:#000;
+  /* Stale and error */
+  --stale-ink:#ffbdb6;
+  --stale-bg:#1c1114;
+  --stale-bg-hover:#24151a;
+  --stale-tag-bg:#2a0f0e;
+  --stale-line:#5d2320;
+  --stale-line-soft:rgba(248,81,73,.4);
+  --stale-line-mid:rgba(248,81,73,.55);
+  --stale-wash:rgba(248,81,73,.08);
+  --error-bg:#2a1414;
+  --error-bg-hover:#3a1a18;
+  --error-line:#5a2320;
+  --banner-ink:#ffd7d3;
+  --remove-hover:#da3633;
+  /* Pending proposals */
+  --pending:#3b82f6;
+  --pending-ink:#79b8ff;
+  --pending-hover:#2f6fd6;
+  /* Status lines, washes and rings */
+  --decided-line:#1d4a26;
+  --decided-ring:rgba(63,185,80,.5);
+  --decided-wash:rgba(63,185,80,.15);
+  --open-line:#4a3a13;
+  --open-ring:rgba(210,153,34,.5);
+  --proto-line:#1f3b5c;
+  --proto-line-mid:rgba(88,166,255,.55);
+  --proto-ring:rgba(88,166,255,.3);
+  --proto-bg:#152030;
+  --live-line:#2f5d8f;
+  --cost-bar-alt:#3a6fc4;
+  --lane-on:#4a6a55;
+  --detail-bg:#12171f;
+  --table-row-line:#1a2029;
+  /* Sources, options and notes */
+  --src-ink:#c9aef8;
+  --src-bg:#171425;
+  --opt-bg:#1d1714;
+  --opt-line:#5a3b2a;
+  --note-you-bg:#1b1810;
+  /* Permission asks */
+  --ask-ink:#f0d48a;
+  --ask-dim:#a08d5c;
+  --ask-bg:#241c08;
+  --ask-line:#4a3f16;
+  --ask-input-line:#3a3216;
+  --ask-btn-bg:#2f2610;
+  --ask-btn-bg-hover:#3d3115;
+  /* Chart series and failure causes */
+  --chart-pink:#f778ba;
+  --chart-cyan:#39c5cf;
+  --cause-builder:#c9d1d9;
+  --cause-test:#b4a7f5;
+  --cause-false-finding:#e3b341;
+  --cause-flaky:#f2cc60;
+  /* The system diagram's legend, one dot per kind of connection */
+  --diagram-read:#5fb0c9;
+  --diagram-state:#5c8fd6;
+  --diagram-agent:#9d7bd8;
+  --diagram-perm:#d99a4e;
+  --diagram-write:#5fbf8f;
+  --diagram-ext:#8a93a6;
+  --diagram-dev:#d9718a;
+  /* Code tokens */
+  --tok-str:#9bd88d;
+  --tok-num:#f0b563;
+  --tok-kw:#d6a2f7;
+  /* Graph canvas */
+  --graph-in:var(--chart-cyan);
+  --graph-out:#e3b341;
+  --graph-dot:#1a2130;
+  --graph-why-ink:#c5d0dc;
+  --graph-code-ink:#b4c0cd;
+  --graph-code-bg:#0b0f15;
+  /* Marks on the segmented bar */
+  --seg-ink:#0d1117cc;
   /* The native override: tells the browser its own chrome — scrollbars, form controls —
      should render in its dark variant instead of the OS-light default. Without this, every
      scrollbar on the page is the light, chunky one a light page would get, no matter what
@@ -15,8 +107,8 @@ html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--ink);
   font:14px/1.55 ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;text-align:left}
-a{color:#79c0ff}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:#0b0f14;padding:1px 4px;border-radius:3px}
+a{color:var(--link)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:var(--code-bg);padding:1px 4px;border-radius:3px}
 
 /* A thin, dark scrollbar everywhere `overflow:auto` actually shows one (the tab strip
    hides its own — see .tab-strip::-webkit-scrollbar). `color-scheme:dark` above already
@@ -35,7 +127,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .grip{width:5px;flex:none;cursor:col-resize;background:var(--line)}
 .grip:hover{background:var(--line2)}
 .chat{width:var(--chat-w);flex:none;display:flex;flex-direction:column;height:100vh;
-  background:#11161d;border-left:1px solid var(--line)}
+  background:var(--chat-bg);border-left:1px solid var(--line)}
 .chat-head-row{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
 .chat-title{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
 .chat-state{font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:6px;
@@ -46,19 +138,22 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
    a stop icon in that same spot instead of adding a second control next to it. The button box
    itself stays a larger, invisible hit area; the ring and the square inside it are drawn by
    the two pseudo-elements at the exact visual size, both centered on that same hit area. */
-.chat-state-wrap{position:relative;display:flex;align-items:center}
+.chat-state-wrap{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0}
+/* One line, cut with an ellipsis when the row is narrow; the full text is on hover (#how-ui-text-fits). */
+.chat-state{min-width:0;max-width:100%}
+.chat-state .state-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .interrupt-btn{position:absolute;left:-5.5px;top:50%;transform:translateY(-50%);
   width:18px;height:18px;background:transparent;border:0;padding:0;
   opacity:0;pointer-events:none;transition:opacity .12s}
 .interrupt-btn::before{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:10px;height:10px;border-radius:50%;border:1px solid #fff}
+  width:10px;height:10px;border-radius:50%;border:1px solid var(--ink-strong)}
 .interrupt-btn::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:5px;height:5px;border-radius:1px;background:#fff;transition:background-color .12s}
+  width:5px;height:5px;border-radius:1px;background:var(--ink-strong);transition:background-color .12s}
 .chat-state-wrap:hover .interrupt-btn:not([hidden]){opacity:1;pointer-events:auto}
 .interrupt-btn:hover::after{background:var(--stale)}
 .interrupt-btn[hidden]{display:none}
 .model-select{background:var(--panel2);color:var(--dim);border:1px solid var(--line);
-  border-radius:5px;font-size:11px;padding:3px 6px}
+  border-radius:5px;font-size:11px;padding:3px 6px;flex:0 1 auto;min-width:0;max-width:9em;text-overflow:ellipsis}
 .model-select:disabled{opacity:.5;cursor:default}
 .context-fill{position:relative;flex:none;margin-left:auto}
 .context-pie{width:16px;height:16px;border-radius:50%;border:1px solid var(--line2);cursor:pointer;padding:0;
@@ -66,12 +161,12 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .context-pie:hover{border-color:var(--dim)}
 .context-pop{position:absolute;bottom:100%;right:0;margin-bottom:8px;z-index:50;width:220px;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;
-  box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  box-shadow:0 8px 24px var(--shadow-menu)}
 .context-pop[hidden]{display:none}
 .context-pop p{margin:0 0 8px;font-size:12px;color:var(--dim)}
 .context-pop button{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;
   padding:6px 10px;font-size:12px;text-align:center;color:var(--ink)}
-.context-pop button:hover{border-color:var(--stale);color:#ffbdb6}
+.context-pop button:hover{border-color:var(--stale);color:var(--stale-ink)}
 .context-pop button:disabled{opacity:.5;cursor:default}
 .pulse{width:7px;height:7px;border-radius:50%;background:var(--proto);flex:none;
   animation:pulse 1.1s ease-in-out infinite}
@@ -82,7 +177,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .card.convo-running::after{position:absolute;top:9px;right:9px}
 .hero.convo-running h1::before,.row.convo-running .t::before{display:inline-block;margin-right:8px;vertical-align:middle}
 .crumb.convo-running::before{display:inline-block;margin-right:5px;vertical-align:middle}
-#chat-logs{flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+#chat-logs{flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0;position:relative}
 .chat-log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
 .chat-log[hidden]{display:none}
 
@@ -128,8 +223,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
   border:1px solid var(--line);border-radius:0 0 6px 6px;outline:0;
   background:var(--panel2);color:var(--dim);font-size:11.5px;max-width:140px}
 .tab-chip:hover{color:var(--ink)}
+/* #chat-tabs-strip: a chip whose card another tab shares adds the title, so it is wider. */
+.tab-chip.titled{max-width:220px}
 .tab-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tab-chip.active{background:#11161d;border-color:var(--line);border-top-color:#11161d;
+.tab-chip.active{background:var(--chat-bg);border-color:var(--line);border-top-color:var(--chat-bg);
   color:var(--ink);z-index:3}
 /* An inverse corner, not a rounded one: the tab is *wider at the seam* than it is 6px
    lower, and the extra material is a fillet — the part of a 6x6 square that falls OUTSIDE
@@ -158,11 +255,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 }
 .tab-chip.active::before{
   left:-7px;
-  background:radial-gradient(circle at 1px 100%,transparent 5px,var(--line) 5px 6px,#11161d 6px);
+  background:radial-gradient(circle at 1px 100%,transparent 5px,var(--line) 5px 6px,var(--chat-bg) 6px);
 }
 .tab-chip.active::after{
   right:-7px;
-  background:radial-gradient(circle at 6px 100%,transparent 5px,var(--line) 5px 6px,#11161d 6px);
+  background:radial-gradient(circle at 6px 100%,transparent 5px,var(--line) 5px 6px,var(--chat-bg) 6px);
 }
 /* Fixed at the dot's own footprint (6x6): the close control is centered on top of it via
    absolute positioning, so showing/hiding it on hover never changes the chip's width. */
@@ -171,7 +268,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .tab-close{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   width:14px;height:14px;line-height:14px;text-align:center;border-radius:50%;
   background:var(--panel2);color:var(--dim);font-size:11px;cursor:pointer;z-index:4}
-.tab-chip.active .tab-close{background:#11161d}
+.tab-chip.active .tab-close{background:var(--chat-bg)}
 .tab-chip:hover .tab-close{display:block}
 .tab-close:hover{color:var(--ink);background:var(--line)}
 .tab-chip.running .tab-dot{background:var(--proto);animation:pulse 1.1s ease-in-out infinite}
@@ -179,7 +276,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
    above — because these two need you to act, not just tell you a turn is in progress. */
 .tab-chip.waiting .tab-dot{background:var(--open);animation:blink 1s step-end infinite}
 .tab-chip.dead .tab-dot{background:var(--stale);animation:blink 1s step-end infinite}
-.tab-chip.dead{color:#ffbdb6}
+.tab-chip.dead{color:var(--stale-ink)}
 @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.15}}
 .tab-key{margin-left:2px;color:var(--faint);font-size:10px}
 /* border-top(1) + padding-top(5) here match .tab-chip's own border-top(1) + padding-top(5),
@@ -196,7 +293,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .tab-more .tab-dot{background:var(--faint)}
 .tab-more.waiting{color:var(--open)}
 .tab-more.waiting .tab-dot{background:var(--open);animation:blink 1s step-end infinite}
-.tab-more.dead{color:#ffbdb6}
+.tab-more.dead{color:var(--stale-ink)}
 .tab-more.dead .tab-dot{background:var(--stale);animation:blink 1s step-end infinite}
 /* `position:fixed`, not absolute: .tab-strip scrolls (see #tab-chips above), and a
    scrolling ancestor clips a positioned descendant to its own box no matter which
@@ -212,8 +309,19 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .tab-parked-menu{position:fixed;right:16px;z-index:60;min-width:220px;
   max-height:min(calc(28px * 10 + 14px), calc(100vh - 32px));overflow:auto;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;
-  box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  box-shadow:0 8px 24px var(--shadow-menu)}
 .tab-parked-menu[hidden]{display:none}
+/* #chat-tabs-search: the menu of every conversation is a search box over a list. The list
+   scrolls, not the menu, so the box stays in view; a title that is too long is cut, so a
+   row stays one line high. */
+.tab-search-menu{overflow:visible;max-height:none;width:min(420px,calc(100vw - 32px))}
+.tab-search{box-sizing:border-box;width:100%;margin:0 0 6px;padding:6px 8px;border-radius:6px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:12px;line-height:16px;outline:0}
+.tab-search:focus{border-color:var(--proto)}
+.tab-rows{max-height:min(calc(28px * 10), calc(100vh - 96px));overflow:auto}
+.tab-rows small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-rows .tab-parked-row.first{background:var(--panel2);color:var(--ink)}
+.tab-none{padding:6px 8px;font-size:12px;color:var(--faint)}
 .tab-parked-row{display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:6px 8px;border-radius:6px;font-size:12px;line-height:16px;color:var(--dim);cursor:pointer}
 .tab-parked-row:hover{background:var(--panel2);color:var(--ink)}
@@ -239,21 +347,44 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .dead-bar{padding:0 16px}
 .dead-bar[hidden]{display:none}
 .dead-note{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;
-  background:#2a1414;border:1px solid var(--stale);border-radius:6px;font-size:12px;color:#ffbdb6}
+  background:var(--error-bg);border:1px solid var(--stale);border-radius:6px;font-size:12px;color:var(--stale-ink)}
 .dead-note button[data-switch]{color:var(--proto);text-decoration:underline}
 .dead-note button[data-dismiss]{margin-left:auto;color:var(--faint)}
+/* #chat-pane-dead: the active conversation's agent stopped. One red line, one button. */
+.dead-line{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line);font-size:12px}
+.dead-line[hidden]{display:none}
+.dead-line::before{content:'✕';color:var(--stale);flex:none}
+.dead-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--stale)}
+.dead-copy{flex:none;border:1px solid var(--error-line);background:var(--error-bg);border-radius:6px;padding:4px 10px;font-size:11.5px;color:var(--stale-ink)}
+.dead-copy:hover{border-color:var(--stale)}
+/* #chat-pane-refused: a message the server did not take. The toast floats at the bottom of the
+   log, so it covers no control, and fades after a few seconds. */
+.toast{position:absolute;left:16px;right:16px;bottom:12px;z-index:5;padding:8px 12px;border:1px solid var(--stale);
+  border-radius:8px;background:var(--error-bg);color:var(--stale-ink);font-size:12px;overflow-wrap:anywhere;max-height:6em;overflow:auto;
+  pointer-events:none}
+.toast[hidden]{display:none}
+.toast.fading{animation:toast-fade .5s ease-in 4.5s forwards}
+@keyframes toast-fade{to{opacity:0}}
+/* #chat-pane-empty: starter messages in a conversation with no message of the person. */
+.chat-empty{margin:auto 0;text-align:center;padding:12px 0}
+.chat-empty h3{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.starter{border:1px solid var(--line2);background:var(--panel2);border-radius:6px;padding:6px 12px;font-size:12px;
+  color:var(--ink);text-align:center;max-width:100%;overflow-wrap:anywhere}
+.starter:hover{border-color:var(--proto)}
 .msg{font-size:13px;line-height:1.55}
 /* Rendered Markdown lays itself out. `raw` is only for text that has not been rendered yet. */
 .msg .txt{white-space:normal}
 .msg .txt.raw{white-space:pre-wrap}
 .msg.you{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
-.msg.agent{color:#cdd9e5}
+.msg.agent{color:var(--ink-soft)}
 /* #werk-chat-turn-id: a turn holds its message and the reply to it. It adds no box of its
    own, so the log's gap and scroll work as if its children sat in the log directly. */
 .turn{display:contents}
 .turn-wait{margin-top:-6px;font-size:11px;color:var(--faint);display:flex;align-items:center;gap:6px}
 .turn-wait::before{content:'';width:6px;height:6px;border-radius:50%;border:1px solid var(--faint)}
-.next-btn{margin-top:8px;border:1px solid var(--line2);background:var(--panel2);border-radius:6px;
+.next-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.next-btn{border:1px solid var(--line2);background:var(--panel2);border-radius:6px;
   padding:5px 12px;color:var(--proto)}
 .next-btn:hover{border-color:var(--proto)}
 .next-btn:disabled{opacity:.4;cursor:default}
@@ -262,24 +393,30 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .msg.result{border-left:2px solid var(--line);padding-left:9px}
 .msg.result pre{margin:0;font-size:11px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.result.failed{border-left-color:var(--stale)}
-.msg.result.failed pre{color:#ffbdb6}
+.msg.result.failed pre{color:var(--stale-ink)}
 .msg.result details{margin-top:4px}
 .msg.result summary{font-size:11px;color:var(--faint);cursor:pointer}
 /* A run of tool calls collapses to one line. Open it to see every call's input and output. */
 .tool-group{border-left:2px solid var(--proto);padding-left:9px;font-size:11.5px}
 .tool-group.has-error{border-left-color:var(--stale)}
-.tool-group summary{cursor:pointer;color:#9fb4cc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+.tool-group summary{cursor:pointer;color:var(--tool-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
 .tool-group summary::-webkit-details-marker{display:none}
-.tool-group summary::before{content:'▸ ';color:var(--faint)}
+.tool-group summary::before{content:'▸ ';color:var(--faint);flex:none;white-space:pre}
+/* #chat-pane-running: the run's line keeps the latest call's timer visible when the text is cut. */
+.tool-group summary{display:flex}
+.tool-group summary .sum-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool-group summary .sum-time{flex:none;white-space:pre;color:var(--faint)}
+.tool-call > .txt{display:inline}
+.tool-call .tool-time{color:var(--faint);white-space:pre}
 .tool-group[open] summary::before{content:'▾ '}
 .tool-group .tool-calls{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-.tool-call{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#9fb4cc;
+.tool-call{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--tool-ink);
   white-space:pre-wrap;overflow-wrap:anywhere}
 .tool-call .tool-out{margin-top:4px;border-left:2px solid var(--line);padding-left:9px}
 .tool-call .tool-out pre{margin:0;font-size:11px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
 .tool-call .tool-out.failed{border-left-color:var(--stale)}
-.tool-call .tool-out.failed pre{color:#ffbdb6}
+.tool-call .tool-out.failed pre{color:var(--stale-ink)}
 .tool-call .tool-out details{margin-top:4px}
 .tool-call .tool-out summary{font-size:11px;color:var(--faint);cursor:pointer}
 .msg.system{font-size:11px;color:var(--faint);border-top:1px solid var(--line);padding-top:8px;
@@ -302,27 +439,31 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
    and padding. Every element styled with display: needs this line. */
 .asks[hidden]{display:none}
 .ask{border-radius:8px;padding:10px 12px}
-.ask:not(.qa){background:#241c08;border:1px solid #4a3f16}
-.ask-head{font-size:12px;color:#f0d48a}
+.ask:not(.qa){background:var(--ask-bg);border:1px solid var(--ask-line)}
+.ask-head{font-size:12px;color:var(--ask-ink)}
 .ask-head b{color:var(--open)}
 .ask-cmd{margin:6px 0 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
-  color:#e6edf3;background:#0b0f14;border:1px solid #3a3216;border-radius:6px;padding:7px 9px;
+  color:var(--ink);background:var(--code-bg);border:1px solid var(--ask-input-line);border-radius:6px;padding:7px 9px;
   white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
-.ask-why{margin:-2px 0 8px;font-size:11px;color:#a08d5c}
-.ask-why code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#f0d48a}
+.ask-why{margin:-2px 0 8px;font-size:11px;color:var(--ask-dim)}
+.ask-why code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ask-ink)}
 .ask-buttons{display:flex;flex-wrap:wrap;gap:6px}
-.ask-buttons button{border:1px solid #4a3f16;background:#2f2610;border-radius:6px;padding:5px 10px;
-  font-size:11.5px;color:#f0d48a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.ask-buttons button:hover{background:#3d3115;border-color:var(--open)}
-.ask-buttons button.deny{color:#ffbdb6;border-color:#5a2320;background:#2a1414}
-.ask-buttons button.deny:hover{background:#3a1a18;border-color:var(--stale)}
+.ask-buttons button{border:1px solid var(--ask-line);background:var(--ask-btn-bg);border-radius:6px;padding:5px 10px;
+  font-size:11.5px;color:var(--ask-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ask-buttons button:hover{background:var(--ask-btn-bg-hover);border-color:var(--open)}
+.ask-buttons button.deny{color:var(--stale-ink);border-color:var(--error-line);background:var(--error-bg)}
+.ask-buttons button.deny:hover{background:var(--error-bg-hover);border-color:var(--stale)}
 .ask-buttons button:disabled{opacity:.4;cursor:default}
-.ask-buttons code{background:none;padding:0;color:#fff}
+.ask-buttons code{background:none;padding:0;color:var(--ink-strong)}
 
 /* #werk-mc-askqa: a question is not a permission risk, so it reads in the app's ordinary
    neutral palette (panel/line/ink), not the amber .ask:not(.qa) warns with. */
 .ask.qa{background:var(--panel2);border:1px solid var(--line2)}
 .ask.qa .ask-head{color:var(--ink)}
+/* #chat-pane-waiting: a question that holds the turn has an amber left border, whatever its
+   kind, and the turn state in the header row turns amber with it. */
+.asks .ask,.asks .ask.qa{border-left:3px solid var(--open)}
+.chat-state.waiting{color:var(--open)}
 .ask-question{margin:0 0 10px}
 .ask-question-text{font-size:12.5px;color:var(--ink);margin-bottom:6px}
 .ask-opt-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -336,7 +477,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .ask-opt-letter{flex:none;width:20px;height:20px;line-height:18px;text-align:center;padding:0;
   border:1px solid var(--line2);background:var(--panel);border-radius:4px;font-size:11px;color:var(--dim)}
 .ask-opt-letter:hover{border-color:var(--proto)}
-.ask-opt-letter.selected{background:var(--proto);border-color:var(--proto);color:#0d1117}
+.ask-opt-letter.selected{background:var(--proto);border-color:var(--proto);color:var(--bg)}
 .ask-opt-other{align-items:center;padding-left:29px}
 .ask-other-input{flex:1;min-width:0;border:1px solid var(--line2);background:var(--panel);
   border-radius:4px;padding:6px 9px;font-size:12px;color:var(--ink)}
@@ -345,7 +486,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 /* Decline stays on the left, Submit answer on the right — #werk-mc-askqa. */
 .ask-buttons.qa{justify-content:space-between}
 .ask-buttons.qa button.submit{color:var(--ink);background:var(--panel);border-color:var(--proto)}
-.ask-buttons.qa button.submit:hover{background:var(--proto);color:#0d1117}
+.ask-buttons.qa button.submit:hover{background:var(--proto);color:var(--bg)}
 
 .chat-composer{position:relative;border-top:1px solid var(--line);padding:10px 14px 14px}
 /* ---------- the `/` menu ----------
@@ -356,7 +497,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .cmd-menu{position:absolute;left:var(--x,14px);top:var(--y,0);transform:translateY(calc(-100% - 8px));
   z-index:50;width:320px;max-width:calc(100% - 20px);max-height:240px;overflow:auto;
   background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:4px;
-  box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  box-shadow:0 8px 24px var(--shadow-menu)}
 .cmd-menu[hidden]{display:none}
 .cmd-item{display:flex;align-items:baseline;gap:8px;padding:6px 9px;border-radius:5px}
 .cmd-item:hover,.cmd-item.sel{background:var(--panel2)}
@@ -368,13 +509,13 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .cmd-empty{padding:7px 9px;font-size:12px;color:var(--faint)}
 .context{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;min-height:16px;overflow:hidden}
 .context .chip{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--proto);
-  border:1px solid #1f3b5c;border-radius:99px;padding:1px 7px;flex:none}
+  border:1px solid var(--proto-line);border-radius:99px;padding:1px 7px;flex:none}
 .context .chip-title{font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #chat-input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;
   padding:9px 11px;color:var(--ink);font:inherit;font-size:13px;resize:none;outline:0}
 #chat-input:focus{border-color:var(--line2)}
 
-header{position:sticky;top:0;z-index:30;background:rgba(13,17,23,.96);backdrop-filter:blur(6px);
+header{position:sticky;top:0;z-index:30;background:var(--header-bg);backdrop-filter:blur(6px);
   border-bottom:1px solid var(--line);padding:12px 30px 0}
 /* ---------- #werk-projects-switcher: the project, before the breadcrumbs ---------- */
 .hrow{display:flex;align-items:center;gap:12px}
@@ -386,7 +527,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(13,17,23,.96);backdrop-f
 .pj-caret{color:var(--faint);font-size:10px}
 .project-menu{position:absolute;left:0;top:28px;z-index:60;min-width:320px;max-width:min(560px,90vw);
   max-height:min(70vh,520px);overflow:auto;background:var(--panel);border:1px solid var(--line);
-  border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  border-radius:8px;padding:6px;box-shadow:0 8px 24px var(--shadow-menu)}
 .project-menu[hidden]{display:none}
 .pj-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:12.5px;
   line-height:16px;color:var(--dim);cursor:pointer}
@@ -419,7 +560,7 @@ body.no-project .shell{display:none}
 .crumbs-row{height:22px;min-width:0}
 .crumbs-full{display:none;flex-wrap:wrap;position:absolute;left:-8px;top:100%;right:-8px;z-index:40;
   padding:6px 8px;min-height:22px;background:var(--panel);border:1px solid var(--line2);
-  border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  border-radius:8px;box-shadow:0 8px 24px var(--shadow-lift)}
 .crumbs:hover .crumbs-full{display:flex}
 .crumb{color:var(--dim);border-bottom:1px solid transparent;min-width:0;max-width:100%;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
@@ -482,7 +623,7 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
 #diagram-view{display:flex;flex-direction:column;gap:10px}
 /* `display:flex` above outranks the browser's own `[hidden]{display:none}`, so without this
    the diagram view stayed in the layout while the graph view was open and the two split the
-   flex space one for one — the 3D graph got half the window. */
+   flex space one for one — the graph view got half the window. */
 #diagram-view[hidden]{display:none}
 
 /* ---------- the system diagram view: #vi-sysdiag-grid ---------- */
@@ -496,7 +637,7 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
 .diagram-legend .lg-group{display:flex;align-items:center;gap:6px}
 .diagram-legend .lg-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .diagram-wrap{position:relative;flex:1;min-height:260px;border:1px solid var(--line);border-radius:10px;
-  overflow:hidden;background:#05070a}
+  overflow:hidden;background:var(--canvas-bg)}
 /* Scrolls independently of .diagram-wrap, so .diagram-debug-btn — a sibling, not a child of
    this element — never moves with the scrolled content. */
 .diagram-scroll{position:absolute;inset:0;overflow:auto;padding:20px}
@@ -526,11 +667,11 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
 #diagram-svg-inline .wd-node,#diagram-svg-inline .wd-edge{cursor:pointer}
 #diagram-svg-inline .wd-node>rect{transition:stroke .12s,stroke-width .12s}
 /* CSS beats a presentation attribute, so stroke-width here overrides the one render.ts wrote. */
-#diagram-svg-inline .wd-node.wd-hit>rect,#diagram-svg-inline .wd-node.wd-sel>rect{stroke:#fff;stroke-width:3.2}
+#diagram-svg-inline .wd-node.wd-hit>rect,#diagram-svg-inline .wd-node.wd-sel>rect{stroke:var(--ink-strong);stroke-width:3.2}
 #diagram-svg-inline .wd-edge.wd-hit>.wd-line,#diagram-svg-inline .wd-edge.wd-sel>.wd-line{stroke-width:4}
 .diagram-picked{position:absolute;bottom:10px;left:10px;z-index:3;max-width:min(380px,calc(100% - 60px));
   background:var(--panel);border:1px solid var(--line2);border-left:3px solid var(--proto);
-  border-radius:8px;padding:12px 14px;font-size:12px;box-shadow:0 10px 26px #000a}
+  border-radius:8px;padding:12px 14px;font-size:12px;box-shadow:0 10px 26px var(--shadow-diagram)}
 .diagram-picked[hidden]{display:none}
 .diagram-picked h4{font-size:12.5px;color:var(--ink);margin:0 26px 2px 0}
 .diagram-picked .kind{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
@@ -544,40 +685,158 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
   padding:2px 5px;border-radius:4px}
 .diagram-picked .close:hover{color:var(--ink);background:var(--panel2)}
 #diagram-source{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;
-  background:#05070a;color:var(--dim);font-size:12px;line-height:1.6;max-height:260px;overflow:auto}
+  background:var(--canvas-bg);color:var(--dim);font-size:12px;line-height:1.6;max-height:260px;overflow:auto}
 #diagram-source[hidden]{display:none}
 
-/* ---------- the 3D graph view ---------- */
-.g3d-wrap{position:relative;height:100%;min-height:260px;border:1px solid var(--line);
-  border-radius:10px;overflow:hidden;background:#05070a}
-#graph3d{width:100%;height:100%}
-#graph3d canvas{display:block}
-.g3d-legend{position:absolute;top:12px;left:12px;background:rgba(13,17,23,.88);
-  border:1px solid var(--line);border-radius:8px;padding:10px 13px;font-size:11px;
-  color:var(--dim);display:flex;flex-direction:column;gap:6px;pointer-events:none}
-.g3d-legend .g3d-row{display:flex;align-items:center;gap:7px}
-.g3d-legend .g3d-row.edge{margin-top:2px;padding-top:6px;border-top:1px solid var(--line)}
-.g3d-legend .swatch{width:9px;height:9px;border-radius:50%;flex:none}
-.g3d-legend .swatch.hatch{background-image:repeating-linear-gradient(135deg,var(--stripe) 0 2px,transparent 2px 4px)}
-.g3d-legend .line{width:16px;height:0;border-top:2px solid;flex:none}
-.g3d-legend .line.dashed{border-top-style:dashed}
-.g3d-panel{position:absolute;top:12px;right:12px;width:270px;background:var(--panel);
-  border:1px solid var(--line2);border-left:3px solid var(--line2);border-radius:8px;
-  padding:13px 15px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.g3d-panel[hidden]{display:none}
-.g3d-panel h3{margin:0 0 6px;font-size:13.5px;font-weight:600;line-height:1.3}
-.g3d-panel p{margin:0 0 10px;font-size:12px;color:var(--dim)}
-.g3d-panel button{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;
-  padding:5px 11px;font-size:12px;color:var(--ink)}
-.g3d-panel button:hover{border-color:var(--proto)}
+/* ---------- the graph view: a focus tree with side columns. #ui-graph-tree ---------- */
+.gt{position:relative;height:100%;min-height:260px;border:1px solid var(--line);
+  border-radius:10px;overflow:hidden;background:var(--canvas-bg)}
+.gt-edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gt .gt-boxes{position:absolute;inset:0}
+.gt-legend{position:absolute;right:12px;top:10px;z-index:4;display:flex;gap:14px;
+  color:var(--faint);font-size:11px;align-items:center;pointer-events:none}
+.gt-legend svg{vertical-align:middle;margin-right:4px}
+/* A box is a .card, so (the .gt prefix outranks the later .card rules) it takes the status edge, the stale tint, the postponed stripes and the
+   proposal look from the card rules. Only its size and placement differ. #ui-marks */
+.gt .gt-box{position:absolute;left:0;top:0;width:auto;padding:6px 9px;border-radius:7px;cursor:pointer;
+  display:flex;align-items:center;overflow:hidden;will-change:transform,opacity;
+  font-size:12px;line-height:1.3;text-align:left;color:var(--ink)}
+.gt .gt-box.excerpt{border-left-color:var(--src)}
+/* The whole title shows: the layout gives each box the height its title needs. */
+.gt-t{display:block;word-break:break-word}
+.gt-measure{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden}
+.gt-measure > .gt-box{height:auto}
+.gt .gt-box.focus{font-size:14.5px;font-weight:600;padding:10px 14px 32px;cursor:default;
+  box-shadow:0 0 0 2px var(--canvas-bg),0 0 0 4px var(--proto),0 6px 24px var(--shadow-lift)}
+.gt .gt-box.focus:hover{background:var(--panel)}
+.gt .gt-box.focus.is-stale:hover{background:var(--stale-bg)}
+.gt .gt-box.sib{color:var(--dim)}
+.gt .gt-box.sib .gt-t{opacity:.75}
+.gt .gt-box.anc{font-size:11.5px}
+.gt .gt-box.col{font-size:11.5px;padding:4px 8px}
+.gt .gt-box.more{border-style:dashed;border-left-width:1px;justify-content:center;color:var(--dim);
+  background:var(--canvas-bg);font-size:11.5px}
+.gt .gt-box.more:hover{color:var(--ink);background:var(--panel2)}
+.gt-open{position:absolute;right:6px;bottom:5px;background:var(--panel2);border:1px solid var(--line2);
+  border-radius:5px;padding:1px 7px;font-size:10.5px;font-weight:500;color:var(--dim);cursor:pointer}
+.gt-open:hover{color:var(--ink);border-color:var(--proto)}
+.gt-head{position:absolute;left:0;top:0;font-size:10px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--faint);font-weight:600;white-space:nowrap;will-change:transform,opacity;pointer-events:none}
+.gt-head i{font-style:normal;color:var(--line2);margin-left:4px}
+.gt-pop{position:absolute;z-index:7;width:340px;max-height:50vh;overflow:auto;background:var(--panel);
+  border:1px solid var(--line2);border-radius:8px;padding:4px;box-shadow:0 8px 30px var(--shadow-lift)}
+.gt-pop button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;background:none;
+  border:0;color:var(--ink);font:inherit;font-size:12px;padding:5px 8px;border-radius:5px;cursor:pointer}
+.gt-pop button:hover:not(:disabled){background:var(--panel2)}
+.gt-pop button:disabled{color:var(--faint);cursor:default}
+.gt-pop span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt-pop .dot{width:7px;height:7px;border-radius:2px;flex:none;align-self:center;background:var(--line2)}
+.gt-pop .dot.decided{background:var(--decided)}
+.gt-pop .dot.open{background:var(--open)}
+.gt-pop .dot.proto{background:var(--proto)}
+.gt-pop .dot.option{background:var(--opt)}
+.gt-pop .dot.source,.gt-pop .dot.excerpt{background:var(--src)}
+.gt-pager{display:flex;justify-content:space-between;align-items:center;padding:2px 4px;
+  color:var(--faint);font-size:11px}
+.gt-pager button{width:auto}
+
+/* ---------- the graph view's canvas mode: the whole map, detail follows zoom. #ui-graph-canvas ---------- */
+#graph-view{position:relative}
+.gt[hidden],.gc[hidden]{display:none}
+.graph-mode{position:absolute;left:12px;top:10px;z-index:8;display:flex;border:1px solid var(--line2);
+  border-radius:7px;overflow:hidden;background:var(--panel)}
+.graph-mode button{color:var(--dim);font-size:12px;padding:5px 12px}
+.graph-mode button:hover{color:var(--ink);background:var(--panel2)}
+.graph-mode button.active{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--proto)}
+.gc{--out:var(--graph-out);--in:var(--graph-in);position:relative;height:100%;min-height:260px;border:1px solid var(--line);
+  border-radius:10px;overflow:hidden;background:var(--canvas-bg);font-size:13px;line-height:1.35}
+.gc-view{position:absolute;inset:0;cursor:grab;touch-action:none;
+  background-image:radial-gradient(circle,var(--graph-dot) 1px,transparent 1.2px);background-size:22px 22px}
+.gc-view.drag{cursor:grabbing}
+.gc-world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.gc-world svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.gc-tree path{fill:none;stroke:var(--line2);stroke-width:1.2;vector-effect:non-scaling-stroke}
+/* One card. Its world size is fixed; the level class on .gc-world picks what it shows. */
+.gc-c{position:absolute;width:260px;height:170px;cursor:pointer;transition:opacity .25s}
+.gc-c .gc-dv,.gc-c .gc-tv,.gc-c .gc-xv{display:none}
+.lod-dot .gc-c .gc-dv{display:block}
+.lod-title .gc-c .gc-tv{display:flex}
+.lod-detail .gc-c .gc-xv{display:block}
+.gc-dv{position:absolute;left:50%;top:50%;--d:min(150px,calc(9px * var(--inv)));width:var(--d);height:var(--d);
+  margin:calc(var(--d) / -2);border-radius:50%;background:var(--sc,var(--line2))}
+.gc-c.is-stale .gc-dv{box-shadow:0 0 0 calc(2px * var(--inv)) var(--stale)}
+.gc-c.is-ghost .gc-dv{background:transparent;border:calc(2px * var(--inv)) solid var(--sc,var(--line2))}
+.gc-tv,.gc-xv{position:absolute;inset:0;border:1.5px solid var(--line);border-left:7px solid var(--sc,var(--line2));
+  border-radius:12px;background:var(--panel);overflow:hidden}
+.gc-c:hover .gc-tv,.gc-c:hover .gc-xv{background:var(--panel2);border-color:var(--line2);border-left-color:var(--sc,var(--line2))}
+.gc-tv{align-items:center;padding:14px 18px;font-size:19px;line-height:1.28;font-weight:500}
+.gc-tv span{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.gc-xv{padding:9px 11px;font-size:9.5px;line-height:1.36;
+  -webkit-mask-image:linear-gradient(var(--mask-opaque) 82%,transparent);mask-image:linear-gradient(var(--mask-opaque) 82%,transparent)}
+.gc-xv h3{margin:0 0 4px;font-size:12.5px;line-height:1.25;font-weight:600}
+.gc-id{font:7.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);margin-bottom:3px}
+.gc-why{color:var(--graph-why-ink);margin:0 0 5px;font-size:10px}
+.gc-body{color:var(--dim);white-space:pre-wrap;word-break:break-word}
+.gc-body pre{margin:3px 0;padding:4px 5px;background:var(--graph-code-bg);border-radius:4px;font:7px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:var(--graph-code-ink);white-space:pre;overflow:hidden}
+.gc-c.decided{--sc:var(--decided)} .gc-c.open{--sc:var(--open)} .gc-c.proto{--sc:var(--proto)}
+.gc-c.is-stale .gc-tv,.gc-c.is-stale .gc-xv{background:var(--stale-bg);border-color:var(--stale-line)}
+.gc-c.is-postponed .gc-tv,.gc-c.is-postponed .gc-xv{background-image:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--postponed) 14%,transparent) 0 8px,transparent 8px 18px)}
+.gc-c.is-ghost .gc-tv,.gc-c.is-ghost .gc-xv{border-color:var(--pending);border-style:dashed;border-left-style:solid}
+/* The focused card and its links */
+.has-links .gc-c{opacity:.42}
+.has-links .gc-c.f,.has-links .gc-c.lo,.has-links .gc-c.li{opacity:1}
+.gc-c.f{z-index:3;cursor:default}
+.gc-c.f .gc-tv,.gc-c.f .gc-xv{box-shadow:0 0 0 4px var(--bg),0 0 0 9px var(--proto),0 10px 40px var(--shadow-focus)}
+.gc-c.f .gc-dv{--d:min(220px,calc(16px * var(--inv)));box-shadow:0 0 0 calc(3px * var(--inv)) var(--bg),0 0 0 calc(6px * var(--inv)) var(--proto)}
+.lod-detail .gc-c.f{height:auto;min-height:170px}
+.lod-detail .gc-c.f .gc-xv{position:relative;-webkit-mask-image:none;mask-image:none}
+.gc-c.lo .gc-tv,.gc-c.lo .gc-xv{box-shadow:0 0 0 3px var(--out)}
+.gc-c.li .gc-tv,.gc-c.li .gc-xv{box-shadow:0 0 0 3px var(--in)}
+.gc-c.lo .gc-dv{box-shadow:0 0 0 calc(3px * var(--inv)) var(--out)}
+.gc-c.li .gc-dv{box-shadow:0 0 0 calc(3px * var(--inv)) var(--in)}
+.gc-links path{fill:none;stroke-width:2.4;vector-effect:non-scaling-stroke}
+.gc-links .out{stroke:var(--out)}
+.gc-links .in{stroke:var(--in);stroke-dasharray:7 5}
+.gc-links .alt{stroke:var(--opt);stroke-dasharray:3 4;stroke-width:1.6}
+/* The focused card's options, in a column beside it */
+.gc-opts{position:absolute;z-index:4;width:230px;display:flex;flex-direction:column;gap:10px}
+.gc-o{position:relative;border:1.5px solid var(--opt-line);border-left:7px solid var(--opt);border-radius:10px;
+  background:var(--opt-bg);padding:10px 14px;font-size:18px;line-height:1.28;box-shadow:0 6px 24px var(--shadow-deep)}
+.gc-k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--opt);margin-bottom:3px;font-weight:600}
+.gc-wn{display:none;color:var(--dim);font-size:10px;margin-top:5px}
+.lod-detail .gc-o{font-size:11px}
+.lod-detail .gc-k{font-size:7.5px}
+.lod-detail .gc-wn{display:block;font-size:9px}
+.lod-dot .gc-opts{gap:min(30px,calc(3px * var(--inv)));width:auto}
+.lod-dot .gc-o{width:min(64px,calc(8px * var(--inv)));height:min(64px,calc(8px * var(--inv)));padding:0;border:0;
+  border-radius:50%;background:var(--opt);box-shadow:none}
+.lod-dot .gc-o>*{display:none}
+/* Chrome */
+.gc-crumb{position:absolute;left:12px;top:46px;z-index:6;color:var(--dim);font-size:12px;max-width:60%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:color-mix(in srgb,var(--bg) 80%,transparent);
+  padding:3px 8px;border-radius:6px;pointer-events:none}
+.gc-crumb code{color:var(--proto);background:none;margin-right:6px}
+.gc-legend{position:absolute;right:12px;top:10px;z-index:6;display:flex;gap:12px;color:var(--faint);font-size:11px;
+  align-items:center;background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 8px;border-radius:7px;pointer-events:none}
+.gc-legend svg{vertical-align:middle;margin-right:4px}
+.gc-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.gc-zoom{position:absolute;right:12px;bottom:12px;z-index:6;display:flex;flex-direction:column;align-items:stretch;
+  border:1px solid var(--line2);border-radius:8px;background:var(--panel);overflow:hidden}
+.gc-zoom button{font-size:15px;padding:5px 0;width:40px;text-align:center;color:var(--dim)}
+.gc-zoom button:hover{color:var(--ink);background:var(--panel2)}
+.gc-pct{font:10px ui-monospace,Menlo,monospace;color:var(--faint);text-align:center;padding:3px 0;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gc-lod{font-size:9px;color:var(--faint);text-align:center;padding:2px 0 4px;letter-spacing:.06em;text-transform:uppercase}
 
 .alarm{border-radius:7px;padding:11px 14px;margin:0 0 16px;font-size:12.5px}
-.alarm.gray{background:#161b22;border:1px solid var(--line2);border-left:3px solid var(--postponed);color:var(--dim)}
-.alarm.blue{background:color-mix(in srgb,#3b82f6 10%,var(--panel));border:1px solid #3b82f6;border-left:3px solid #3b82f6;color:#cdd9e5}
+.alarm.gray{background:var(--panel);border:1px solid var(--line2);border-left:3px solid var(--postponed);color:var(--dim)}
+.alarm.blue{background:color-mix(in srgb,var(--pending) 10%,var(--panel));border:1px solid var(--pending);border-left:3px solid var(--pending);color:var(--ink-soft)}
 .alarm small{color:var(--dim);margin-left:6px}
-.alarm b{color:#fff}
+.alarm b{color:var(--ink-strong)}
 .alarm button{text-decoration:underline;opacity:.85}
-.alarm summary{color:#fff;font-weight:600;cursor:pointer;list-style:none}
+.alarm summary{color:var(--ink-strong);font-weight:600;cursor:pointer;list-style:none}
 .alarm summary::-webkit-details-marker{display:none}
 .alarm summary::before{content:'▸ ';display:inline-block;font-weight:400;opacity:.7}
 .alarm details[open] summary::before{content:'▾ '}
@@ -594,24 +853,24 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
 .hero.decided{border-left-color:var(--decided)}
 .hero.open{border-left-color:var(--open)}
 .hero.proto{border-left-color:var(--proto)}
-.hero.source{border-left-color:var(--src);background:#171425}
+.hero.source{border-left-color:var(--src);background:var(--src-bg)}
 .hero.option{border-left-color:var(--opt)}
 /* Stale tints the background and leaves the left border to the status: two axes, two
    channels. See #vi-onview-look. */
-.hero.is-stale{background:#1c1114}
+.hero.is-stale{background:var(--stale-bg)}
 /* Postponed: grey diagonal stripes over the panel, the same hatch as the rollup bar, faint
    enough to read the text through. The left border keeps the status colour, so the status
    still shows. See #vi-onview-postponed. */
 .hero.is-postponed,.card.is-postponed{background-image:repeating-linear-gradient(135deg,
   color-mix(in srgb,var(--postponed) 14%,transparent) 0 6px,transparent 6px 14px)}
 /* An edit to a real card: blue border only. The changes show as blue marks in the body. */
-.hero.pending{border-color:#3b82f6;border-left-color:#3b82f6}
-.accept-btn{background:#3b82f6;border-color:#3b82f6;color:#fff}
-.accept-btn:hover{background:#2f6fd6;color:#fff;border-color:#2f6fd6}
+.hero.pending{border-color:var(--pending);border-left-color:var(--pending)}
+.accept-btn{background:var(--pending);border-color:var(--pending);color:var(--ink-strong)}
+.accept-btn:hover{background:var(--pending-hover);color:var(--ink-strong);border-color:var(--pending-hover)}
 .remove-btn:hover{color:var(--stale);border-color:var(--stale)}
 /* The three-answer remove confirmation. #vi-remove-btn-reparent. */
 .remove-dlg{background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:18px 20px;max-width:440px}
-.remove-dlg::backdrop{background:rgba(0,0,0,.55)}
+.remove-dlg::backdrop{background:var(--scrim)}
 .remove-dlg p{margin:0 0 6px}
 .remove-dlg .rd-note{color:var(--dim);font-size:12px;margin-bottom:14px}
 .rd-btns{display:flex;flex-direction:column;gap:6px}
@@ -633,19 +892,19 @@ body.view-graph main,body.view-diagram main{flex:1;min-height:0;display:flex;fle
 .build-ctl button:disabled{opacity:.45;cursor:not-allowed}
 .build-ctl .build-blocked{border:none;background:none;padding:0;color:var(--open);text-decoration:underline;opacity:1}
 /* A proposed removal: the stale colours on border, background, badge and ✓. #werk-remove. */
-.hero.pending.removing{border-color:var(--stale);border-left-color:var(--stale);background:#1c1114}
-.tag.pending.removing{color:var(--stale);border-color:#5d2320;background:#2a0f0e}
-.accept-btn.removing{background:var(--stale);border-color:var(--stale);color:#fff}
-.accept-btn.removing:hover{background:#da3633;border-color:#da3633;color:#fff}
+.hero.pending.removing{border-color:var(--stale);border-left-color:var(--stale);background:var(--stale-bg)}
+.tag.pending.removing{color:var(--stale);border-color:var(--stale-line);background:var(--stale-tag-bg)}
+.accept-btn.removing{background:var(--stale);border-color:var(--stale);color:var(--ink-strong)}
+.accept-btn.removing:hover{background:var(--remove-hover);border-color:var(--remove-hover);color:var(--ink-strong)}
 /* A ghost: a completely new card, proposed and not accepted, in no count. Blue border and
    blue background — the whole card is the proposal. An edit has the border only. #al-diff-render. */
-.hero.is-ghost{border-color:#3b82f6;border-left-color:#3b82f6;
-  background:color-mix(in srgb,#3b82f6 10%,var(--panel))}
-.tag.ghost{color:#79b8ff;border-color:#3b82f6;background:color-mix(in srgb,#3b82f6 16%,transparent)}
+.hero.is-ghost{border-color:var(--pending);border-left-color:var(--pending);
+  background:color-mix(in srgb,var(--pending) 10%,var(--panel))}
+.tag.ghost{color:var(--pending-ink);border-color:var(--pending);background:color-mix(in srgb,var(--pending) 16%,transparent)}
 .hero h1{margin:0 0 8px;line-height:1.25;font-weight:620;letter-spacing:-.02em;font-size:24px}
 .hero.d1 h1{font-size:21px}.hero.d2 h1{font-size:19px}.hero.d3 h1{font-size:17px}
 .why{color:var(--dim);font-size:13.5px;margin:0 0 14px}
-.body{white-space:pre-wrap;font-size:13.5px;color:#cdd9e5;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
+.body{white-space:pre-wrap;font-size:13.5px;color:var(--ink-soft);border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 /* A reference to another card. It reads as an id, so it keeps the monospace of the #id tag. */
 a.ref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;color:var(--proto);
   text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--proto) 35%,transparent)}
@@ -653,13 +912,17 @@ a.ref:hover{border-bottom-color:var(--proto);background:color-mix(in srgb,var(--
 .tags{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .tag{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;letter-spacing:.06em;
   text-transform:uppercase;padding:2px 7px;border-radius:99px;border:1px solid var(--line2);color:var(--dim)}
-.tag.decided{color:var(--decided);border-color:#1d4a26}
-.tag.unchallenged{color:#c9aef8;border-color:color-mix(in srgb,var(--src) 35%,transparent)}
-.tag.open{color:var(--open);border-color:#4a3a13}
-.tag.proto{color:var(--proto);border-color:#1f3b5c}
-.tag.stale{color:var(--stale);border-color:#5d2320;background:#2a0f0e}
+.tag.decided{color:var(--decided);border-color:var(--decided-line)}
+.tag.unchallenged{color:var(--src-ink);border-color:color-mix(in srgb,var(--src) 35%,transparent)}
+.tag.open{color:var(--open);border-color:var(--open-line)}
+.tag.proto{color:var(--proto);border-color:var(--proto-line)}
+.tag.stale{color:var(--stale);border-color:var(--stale-line);background:var(--stale-tag-bg)}
+/* #ui-review-mark: a hollow ring that turns, in the stale colour. The conversation dot is filled and pulses. */
+.tag.reviewing{display:inline-flex;align-items:center;gap:6px;color:var(--stale);border-color:var(--stale-line);background:var(--stale-tag-bg)}
+.ring-spin{width:9px;height:9px;border-radius:50%;border:1.5px solid currentColor;border-top-color:transparent;flex:none;animation:spin .9s linear infinite}
+@media (prefers-reduced-motion:reduce){.ring-spin{animation:none}}
 .tag.postponed{color:var(--postponed);border-color:var(--line2)}
-.tag.pending{color:#79b8ff;border-color:#3b82f6;background:color-mix(in srgb,#3b82f6 16%,transparent)}
+.tag.pending{color:var(--pending-ink);border-color:var(--pending);background:color-mix(in srgb,var(--pending) 16%,transparent)}
 .tag.kind{color:var(--faint)}
 
 /* #vi-home-howwhat: the home. Two columns of equal width, What and How. A pane too narrow for
@@ -687,10 +950,10 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 .card.proto{border-left-color:var(--proto)}
 .card.source{border-left-color:var(--src)}
 .card.option{border-left-color:var(--opt)}
-.card.is-stale{background:#1c1114}
-.card.is-stale:hover{background:#24151a}
-.card.is-ghost{border-color:#3b82f6;border-left-color:#3b82f6;
-  background:color-mix(in srgb,#3b82f6 10%,var(--panel))}
+.card.is-stale{background:var(--stale-bg)}
+.card.is-stale:hover{background:var(--stale-bg-hover)}
+.card.is-ghost{border-color:var(--pending);border-left-color:var(--pending);
+  background:color-mix(in srgb,var(--pending) 10%,var(--panel))}
 .removed-row{opacity:.8}
 .removed-row [data-restore]{margin-left:auto;cursor:pointer}
 .removed-row [data-restore]:hover{color:var(--ink);border-color:var(--proto)}
@@ -762,7 +1025,7 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 .thread{display:flex;flex-direction:column;gap:8px}
 .note{display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);border-left:3px solid var(--line2);
   border-radius:7px;padding:9px 12px;background:var(--panel)}
-.note.you{border-left-color:var(--open);background:#1b1810}
+.note.you{border-left-color:var(--open);background:var(--note-you-bg)}
 .note.agent{border-left-color:var(--proto)}
 .note .k{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);flex:none;width:52px}
 .note .t{font-size:12.8px;white-space:pre-wrap;flex:1}
@@ -787,19 +1050,20 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 :is(.txt,.body) h1{font-size:16px}:is(.txt,.body) h2{font-size:15px}
 :is(.txt,.body) ul,:is(.txt,.body) ol{margin:0 0 .7em;padding-left:1.25em}
 :is(.txt,.body) li{margin:.2em 0}
+:is(.txt,.body) li>p{margin:.4em 0 0}
 :is(.txt,.body) blockquote{margin:0 0 .7em;padding-left:.8em;border-left:2px solid var(--line2);color:var(--dim)}
 :is(.txt,.body) hr{border:0;border-top:1px solid var(--line);margin:1em 0}
 :is(.txt,.body) code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;
-  background:#0b0f14;border:1px solid var(--line);padding:.5px 4px;border-radius:4px;
+  background:var(--code-bg);border:1px solid var(--line);padding:.5px 4px;border-radius:4px;
   overflow-wrap:anywhere}
-:is(.txt,.body) pre{margin:0 0 .7em;background:#0b0f14;border:1px solid var(--line);border-radius:7px;
+:is(.txt,.body) pre{margin:0 0 .7em;background:var(--code-bg);border:1px solid var(--line);border-radius:7px;
   padding:10px 12px;overflow-x:auto;position:relative}
 :is(.txt,.body) pre code{background:none;border:0;padding:0;font-size:12px;line-height:1.5;
   white-space:pre;overflow-wrap:normal;display:block;width:max-content;min-width:100%}
 :is(.txt,.body) pre[data-lang]::before{content:attr(data-lang);position:absolute;top:5px;right:9px;
   font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-:is(.txt,.body) strong{font-weight:640;color:#fff}
-:is(.txt,.body,.hero h1,.why) mark{background:color-mix(in srgb,#3b82f6 35%,transparent);color:#fff;
+:is(.txt,.body) strong{font-weight:640;color:var(--ink-strong)}
+:is(.txt,.body,.hero h1,.why) mark{background:color-mix(in srgb,var(--pending) 35%,transparent);color:var(--ink-strong);
   border-radius:3px;padding:0 2px}
 :is(.txt,.body,.hero h1,.why) mark del{color:inherit;opacity:.7}
 :is(.txt,.body) a{overflow-wrap:anywhere}
@@ -807,19 +1071,19 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 /* Syntax highlighting. One color per token class from highlight() in md.js — a fixed,
    dedicated set, not the status colors (--decided, --open, ...), so a green string in a
    code block is never mistaken for a decided card. */
-:is(.txt,.body) .tok-str{color:#9bd88d}
-:is(.txt,.body) .tok-prop{color:#79c0ff}
-:is(.txt,.body) .tok-num,:is(.txt,.body) .tok-bool{color:#f0b563}
-:is(.txt,.body) .tok-kw{color:#d6a2f7}
+:is(.txt,.body) .tok-str{color:var(--tok-str)}
+:is(.txt,.body) .tok-prop{color:var(--link)}
+:is(.txt,.body) .tok-num,:is(.txt,.body) .tok-bool{color:var(--tok-num)}
+:is(.txt,.body) .tok-kw{color:var(--tok-kw)}
 :is(.txt,.body) .tok-comment{color:var(--faint);font-style:italic}
-:is(.txt,.body) .tok-flag{color:#79c0ff}
+:is(.txt,.body) .tok-flag{color:var(--link)}
 :is(.txt,.body) .tok-punct{color:var(--dim)}
 /* A table is often wider than the chat pane, so it scrolls on its own rather than
    stretching the pane or wrapping every cell to one character. */
 :is(.txt,.body) table{display:block;overflow-x:auto;width:max-content;max-width:100%;
   border-collapse:collapse;margin:0 0 .7em;font-size:.95em;white-space:normal}
 :is(.txt,.body) :is(th,td){border:1px solid var(--line);padding:4px 9px;text-align:left;vertical-align:top}
-:is(.txt,.body) th{background:var(--panel2);font-weight:620;color:#fff;white-space:nowrap}
+:is(.txt,.body) th{background:var(--panel2);font-weight:620;color:var(--ink-strong);white-space:nowrap}
 :is(.txt,.body) tbody tr:nth-child(even){background:color-mix(in srgb,var(--panel2) 45%,transparent)}
 .body .txt{white-space:normal}
 .body{white-space:normal}
@@ -829,13 +1093,13 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 .shots:empty{display:none}
 .shot{position:relative;display:flex;align-items:center;gap:7px;padding:4px 8px 4px 4px;
   border-radius:7px;border:1px solid var(--line2);background:var(--panel)}
-.shot img{width:34px;height:26px;object-fit:cover;display:block;border-radius:4px;background:#0b0f14}
+.shot img{width:34px;height:26px;object-fit:cover;display:block;border-radius:4px;background:var(--code-bg)}
 .shot-n{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--proto)}
 .shot.loading .shot-n{color:var(--faint)}
 .shot button{width:15px;height:15px;border-radius:50%;background:var(--line);color:var(--dim);
   font-size:11px;line-height:13px;text-align:center;padding:0;flex:none}
-.shot button:hover{background:var(--stale);color:#fff}
-.spin{width:34px;height:26px;border-radius:4px;background:#0b0f14;display:block;position:relative}
+.shot button:hover{background:var(--stale);color:var(--ink-strong)}
+.spin{width:34px;height:26px;border-radius:4px;background:var(--code-bg);display:block;position:relative}
 .spin::after{content:'';position:absolute;inset:50% auto auto 50%;width:11px;height:11px;margin:-6px 0 0 -6px;
   border:1.5px solid var(--line2);border-top-color:var(--proto);border-radius:50%;
   animation:spin .7s linear infinite}
@@ -844,7 +1108,7 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 .shot-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .sent-shot{display:block;max-width:170px}
 .sent-shot img{width:100%;max-height:120px;object-fit:cover;border-radius:6px;
-  border:1px solid var(--line2);display:block;background:#0b0f14}
+  border:1px solid var(--line2);display:block;background:var(--code-bg)}
 .sent-shot .shot-n{display:block;margin-top:3px}
 .chat.dropping{outline:2px dashed var(--proto);outline-offset:-6px}
 
@@ -853,14 +1117,14 @@ body.view-board main{max-width:none}
 #board-view[hidden]{display:none}
 .board{position:relative}
 .board-msg{margin:0 0 10px;padding:7px 12px;border:1px solid var(--stale);border-radius:6px;
-  background:rgba(248,81,73,.08);color:var(--ink);font-size:12.5px}
+  background:var(--stale-wash);color:var(--ink);font-size:12.5px}
 .board-msg[hidden]{display:none}
 /* #werk-board-colwidth: a column never shrinks below its minimum; a narrow screen scrolls sideways */
 .bcols{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;align-items:stretch;
   overflow-x:auto;padding-bottom:4px}
 .bcol{margin-bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:140px;
   display:flex;flex-direction:column;transition:border-color .1s}
-.bcol.drop-ok{border-color:var(--proto);background:#152030}
+.bcol.drop-ok{border-color:var(--proto);background:var(--proto-bg)}
 .bcol h3{margin:2px 4px 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);
   font-weight:600;display:flex;align-items:center;gap:6px}
 .bcount{color:var(--dim);font-weight:400;letter-spacing:0}
@@ -873,7 +1137,7 @@ body.view-board main{max-width:none}
 .tc-icons{display:flex;align-items:center;gap:4px}
 .tcard:hover{border-color:var(--line2)}
 .tcard.sel{border-color:var(--proto)}
-.tcard.tlive{border-color:#2f5d8f}
+.tcard.tlive{border-color:var(--live-line)}
 .tcard[draggable="true"]{cursor:grab}
 .tcard.dragging{opacity:.4}
 /* two lines at most, then an ellipsis; the full title is the tooltip */
@@ -881,13 +1145,13 @@ body.view-board main{max-width:none}
   -webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .tb{flex:none;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--line2);color:var(--dim);
   line-height:16px;font-variant-numeric:tabular-nums}
-.tb-block{color:var(--open);border-color:rgba(210,153,34,.5)}
-.tb-heldout{color:#fff;background:var(--stale);border-color:var(--stale);cursor:pointer}
+.tb-block{color:var(--open);border-color:var(--open-ring)}
+.tb-heldout{color:var(--ink-strong);background:var(--stale);border-color:var(--stale);cursor:pointer}
 /* #st-heldout-notrun: grey, not red — the binder could not run the step */
 .tb-notrun{color:var(--dim);background:var(--panel);border-color:var(--line2);border-style:dashed}
 .tc-trigger{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:9px;
-  color:var(--decided);border:1px solid rgba(63,185,80,.5);text-align:center}
-.tc-trigger:hover{background:rgba(63,185,80,.15)}
+  color:var(--decided);border:1px solid var(--decided-ring);text-align:center}
+.tc-trigger:hover{background:var(--decided-wash)}
 .tc-trigger:disabled{color:var(--faint);border-color:var(--line2);cursor:not-allowed;background:none}
 .drop-line{height:2px;background:var(--proto);border-radius:1px;flex:none}
 
@@ -906,7 +1170,7 @@ body.view-board main{max-width:none}
 .td-close:hover{color:var(--ink)}
 .td-grid{display:grid;grid-template-columns:minmax(0,1fr) 280px}
 .td-main{padding:12px 16px;min-width:0;border-right:1px solid var(--line)}
-.td-log{height:180px;overflow:auto;margin-bottom:12px;padding:8px 10px;background:#0b0f14;border:1px solid var(--line);
+.td-log{height:180px;overflow:auto;margin-bottom:12px;padding:8px 10px;background:var(--code-bg);border:1px solid var(--line);
   border-radius:6px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
 .td-log .tl{white-space:pre-wrap;word-break:break-word;display:grid;grid-template-columns:8ch minmax(0,1fr);gap:8px;align-items:start}
 .td-log .tl-at{color:var(--faint);white-space:nowrap}
@@ -956,7 +1220,7 @@ body.view-board main{max-width:none}
 .agent-dec .ad-opts li.chosen{color:var(--decided)}
 .agent-dec .ad-mark{display:inline-block;width:12px}
 .agent-dec .ad-foot{margin-top:6px;font-size:11.5px}
-.td-tref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#79c0ff}
+.td-tref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--link)}
 .td-tref.done{color:var(--decided)}
 .td-heldout{color:var(--stale);font-weight:600}
 .td-sec ul.td-heldout-list{margin:4px 0 6px}
@@ -974,7 +1238,7 @@ body.view-board main{max-width:none}
 .gate-state.waiting{color:var(--open)}
 .gate-state.passed{color:var(--decided)}
 .td-red{color:var(--stale)}
-.td-pre{margin:4px 0 0;padding:6px 8px;background:#0b0f14;border:1px solid var(--line);border-radius:4px;
+.td-pre{margin:4px 0 0;padding:6px 8px;background:var(--code-bg);border:1px solid var(--line);border-radius:4px;
   font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
 
 /* Kill criteria — #kill-render. Built on .depwhy-list/.depwhy so the section matches its siblings. */
@@ -988,7 +1252,7 @@ body.view-board main{max-width:none}
 .kill .l2{margin-top:5px}
 .kill .l2 .kc{display:block}
 .kill .t{margin-top:4px}
-.tag.fired{color:var(--stale);border-color:#5d2320;background:#2a0f0e}
+.tag.fired{color:var(--stale);border-color:var(--stale-line);background:var(--stale-tag-bg)}
 
 /* ---------- Flow: telemetry on the map. #vi-flowtab ---------- */
 #flow-view[hidden]{display:none}
@@ -1085,8 +1349,7 @@ circle.ms-dot.ms-above{fill:var(--open);fill-opacity:1}
 circle.ms-dot.ms-far{fill:var(--stale);fill-opacity:1}
 circle.ms-dot:hover,circle.ms-pt:hover,circle.ms-on{stroke:var(--ink);stroke-width:1.5}
 .kg-legend i.fd-dot.ms-above{background:var(--open);opacity:1}
-.kg-legend i.fd-dot.ms-far{background:var(--stale);opacity:1}
-rect.ms-band{fill:var(--proto);fill-opacity:.16}
+.kg-legend i.fd-dot.ms-far{background:var(--stale);opacity:1}rect.ms-band{fill:var(--proto);fill-opacity:.16}
 .kg-legend i.ms-band-key{background:var(--proto);opacity:.35}
 line.ms-split{stroke:var(--line2);stroke-dasharray:2 3}
 path.ms-line{fill:none;stroke-width:1.5;stroke-linejoin:round}
@@ -1100,6 +1363,10 @@ text.ms-end{font-size:11px;font-weight:600}
 .ms-key{display:flex;align-items:center;gap:7px;background:none;border:0;border-radius:4px;padding:2px 6px;font:inherit;font-size:11.5px;color:var(--dim);cursor:pointer;text-align:left;white-space:nowrap}
 .ms-key:hover{background:var(--panel2);color:var(--ink)}
 .ms-key i{width:10px;height:3px;border-radius:2px;flex:none}
+/* #ui-measure-next-answers: the legend item opens the offers of its kind, so its key is a
+   square like the bar segments, not a line. */
+.ms-key.ms-ans i{height:10px}
+.ms-key.ms-ans.on{background:var(--panel2);color:var(--ink)}
 .ms-key b{margin-left:auto;padding-left:10px}
 .ms-key.off{opacity:.4;text-decoration:line-through}
 line.ms-grid{stroke:var(--line);stroke-width:1}
@@ -1116,7 +1383,7 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .ms-label{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 .ms-track{min-width:0}
 .ms-bar{display:flex;height:20px;border-radius:3px;overflow:hidden;min-width:18px}
-.ms-seg{border:0;padding:0;font:600 11px/20px inherit;color:#0d1117cc;cursor:pointer;min-width:16px;text-align:center;
+.ms-seg{border:0;padding:0;font:600 11px/20px inherit;color:var(--seg-ink);cursor:pointer;min-width:16px;text-align:center;
   border-right:1px solid var(--panel)}
 .ms-seg:last-child{border-right:0}
 .ms-seg:hover,.ms-seg.ms-on{filter:brightness(1.18);box-shadow:inset 0 0 0 2px var(--ink)}
@@ -1131,7 +1398,7 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .flow-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .flow-table th{text-align:left;font-weight:500;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);
   padding:6px 8px;border-bottom:1px solid var(--line)}
-.flow-table td{padding:6px 8px;border-bottom:1px solid #1a2029;vertical-align:middle}
+.flow-table td{padding:6px 8px;border-bottom:1px solid var(--table-row-line);vertical-align:middle}
 .flow-table th{white-space:nowrap}
 /* The name column takes the width the other columns leave. The title sits in a size
    container beside the id, so it adds no width of its own: the column can shrink to the id.
@@ -1165,7 +1432,7 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .flow-filters button.f-proto.on{border-color:var(--proto);color:var(--proto)}
 .flow-filters button.f-decided.on{border-color:var(--decided);color:var(--decided)}
 .flow-filters button.f-stale.on{border-color:var(--stale);color:var(--stale)}
-.flow-filters button.f-proposed.on{border-color:#3b82f6;color:#79b8ff}
+.flow-filters button.f-proposed.on{border-color:var(--pending);color:var(--pending-ink)}
 .flow-search{margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--ink);
   padding:4px 9px;font:inherit;font-size:12px;width:220px}
 .flow-box small{display:block}
@@ -1254,7 +1521,7 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
   .fl-u small{display:block;margin:0}
 }
 .flow-table th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
-.flow-table th.sortable:hover,.flow-table th.sorted{color:var(--text,#cdd9e5)}
+.flow-table th.sortable:hover,.flow-table th.sorted{color:var(--text,var(--ink-soft))}
 
 /* #vi-board-plan: one persistent card per planned subtree, below the columns, colored by state. */
 .plan-row{margin-bottom:12px}
@@ -1286,15 +1553,15 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .pcard .pc-meta{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcard .pulse{background:var(--pc);margin-top:calc((var(--pl) - 7px) / 2)}
 .pstate-creating{--pc:var(--proto)}
-.pstate-building{--pc:var(--open)}
+.pstate-building,.pstate-validating{--pc:var(--open)}
 .pstate-done{--pc:var(--decided)}
 .pstate-stopped{--pc:var(--stale)}
-.pcard.pstate-creating{background:#152030}
+.pcard.pstate-creating{background:var(--proto-bg)}
 .tb-plan{cursor:pointer;color:var(--dim)}
 .tb-plan:hover{color:var(--ink);border-color:var(--dim)}
-.td-col.pstate-creating,.td-col.pstate-building,.td-col.pstate-done,.td-col.pstate-stopped{color:var(--pc);border-color:var(--pc)}
+.td-col.pstate-creating,.td-col.pstate-building,.td-col.pstate-validating,.td-col.pstate-done,.td-col.pstate-stopped{color:var(--pc);border-color:var(--pc)}
 .td-log .tl.step{color:var(--faint);grid-template-columns:minmax(0,1fr);text-transform:uppercase;letter-spacing:.08em;font-size:10.5px;margin-top:4px}
-.tag.planning{color:var(--proto);border-color:#1f3b5c;background:#152030;cursor:pointer}
+.tag.planning{color:var(--proto);border-color:var(--proto-line);background:var(--proto-bg);cursor:pointer}
 .tag.planning:hover{border-color:var(--proto)}
 .card .meta .planning{display:inline-flex;align-items:center;gap:4px;color:var(--proto)}
 
@@ -1311,16 +1578,16 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 rect.ms-seg,path.ms-seg,circle.ms-seg{cursor:pointer;stroke:var(--bg);stroke-width:.6}
 rect.ms-seg:hover,path.ms-seg:hover,circle.ms-seg:hover,.ms-seg.ms-on{stroke:var(--ink);stroke-width:1.5}
 rect.ms-seg.ms-hot{stroke:var(--ink);stroke-width:1.5}
-text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
+text.ms-slice{fill:var(--bg);font-size:11px;font-weight:600;pointer-events:none}
 .ms-total{color:var(--ink);font-weight:600}
 .ms-cost{display:flex;flex-direction:column;gap:14px;margin-top:10px}
 .ms-cost-gh,.ms-cost-row{display:grid;grid-template-columns:minmax(120px,200px) 1fr 64px 44px;align-items:center;gap:10px;font-size:12.5px;width:100%;text-align:left}
 .ms-cost-row{padding:2px 0 2px 14px;color:var(--dim)}
 .ms-cost-row:hover,.ms-cost-row.ms-on{background:var(--panel2);color:var(--ink)}
 .ms-cost-bar{display:block;height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}
-.ms-cost-bar i{display:block;height:100%;background:#58a6ff;border-radius:4px}
+.ms-cost-bar i{display:block;height:100%;background:var(--proto);border-radius:4px}
 .ms-cost-row .ms-cost-bar{height:5px}
-.ms-cost-row .ms-cost-bar i{background:#3a6fc4}
+.ms-cost-row .ms-cost-bar i{background:var(--cost-bar-alt)}
 .ms-cost-pct{color:var(--dim);text-align:right}
 .ms-cost-group>.flow-note{margin:2px 0 4px}
 .ms-chart svg.ms-pie{max-height:240px;justify-self:center}
@@ -1334,9 +1601,9 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .st-idle{--c:var(--faint)}
 .ticket-drawer .st-wait{--c:var(--open)}
 @keyframes tv-spin{to{transform:rotate(360deg)}}
-.ticket-drawer .ico{width:16px;height:16px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;line-height:1;font-weight:700;color:#0d1117;background:var(--c)}
+.ticket-drawer .ico{width:16px;height:16px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;line-height:1;font-weight:700;color:var(--bg);background:var(--c)}
 .ticket-drawer .st-idle .ico,.ticket-drawer .st-wait .ico{background:none;border:1.5px solid var(--c)}
-.ticket-drawer .st-run .ico{background:none;border:2px solid rgba(88,166,255,.3);border-top-color:var(--proto);animation:tv-spin .9s linear infinite}
+.ticket-drawer .st-run .ico{background:none;border:2px solid var(--proto-ring);border-top-color:var(--proto);animation:tv-spin .9s linear infinite}
 .tv-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
 .tv-rail{padding:14px 16px;border-right:1px solid var(--line);min-width:0;font-size:12.5px}
 .tv-rail .td-sidebody{padding-right:0}
@@ -1369,7 +1636,7 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .mini .arr{height:1.5px;background:var(--line2);position:relative}
 .ticket-drawer .mini .arr::after{content:'';position:absolute;right:-1px;top:-3px;border:4px solid transparent;border-left:6px solid var(--line2);border-right:0}
 .ticket-drawer .mini .me{padding:6px 8px;border:1.5px solid var(--c);border-radius:7px;background:color-mix(in srgb,var(--c) 12%,var(--panel2));text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:12px}
-.ticket-drawer .mini .node{display:flex;align-items:center;gap:6px;padding:4px 7px;border:1px solid var(--line2);border-radius:6px;background:var(--panel2);font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:#79c0ff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ticket-drawer .mini .node{display:flex;align-items:center;gap:6px;padding:4px 7px;border:1px solid var(--line2);border-radius:6px;background:var(--panel2);font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:var(--link);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ticket-drawer .mini .node:hover{border-color:var(--dim)}
 .ticket-drawer .mini .node .dot{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
 .ticket-drawer .mini .none{color:var(--faint);font-size:11.5px;text-align:center;padding:4px;border:1px dashed var(--line2);border-radius:6px}
@@ -1381,7 +1648,7 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .lane{position:relative;display:flex;align-items:flex-start;gap:36px;padding:10px 6px 10px 74px;margin-bottom:6px;min-width:max-content}
 .ticket-drawer .lane svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .ticket-drawer .lane svg path{fill:none;stroke:var(--line2);stroke-width:1.5}
-.ticket-drawer .lane svg path.on{stroke:#4a6a55}
+.ticket-drawer .lane svg path.on{stroke:var(--lane-on)}
 .ticket-drawer .lane svg circle{fill:var(--line2)}
 .ticket-drawer .grp{display:flex;flex-direction:column;gap:10px;position:relative;z-index:1}
 .ticket-drawer .ghead{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;margin:-2px 0 -2px 2px;white-space:nowrap}
@@ -1391,17 +1658,17 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .box.st-idle{background:transparent;border-style:dashed;color:var(--faint);cursor:default}
 .ticket-drawer .box:not(.st-idle):hover{border-color:var(--dim)}
 .ticket-drawer .box.sel{outline:2px solid var(--proto);outline-offset:1px}
-.ticket-drawer .box.st-fail{border-color:rgba(248,81,73,.55)}
+.ticket-drawer .box.st-fail{border-color:var(--stale-line-mid)}
 .ticket-drawer .box.st-skip{border-color:var(--line2)}
-.ticket-drawer .box.st-run{border-color:rgba(88,166,255,.55)}
-.ticket-drawer .detail{margin-top:12px;border:1px solid var(--line);border-radius:7px;background:#12171f}
+.ticket-drawer .box.st-run{border-color:var(--proto-line-mid)}
+.ticket-drawer .detail{margin-top:12px;border:1px solid var(--line);border-radius:7px;background:var(--detail-bg)}
 .ticket-drawer .detail .dh{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .ticket-drawer .detail .dh b{font-size:13.5px}
 .ticket-drawer .detail .dh .m{color:var(--dim);font-size:12px;margin-left:auto}
 .ticket-drawer .detail .db{padding:10px 12px;font-size:13px}
 .ticket-drawer .detail .db p{margin:0 0 8px}
 .ticket-drawer .detail .td-pre{max-height:320px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
-.ticket-drawer .cause{display:flex;gap:8px;padding:7px 10px;margin-bottom:10px;border:1px solid rgba(248,81,73,.4);background:rgba(248,81,73,.08);border-radius:6px;font-size:12.5px}
+.ticket-drawer .cause{display:flex;gap:8px;padding:7px 10px;margin-bottom:10px;border:1px solid var(--stale-line-soft);background:var(--stale-wash);border-radius:6px;font-size:12.5px}
 .ticket-drawer .cause>b{color:var(--stale)}
 .ticket-drawer .score{display:grid;grid-template-columns:150px 80px minmax(0,1fr);gap:10px;align-items:start;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
 .ticket-drawer .score:last-child{border:0}
@@ -1410,7 +1677,7 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .bar i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--c)}
 .ticket-drawer .finding{padding:4px 0}
 .ticket-drawer .finding .fix{font-size:12px;margin-top:2px}
-.ticket-drawer .sev{display:inline-block;min-width:54px;text-align:center;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:8px;color:#0d1117;background:var(--c)}
+.ticket-drawer .sev{display:inline-block;min-width:54px;text-align:center;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:8px;color:var(--bg);background:var(--c)}
 .ticket-drawer .sev.major{--c:var(--stale)}
 .ticket-drawer .sev.minor{--c:var(--open)}
 .ticket-drawer .sev.note{--c:var(--faint)}
@@ -1432,3 +1699,39 @@ text.ms-slice{fill:#0d1117;font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .tab:hover{background:var(--panel2)}
 .ticket-drawer .tab.on{background:var(--panel2);border-color:var(--line)}
 .ticket-drawer .lane{padding-left:6px}
+
+/* ---------- #ui-unreachable: the live channel is down ---------- */
+.ur-banner{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--banner-h);display:flex;align-items:center;
+  justify-content:center;gap:14px;padding:0 16px;font-size:13px;color:var(--banner-ink);
+  background:color-mix(in srgb,var(--stale) 28%,var(--bg));border-bottom:1px solid var(--stale)}
+.ur-banner[hidden]{display:none}
+.ur-banner .ur-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ur-banner .ur-retry{flex:none;border:1px solid var(--stale);border-radius:6px;padding:2px 10px;font-size:12px;color:var(--banner-ink)}
+.ur-banner .ur-retry:hover{background:color-mix(in srgb,var(--stale) 35%,var(--bg))}
+:root{--banner-h:36px}
+body.is-unreachable .shell{margin-top:var(--banner-h);height:calc(100vh - var(--banner-h))}
+body.is-unreachable .left,body.is-unreachable .chat{height:calc(100vh - var(--banner-h))}
+[data-locked-by-unreachable]{opacity:.4;cursor:not-allowed}
+.chat-composer.writes-off textarea{opacity:.6;cursor:not-allowed}
+
+/* ---------- #ui-card-page-loading: grey blocks where the text will be ---------- */
+.sk{display:block;height:12px;margin:9px 0;border-radius:4px;max-width:100%;
+  background:linear-gradient(90deg,var(--panel2) 25%,var(--line2) 50%,var(--panel2) 75%);background-size:200% 100%;
+  animation:shimmer 1.4s linear infinite}
+.sk-title .sk{height:26px;margin:4px 0}
+.sk-lines.body{margin-top:18px}
+.sk-section{margin-top:22px}
+@keyframes shimmer{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* ---------- #ui-card-page-notfound ---------- */
+.hero.notfound{border-left-color:var(--line2)}
+.hero.notfound h1.gone{color:var(--faint);text-decoration:line-through}
+
+/* ---------- #ui-card-page-empty ---------- */
+.empty-panel{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;margin-top:26px;
+  padding:34px 24px;border:1px dashed var(--line2);border-radius:10px;color:var(--dim)}
+.empty-panel h2{margin:0;font-size:16px;color:var(--ink)}
+.empty-panel p{margin:0;max-width:46ch}
+.empty-btn{border:1px solid var(--proto);border-radius:7px;padding:6px 14px;color:var(--proto);text-align:center}
+.empty-btn:hover{background:color-mix(in srgb,var(--proto) 16%,var(--bg))}

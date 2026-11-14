@@ -1,7 +1,7 @@
 // web/md.js renders every card body and every chat reply. A wrong rule here renders a wrong
 // body that still looks like a body, so it is pure code under the 90% gate.
 import { describe, expect, test } from 'bun:test'
-import { cardLinks, md, mdInline, nextPhrase } from '../web/md.js'
+import { cardLinks, md, mdInline } from '../web/md.js'
 
 const knows = (id: string) => ['al-diff', 'werk-test', 'x:opt0'].includes(id)
 
@@ -94,6 +94,18 @@ describe('md: blocks', () => {
     )
   })
 
+  test('a numbered list keeps one count when an indented paragraph sits between items', () => {
+    expect(md('1. a\n\n   para\n\n2. b')).toBe('<ol><li>a<p>para</p></li><li>b</li></ol>')
+  })
+
+  test('a numbered list starts at its first number', () => {
+    expect(md('3. a\n4. b')).toBe('<ol start="3"><li>a</li><li>b</li></ol>')
+  })
+
+  test('an unindented paragraph after a blank line ends the list', () => {
+    expect(md('- a\n\nafter')).toBe('<ul><li>a</li></ul><p>after</p>')
+  })
+
   // web/md.js escapes the text before it splits blocks, so a quote line reaches the `^>`
   // rule as `&gt; q` and never matches. A block quote renders as a paragraph with a
   // literal "> ". Reported, not fixed here: this harness does not change product code.
@@ -160,14 +172,5 @@ describe('md: fenced code', () => {
 
   test('an unclosed fence still renders while a reply streams in', () => {
     expect(md('text\n```js\nopen')).toBe('<p>text</p><pre data-lang="js"><code>open</code></pre>')
-  })
-})
-
-describe('nextPhrase (#werk-mc-nextbtn)', () => {
-  test('reads the phrase from a Next: say or reply line at the end, and nothing else', () => {
-    expect(nextPhrase('Done.\n\nNext: say "merge it"')).toBe('merge it')
-    expect(nextPhrase('**Next:** reply “build it” and I do it.\n')).toBe('build it')
-    expect(nextPhrase('Next: say "merge it"\n\nMore text.')).toBeNull()
-    expect(nextPhrase('Next: open the map.')).toBeNull()
   })
 })

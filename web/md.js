@@ -27,14 +27,6 @@ const MARK3 = String.fromCharCode(2)
  *
  * Use this on text that is already HTML-escaped.
  */
-/** #werk-mc-nextbtn: the phrase of a suggested next action, from the last line of an agent
- *  message, or null. The pane makes it a button; the Flow tab counts it as a hanging
- *  question (#ms-outcome-interv-chat-q), so both read the same rule. */
-export function nextPhrase(text) {
-  const last = (text ?? '').trimEnd().split('\n').pop() ?? ''
-  return last.match(/^[*_]*Next:[*_]*\s+(?:say|reply)\s+["“]([^"”\n]+)["”]/i)?.[1].trim() || null
-}
-
 /** The open project's address prefix, `/p/<name>` (#vi-routes). The page sets it once. */
 let cardBase = ''
 export const setCardBase = (base) => {
@@ -146,14 +138,17 @@ function alignments(line) {
 function blocks(text, knows) {
   const lines = text.split('\n')
   const out = []
-  let list = null // { tag, items: [] }
+  let list = null // { tag, start, items: [{ parts: [text, ...] }] }; a part after the first is its own paragraph
 
   const closeList = () => {
     if (!list) return
-    out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i, knows)}</li>`).join('')}</${list.tag}>`)
+    const li = (i) => `<li>${i.parts.map((p, n) => (n === 0 ? inline(p, knows) : `<p>${inline(p, knows)}</p>`)).join('')}</li>`
+    const start = list.start > 1 ? ` start="${list.start}"` : ''
+    out.push(`<${list.tag}${start}>${list.items.map(li).join('')}</${list.tag}>`)
     list = null
   }
 
+  let gap = false // a blank line sits between the last item and the next line
   let paragraph = []
   const closeParagraph = () => {
     if (paragraph.length === 0) return
@@ -165,7 +160,7 @@ function blocks(text, knows) {
     const line = lines[i]
     const heading = line.match(/^(#{1,6})\s+(.*)$/)
     const bullet = line.match(/^\s*[-*+]\s+(.*)$/)
-    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/)
+    const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)$/)
     // The text is already HTML-escaped here, so a quote marker arrives as &gt;.
     const quote = line.match(/^&gt;\s?(.*)$/)
 
@@ -198,7 +193,13 @@ function blocks(text, knows) {
 
     if (line.trim() === '') {
       closeParagraph()
-      closeList()
+      // A list survives a blank line when the next line is another item of the same kind or
+      // an indented paragraph that belongs to the last item.
+      const next = lines.slice(i + 1).find((l) => l.trim() !== '') ?? ''
+      const nextTag = /^\s*[-*+]\s+/.test(next) ? 'ul' : /^\s*\d+[.)]\s+/.test(next) ? 'ol' : null
+      const keeps = list && (nextTag ? nextTag === list.tag : /^( {2,}|\t)/.test(next))
+      if (!keeps) closeList()
+      else gap = true
       continue
     }
     if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) {
@@ -219,9 +220,17 @@ function blocks(text, knows) {
       const tag = bullet ? 'ul' : 'ol'
       if (!list || list.tag !== tag) {
         closeList()
-        list = { tag, items: [] }
+        list = { tag, start: numbered ? Number(numbered[1]) : 1, items: [] }
       }
-      list.items.push((bullet ?? numbered)[1])
+      list.items.push({ parts: [bullet ? bullet[1] : numbered[2]] })
+      gap = false
+      continue
+    }
+    if (list && /^( {2,}|\t)/.test(line)) {
+      const parts = list.items[list.items.length - 1].parts
+      if (gap) parts.push(line.trim())
+      else parts[parts.length - 1] += '\n' + line.trim()
+      gap = false
       continue
     }
     if (quote) {

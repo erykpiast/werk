@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<!-- #ui-unreachable: outside every view, so it covers all of them. -->
+<div class="ur-banner" id="unreachable" role="alert" hidden>
+  <span class="ur-text"></span>
+  <button type="button" class="ur-retry">Retry now</button>
+</div>
 <div class="shell">
 <div class="left">
 <header>
@@ -38,11 +43,12 @@
     <div id="sections"></div>
   </div>
   <div id="graph-view" hidden>
-    <div class="g3d-wrap">
-      <div id="graph3d"></div>
-      <div class="g3d-legend" id="g3d-legend"></div>
-      <div class="g3d-panel" id="g3d-panel" hidden></div>
+    <div class="graph-mode" id="graph-mode" role="group" aria-label="Graph layout">
+      <button type="button" data-mode="tree">Tree</button>
+      <button type="button" data-mode="canvas">Canvas</button>
     </div>
+    <div class="gt" id="graph-tree"></div>
+    <div class="gc" id="graph-canvas" hidden></div>
   </div>
   <div id="diagram-view" hidden>
     <div class="diagram-toolbar">
@@ -77,11 +83,21 @@
 </div>
 <div class="grip" id="grip"></div>
 <aside class="chat" id="chat">
-  <div id="chat-logs"></div>
+  <div id="chat-logs">
+    <!-- #chat-pane-refused: why a message came back to the composer. Floats at the bottom of
+         the log, so it covers no control, and fades by itself. -->
+    <div class="toast" id="chat-toast" role="status" aria-live="polite" hidden></div>
+  </div>
   <!-- #werk-mc-bgagents: its own line, pinned under the log, so a new turn's state never
        replaces it. Shown only while the active tab has a background agent running. -->
   <div class="bg-line" id="bg-line" hidden></div>
   <div class="dead-bar" id="dead-bar" hidden></div>
+  <!-- #chat-pane-dead: the active conversation's agent stopped. One red line and the button
+       that copies the whole error. -->
+  <div class="dead-line" id="dead-line" hidden>
+    <span class="dead-text" id="dead-text"></span>
+    <button type="button" class="dead-copy" id="dead-copy">Copy error</button>
+  </div>
   <div class="asks" id="asks" hidden></div>
   <div class="chat-head-row" id="chat-head-row">
     <div class="chat-state-wrap" id="chat-state-wrap">
@@ -96,9 +112,15 @@
       </div>
     </div>
     <select class="model-select" id="model-select" title="Model for this session">
-      <option value="claude-sonnet-5-5[1m]">Sonnet</option>
-      <option value="claude-opus-5-5[1m]">Opus</option>
       <option value="sonnet+advisor">Sonnet + Opus advisor</option>
+      <option value="claude-opus-5-5[1m]">Opus</option>
+    </select>
+    <select class="model-select" id="effort-select" title="Effort for this session">
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+      <option value="xhigh">Extra high</option>
+      <option value="max">Max</option>
     </select>
   </div>
   <form class="chat-composer" id="chat-composer">
@@ -119,7 +141,10 @@
   <!-- Outside .tab-strip on purpose: that container clips overflow to make the strip
        scroll (see #tab-chips), and a clipping ancestor clips a fixed-position descendant
        too, not only an absolute one. Living here lets it float free of that. -->
-  <div class="tab-parked-menu" id="tab-parked-menu" hidden></div>
+  <div class="tab-parked-menu tab-search-menu" id="tab-parked-menu" hidden>
+    <input type="search" class="tab-search" id="tab-search" placeholder="Search by card or title" autocomplete="off" spellcheck="false" aria-label="Search conversations">
+    <div class="tab-rows" id="tab-rows"></div>
+  </div>
   <!-- #werk-mc-split-plus: a long press on "+" opens this. A plain press forks. -->
   <div class="tab-parked-menu tab-add-menu" id="tab-add-menu" hidden>
     <div class="tab-parked-row active" data-add="fork"><span><svg class="add-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="4" cy="13" r="1.6"/><circle cx="12" cy="5" r="1.6"/><path d="M4 4.6v6.8M12 6.6c0 3-8 2.4-8 4.8"/></svg>Fork current conversation</span></div>
@@ -130,19 +155,6 @@
 <div id="results" class="results" hidden></div>
 <!-- #werk-projects: in place of the map when the address names no project that opens. -->
 <div id="project-page" class="project-page" hidden></div>
-<!-- The 3D graph's postponed-node hatch needs real three.js classes (CanvasTexture), so it
-     imports three itself alongside 3d-force-graph. Both must share one three.js instance
-     or the meshes each builds are foreign objects to the other's renderer — this import
-     map is what makes "three" resolve to the same fetched module for both. -->
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://esm.sh/three",
-    "three/": "https://esm.sh/three/",
-    "3d-force-graph": "https://esm.sh/3d-force-graph?external=three"
-  }
-}
-</script>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
