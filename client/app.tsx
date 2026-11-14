@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { PlanDetail } from "../server/board/plan-detail";
+import type { StepDetail } from "../server/board/step-detail";
 import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
@@ -23,6 +24,7 @@ import {
   loadPlan,
   loadSubtree,
   loadTicket,
+  loadTicketStep,
   ticketArchivePath,
   ticketTriggerPath,
 } from "./boot";
@@ -53,6 +55,8 @@ export type AppProps = {
   loadPlan?: (subtree: string) => Promise<PlanDetail>;
   /** Reads one ticket for its drawer. Without it the page reads its own server. */
   loadTicket?: (id: string) => Promise<TicketDetail>;
+  /** Reads one step of a pass for the click on its box. Without it the page reads its own server. */
+  loadTicketStep?: (id: string, run: string, stepId: string) => Promise<StepDetail>;
   /** Reads the header index from the server. */
   loadIndex: () => Promise<HeaderIndex>;
   /** Opens the live channel and returns the function that closes it. */
@@ -316,6 +320,7 @@ export function App(props: AppProps) {
               key={place.id}
               id={place.id}
               load={props.loadTicket ?? ((id) => loadTicket(id))}
+              loadStep={props.loadTicketStep ?? ((id, run, step) => loadTicketStep(id, run, step))}
               tick={boardTick}
               archive={(id) => latest.current.send(ticketArchivePath(id))}
               onArchived={() => go({ kind: "board" })}

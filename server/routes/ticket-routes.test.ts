@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { freshProject } from "../../test/project";
+import type { StepDetail } from "../board/step-detail";
 import { BOARD_FILE, openBoard } from "../board/store";
 import type { TicketDetail } from "../board/ticket-detail";
 import { openStore } from "../map/store";
@@ -147,4 +148,95 @@ test("the trigger needs the token and a run in progress, then moves a ready tick
     headers: { [TOKEN_HEADER]: token },
   });
   expect(unknown.status).toBe(404);
+});
+
+test("a step read returns a check's failed tests and cause, the grade and the findings of a pass, and refuses a stranger", async () => {
+  const { base, board } = await start();
+  const dir = `${project.dir}/.werk`;
+  mkdirSync(`${dir}/checks`, { recursive: true });
+  writeFileSync(`${dir}/checks/b-test.log`, "(fail) a broken test [2ms]\n1 fail\n");
+  const pipeline = (...events: object[]) =>
+    appendFileSync(`${dir}/pipeline.jsonl`, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+  const cost = { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const ended = (stepId: string, more: object) => ({
+    type: "step_ended",
+    run: "sb1",
+    stepId,
+    at: "2026-11-09T10:00:09.000Z",
+    wallMs: 1000,
+    cost,
+    ...more,
+  });
+  const started = (stepId: string, step: string) => ({
+    type: "step_started",
+    run: "sb1",
+    stepId,
+    step,
+    pass: 1,
+    at: "2026-11-09T10:00:00.000Z",
+  });
+  pipeline(
+    started("sb1-p1-test", "check test"),
+    ended("sb1-p1-test", {
+      result: "red",
+      gate: "test",
+      cause: "code",
+      detail: "checks/b-test.log",
+    }),
+    started("g1", "grader"),
+    ended("g1", { result: "ok" }),
+    started("r1", "reviewer"),
+    ended("r1", { result: "ok" }),
+    started("esc", "check escape"),
+    ended("esc", { result: "green", detail: "../../outside" }),
+  );
+  board(
+    { type: "ticket_planned", id: "st/1", title: "One" },
+    { type: "ticket_planned", id: "st/2", title: "Two" },
+    { type: "ticket_moved", id: "st/1", to: "building" },
+    {
+      type: "build_started",
+      build: "sb1",
+      id: "st/1",
+      pid: process.pid,
+      cap: 5,
+      stamp: { commit: "x" },
+    },
+    {
+      type: "pass_recorded",
+      build: "sb1",
+      pass: 1,
+      result: "red",
+      gate: { kind: "grader", card: "c" },
+      class: "judge",
+      grade: {
+        lines: [{ id: "c", label: "card c", score: 2, gap: "wrong", pass: false }],
+        missing: [],
+        advice: [],
+      },
+      review: {
+        findings: [{ area: "tests", severity: "HIGH", file: "a.ts", impact: "i", fix: "f" }],
+      },
+    },
+  );
+  const read = (id: string, run: string, step: string) =>
+    fetch(
+      `${base}/api/ticket-step/${encodeURIComponent(id)}?run=${run}&step=${encodeURIComponent(step)}`,
+    );
+  const check = (await (await read("st/1", "sb1", "sb1-p1-test")).json()) as StepDetail;
+  expect(check).toMatchObject({
+    state: "failed",
+    gate: "test",
+    cause: "code",
+    failedTests: ["a broken test"],
+  });
+  const grader = (await (await read("st/1", "sb1", "g1")).json()) as StepDetail;
+  expect(grader.grade?.lines[0]).toMatchObject({ score: 2, gap: "wrong" });
+  expect(grader.gate).toBe("grader on c");
+  const reviewer = (await (await read("st/1", "sb1", "r1")).json()) as StepDetail;
+  expect(reviewer.review?.findings[0]?.severity).toBe("HIGH");
+  // A detail name that leaves the folder is not read.
+  expect(((await (await read("st/1", "sb1", "esc")).json()) as StepDetail).output).toBeUndefined();
+  expect((await read("st/2", "sb1", "g1")).status).toBe(404);
+  expect((await read("st/1", "sb1", "nope")).status).toBe(404);
 });

@@ -1228,3 +1228,197 @@ test("the root card of a subtree shows a planning marker while its plan creates,
   append({ type: "plan_ended", plan: "plan-mk", how: "ok", reason: "test over" });
   await expect(marker).toHaveCount(0);
 });
+
+// The pass boxes: a ticket with a pass that ran every step and a pass that stopped at lint.
+// See #ui-board-pipeline.
+const NO_COST = { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+const t = (second: number) => new Date(Date.UTC(2026, 10, 9, 11, 0, second)).toISOString();
+
+function pipe(
+  run: string,
+  pass: number,
+  name: string,
+  id: string,
+  from: number,
+  to: number,
+  more: object,
+) {
+  appendFileSync(
+    PIPELINE_LOG,
+    `${[
+      { type: "step_started", run, stepId: id, step: name, pass, at: t(from) },
+      {
+        type: "step_ended",
+        run,
+        stepId: id,
+        at: t(to),
+        wallMs: (to - from) * 1000,
+        cost: NO_COST,
+        ...more,
+      },
+    ]
+      .map((e) => JSON.stringify(e))
+      .join("\n")}\n`,
+  );
+}
+
+test("a pass draws its steps as boxes, parallel checks in one column, and a click shows why a box failed", async ({
+  page,
+}) => {
+  mkdirSync(join(MAP_DIR, "checks"), { recursive: true });
+  writeFileSync(join(MAP_DIR, "checks", "bx-test.log"), "(fail) a test that broke [3ms]\n1 fail\n");
+  pipe("bx1", 3, "builder", "bx1-b3", 0, 10, { result: "ok" });
+  pipe("bx1", 3, "check lint", "bx1-p3-lint", 11, 20, { result: "green" });
+  pipe("bx1", 3, "check test", "bx1-p3-test", 12, 25, {
+    result: "red",
+    gate: "test",
+    cause: "code",
+    detail: "checks/bx-test.log",
+  });
+  pipe("bx1", 2, "builder", "bx1-b2", 30, 40, { result: "ok" });
+  pipe("bx1", 2, "check lint", "bx1-p2-lint", 41, 50, {
+    result: "red",
+    gate: "lint",
+    cause: "code",
+  });
+  pipe("bx1", 1, "builder", "bx1-b1", 60, 70, { result: "ok" });
+  pipe("bx1", 1, "check lint", "bx1-p1-lint", 71, 80, { result: "green" });
+  pipe("bx1", 1, "check test", "bx1-p1-test", 72, 85, { result: "green" });
+  pipe("bx1", 1, "grader", "bx1-g1", 86, 100, { result: "ok" });
+  pipe("bx1", 1, "reviewer", "bx1-r1", 101, 110, { result: "ok" });
+  append(
+    { type: "ticket_planned", id: "bx/1", title: "A ticket with three passes" },
+    { type: "ticket_moved", id: "bx/1", to: "building" },
+    build("bx/1", "bx1"),
+    {
+      type: "pass_recorded",
+      build: "bx1",
+      pass: 1,
+      result: "red",
+      gate: { kind: "grader", card: "ui-board-pipeline" },
+      class: "judge",
+      grade: {
+        lines: [
+          {
+            id: "ui-board-pipeline",
+            label: "ui-board-pipeline",
+            score: 2,
+            gap: "The boxes never draw.",
+            pass: false,
+          },
+          { id: "scope", label: "scope", score: 5, gap: "", pass: true },
+        ],
+        missing: [],
+        advice: [],
+      },
+      review: {
+        findings: [
+          {
+            area: "tests",
+            severity: "HIGH",
+            file: "a.ts",
+            line: 4,
+            impact: "Weak test.",
+            fix: "Add one.",
+          },
+        ],
+      },
+    },
+    {
+      type: "pass_recorded",
+      build: "bx1",
+      pass: 2,
+      result: "red",
+      gate: { kind: "check", name: "lint" },
+      class: "code",
+    },
+    {
+      type: "pass_recorded",
+      build: "bx1",
+      pass: 3,
+      result: "red",
+      gate: { kind: "check", name: "test" },
+      class: "code",
+    },
+  );
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto(`/board/${encodeURIComponent("bx/1")}`);
+  const tabs = page.locator('[data-part="pass-tab"]');
+  const box = (name: string) => page.locator(`[data-part="box"][data-step="${name}"]`);
+  // Pass 1 ran every step: the checks share a column and the grader sits to their right.
+  await tabs.nth(0).click();
+  const columns = page.locator('[data-part="box-column"]');
+  await expect(columns).toHaveCount(4);
+  await expect(columns.nth(1).locator('[data-part="box"]')).toHaveCount(2);
+  await expect(columns.nth(2).locator('[data-part="box"]')).toHaveText([/grader/]);
+  const lint = await box("check lint").boundingBox();
+  const grader = await box("grader").boundingBox();
+  expect((grader?.x ?? 0) > (lint?.x ?? 0) + (lint?.width ?? 0)).toBe(true);
+  await expect(box("check test").locator('[data-part="box-wall"]')).toHaveText("13 s");
+  // The grader box shows each card's score and comment.
+  await box("grader").click();
+  await expect(page.locator('[data-part="grade-line"]')).toHaveCount(2);
+  await expect(page.locator('[data-part="grade-score"]').first()).toHaveText("2/5");
+  await expect(page.locator('[data-part="grade-comment"]')).toHaveText("The boxes never draw.");
+  await expect(page.locator('[data-part="step-gate"]')).toHaveText("grader on ui-board-pipeline");
+  await box("reviewer").click();
+  await expect(page.locator('[data-part="finding-severity"]')).toHaveText("HIGH");
+  await shoot(page, "pass-boxes");
+  await expectPrinciples(page);
+  // Pass 2 stopped at lint: the later steps of pass 1 draw dashed.
+  await tabs.nth(1).click();
+  await expect(page.locator('[data-part="box"][data-dashed="true"]')).toHaveText([
+    /check test/,
+    /grader/,
+    /reviewer/,
+  ]);
+  await expect(box("check lint")).toHaveAttribute("data-state", "failed");
+  await shoot(page, "pass-boxes-stopped");
+  await expectPrinciples(page);
+  // A click on the red check box shows its gate and cause; pass 1 shows the failed test.
+  await box("check lint").click();
+  await expect(page.locator('[data-part="step-gate"]')).toHaveText("lint");
+  await expect(page.locator('[data-part="step-cause"]')).toHaveText("code");
+  await tabs.nth(2).click();
+  await box("check test").click();
+  await expect(page.locator('[data-part="failed-test"]')).toHaveText("a test that broke");
+  await expect(page.locator('[data-part="step-gate"]')).toHaveText("test");
+  await expectPrinciples(page);
+});
+
+test("a building ticket's view shows its live log above the tabs, and a new session line appears without a reload", async ({
+  page,
+}) => {
+  const logPath = join(MAP_DIR, "sessions", "bx-live.jsonl");
+  mkdirSync(join(MAP_DIR, "sessions"), { recursive: true });
+  const stored = (text: string, at: string) =>
+    `${JSON.stringify({ at, line: JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } }) })}\n`;
+  writeFileSync(logPath, stored("first line", "2026-11-09T10:00:00.000Z"));
+  append(
+    { type: "ticket_planned", id: "bx/2", title: "A ticket that builds live" },
+    { type: "ticket_moved", id: "bx/2", to: "building" },
+    build("bx/2", "bx2"),
+    {
+      type: "session_started",
+      session: "bx-live",
+      pid: process.pid,
+      log: "sessions/bx-live.jsonl",
+      ticket: "bx/2",
+    },
+  );
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto(`/board/${encodeURIComponent("bx/2")}`);
+  const lines = page.locator('[data-part="live-log-line"]');
+  await expect(lines).toHaveCount(1);
+  const log = await page.locator('[data-part="live-log"]').boundingBox();
+  const tabs = await page.locator('[data-part="pass-tabs"]').boundingBox();
+  expect((log?.y ?? 0) < (tabs?.y ?? 0)).toBe(true);
+  await page.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  appendFileSync(logPath, stored("second line", "2026-11-09T10:00:05.000Z"));
+  await expect(lines).toHaveCount(2);
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await shoot(page, "ticket-live-log");
+  await expectPrinciples(page);
+});

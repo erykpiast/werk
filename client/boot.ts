@@ -2,6 +2,7 @@
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
 
 import type { PlanDetail } from "../server/board/plan-detail";
+import type { StepDetail } from "../server/board/step-detail";
 import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
@@ -85,6 +86,10 @@ export async function sendWrite(
 /** The address of one ticket's read. The id holds a slash, so it is URL-encoded. */
 export const ticketReadPath = (id: string) => `/api/ticket/${encodeURIComponent(id)}`;
 
+/** The address of the read of one step of a ticket's pass. */
+export const ticketStepPath = (id: string, run: string, stepId: string) =>
+  `/api/ticket-step/${encodeURIComponent(id)}?run=${encodeURIComponent(run)}&step=${encodeURIComponent(stepId)}`;
+
 /** The address of one ticket's archive write. */
 export const ticketTriggerPath = (id: string) => `/api/ticket-trigger/${encodeURIComponent(id)}`;
 export const ticketArchivePath = (id: string) => `/api/ticket-archive/${encodeURIComponent(id)}`;
@@ -95,6 +100,20 @@ export async function loadTicket(id: string, get: typeof fetch = fetch): Promise
   if (res.status === 404) throw new TicketMissing(`no ticket ${id} is on the board`);
   if (res.status !== 200) throw new Error(`the ticket read failed: ${res.status}`);
   return (await res.json()) as TicketDetail;
+}
+
+/** Reads one step of a pass for the click on its box. It changes nothing, so it carries no token. */
+export async function loadTicketStep(
+  id: string,
+  run: string,
+  stepId: string,
+  get: typeof fetch = fetch,
+): Promise<StepDetail> {
+  const res = await get(ticketStepPath(id, run, stepId), {
+    headers: { accept: "application/json" },
+  });
+  if (res.status !== 200) throw new Error(`the step read failed: ${res.status}`);
+  return (await res.json()) as StepDetail;
 }
 
 /** The address of one plan's read. The subtree may hold a slash, so it is URL-encoded. */

@@ -23,6 +23,7 @@ import { subtreeStop } from "./subtree-stop";
 import { testWrite } from "./test-write";
 import { ticketArchive } from "./ticket-archive";
 import { ticketRead } from "./ticket-read";
+import { ticketStep } from "./ticket-step";
 import { ticketTrigger } from "./ticket-trigger";
 import { cardRead, homeRead } from "./view-read";
 
@@ -47,6 +48,7 @@ export const routes: Route[] = [
   headerIndexRead,
   boardRead,
   ticketRead,
+  ticketStep,
   planRead,
   ticketArchive,
   ticketTrigger,

@@ -3,6 +3,7 @@
 // the wide pane scrolls. See #ui-board-ticket-view, #how-stack-in-page-nav and #how-ui-states.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type StatusRole, stateTime, statusLine } from "../../server/board/status-line";
+import type { StepDetail } from "../../server/board/step-detail";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import { BOARD_PATH, ticketPath, viewPath } from "../../server/view/address";
 import type { WriteResult } from "../card-actions";
@@ -11,6 +12,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { PassTabs } from "./pass-tabs";
+import { SessionLog } from "./session-log";
 import { TicketMissing } from "./ticket-missing";
 
 export type TicketViewProps = {
@@ -22,6 +24,8 @@ export type TicketViewProps = {
   archive?: (id: string) => Promise<WriteResult>;
   /** Called after an archive the server took; the page goes back to the board. */
   onArchived?: () => void;
+  /** Reads one step of a pass for the click on its box. */
+  loadStep?: (id: string, run: string, stepId: string) => Promise<StepDetail>;
   /** How often a building ticket reads again, in milliseconds. */
   pollMs?: number;
 };
@@ -45,7 +49,15 @@ const ROLE_CLASS: Record<StatusRole, string> = {
   neutral: "border-border bg-surface-sunken text-fg",
 };
 
-export function TicketView({ id, load, tick, archive, onArchived, pollMs }: TicketViewProps) {
+export function TicketView({
+  id,
+  load,
+  tick,
+  loadStep,
+  archive,
+  onArchived,
+  pollMs,
+}: TicketViewProps) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [archiveError, setArchiveError] = useState<string | undefined>();
   const [now, setNow] = useState(() => Date.now());
@@ -200,7 +212,13 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
               {line.second}
             </p>
           </div>
-          <PassTabs passes={detail.passes} />
+          {detail.log === undefined ? null : <SessionLog lines={detail.log} />}
+          <PassTabs
+            passes={detail.passes}
+            {...(loadStep
+              ? { loadStep: (run: string, stepId: string) => loadStep(id, run, stepId) }
+              : {})}
+          />
         </section>
       </div>
     </article>
