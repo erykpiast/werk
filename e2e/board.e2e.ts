@@ -459,6 +459,52 @@ test("a Resume request without the token is refused", async ({ page }) => {
   expect(restart.status()).toBe(403);
 });
 
+test("a decided card shows Build enabled, and one whose first tier holds an open card shows it grey with the blocker linked", async ({
+  page,
+}) => {
+  const decided = (id: string, parent = "what") => [
+    { type: "added", id, kind: "card", title: `Card ${id}`, why: "w", parent },
+    { type: "accepted", id },
+    { type: "who_set", id, who: "me" },
+    { type: "killed", id, form: "revisit" },
+    { type: "status_set", id, status: "decided" },
+  ];
+  mapEvent(
+    ...decided("bld-ok"),
+    ...decided("bld-stuck"),
+    {
+      type: "added",
+      id: "bld-open",
+      kind: "card",
+      title: "Not yet decided",
+      why: "w",
+      parent: "bld-stuck",
+    },
+    { type: "accepted", id: "bld-open" },
+  );
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto("/map/bld-ok");
+  const ok = page.locator('[data-part="build"]');
+  await expect(ok.locator('[data-action="build"]')).toBeEnabled();
+  await expect(ok.locator('[data-part="build-blockers"]')).toHaveCount(0);
+  await shoot(page, "build-enabled");
+
+  await page.goto("/map/bld-stuck");
+  const stuck = page.locator('[data-part="build"]');
+  await expect(stuck.locator('[data-action="build"]')).toBeDisabled();
+  await expect(stuck.locator('[data-blocker="bld-open"]')).toHaveAttribute("href", "/map/bld-open");
+  await shoot(page, "build-disabled");
+
+  // At the minimum pane width every control stays whole.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(stuck.locator('[data-action="build"]')).toBeVisible();
+  await expectPrinciples(page);
+});
+
+test("a Build request without the token is refused", async ({ page }) => {
+  expect((await page.request.post("/api/subtree-build/bld-ok")).status()).toBe(403);
+});
+
 const DEAD_PID = 999999;
 
 test("a plan card shows each of the five states, links to its subtree and stays four lines high at the minimum width", async ({
