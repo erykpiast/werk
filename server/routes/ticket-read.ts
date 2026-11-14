@@ -55,7 +55,7 @@ export const ticketRead: Route = {
     const store = await openBoard(ctx.store.dir);
     const { board } = store.read();
     const ticket = board.tickets.get(id);
-    if (!ticket || ticket.archived) {
+    if (!ticket) {
       return Response.json({ error: `no ticket ${id} is on the board` }, { status: 404 });
     }
     const running = boardView(board).tickets.find((t) => t.id === id)?.running ?? false;

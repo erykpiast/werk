@@ -1,4 +1,4 @@
-// The board as the page draws it: every ticket that is not archived, with its running state.
+// The board as the page draws it: every ticket, an archived one in the column it kept, with its running state.
 // See #ui-board-columns and #pipe-builder-running.
 import type { BoardState, BoardTicket } from "./fold";
 import { isRunning } from "./running";
@@ -11,8 +11,10 @@ export type BoardViewTicket = {
   column: Column;
   /** Why the ticket is in its column; empty when no move gave one. */
   reason: string;
-  /** True only for a building ticket whose session started, has no end and has a live process. */
+  /** True only for a building ticket whose session started, has no end and has a tracked process. */
   running: boolean;
+  /** True for an archived ticket, which stays in its kept column until a restore. See #pipe-ticket-moves. */
+  archived: boolean;
   /** On a done ticket whose latest held-out result has a red or not-run step; see #ui-board-columns. */
   heldOut?: {
     red: number;
@@ -36,16 +38,18 @@ export function boardView(
   parentOf: (id: string) => string | undefined = () => undefined,
 ): BoardView {
   const sessions = Object.entries(board.sessions ?? {});
-  const live = [...board.tickets.values()].filter((ticket) => !ticket.archived);
-  const tickets = live
+  const tracked = [...board.tickets.values()];
+  const tickets = tracked
     .sort((a, b) => a.rank - b.rank)
     .map((ticket) => ({
-      ...heldOutBadge(board, live, ticket),
+      ...heldOutBadge(board, tracked, ticket),
       id: ticket.id,
       title: ticket.title,
       column: ticket.column,
       reason: ticket.reason,
+      archived: ticket.archived,
       running:
+        !ticket.archived &&
         ticket.column === "building" &&
         sessions.some(
           ([id, session]) => session.ticket === ticket.id && isRunning(board, id, alive),
@@ -57,7 +61,7 @@ export function boardView(
 /** The held-out badge of a done ticket: counts from its latest result, and its follow-up ticket. */
 function heldOutBadge(
   board: BoardState,
-  live: BoardTicket[],
+  tracked: BoardTicket[],
   ticket: { id: string; column: Column },
 ): Pick<BoardViewTicket, "heldOut"> {
   if (ticket.column !== "done") return {};
@@ -66,6 +70,6 @@ function heldOutBadge(
   const red = latest.steps.filter((step) => step.result === "red").length;
   const notRun = latest.steps.filter((step) => step.result === "not-run").length;
   if (red === 0 && notRun === 0) return {};
-  const followUp = live.find((other) => other.source === ticket.id)?.id;
+  const followUp = tracked.find((other) => other.source === ticket.id)?.id;
   return { heldOut: { red, notRun, ...(followUp ? { followUp } : {}) } };
 }

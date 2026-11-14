@@ -15,7 +15,9 @@ register({
       );
       if (tickets.length === 0) io.out("no tickets");
       for (const t of tickets) {
-        const archived = t.archived ? " (archived)" : "";
+        const archived = t.archived
+          ? ` (archived by ${t.archive?.actor ?? ""}: ${t.archive?.reason ?? ""})`
+          : "";
         const reason = t.reason === "" ? "" : `  ${t.reason}`;
         io.out(`${t.id}  ${t.column}${archived}${reason}  ${t.title}`);
       }

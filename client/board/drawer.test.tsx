@@ -27,6 +27,7 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   column,
   reason: "",
   running: false,
+  archived: false,
   ...more,
 });
 const view = (tickets: BoardViewTicket[]): BoardView => ({
@@ -82,6 +83,14 @@ const open = async (id: string) =>
   });
 const part = (name: string) => host.querySelector(`[data-part="${name}"]`) as HTMLElement | null;
 const text = (name: string) => part(name)?.textContent ?? "";
+
+test("the drawer of an archived ticket shows who archived it and why", async () => {
+  await draw({
+    loadTicket: async (id) => detail(id, { archive: { actor: "plan", reason: "not in the spec" } }),
+  });
+  await open("t/1");
+  expect(text("archived-by")).toBe("archived by plan: not in the spec");
+});
 
 test("a click on a ticket opens a drawer with its id, its full title and its brief", async () => {
   await draw();

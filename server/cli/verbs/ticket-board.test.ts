@@ -67,7 +67,7 @@ describe("ticket list, move, archive and restore", () => {
     ).toBe(0);
     const archived = JSON.parse(board().trim().split("\n")[1] as string);
     expect(archived).toMatchObject({ type: "ticket_archived", actor: "you", reason: "stop" });
-    expect(project.run(["ticket", "list"]).out).toContain("(archived)");
+    expect(project.run(["ticket", "list"]).out).toContain("archived by you: stop");
     const again = board();
     expect(project.run(["ticket", "archive", "s/1", "--reason", "again"]).code).toBe(1);
     expect(board()).toBe(again);
@@ -79,6 +79,29 @@ describe("ticket list, move, archive and restore", () => {
     expect(second.code).toBe(1);
     expect(second.err).toContain("not archived");
     expect(board()).toBe(restored);
+  });
+
+  test("a second archive shows its own actor and reason, and a restore clears them", async () => {
+    await plan("s/1");
+    const archive = (reason: string, actor: string) =>
+      project.run(["ticket", "archive", "s/1", "--reason", reason, "--actor", actor]);
+    expect(archive("first", "you").code).toBe(0);
+    expect(project.run(["ticket", "restore", "s/1", "--reason", "back"]).code).toBe(0);
+    expect(archive("second", "agent").code).toBe(0);
+    const listed = project.run(["ticket", "list"]).out;
+    expect(listed).toContain("archived by agent: second");
+    expect(listed).not.toContain("first");
+    project.run(["ticket", "restore", "s/1", "--reason", "back"]);
+    expect(project.run(["ticket", "list"]).out).not.toContain("archived by");
+  });
+
+  test("a restore of a number the board does not hold is refused and writes nothing", async () => {
+    await plan("s/1");
+    const before = board();
+    const r = project.run(["ticket", "restore", "s/9", "--reason", "back"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("s/9");
+    expect(board()).toBe(before);
   });
 
   test("an empty board lists no tickets, and a broken line warns", () => {

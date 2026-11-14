@@ -87,7 +87,7 @@ function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: Col
   const [digestRun, setDigestRun] = useState<string | undefined>();
   const lines = view.subtrees;
   const digest = lines.find((line) => line.digest?.run === digestRun)?.digest;
-  // A ticket that left the board, archived or planned away, closes its drawer.
+  // A ticket that left the board, planned away, closes its drawer; an archived one stays until a restore.
   const open = view.tickets.find((ticket) => ticket.id === openId);
   return (
     <div className="grid gap-3">
@@ -235,6 +235,11 @@ function TicketCard({
         <span data-part="ticket-title" title={ticket.title} className="block min-w-0 truncate">
           {ticket.title}
         </span>
+        {ticket.archived ? (
+          <span data-part="ticket-archived" className="block min-w-0 truncate text-xs text-muted">
+            archived
+          </span>
+        ) : null}
         {ticket.column === "blocked" && ticket.reason !== "" ? (
           <span
             data-part="ticket-reason"

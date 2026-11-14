@@ -27,14 +27,24 @@ test("each ticket carries its id, title, column and reason, in rank order", () =
     line({ type: "ticket_moved", id: "t/2", to: "blocked", reason: "waits on t/1" }),
   ]);
   expect(tickets).toEqual([
-    { id: "t/1", title: "Ticket 1", column: "ready", reason: "", running: false },
-    { id: "t/2", title: "Ticket 2", column: "blocked", reason: "waits on t/1", running: false },
+    { id: "t/1", title: "Ticket 1", column: "ready", reason: "", running: false, archived: false },
+    {
+      id: "t/2",
+      title: "Ticket 2",
+      column: "blocked",
+      reason: "waits on t/1",
+      running: false,
+      archived: false,
+    },
   ]);
 });
 
-test("an archived ticket is not shown", () => {
+test("an archived ticket is shown in its kept column, flagged archived", () => {
   const { tickets } = view([planned(1), planned(2), line({ type: "ticket_archived", id: "t/1" })]);
-  expect(tickets.map((t) => t.id)).toEqual(["t/2"]);
+  expect(tickets.map((t) => [t.id, t.column, t.archived])).toEqual([
+    ["t/1", "ready", true],
+    ["t/2", "ready", false],
+  ]);
 });
 
 test("a building ticket runs while its session has a start, no end and a live process", () => {

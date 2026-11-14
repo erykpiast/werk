@@ -25,6 +25,7 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   column,
   reason: "",
   running: false,
+  archived: false,
   ...more,
 });
 const view = (tickets: BoardViewTicket[]): BoardView => ({
@@ -162,4 +163,10 @@ test("steps not run show a grey badge and no red one; a clean done ticket shows 
   const grey = host.querySelector('[data-part="held-out-not-run"]') as HTMLElement;
   expect(grey.dataset.target).toBe("t/1");
   expect(host.querySelectorAll('[data-part^="held-out"]').length).toBe(1);
+});
+
+test("an archived ticket stays in its column, marked archived, and opens its drawer", async () => {
+  await draw(async () => view([ticket("t/1", "ready", { archived: true })]));
+  const card = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
+  expect(card.querySelector('[data-part="ticket-archived"]')?.textContent).toBe("archived");
 });

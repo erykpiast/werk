@@ -1,7 +1,7 @@
 // The event that archives a ticket. The ticket keeps its column and reason. See #pipe-ticket-moves.
 import { type BoardEventType, registerBoardEventType } from "../fold";
 import { canArchive } from "../ticket-moves";
-import { ticketOf } from "../tickets";
+import { ticketOf, wordOf } from "../tickets";
 
 export const ticketArchived: BoardEventType = {
   type: "ticket_archived",
@@ -16,7 +16,9 @@ export const ticketArchived: BoardEventType = {
   },
   apply(board, event) {
     const ticket = board.tickets.get(event.id as string);
-    if (ticket) ticket.archived = true;
+    if (!ticket) return;
+    ticket.archived = true;
+    ticket.archive = { actor: wordOf(event, "actor"), reason: wordOf(event, "reason") };
   },
 };
 
