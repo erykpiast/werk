@@ -97,3 +97,21 @@ test("a press on stop asks first and sends the stop path only after the confirma
   await click(confirm?.querySelector('[data-answer="stop"]') ?? null);
   expect(sent).toEqual(["/api/subtree-stop/app%2Fsub"]);
 });
+
+test("with a handler, the detail line is a button that opens the drawer; without one it is plain text", async () => {
+  let opened = 0;
+  await act(async () =>
+    root.render(
+      <ul>
+        <PlanCard state={state({})} onOpen={() => opened++} open />
+      </ul>,
+    ),
+  );
+  const open = part("plan-open") as HTMLButtonElement;
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  await act(async () => open.click());
+  expect(opened).toBe(1);
+  await draw(state({}));
+  expect(part("plan-open")).toBeNull();
+  expect(part("plan-detail")?.textContent).toBe("3 tickets");
+});

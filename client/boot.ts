@@ -1,6 +1,7 @@
 // Starts the client: the project name and the first place, found before the first draw.
 // See #ui-tabs: a reload finds the stored place first and never draws the home and then jumps.
 
+import type { PlanDetail } from "../server/board/plan-detail";
 import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
@@ -94,6 +95,16 @@ export async function loadTicket(id: string, get: typeof fetch = fetch): Promise
   if (res.status === 404) throw new TicketMissing(`no ticket ${id} is on the board`);
   if (res.status !== 200) throw new Error(`the ticket read failed: ${res.status}`);
   return (await res.json()) as TicketDetail;
+}
+
+/** The address of one plan's read. The subtree may hold a slash, so it is URL-encoded. */
+export const planReadPath = (subtree: string) => `/api/plan/${encodeURIComponent(subtree)}`;
+
+/** Reads one plan for its drawer. It changes nothing, so it carries no token. See #ui-board-plan. */
+export async function loadPlan(subtree: string, get: typeof fetch = fetch): Promise<PlanDetail> {
+  const res = await get(planReadPath(subtree), { headers: { accept: "application/json" } });
+  if (res.status !== 200) throw new Error(`the plan read failed: ${res.status}`);
+  return (await res.json()) as PlanDetail;
 }
 
 /** Reads the run state of one subtree for its card hero. It changes nothing, so it carries no token. */

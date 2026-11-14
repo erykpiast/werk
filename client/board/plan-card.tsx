@@ -108,8 +108,14 @@ export function PlanCard({
   send,
   onOpenDigest,
   selected,
+  open,
+  onOpen,
 }: {
   state: SubtreeState;
+  /** True while this plan's drawer is open. */
+  open?: boolean;
+  /** Opens the plan's drawer. Without it the detail line is plain text. */
+  onOpen?: () => void;
   /** True while a ticket's plan link points at this card. */
   selected?: boolean;
   send?: Send;
@@ -118,6 +124,7 @@ export function PlanCard({
   const { plan } = state;
   const look = LOOK[plan.state];
   const detail = planDetail(plan);
+  const detailClass = `block min-w-0 truncate text-xs ${plan.state === "stopped" ? "text-mark-stale" : "text-muted"}`;
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -157,13 +164,22 @@ export function PlanCard({
           <StopControl subtree={state.subtree} send={send} />
         ) : null}
       </span>
-      <span
-        data-part="plan-detail"
-        title={detail}
-        className={`block min-w-0 truncate text-xs ${plan.state === "stopped" ? "text-mark-stale" : "text-muted"}`}
-      >
-        {detail}
-      </span>
+      {onOpen === undefined ? (
+        <span data-part="plan-detail" title={detail} className={detailClass}>
+          {detail}
+        </span>
+      ) : (
+        <button
+          type="button"
+          data-part="plan-open"
+          aria-expanded={open ? "true" : "false"}
+          title={detail}
+          onClick={onOpen}
+          className={`${detailClass} cursor-pointer rounded text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring`}
+        >
+          <span data-part="plan-detail">{detail}</span>
+        </button>
+      )}
       {state.unfinished > 0 && send ? (
         <SubtreeRunControls
           state={state}

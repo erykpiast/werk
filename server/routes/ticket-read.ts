@@ -1,6 +1,6 @@
 // The read of one ticket for its drawer: the brief, the relations, the live log and the decisions.
 // It changes nothing, so it carries no token. See #ui-board-drawer and #pipe-builder-running.
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type LogLine, summariseLog } from "../board/log-line";
 import { sessionLogPath } from "../board/running";
@@ -10,30 +10,10 @@ import { ticketDetail } from "../board/ticket-detail";
 import { boardView } from "../board/view";
 import { openPipelineLog } from "../pipeline/log";
 import { findTicketFile } from "../ticket/files";
+import { LOG_LINES, tail } from "./log-tail";
 import type { Route } from "./route";
 
 export const TICKET_READ_PREFIX = "/api/ticket/";
-
-/** The drawer shows the last lines of a session log, and the file is read from its end. */
-const LOG_LINES = 200;
-const TAIL_BYTES = 256 * 1024;
-
-/** The end of a file's text, read from its end; empty when the file is not there. */
-function tail(path: string): string {
-  if (!existsSync(path)) return "";
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const start = Math.max(0, size - TAIL_BYTES);
-    const buffer = Buffer.alloc(size - start);
-    readSync(fd, buffer, 0, buffer.length, start);
-    const text = buffer.toString("utf8");
-    // A read that starts inside a line drops the broken first line.
-    return start === 0 ? text : text.slice(text.indexOf("\n") + 1);
-  } finally {
-    closeSync(fd);
-  }
-}
 
 /** The ticket's file in its subtree's plan folder, as text; undefined when none holds it. */
 function ticketText(mapDir: string, id: string): string | undefined {

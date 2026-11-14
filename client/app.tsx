@@ -11,13 +11,21 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { PlanDetail } from "../server/board/plan-detail";
 import type { SubtreeState } from "../server/board/subtree-run";
 import type { TicketDetail } from "../server/board/ticket-detail";
 import type { BoardView } from "../server/board/view";
 import { Board } from "./board/board";
 import { SubtreeRunIsland } from "./board/subtree-run-island";
 import { TicketView } from "./board/ticket-view";
-import { loadBoard, loadSubtree, loadTicket, ticketArchivePath, ticketTriggerPath } from "./boot";
+import {
+  loadBoard,
+  loadPlan,
+  loadSubtree,
+  loadTicket,
+  ticketArchivePath,
+  ticketTriggerPath,
+} from "./boot";
 import { CardActions, type Done, readActions, type Write } from "./card-actions";
 import { CardLoading } from "./cards/loading";
 import { Offline } from "./cards/offline";
@@ -41,6 +49,8 @@ export type AppProps = {
   loadBoard?: () => Promise<BoardView>;
   /** Reads the run state of a subtree for its card hero. Without it the page reads its own server. */
   loadSubtree?: (id: string) => Promise<SubtreeState>;
+  /** Reads one plan for its drawer. Without it the page reads its own server. */
+  loadPlan?: (subtree: string) => Promise<PlanDetail>;
   /** Reads one ticket for its drawer. Without it the page reads its own server. */
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Reads the header index from the server. */
@@ -317,6 +327,7 @@ export function App(props: AppProps) {
               load={props.loadBoard ?? loadBoard}
               tick={boardTick}
               loadTicket={props.loadTicket ?? ((id) => loadTicket(id))}
+              loadPlan={props.loadPlan ?? ((subtree) => loadPlan(subtree))}
               archive={(id) => latest.current.send(ticketArchivePath(id))}
               trigger={(id) => latest.current.send(ticketTriggerPath(id))}
               send={(path) => latest.current.send(path)}

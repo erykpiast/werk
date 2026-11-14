@@ -12,6 +12,7 @@ import { chatSettings } from "./chat-settings";
 import { headerIndexRead } from "./header-index";
 import { live } from "./live";
 import { page } from "./page";
+import { planRead } from "./plan-read";
 import { removeWrite } from "./remove";
 import type { Route } from "./route";
 import { status } from "./status";
@@ -46,6 +47,7 @@ export const routes: Route[] = [
   headerIndexRead,
   boardRead,
   ticketRead,
+  planRead,
   ticketArchive,
   ticketTrigger,
   subtreeResume,

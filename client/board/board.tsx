@@ -3,6 +3,7 @@
 // and #pipe-builder-running.
 // The page reads the board on load and again on each signal; it never patches from a signal.
 import { useEffect, useRef, useState } from "react";
+import type { PlanDetail } from "../../server/board/plan-detail";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import type { BoardView } from "../../server/board/view";
 import type { WriteResult } from "../card-actions";
@@ -13,6 +14,7 @@ import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Drawer } from "./drawer";
 import { PlanCard } from "./plan-card";
+import { PlanDrawer } from "./plan-drawer";
 import type { Send } from "./subtree-run";
 import { TicketCard } from "./ticket-card";
 
@@ -21,6 +23,8 @@ export type BoardProps = {
   load: () => Promise<BoardView>;
   /** Changes each time the board log grew or the channel reconnected; each change reads again. */
   tick: number;
+  /** Reads one plan for its drawer. Without it a plan card does not open. */
+  loadPlan?: (subtree: string) => Promise<PlanDetail>;
   /** Reads one ticket for its drawer. Without it a ticket does not open. */
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Archives a ticket with the server's token. Without it the drawer has no Archive button. */
@@ -41,6 +45,7 @@ export function Board({
   load,
   tick,
   loadTicket,
+  loadPlan,
   archive,
   trigger,
   send,
@@ -84,6 +89,7 @@ export function Board({
       view={read.view}
       tick={tick}
       loadTicket={loadTicket}
+      loadPlan={loadPlan}
       archive={archive}
       trigger={trigger}
       send={send}
@@ -95,7 +101,7 @@ export function Board({
 
 type ColumnsProps = Pick<
   BoardProps,
-  "loadTicket" | "archive" | "trigger" | "send" | "pollMs" | "tick"
+  "loadTicket" | "loadPlan" | "archive" | "trigger" | "send" | "pollMs" | "tick"
 > & {
   view: BoardView;
   storage: NonNullable<BoardProps["storage"]>;
@@ -105,13 +111,20 @@ function Columns({
   view,
   tick,
   loadTicket,
+  loadPlan,
   archive,
   trigger,
   send,
   storage,
   pollMs,
 }: ColumnsProps) {
-  const [openId, setOpenId] = useState<string | undefined>();
+  const [openId, setOpenTicket] = useState<string | undefined>();
+  const [planOpenId, setPlanOpen] = useState<string | undefined>();
+  // One drawer shows at a time, in the same place under the board.
+  const setOpenId = (id: string | undefined) => {
+    setOpenTicket(id);
+    if (id !== undefined) setPlanOpen(undefined);
+  };
   const [digestRun, setDigestRun] = useState<string | undefined>();
   const [planPick, setPlanPick] = useState<string | undefined>(() =>
     planOfHash(window.location.hash),
@@ -132,6 +145,7 @@ function Columns({
   const running = (ticketId: string) =>
     lines.some((line) => line.run.state === "running" && ticketId.startsWith(`${line.subtree}/`));
   const open = view.tickets.find((ticket) => ticket.id === openId);
+  const planOpen = lines.find((line) => line.subtree === planOpenId);
   return (
     <div className="grid gap-3">
       {view.tickets.length === 0 ? (
@@ -152,6 +166,15 @@ function Columns({
               send={send}
               onOpenDigest={setDigestRun}
               selected={line.subtree === planPick}
+              open={line.subtree === planOpen?.subtree}
+              onOpen={
+                loadPlan
+                  ? () => {
+                      setPlanOpen(line.subtree === planOpenId ? undefined : line.subtree);
+                      setOpenTicket(undefined);
+                    }
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -177,7 +200,7 @@ function Columns({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a sideways scroll area must take focus for the keyboard
         tabIndex={0}
         aria-label="Ticket board"
-        className={`flex items-start gap-3 overflow-x-auto ${open ? "" : "pb-2"}`}
+        className={`flex items-start gap-3 overflow-x-auto ${open || planOpen ? "" : "pb-2"}`}
       >
         {view.columns.map((column) => {
           const tickets = view.tickets.filter((ticket) => ticket.column === column);
@@ -219,6 +242,16 @@ function Columns({
           );
         })}
       </section>
+      {planOpen && loadPlan ? (
+        <PlanDrawer
+          key={planOpen.subtree}
+          subtree={planOpen.subtree}
+          load={loadPlan}
+          tick={tick}
+          onClose={() => setPlanOpen(undefined)}
+          pollMs={pollMs}
+        />
+      ) : null}
       {open && loadTicket ? (
         <Drawer
           key={open.id}

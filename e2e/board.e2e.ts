@@ -1033,3 +1033,157 @@ test("each state's status line has its own colour role, kept as a light and a da
     await shoot(page, `status-line-${role}`);
   }
 });
+
+// The plan drawer tests use subtrees that no other test reads. See #ui-board-plan.
+const PIPELINE_LOG = join(MAP_DIR, "pipeline.jsonl");
+const pipeline = (...events: object[]) =>
+  appendFileSync(PIPELINE_LOG, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+const stepStarted = (run: string, stepId: string, step: string, at = new Date().toISOString()) => ({
+  type: "step_started",
+  run,
+  stepId,
+  step,
+  at,
+});
+const stepEnded = (run: string, stepId: string) => ({
+  type: "step_ended",
+  run,
+  stepId,
+  at: new Date().toISOString(),
+  wallMs: 1000,
+  result: "ok",
+  cost: { usd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+});
+const sessionLine = (text: string, at: string) =>
+  `${JSON.stringify({ at, line: JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } }) })}\n`;
+const sessionFile = (id: string, ...lines: string[]) => {
+  mkdirSync(join(MAP_DIR, "sessions"), { recursive: true });
+  writeFileSync(join(MAP_DIR, "sessions", `${id}.jsonl`), lines.join(""));
+};
+const planFiles = (subtree: string, spec: string, tickets: [number, string][]) => {
+  const folder = join(MAP_DIR, "plans", subtree, "tickets");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(MAP_DIR, "plans", subtree, "spec.md"), spec);
+  for (const [number, title] of tickets) {
+    writeFileSync(join(folder, `${number}-pd.md`), BRIEF(title));
+  }
+};
+const planCard = (page: Page, subtree: string) => page.locator(`[data-plan-card="${subtree}"]`);
+const planDrawer = (page: Page) => page.locator('[data-part="plan-drawer"]');
+
+test("a click on a plan card opens its drawer with both writers' logs, the spec, the tickets and the end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  const stamp = { commit: "e2e" };
+  sessionFile("pd-spec", sessionLine("spec writer line", "2026-11-09T10:00:00.000Z"));
+  sessionFile("pd-tix", sessionLine("ticket writer line", "2026-11-09T10:01:00.000Z"));
+  pipeline(
+    stepStarted("plan-pd", "pd-spec", "spec-writer"),
+    stepEnded("plan-pd", "pd-spec"),
+    stepStarted("plan-pd", "pd-tix", "ticket-writer"),
+    stepEnded("plan-pd", "pd-tix"),
+  );
+  planFiles("pd", "The spec of the pd plan.", [[1, "A first plan ticket"]]);
+  append(
+    { type: "plan_started", plan: "plan-pd", subtree: "pd", pid: process.pid, stamp },
+    { type: "ticket_planned", id: "pd/1", title: "A first plan ticket", plan: "plan-pd" },
+    { type: "plan_ended", plan: "plan-pd", how: "ok", reason: "every check passed" },
+  );
+  await page.goto("/board");
+  await planCard(page, "pd").locator('[data-part="plan-open"]').click();
+  const drawerEl = planDrawer(page);
+  await expect(drawerEl).toBeVisible();
+  await expect(drawerEl.locator('[data-log="spec-writer"] [data-part="log-line"]')).toContainText(
+    "spec writer line",
+  );
+  await expect(drawerEl.locator('[data-log="ticket-writer"] [data-part="log-line"]')).toContainText(
+    "ticket writer line",
+  );
+  await expect(drawerEl.locator('[data-log="final-check"]')).toContainText("has not started");
+  await expect(drawerEl.locator('[data-part="spec-text"]')).toHaveText("The spec of the pd plan.");
+  await expect(drawerEl.locator('[data-plan-ticket="pd/1"] a')).toHaveAttribute(
+    "href",
+    "/board/pd%2F1",
+  );
+  await expect(drawerEl.locator('[data-part="plan-end"]')).toContainText("every check passed");
+  await shoot(page, "plan-drawer");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  // A click on a ticket of the list opens that ticket's view.
+  await drawerEl.locator('[data-plan-ticket="pd/1"] a').click();
+  await expect(page).toHaveURL(/\/board\/pd%2F1$/);
+});
+
+test("a plan still creating shows the ticket writer part as not started", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  sessionFile("pc-spec", sessionLine("working on the spec", "2026-11-09T10:00:00.000Z"));
+  pipeline(stepStarted("plan-pc", "pc-spec", "spec-writer"));
+  append({
+    type: "plan_started",
+    plan: "plan-pc",
+    subtree: "pc",
+    pid: process.pid,
+    stamp: { commit: "e2e" },
+  });
+  await page.goto("/board");
+  await planCard(page, "pc").locator('[data-part="plan-open"]').click();
+  await expect(planDrawer(page).locator('[data-log="ticket-writer"]')).toContainText(
+    "The ticket writer has not started yet.",
+  );
+  await expect(planDrawer(page).locator('[data-part="spec-missing"]')).toBeVisible();
+  await expect(planDrawer(page).locator('[data-part="plan-end-none"]')).toBeVisible();
+  await shoot(page, "plan-drawer-creating");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  append({ type: "plan_ended", plan: "plan-pc", how: "ok", reason: "test over" });
+});
+
+test("while the run is in its final check, the drawer shows the final held-out log and a new line appears without a reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  const stamp = { commit: "e2e" };
+  const run = `run-pf-${(Date.now() - 60_000).toString(36)}`;
+  const logPath = join(MAP_DIR, "sessions", "pf-binder.jsonl");
+  sessionFile("pf-binder", sessionLine("binder first", "2026-11-09T10:00:00.000Z"));
+  pipeline(stepStarted("main-e2efinal", "pf-binder", "binder"));
+  planFiles("pf", "The spec of pf.", [[1, "A merged ticket"]]);
+  append(
+    { type: "plan_started", plan: "plan-pf", subtree: "pf", pid: process.pid, stamp },
+    { type: "ticket_planned", id: "pf/1", title: "A merged ticket", plan: "plan-pf" },
+    { type: "ticket_moved", id: "pf/1", to: "building", reason: "t" },
+    { type: "ticket_moved", id: "pf/1", to: "merging", reason: "t" },
+    { type: "ticket_moved", id: "pf/1", to: "done", reason: "t" },
+    { type: "plan_ended", plan: "plan-pf", how: "ok", reason: "every check passed" },
+    { type: "run_started", run, subtree: "pf", pid: process.pid, stamp },
+  );
+  await page.goto("/board");
+  await expect(planCard(page, "pf")).toHaveAttribute("data-plan-state", "final check");
+  await planCard(page, "pf").locator('[data-part="plan-open"]').click();
+  const lines = planDrawer(page).locator('[data-log="final-check"] [data-part="log-line"]');
+  await expect(lines).toHaveCount(1);
+  await page.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  appendFileSync(logPath, sessionLine("binder second", "2026-11-09T10:00:05.000Z"));
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(1)).toContainText("binder second");
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await shoot(page, "plan-drawer-final-check");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPrinciples(page);
+  append({
+    type: "run_ended",
+    run,
+    how: "finished",
+    reason: "test over",
+    parked: [],
+    waiting: [],
+    unbuilt: [],
+  });
+});
+
+test("the plan read answers without a token", async ({ request }) => {
+  expect((await request.get("/api/plan/pd")).status()).toBe(200);
+});
