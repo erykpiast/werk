@@ -22,6 +22,7 @@ export const buildEnded: BoardEventType = {
     if (!found) return;
     found.ended = event.result as string;
     found.reason = event.reason as string;
+    if (typeof event.at === "string") found.endedAt = event.at;
   },
 };
 

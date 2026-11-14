@@ -29,6 +29,8 @@ export const ticketMoved: BoardEventType = {
     if (!ticket) return;
     ticket.column = event.to as typeof ticket.column;
     ticket.reason = wordOf(event, "reason");
+    if (typeof event.at === "string") ticket.since = event.at;
+    else delete ticket.since;
     // A person's move to ready or building gives the ticket the full cap again; the spent passes stay.
     // A move that a loop or a merged blocker makes names no person, so it keeps them. See #build-retry-cap.
     if (event.actor === "you" && (event.to === "ready" || event.to === "building")) {

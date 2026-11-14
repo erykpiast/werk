@@ -34,6 +34,15 @@
   --pie-red: #ef4444;
   --pie-track: #e5e5e5;
 
+  --line-building: #2563eb;
+  --line-building-bg: #eff6ff;
+  --line-failed: #dc2626;
+  --line-failed-bg: #fef2f2;
+  --line-blocked: #b45309;
+  --line-blocked-bg: #fffbeb;
+  --line-done: #15803d;
+  --line-done-bg: #f0fdf4;
+
   --pulse: #16a34a;
   --warn-bg: #fffbeb;
   --code-bg: #171717;
@@ -76,6 +85,15 @@
     --pie-red: #f87171;
     --pie-track: #2c2c30;
 
+    --line-building: #60a5fa;
+    --line-building-bg: #13203a;
+    --line-failed: #f87171;
+    --line-failed-bg: #2a1517;
+    --line-blocked: #fbbf24;
+    --line-blocked-bg: #2a2410;
+    --line-done: #4ade80;
+    --line-done-bg: #11261a;
+
     --pulse: #4ade80;
     --warn-bg: #2a2410;
     --code-bg: #1c1c1f;
@@ -112,6 +130,15 @@
   --color-mark-removal-bg: var(--mark-removal-bg);
   --color-mark-unchallenged: var(--mark-unchallenged);
   --color-mark-dead: var(--mark-dead);
+
+  --color-line-building: var(--line-building);
+  --color-line-building-bg: var(--line-building-bg);
+  --color-line-failed: var(--line-failed);
+  --color-line-failed-bg: var(--line-failed-bg);
+  --color-line-blocked: var(--line-blocked);
+  --color-line-blocked-bg: var(--line-blocked-bg);
+  --color-line-done: var(--line-done);
+  --color-line-done-bg: var(--line-done-bg);
 
   --color-pulse: var(--pulse);
   --color-warn-bg: var(--warn-bg);

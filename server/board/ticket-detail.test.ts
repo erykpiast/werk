@@ -244,3 +244,68 @@ test("the tickets that name a ticket as a blocker are the tickets it blocks, wit
   });
   expect(none?.blocks).toEqual([]);
 });
+
+test("the status facts carry the state time, the latest build's end, its failed passes and the merge commit", () => {
+  const at = "2026-11-14T09:00:00.000Z";
+  const red = (pass: number, gate: object, extra = {}) => ({
+    type: "pass_recorded",
+    build: "b2",
+    pass,
+    result: "red",
+    gate,
+    class: "judge",
+    ...extra,
+  });
+  const failed = ticketDetail({
+    board: board(
+      planned(1),
+      { type: "ticket_moved", id: "t/1", to: "building" },
+      build("t/1", "b1"),
+      { type: "build_ended", build: "b1", result: "broken", reason: "r" },
+      build("t/1", "b2"),
+      red(1, { kind: "check", name: "lint" }),
+      red(2, { kind: "grader", card: "c" }, { stoppedBy: undefined }),
+      { type: "build_ended", build: "b2", result: "capped", reason: "r", at },
+      { type: "ticket_moved", id: "t/1", to: "ready", reason: "capped", at },
+    ),
+    map: emptyMap(),
+    id: "t/1",
+    running: false,
+  });
+  expect(failed?.status).toEqual({
+    since: at,
+    build: { number: 2, ended: "capped", endedAt: at },
+    failures: [
+      { label: "2 - 1", gate: { kind: "check", name: "lint" }, class: "judge" },
+      { label: "2 - 2", gate: { kind: "grader", card: "c" }, class: "judge" },
+    ],
+  });
+
+  const live = ticketDetail({
+    board: board(
+      planned(1),
+      { type: "ticket_moved", id: "t/1", to: "building" },
+      build("t/1", "b1"),
+      { type: "pass_recorded", build: "b1", pass: 1, result: "stopped", stoppedBy: "archive" },
+    ),
+    map: emptyMap(),
+    id: "t/1",
+    running: true,
+  });
+  expect(live?.status.livePass).toBe("1 - 2");
+  expect(live?.status.failures).toEqual([]);
+
+  const done = ticketDetail({
+    board: board(
+      planned(1),
+      { type: "ticket_moved", id: "t/1", to: "building" },
+      { type: "ticket_moved", id: "t/1", to: "merging" },
+      { type: "ticket_merged", id: "t/1", commit: "c0ffee1", base: "b0", red: [] },
+      { type: "ticket_moved", id: "t/1", to: "done" },
+    ),
+    map: emptyMap(),
+    id: "t/1",
+    running: false,
+  });
+  expect(done?.status).toEqual({ failures: [], mergeCommit: "c0ffee1" });
+});

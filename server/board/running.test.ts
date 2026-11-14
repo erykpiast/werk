@@ -61,7 +61,10 @@ test("a command from a tagged session appends events that record the tag", async
   try {
     const store = await openBoard(dir);
     store.write([{ type: "target_set", path: "/a" }]);
-    expect(JSON.parse(readFileSync(store.path, "utf8")).session).toBe("s9");
+    const written = JSON.parse(readFileSync(store.path, "utf8"));
+    expect(written.session).toBe("s9");
+    // The store stamps the time of a write, so the board can say how long a ticket has been in its state.
+    expect(Number.isNaN(Date.parse(written.at))).toBe(false);
   } finally {
     delete process.env.WERK_SESSION;
     rmSync(dir, { recursive: true, force: true });

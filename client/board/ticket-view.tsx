@@ -2,6 +2,7 @@
 // blocker graph, the cited cards, the touched modules and the checks, and it stays in view while
 // the wide pane scrolls. See #ui-board-ticket-view, #how-stack-in-page-nav and #how-ui-states.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type StatusRole, stateTime, statusLine } from "../../server/board/status-line";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import { BOARD_PATH, ticketPath, viewPath } from "../../server/view/address";
 import type { WriteResult } from "../card-actions";
@@ -31,10 +32,22 @@ type Read =
   | { state: "ok"; detail: TicketDetail };
 
 const POLL_MS = 1500;
+/** How often the time in the state counts up on the page, in milliseconds. */
+const CLOCK_MS = 30_000;
+
+/** Each state has its own colour role; ready and merging keep the neutral one. */
+const ROLE_CLASS: Record<StatusRole, string> = {
+  building: "border-line-building bg-line-building-bg text-line-building",
+  failed: "border-line-failed bg-line-failed-bg text-line-failed",
+  blocked: "border-line-blocked bg-line-blocked-bg text-line-blocked",
+  done: "border-line-done bg-line-done-bg text-line-done",
+  neutral: "border-border bg-surface-sunken text-fg",
+};
 
 export function TicketView({ id, load, tick, archive, onArchived, pollMs }: TicketViewProps) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [archiveError, setArchiveError] = useState<string | undefined>();
+  const [now, setNow] = useState(() => Date.now());
   const newest = useRef(0);
   const latest = useRef(load);
   latest.current = load;
@@ -65,6 +78,11 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
     return () => clearInterval(timer);
   }, [building, reread, pollMs]);
 
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   if (read.state === "missing") return <NotFound id={id} />;
   if (read.state === "failed") {
     return (
@@ -81,6 +99,17 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
   if (read.state === "loading") return <TicketLoading id={id} />;
 
   const { detail } = read;
+  const inState = stateTime(detail.status.since, now);
+  const line = statusLine(
+    {
+      ...detail.status,
+      column: detail.column,
+      running: detail.running,
+      reason: detail.reason,
+      blockers: detail.blockers,
+    },
+    now,
+  );
   const canArchive =
     archive !== undefined &&
     detail.archive === undefined &&
@@ -101,7 +130,7 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
             {id}
           </span>
           <Badge data-part="state-chip" data-state={detail.column}>
-            {detail.column}
+            {inState === undefined ? detail.column : `${detail.column} · ${inState}`}
           </Badge>
           {detail.running ? (
             <span
@@ -158,8 +187,20 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
           aria-label="Status and passes"
           className="grid min-w-0 grow basis-80 content-start gap-3"
         >
+          <div
+            data-part="status-line"
+            data-role={line.role}
+            className={`grid min-w-0 gap-0.5 rounded-md border px-3 py-2 ${ROLE_CLASS[line.role]}`}
+          >
+            <p data-part="status-first" className="m-0 min-w-0 break-words font-medium">
+              {line.first}
+            </p>
+            <p data-part="status-second" className="m-0 min-w-0 break-words text-xs">
+              {line.second}
+            </p>
+          </div>
           <p data-part="wide-empty" className="m-0 text-muted">
-            The status and the passes of this ticket show here.
+            The passes of this ticket show here.
           </p>
         </section>
       </div>

@@ -18,7 +18,10 @@ export const ticketMerged: BoardEventType = {
     }
     return undefined;
   },
-  apply() {},
+  apply(board, event) {
+    const ticket = board.tickets.get(event.id as string);
+    if (ticket) ticket.mergeCommit = event.commit as string;
+  },
 };
 
 registerBoardEventType(ticketMerged);

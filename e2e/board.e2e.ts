@@ -782,3 +782,81 @@ test("a ticket card keeps one small size, with the dot, the id and the icons on 
   await first("tk/2", "ticket-trigger").click();
   await expect(column(page, "building").locator('[data-ticket="tk/2"]')).toBeVisible();
 });
+
+// The status line tests plan their own tickets, in a subtree that no other test reads.
+// See #ui-board-status.
+test("each state's status line has its own colour role, kept as a light and a dark screenshot", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  const folder = join(MAP_DIR, "plans", "sl", "tickets");
+  mkdirSync(folder, { recursive: true });
+  const titles = ["Builds now", "Waits", "Capped", "Merged", "Ready"];
+  for (const [index, title] of titles.entries()) {
+    writeFileSync(join(folder, `${index + 1}-line.md`), BRIEF(title));
+  }
+  const ago = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  const planned = titles.map((title, index) => ({
+    type: "ticket_planned",
+    id: `sl/${index + 1}`,
+    title,
+    ...(index === 1 ? { blocked_by: ["sl/1"] } : {}),
+  }));
+  append(
+    ...planned,
+    { type: "ticket_moved", id: "sl/1", to: "building", at: ago },
+    {
+      type: "session_started",
+      session: "sl-live",
+      pid: process.pid,
+      log: "sessions/sl-live.jsonl",
+      ticket: "sl/1",
+    },
+    { type: "build_started", build: "sl-b1", id: "sl/1", pid: process.pid, cap: 5, stamp: stampOf },
+    { type: "ticket_moved", id: "sl/2", to: "blocked", reason: "waits on sl/1", at: ago },
+    { type: "ticket_moved", id: "sl/3", to: "building" },
+    { type: "build_started", build: "sl-b3", id: "sl/3", pid: 1, cap: 5, stamp: stampOf },
+    {
+      type: "pass_recorded",
+      build: "sl-b3",
+      pass: 1,
+      result: "red",
+      gate: { kind: "check", name: "lint" },
+      class: "code",
+    },
+    {
+      type: "pass_recorded",
+      build: "sl-b3",
+      pass: 2,
+      result: "red",
+      gate: { kind: "grader", card: "ui-filter-order" },
+      class: "judge",
+    },
+    { type: "build_ended", build: "sl-b3", result: "capped", reason: "cap", at: ago },
+    { type: "ticket_moved", id: "sl/3", to: "ready", reason: "capped", at: ago },
+    { type: "ticket_moved", id: "sl/4", to: "building" },
+    { type: "ticket_moved", id: "sl/4", to: "merging" },
+    { type: "ticket_merged", id: "sl/4", commit: "abcdef0123456", base: "b0", red: [] },
+    { type: "ticket_moved", id: "sl/4", to: "done", at: ago },
+  );
+  const expected: [string, string, string][] = [
+    ["sl/1", "building", "Building 1 - 1: implement"],
+    ["sl/2", "blocked", "Blocked: waits on sl/1 (building)"],
+    ["sl/3", "failed", "Failed at 1 - 2: grader gap on #ui-filter-order"],
+    ["sl/4", "done", "Done: merged as abcdef0"],
+    ["sl/5", "neutral", "Ready: waits to be built"],
+  ];
+  for (const [id, role, first] of expected) {
+    await page.goto(`/board/${encodeURIComponent(id)}`);
+    const line = page.locator('[data-part="status-line"]');
+    await expect(line).toHaveAttribute("data-role", role);
+    await expect(line.locator('[data-part="status-first"]')).toHaveText(first);
+    expect(await line.innerText()).not.toMatch(/\b(build|pass)\b/i);
+    if (role !== "neutral") {
+      await expect(line.locator('[data-part="status-second"]')).toContainText("3 h");
+      await expect(page.locator('[data-part="state-chip"]')).toContainText("3 h");
+    }
+    await expectPrinciples(page);
+    await shoot(page, `status-line-${role}`);
+  }
+});

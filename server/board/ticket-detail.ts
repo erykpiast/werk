@@ -4,8 +4,9 @@
 import type { MapState } from "../map/fold";
 import { countedPasses, ticketPasses } from "../pipeline/cap-counter";
 import { listOf, parseTicket } from "../ticket/parse";
-import type { BoardState } from "./fold";
+import type { BoardState, BoardTicket } from "./fold";
 import type { LogLine } from "./log-line";
+import type { FailedPass, StatusFacts } from "./status-line";
 import type { Column } from "./ticket-moves";
 
 export type CardState = "proposal" | "accepted" | "gone";
@@ -31,6 +32,8 @@ export type TicketDetail = {
   retries: { spent: number; cap?: number };
   touches: string[];
   checks: string[];
+  /** What the status line of the ticket view reads. See #ui-board-status. */
+  status: StatusFacts;
   /** The summarised session log; present only while the ticket builds. */
   log?: LogLine[];
   /** Absent for a ticket that no build has started. */
@@ -53,6 +56,49 @@ function checksOf(lines: string[]): string[] {
   return lines
     .map((line) => /^\s*[-*]\s+`?([^`]+?)`?\s*$/.exec(line)?.[1])
     .filter((check): check is string => check !== undefined && check !== "");
+}
+
+/** The facts of the status line: the state time, the latest build, its failed passes and the merge. */
+function statusFacts(board: BoardState, ticket: BoardTicket): StatusFacts {
+  const all = Object.entries(board.builds ?? {});
+  const mine = all.filter(([, build]) => build.ticket === ticket.id);
+  const latestIndex = mine.length - 1;
+  const [buildId, latest] = mine[latestIndex] ?? [];
+  const number = latestIndex + 1;
+  const failures: FailedPass[] =
+    buildId === undefined
+      ? []
+      : (board.passLog ?? [])
+          .filter(
+            (p) =>
+              p.ticket === ticket.id &&
+              p.build === buildId &&
+              p.result === "red" &&
+              p.stoppedBy === undefined,
+          )
+          .slice(-2)
+          .map((p) => ({
+            label: `${number} - ${p.pass}`,
+            ...(p.gate ? { gate: p.gate } : {}),
+            ...(p.class ? { class: p.class } : {}),
+          }));
+  return {
+    ...(ticket.since ? { since: ticket.since } : {}),
+    ...(latest
+      ? {
+          build: {
+            number,
+            ...(latest.ended ? { ended: latest.ended } : {}),
+            ...(latest.endedAt ? { endedAt: latest.endedAt } : {}),
+          },
+        }
+      : {}),
+    ...(latest && latest.ended === undefined && ticket.column === "building"
+      ? { livePass: `${number} - ${latest.passes + 1}` }
+      : {}),
+    failures,
+    ...(ticket.mergeCommit ? { mergeCommit: ticket.mergeCommit } : {}),
+  };
 }
 
 export function ticketDetail(input: {
@@ -119,6 +165,7 @@ export function ticketDetail(input: {
     },
     touches: listOf(parsed?.header.touches),
     checks: checksOf(parsed?.sections.Checks ?? []),
+    status: statusFacts(board, ticket),
     ...(ticket.column === "building" ? { log: input.log ?? [] } : {}),
     ...(builds.length === 0
       ? {}

@@ -26,7 +26,10 @@ export async function openBoard(mapDir: string): Promise<BoardStore> {
     path,
     read: () => foldBoard(text()),
     write(events) {
-      events = tagSession(events, process.env.WERK_SESSION);
+      events = tagSession(events, process.env.WERK_SESSION).map((event) => ({
+        at: new Date().toISOString(),
+        ...event,
+      }));
       const current = text();
       const plan = planBoardWrite(current, events);
       if (!plan.ok) throw new WriteRefused(plan.rule);

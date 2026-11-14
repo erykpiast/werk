@@ -29,6 +29,10 @@ export type BoardTicket = {
   capResetAt?: number;
   /** Set when the ticket's builds first crossed the money line. See #build-budget-money. */
   overBudget?: { build: string; spent: number; line: number };
+  /** When the board event that put the ticket in its column was written; absent when it carried no time. */
+  since?: string;
+  /** The commit that its merge made on the main line. See #build-merge. */
+  mergeCommit?: string;
   /** Position among the tickets, lowest first. */
   rank: number;
 };
@@ -188,6 +192,8 @@ export type BoardBuild = {
   ended?: string;
   /** Why the build ended; absent while it runs. */
   reason?: string;
+  /** When the end was written; absent while it runs, and for an end that carried no time. */
+  endedAt?: string;
   /** The latest grade of the build, kept from the pass that got it. See #build-findings-ledger. */
   grade?: BoardGrade;
 };

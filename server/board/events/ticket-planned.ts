@@ -63,6 +63,7 @@ export const ticketPlanned: BoardEventType = {
       cards,
       ...(typeof event.plan === "string" ? { plan: event.plan } : {}),
       ...(typeof event.source === "string" ? { source: event.source } : {}),
+      ...(typeof event.at === "string" ? { since: event.at } : {}),
       column: "ready",
       reason: "",
       archived: false,

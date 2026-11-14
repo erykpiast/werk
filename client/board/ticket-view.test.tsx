@@ -35,6 +35,7 @@ const detail = (more: Partial<TicketDetail> = {}): TicketDetail => ({
   retries: { spent: 0 },
   touches: ["board view"],
   checks: ["make test"],
+  status: { failures: [] },
   ...more,
 });
 
@@ -106,4 +107,30 @@ test("Archive archives the ticket and then calls onArchived", async () => {
   await act(async () => part("archive")?.click());
   expect(archived).toBe("t/3");
   expect(done).toBe(true);
+});
+
+test("the wide pane opens with a status line in the role of the state, and the chip shows the time", async () => {
+  const since = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  await draw(async () => detail({ status: { since, failures: [] } }));
+  const line = part("status-line");
+  expect(line?.getAttribute("data-role")).toBe("blocked");
+  expect(part("status-first")?.textContent).toBe("Blocked: waits on t/1 (building), t/2 (ready)");
+  expect(part("status-second")?.textContent).toContain("3 h");
+  expect(part("state-chip")?.textContent).toBe("blocked · 3 h");
+});
+
+test("a capped ticket shows a red line with the label, the gate and the card", async () => {
+  await draw(async () =>
+    detail({
+      column: "ready",
+      status: {
+        build: { number: 1, ended: "capped" },
+        failures: [
+          { label: "1 - 2", gate: { kind: "grader", card: "ui-filter-order" }, class: "judge" },
+        ],
+      },
+    }),
+  );
+  expect(part("status-line")?.getAttribute("data-role")).toBe("failed");
+  expect(part("status-first")?.textContent).toBe("Failed at 1 - 2: grader gap on #ui-filter-order");
 });
