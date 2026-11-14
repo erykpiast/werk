@@ -12,7 +12,9 @@ export const ticketRestored: BoardEventType = {
   },
   apply(board, event) {
     const ticket = board.tickets.get(event.id as string);
-    if (ticket) ticket.archived = false;
+    if (!ticket) return;
+    ticket.archived = false;
+    delete ticket.archive;
   },
 };
 

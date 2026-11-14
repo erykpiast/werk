@@ -18,6 +18,8 @@ export type TicketDetail = {
   column: Column;
   reason: string;
   running: boolean;
+  /** Who archived the ticket and why; present only for an archived ticket. */
+  archive?: { actor: string; reason: string };
   /** The brief from the ticket file; absent when the file is missing. */
   brief?: { what: string; criteria: { text: string; done: boolean }[] };
   cites: DetailCard[];
@@ -94,6 +96,7 @@ export function ticketDetail(input: {
     column: ticket.column,
     reason: ticket.reason,
     running: input.running,
+    ...(ticket.archive ? { archive: ticket.archive } : {}),
     ...(brief ? { brief } : {}),
     cites: listOf(parsed?.header.cites ?? Object.keys(ticket.cards ?? {}).join(",")).map((card) => {
       const node = map.nodes.get(card);

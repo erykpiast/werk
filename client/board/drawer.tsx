@@ -122,6 +122,11 @@ export function Drawer({ ticket, load, tick, archive, onClose, storage, pollMs }
         <h2 data-part="drawer-title" className="m-0 text-sm font-medium break-words">
           {ticket.title}
         </h2>
+        {detail?.archive === undefined ? null : (
+          <p data-part="archived-by" className="m-0 min-w-0 break-words text-xs text-muted">
+            archived by {detail.archive.actor}: {detail.archive.reason}
+          </p>
+        )}
         {archiveError === undefined ? null : (
           <Alert data-part="archive-error">
             <p>{archiveError}</p>
