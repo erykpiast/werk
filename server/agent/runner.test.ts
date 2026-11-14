@@ -569,8 +569,13 @@ describe("the overseer in-flight, loop and cap checks", () => {
   test("a session with no verdict ends at the cap", async () => {
     write(sessionScript([{ event: { type: "assistant" } }]));
     const began = Date.now();
+    // The cap waits for a classifier call in flight. A short ask timeout and a loop interval that
+    // spawns no second call keep that wait bounded when the machine is too loaded to start the fake
+    // classifier quickly.
     const run = await hungRun(
-      { baseEnv: loopEnv({ WERK_CAP_MS: "1000" }) },
+      {
+        baseEnv: loopEnv({ WERK_CAP_MS: "1000", WERK_LOOP_MS: "300", WERK_ASK_TIMEOUT_MS: "500" }),
+      },
       async () => {},
       "builder",
     );
