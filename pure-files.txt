@@ -146,3 +146,4 @@ server/pipeline/run-digest.ts
 server/ticket/plan-scope.ts
 server/ticket/shape.ts
 server/ticket/writer-lists.ts
+server/ticket/extend.ts

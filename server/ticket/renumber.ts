@@ -18,14 +18,23 @@ export function renumber(
     .map((f) => ({ f, n: ticketNumber(f.name) }))
     .filter((x): x is { f: TicketFile; n: number } => x.n !== undefined && !keep.has(x.n))
     .sort((a, b) => a.n - b.n);
-  const map = new Map(moving.map((x, i) => [x.n, after + 1 + i]));
-  return moving.map(({ f, n }) => {
+  // Each file takes its own number, also when two files share an old number. A blocker that names
+  // a shared old number follows the first file of that number.
+  const map = new Map<number, number>();
+  moving.forEach((x, i) => {
+    if (!map.has(x.n)) map.set(x.n, after + 1 + i);
+  });
+  return moving.map(({ f }, i) => {
     const digits = /^\d+/.exec(f.name)?.[0] ?? "";
-    const name = String(map.get(n)).padStart(digits.length, "0") + f.name.slice(digits.length);
-    const text = f.text.replace(/^blocked_by:(.*)$/m, (_, list: string) => {
-      const moved = list.replace(/\d+/g, (d) => String(map.get(Number(d)) ?? d));
-      return `blocked_by:${moved}`;
-    });
-    return { from: f.name, file: { name, text } };
+    const name = String(after + 1 + i).padStart(digits.length, "0") + f.name.slice(digits.length);
+    return { from: f.name, file: { name, text: followBlockers(f.text, map) } };
+  });
+}
+
+/** The text with each blocked_by number that is a key of `map` replaced by its value. */
+export function followBlockers(text: string, map: Map<number, number>): string {
+  return text.replace(/^blocked_by:(.*)$/m, (_, list: string) => {
+    const moved = list.replace(/\d+/g, (d) => String(map.get(Number(d)) ?? d));
+    return `blocked_by:${moved}`;
   });
 }
