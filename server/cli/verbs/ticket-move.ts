@@ -9,14 +9,14 @@ const AGENT_COLUMNS = ["ready", "blocked"];
 register({
   verb: "ticket move",
   summary: "Move a ticket between ready and blocked, with a reason",
-  positionals: [{ name: "id", kind: "id" }],
-  flags: [
-    { name: "to", kind: "text", required: true },
-    { name: "reason", kind: "text", required: true },
+  positionals: [
+    { name: "id", kind: "id" },
+    { name: "blocked|ready", kind: "text" },
   ],
+  flags: [{ name: "reason", kind: "text", required: true }],
   async run(call, io, ctx) {
     const id = call.positionals.id as string;
-    const to = call.flags.to as string;
+    const to = call.positionals["blocked|ready"] as string;
     const store = await openBoard(ctx.map.dir);
     const ticket = store.read().board.tickets.get(id);
     if (ticket === undefined) throw new Refused(`no ticket ${id} is on the board`);
@@ -29,7 +29,7 @@ register({
       );
     }
     store.write([{ type: "ticket_moved", id, to, reason: call.flags.reason, actor: call.actor }]);
-    io.out(`${id} moved from ${ticket.column} to ${to}`);
+    io.out(`${id} is in ${to}`);
     return 0;
   },
 });

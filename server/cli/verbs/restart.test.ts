@@ -59,15 +59,7 @@ describe("run guard at its callers", () => {
   test("a place over a subtree refuses while a run on its parent is in progress", () => {
     setup();
     append(startedRun("what", process.pid));
-    const r = run(
-      "ticket",
-      "place",
-      join(project.dir, ".werk", "plans", "sub", "tickets"),
-      "--spec",
-      join(project.dir, ".werk", "plans", "sub", "spec.md"),
-      "--subtree",
-      "sub",
-    );
+    const r = run("ticket", "place", "sub");
     expect(r.code).toBe(1);
     expect(r.err).toContain("run run-what on what");
   });
