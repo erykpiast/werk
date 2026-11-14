@@ -6,18 +6,19 @@ import { openBoard } from "../../board/store";
 import { LOG_FILE } from "../../map/store";
 import { runGuard } from "../../pipeline/run-guard";
 import { cardVersions, versionOf } from "../../ticket/card-version";
-import { checkFolder, failureLines } from "../../ticket/folder-checks";
+import { cardsFlag, checkFolder, failureLines } from "../../ticket/folder-checks";
 import { placeEvents } from "../../ticket/place-plan";
 import { Refused, register } from "../registry";
 
 register({
   verb: "ticket place",
   summary:
-    "Place a folder of ticket files on the board; exit 0 pass, 1 failed check, 2 broken call",
+    "Place a folder of ticket files on the board, with an optional --cards list of card ids that must be cited; exit 0 pass, 1 failed check, 2 broken call",
   positionals: [{ name: "folder", kind: "text" }],
   flags: [
     { name: "spec", kind: "text", required: true },
     { name: "subtree", kind: "id", required: true },
+    { name: "cards", kind: "text" },
   ],
   async run(call, io, ctx) {
     const { map } = ctx.read();
@@ -28,6 +29,7 @@ register({
       call.flags.spec as string,
       map,
       subtree,
+      cardsFlag(call.flags.cards),
     );
     if (typeof checks === "string") {
       io.err(checks);

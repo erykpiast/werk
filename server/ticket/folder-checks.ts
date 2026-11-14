@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type { MapState } from "../map/fold";
 import { type Failure, formatFailure } from "./failure";
 import { ownChecks } from "./own-checks";
-import { parseTicket, type Ticket, ticketNumber } from "./parse";
+import { listOf, parseTicket, type Ticket, ticketNumber } from "./parse";
 import { setChecks } from "./set-checks";
 import { specStories } from "./spec";
 
@@ -23,6 +23,16 @@ export function decidedCards(map: MapState, root: string): string[] {
   });
 }
 
+/** A given list of card ids without its proposed cards: a ghost never has to be cited. */
+export function realCards(map: MapState, ids: string[]): string[] {
+  return ids.filter((id) => map.nodes.get(id)?.ghost !== true);
+}
+
+/** The card ids of a cards flag, or undefined when the flag is absent. */
+export function cardsFlag(value: unknown): string[] | undefined {
+  return typeof value === "string" ? listOf(value) : undefined;
+}
+
 export type FolderChecks = {
   /** Every ticket file, in file name order. */
   tickets: Ticket[];
@@ -34,13 +44,17 @@ export type FolderChecks = {
   set: Failure[];
 };
 
-/** The checks of a folder, or the message of the broken call that kept them from running. */
+/**
+ * The checks of a folder, or the message of the broken call that kept them from running.
+ * `cards` is the list of cards that must be cited; without it, the subtree's decided cards are.
+ */
 export function checkFolder(
   verb: string,
   folderArg: string,
   specArg: string,
   map: MapState,
   root: string,
+  cards?: string[],
 ): FolderChecks | string {
   const folder = resolve(folderArg);
   const specPath = resolve(specArg);
@@ -80,7 +94,8 @@ export function checkFolder(
     own.push(...failures);
     if (failures.length === 0) passed.push(t);
   }
-  const set = setChecks({ tickets: passed, cards: decidedCards(map, root), stories });
+  const mustCite = cards === undefined ? decidedCards(map, root) : realCards(map, cards);
+  const set = setChecks({ tickets: passed, cards: mustCite, stories });
   return { tickets, passed, own, set };
 }
 
