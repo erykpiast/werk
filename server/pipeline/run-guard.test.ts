@@ -26,6 +26,16 @@ describe("runGuard", () => {
     ).toBeDefined();
   });
 
+  test("a plan whose agents still work blocks, and an ended plan does not", () => {
+    const plans = (ended?: string): BoardState => ({
+      tickets: new Map(),
+      plans: { p1: { subtree: "parent", pid: 7, runsBefore: 0, ...(ended ? { ended } : {}) } },
+    });
+    expect(runGuard(plans(), parentOf, "child", alive)).toContain("process 7");
+    expect(runGuard(plans("ok"), parentOf, "child", alive)).toBeUndefined();
+    expect(runGuard(plans(), parentOf, "child", () => false)).toBeUndefined();
+  });
+
   test("a run on a descendant does not block", () => {
     expect(
       runGuard(board({ r1: { subtree: "child", pid: 1 } }), parentOf, "parent", alive),

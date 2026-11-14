@@ -42,6 +42,7 @@ test("a gate with a blocker draws a disabled Build and links the blocking card",
   }));
   expect(button().disabled).toBe(true);
   expect(host.querySelector('[data-blocker="mail"]')?.getAttribute("href")).toBe("/map/mail");
+  expect(host.querySelector('[data-blocker="mail"]')?.textContent).toBe("Mail");
 });
 
 test("a refusal shows beside the button", async () => {

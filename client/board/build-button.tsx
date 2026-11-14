@@ -74,10 +74,10 @@ export function BuildControl({
               <a
                 href={pathOf({ kind: "card", id: b.id })}
                 data-blocker={b.id}
-                title={b.title}
+                title={b.id}
                 className="underline"
               >
-                {b.id}
+                {b.title}
               </a>
             </span>
           ))}
