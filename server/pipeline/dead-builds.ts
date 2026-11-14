@@ -109,6 +109,7 @@ async function recoverOnce(
           pass: dead.passes + 1,
           result: "red",
           class: "dead",
+          gate: { kind: "broken" },
           wallMs: 0,
           cost: 0,
           at,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { foldBoard } from "../fold";
+import { foldBoard, planBoardWrite } from "../fold";
 import { loadBoardEventTypes } from "../load-events";
 
 await loadBoardEventTypes();
@@ -20,6 +20,7 @@ const pass = (n: number, result = "red") => ({
   build: "b1",
   pass: n,
   result,
+  ...(result === "red" ? { gate: { kind: "check", name: "lint" } } : {}),
 });
 
 test("a pass raises the count of passes of its build", () => {
@@ -29,12 +30,7 @@ test("a pass raises the count of passes of its build", () => {
 });
 
 test("a pass comes in order, on a running build, with a result", () => {
-  const bad = [
-    { type: "pass_recorded", build: "none", pass: 1, result: "red" },
-    pass(2),
-    pass(1, "maybe"),
-    { type: "pass_recorded", build: "", pass: 1, result: "red" },
-  ];
+  const bad = [{ ...pass(1), build: "none" }, pass(2), pass(1, "maybe"), { ...pass(1), build: "" }];
   expect(fold(planned, started, ...bad).setAside).toHaveLength(4);
   const ended = { type: "build_ended", build: "b1", result: "capped", reason: "r" };
   expect(fold(planned, started, ended, pass(1)).setAside).toHaveLength(1);
@@ -120,4 +116,46 @@ test("a pass keeps the tests that the base commit masked, and refuses a masked l
   expect(folded.setAside).toEqual([]);
   expect(folded.board.passLog?.[0]?.masked).toEqual(["slow one"]);
   expect(fold(planned, started, { ...pass(1), masked: [3] }).setAside).toHaveLength(1);
+});
+
+test("a red pass names a known gate, and its cause is its failure class", () => {
+  const gates = [
+    { kind: "check", name: "lint" },
+    { kind: "grader", card: "ms-fail" },
+    { kind: "review", area: "design", severity: "HIGH" },
+    { kind: "merge" },
+    { kind: "silent" },
+  ];
+  for (const gate of gates) {
+    const folded = fold(planned, started, { ...pass(1), gate, class: "code" });
+    expect(folded.setAside).toEqual([]);
+    expect(folded.board.passLog?.[0]).toMatchObject({ gate, class: "code" });
+  }
+});
+
+test("a red pass with no gate or an unknown gate is refused when written, and only a red pass names one", () => {
+  const { gate: _gate, ...bare } = pass(1) as Record<string, unknown>;
+  const bad = [
+    { type: "pass_recorded", ...bare },
+    { ...pass(1), gate: { kind: "luck" } },
+    { ...pass(1), gate: { kind: "check" } },
+    { ...pass(1, "green"), gate: { kind: "merge" } },
+  ];
+  const log = [planned, started].map(line).join("\n");
+  for (const event of bad) expect(planBoardWrite(log, [event]).ok).toBe(false);
+  expect(planBoardWrite(log, [pass(1)]).ok).toBe(true);
+});
+
+test("a red pass with no gate that is already in the log still folds and counts", () => {
+  const { gate: _gate, ...old } = pass(1) as Record<string, unknown>;
+  const folded = fold(planned, started, old);
+  expect(folded.setAside).toEqual([]);
+  expect(folded.board.passLog).toHaveLength(1);
+  expect(folded.board.builds?.b1?.passes).toBe(1);
+  expect(fold(planned, started, { ...pass(1), gate: { kind: "luck" } }).setAside).toHaveLength(1);
+});
+
+test("a pass that an archive stopped stays marked in the pass log and names no gate", () => {
+  const stopped = { ...pass(1, "stopped"), stoppedBy: "archive" };
+  expect(fold(planned, started, stopped).board.passLog?.[0]?.stoppedBy).toBe("archive");
 });

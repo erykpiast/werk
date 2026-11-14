@@ -2,6 +2,7 @@
 // It holds no list of event types: each type module registers its own fold rule and write check.
 // A line of a type it does not know is passed over; a line that breaks a rule is set aside.
 import { type Event, parseLine, type SetAside } from "../map/fold";
+import type { Gate } from "../pipeline/gate";
 import type { Column } from "./ticket-moves";
 
 /** One ticket as the board log folds it. The ticket's text stays in its file. */
@@ -101,8 +102,12 @@ export type BoardPass = {
   build: string;
   pass: number;
   result: string;
-  /** The failure class of a red pass. */
+  /** The failure class of a red pass: its cause. */
   class?: string;
+  /** The gate that failed a red pass. See #ms-fail. */
+  gate?: Gate;
+  /** What stopped a pass that no verdict ended; such a pass is no evidence about its ticket. */
+  stoppedBy?: string;
   fingerprint?: { tree: string; red: string[] };
   /** The red tests of a check that were red on the base commit too, so the check counted green. */
   masked?: string[];
@@ -227,6 +232,8 @@ export type BoardEventType = {
   type: string;
   /** Returns the rule that the event breaks against the board, or undefined when it holds. */
   check: (board: BoardState, event: Event) => string | undefined;
+  /** Extra rules for a new write only. A line already in the log is folded without them. */
+  checkWrite?: (board: BoardState, event: Event) => string | undefined;
   apply: (board: BoardState, event: Event) => void;
 };
 
@@ -276,7 +283,7 @@ export function planBoardWrite(
   for (const [index, event] of events.entries()) {
     const eventType = eventTypes.get(event.type);
     const rule = eventType
-      ? eventType.check(board, event)
+      ? (eventType.check(board, event) ?? eventType.checkWrite?.(board, event))
       : `unknown event type ${JSON.stringify(event.type)}`;
     if (rule !== undefined) {
       const where = events.length > 1 ? `event ${index + 1} of ${events.length}: ` : "";
