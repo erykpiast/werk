@@ -9,25 +9,40 @@ import { listSlashCommands } from './commands.ts'
 import { toJSON } from './fold.ts'
 import { foldLog, foldTimes } from './fold-time.ts'
 import { cardFlows, chatWaits, probeCounts, rederives, type ChatWait, type ProbeCount, type Rederive } from './flow.ts'
-import { nextPhrase } from '../web/md.js'
+import { nextOffers } from '../web/next-offers.js'
+import { nextAnswers, type NextOffer } from './next-answers.ts'
 import { append, appendMany, readEvents } from './log.ts'
-import { readSession } from './agent.ts'
+import { EFFORTS, readSession } from './agent.ts'
 import { ConvoManager, wholeMs } from './convo-manager.ts'
 import { inProject, paths, projectRoot } from './project.ts'
-import { AddRefusal, addProject, findProject, initGit, lastProject, listProjects, projectAt, removeProject, useProject, type Project } from './projects.ts'
+import {
+  AddRefusal,
+  addProject,
+  findProject,
+  initGit,
+  lastProject,
+  listProjects,
+  projectAt,
+  removeProject,
+  useProject,
+  type Project,
+} from './projects.ts'
 import { amendRefusal, pendingChange } from './amend.ts'
 import { acceptClosure, ancestorsOf, discardClosure, planRemoval } from './stage.ts'
 import { WHAT } from './tops.ts'
+import { askTitle } from './convo-titler.ts'
 import { convoTitle, describeConvoDisk, listConvos, MAIN } from './convos.ts'
 import { boardRoutes } from './board-routes.ts'
 import { foldBoard, readBoard } from './board.ts'
 import { planBlockers } from './plan-tickets.ts'
+import { builtCards } from './ticket-watch.ts'
 import { readTicketText } from './board-files.ts'
 import { measures, type Measures } from './measures.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { readTestRuns } from './test-runs.ts'
+import { watchConnection } from './connection.ts'
 import { readPipeline } from './pipeline.ts'
-import { startMarkReview } from './mark-review.ts'
+import { readReviewRecord, reviewingCards, startReviewAfterAccept } from './mark-review.ts'
 import { runClaudeAgent, runGridBuild, startSysdiagSync } from './sysdiag-sync.ts'
 import type { Ask, Decision } from './permission.ts'
 
@@ -41,7 +56,7 @@ const lockPath = () => join(paths.werk, 'serve.lock')
  * losing its memory at random. Refusing to open the project is far cheaper than debugging
  * that. Runs inside the project's context, and throws when another server holds it.
  */
-async function takeLock(port: number) {
+async function takeLock() {
   // The create fails when the file exists, so of two starts in the same moment only one
   // wins. A check followed by a write would let both find no lock. See #werk-onelock-take.
   //
@@ -75,9 +90,12 @@ async function takeLock(port: number) {
       continue
     }
     if (last && held !== 'unreadable') {
-      throw new Error(`another werk is already serving this repository on port ${held.port || 'not known yet'} (pid ${held.pid}): ${projectRoot()}. Stop it first. One server per .werk.`)
+      throw new Error(
+        `another werk is already serving this repository on port ${held.port || 'not known yet'} (pid ${held.pid}): ${projectRoot()}. Stop it first. One server per .werk.`,
+      )
     }
-    if (wait === 0) console.log(`werk: waiting for ${held === 'unreadable' ? 'the lock to be written' : `pid ${held.pid} to let go of the lock`}`)
+    if (wait === 0)
+      console.log(`werk: waiting for ${held === 'unreadable' ? 'the lock to be written' : `pid ${held.pid} to let go of the lock`}`)
     await sleep(100)
   }
 }
@@ -134,7 +152,10 @@ function readText(path: string): string {
     const s = statSync(path)
     const stamp = `${s.size}:${s.mtimeMs}`
     let m = textMemo.get(path)
-    if (m?.stamp !== stamp) textMemo.set(path, (m = { stamp, text: readFileSync(path, 'utf8') }))
+    if (m?.stamp !== stamp) {
+      m = { stamp, text: readFileSync(path, 'utf8') }
+      textMemo.set(path, m)
+    }
     return m.text
   } catch {
     return ''
@@ -181,9 +202,17 @@ function sessionTokens(file: string): Tokens | undefined {
   return tokens
 }
 
-function readChatWaits(pending: Ask[]): ChatWait[] {
-  const chats = listConvos().map((c) => ({ convo: c.name, text: readText(c.chatPath) }))
-  return chatWaits(chats, readText(paths.asks), nextPhrase, pending)
+function readChats(): { convo: string; text: string }[] {
+  return listConvos().map((c) => ({ convo: c.name, text: readText(c.chatPath) }))
+}
+
+function readChatWaits(chats: { convo: string; text: string }[], pending: Ask[]): ChatWait[] {
+  return chatWaits(chats, readText(paths.asks), nextOffers, pending)
+}
+
+/** #chat-next-clicks, #chat-next-typed: every next-action offer and how the person answered. */
+function readNextAnswers(chats: { convo: string; text: string }[]): NextOffer[] {
+  return nextAnswers(chats, nextOffers)
 }
 
 /** #lp-overseer-psfail-metric: the probe counts of every pass stream under the runs folder.
@@ -193,7 +222,9 @@ function readProbeCounts(runsDir: string): ProbeCount[] {
   const out: ProbeCount[] = []
   let runs: string[]
   try {
-    runs = readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(runsDir, d.name))
+    runs = readdirSync(runsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => join(runsDir, d.name))
   } catch {
     return out
   }
@@ -210,7 +241,10 @@ function readProbeCounts(runsDir: string): ProbeCount[] {
         const s = statSync(path)
         const stamp = `${s.size}:${s.mtimeMs}`
         let m = probeMemo.get(path)
-        if (m?.stamp !== stamp) probeMemo.set(path, (m = { stamp, counts: probeCounts(readFileSync(path, 'utf8')) }))
+        if (m?.stamp !== stamp) {
+          m = { stamp, counts: probeCounts(readFileSync(path, 'utf8')) }
+          probeMemo.set(path, m)
+        }
         out.push(...m.counts)
       } catch {
         // A stream removed while it was read: it has no counts.
@@ -278,7 +312,7 @@ const readBody = (req: IncomingMessage) =>
 type Opened = {
   project: Project
   /** Answers one request under the project's /api. False when no route matched. */
-  handle: (req: IncomingMessage, res: ServerResponse, url: URL) => boolean | void
+  handle: (req: IncomingMessage, res: ServerResponse, url: URL) => boolean | undefined
   push: (event: string, data: unknown) => void
   /** The conversations with a turn running now. */
   running: () => string[]
@@ -399,7 +433,11 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
       }
       return send(res, 404, { ok: false, error: 'not found' })
     } catch (err) {
-      send(res, err instanceof AddRefusal ? 409 : 400, { ok: false, error: (err as Error).message, needsGit: err instanceof AddRefusal && err.needsGit })
+      send(res, err instanceof AddRefusal ? 409 : 400, {
+        ok: false,
+        error: (err as Error).message,
+        needsGit: err instanceof AddRefusal && err.needsGit,
+      })
     }
   }
 
@@ -428,6 +466,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     }
     if (m && isView) {
       // The page shows a project that is not listed, or whose folder is gone, itself.
+      // biome-ignore lint/correctness/useHookAtTopLevel: useProject sets the current project; it is not a React hook
       if (project && !project.missing) useProject(project)
       return indexHtml(res)
     }
@@ -504,7 +543,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
  *  Called inside the project's context, so everything it starts belongs to the project. */
 async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
   const { port, allow, fresh } = o
-  await takeLock(port)
+  await takeLock()
   const LOCK_PATH = lockPath()
   void o.listening.then(() => fillLockPort(LOCK_PATH, port))
   const clients = new Set<ServerResponse>()
@@ -515,6 +554,8 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
   const manager = new ConvoManager(projectRoot(), allow, fresh, {
     reapMs: wholeMs(process.env.WERK_IDLE_MS),
     checkMs: wholeMs(process.env.WERK_IDLE_CHECK_MS),
+    // #chat-title: WERK_NO_TITLES turns the small-model call off, as a test does.
+    titler: process.env.WERK_NO_TITLES ? undefined : (prompt) => askTitle(projectRoot(), prompt),
   })
   let diagramSync: ReturnType<typeof startSysdiagSync> | null = null
 
@@ -534,6 +575,8 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       o.onBusy()
     })
     agent.onContext((c) => push('context', { ...c, convo: agent.name }))
+    // #chat-title: a title came or changed; the pages read the list again.
+    agent.onTitle(() => push('title', { convo: agent.name }))
     // #werk-mc-bgagents: its own event, not folded into `status` — a background task
     // outlives the turn that started it, so it must not wait for the next status change.
     agent.onBackground((tasks) => push('background', { tasks, convo: agent.name }))
@@ -549,7 +592,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     blockers: (id) => {
       const g = foldLog('/api/subtree/build')
       const n = g.nodes.get(id)
-      return n && n.kind === 'card' && !n.proposed ? planBlockers(g, id) : undefined
+      return n && n.kind === 'card' && !n.proposed ? planBlockers(g, id, builtCards(g, foldBoard(readBoard()))) : undefined
     },
     // #st-run-start-guard: a run in progress on an ancestor refuses every start on the card.
     ancestors: (id) => ancestorsOf(foldLog('/api/subtree/build'), id),
@@ -563,11 +606,16 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     const waiting = new Map(open.map((a) => [a.convo, a]))
     for (const agent of manager.list()) {
       const ask = waiting.get(agent.name)
-      push('status', ask ? { state: 'asking', detail: ask.label, tokens: agent.status.tokens, convo: agent.name } : { ...agent.status, convo: agent.name })
+      push(
+        'status',
+        ask
+          ? { state: 'asking', detail: ask.label, tokens: agent.status.tokens, convo: agent.name }
+          : { ...agent.status, convo: agent.name },
+      )
     }
   })
 
-  function handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | void {
+  function handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | undefined {
     if (board.handle(req, res, url)) return
 
     // A pasted image is written next to the transcript, and the agent reads it by path.
@@ -611,7 +659,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
 
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       readBody(req)
-        .then(({ text, card, images, convo, turn }) => {
+        .then(({ text, card, images, convo, turn, via }) => {
           if (!text?.trim() && !(images ?? []).length) throw new Error('a message needs text or an image')
           // #werk-chat-card-missing: no card, or an empty one, names the home card. A card
           // that is not text is a broken request.
@@ -623,7 +671,10 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
             throw new Error('a turn name holds 1 to 100 letters, digits, dots, dashes or underscores, and does not start with a dot')
           // A tab you type in is on the strip, so it is no longer a #werk-mc-reap target.
           manager.unpark(convo || MAIN)
-          manager.ensure(convo || MAIN).send(text?.trim() ?? '', card, images ?? [], turn ?? undefined)
+          // #chat-next-clicks: every message of the person says in the chat log whether a
+          // next-action button sent it or the person typed it.
+          if (via != null && via !== 'button') throw new Error('via is "button" or absent')
+          manager.ensure(convo || MAIN).send(text?.trim() ?? '', card, images ?? [], turn ?? undefined, via ?? 'typed')
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
         })
         .catch((err) => {
@@ -754,6 +805,38 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       return
     }
 
+    // #chat-tabs-clear: a clear parks the conversation whole and opens an empty one in its
+    // place. A turn that runs is a conflict, as for a model switch.
+    if (url.pathname === '/api/convo/clear' && req.method === 'POST') {
+      readBody(req)
+        .then(({ name }) => {
+          const out = manager.clear(String(name || MAIN))
+          // `main` keeps its name, so its open pages empty the transcript they show.
+          if (out.name === MAIN) push('cleared', { convo: MAIN })
+          res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, ...out }))
+        })
+        .catch((err) => {
+          res
+            .writeHead(/wait for the current turn/.test(err.message) ? 409 : 400, { 'content-type': MIME['.json'] })
+            .end(JSON.stringify({ ok: false, error: err.message }))
+        })
+      return
+    }
+
+    // #chat-title: the person's own title. An empty one gives the generated title back.
+    if (url.pathname === '/api/convo/rename' && req.method === 'POST') {
+      readBody(req)
+        .then(({ name, title }) => {
+          if (!name) throw new Error('a rename needs a conversation name')
+          manager.rename(String(name), String(title ?? ''))
+          res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, error: err.message }))
+        })
+      return
+    }
+
     // #werk-mc-park / #werk-mc-close: the tab left the strip. Its child keeps running until
     // #werk-mc-reap's sweep finds it parked and untouched for long enough. /unpark puts it
     // back. /interrupt is the one route that kills a child on purpose, now.
@@ -786,7 +869,13 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
         const agent = manager.ensure(url.searchParams.get('convo') || MAIN)
         // #werk-model-select-clear-address: a turn that runs is a conflict, and the answer says busy.
         if (agent.busy) {
-          res.writeHead(409, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, busy: true, error: 'the agent is busy: wait for the current turn to finish before clearing the context' }))
+          res.writeHead(409, { 'content-type': MIME['.json'] }).end(
+            JSON.stringify({
+              ok: false,
+              busy: true,
+              error: 'the agent is busy: wait for the current turn to finish before clearing the context',
+            }),
+          )
           return
         }
         agent.clearContext()
@@ -808,15 +897,24 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     }
     if (url.pathname === '/api/model' && req.method === 'POST') {
       readBody(req)
-        .then(({ model, advisor, convo }) => {
-          if (!['claude-sonnet-5-5[1m]', 'claude-opus-5-5[1m]'].includes(model)) throw new Error('model must be claude-sonnet-5-5[1m] or claude-opus-5-5[1m]')
+        .then(({ model, advisor, effort, convo }) => {
+          if (!['claude-sonnet-5-5[1m]', 'claude-opus-5-5[1m]'].includes(model))
+            throw new Error('model must be claude-sonnet-5-5[1m] or claude-opus-5-5[1m]')
           if (advisor != null && advisor !== 'claude-opus-5-5') throw new Error('advisor must be claude-opus-5-5 or none')
+          if (model.startsWith('claude-sonnet') && advisor == null) throw new Error('Sonnet runs only with the claude-opus-5-5 advisor')
+          if (effort != null && !EFFORTS.includes(effort)) throw new Error(`effort must be one of ${EFFORTS.join(', ')}`)
           const agent = manager.ensure(convo || MAIN)
           if (agent.busy) {
-            res.writeHead(409, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, busy: true, error: 'the agent is busy: wait for the current turn to finish before switching models' }))
+            res.writeHead(409, { 'content-type': MIME['.json'] }).end(
+              JSON.stringify({
+                ok: false,
+                busy: true,
+                error: 'the agent is busy: wait for the current turn to finish before switching models',
+              }),
+            )
             return
           }
-          agent.setModel(model, advisor ?? null)
+          agent.setModel(model, advisor ?? null, effort ?? undefined)
           push('model', { ...agent.modelSetting(), ...agent.context(), convo: agent.name })
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
         })
@@ -851,7 +949,11 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
           const refusal = node.proposed ? undefined : amendRefusal(g, id, pendingChange(node.pending), true)
           if (refusal) throw new Error(refusal)
           const ids = node.proposed ? acceptClosure(g, id) : [id]
+          const fromSeq = readEvents(paths.log).at(-1)?.seq ?? 0
           appendMany(ids.map((each) => ({ type: 'change.accepted' as const, payload: { id: each }, actor: 'you' as const })))
+          // #map-review-start: the accept starts the reviewer detached and does not wait for it.
+          if (!node.proposed && !process.env.WERK_NO_MARK_REVIEW)
+            startReviewAfterAccept({ logPath: paths.log, werkDir: paths.werk, cwd: projectRoot(), fromSeq })
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, accepted: ids }))
         })
         .catch((err) => {
@@ -871,7 +973,11 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
           if (!node) throw new Error(`no node with the id "${id}"`)
           if (id === WHAT) throw new Error(`the top card #${WHAT} cannot be removed`)
           if (node.proposed) {
-            appendMany([...discardClosure(g, id)].reverse().map((each) => ({ type: 'change.discarded' as const, payload: { id: each }, actor: 'you' as const })))
+            appendMany(
+              [...discardClosure(g, id)]
+                .reverse()
+                .map((each) => ({ type: 'change.discarded' as const, payload: { id: each }, actor: 'you' as const })),
+            )
             res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, discarded: true }))
             return
           }
@@ -947,6 +1053,26 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       return
     }
 
+    // #ui-header-index: each real card's id and title, with no body and no edges. A page reads
+    // it while the whole map is still loading, so a card page names its card at once
+    // (#ui-card-page-loading). A proposed card is left out.
+    if (url.pathname === '/api/index') {
+      const g = foldLog(url.pathname)
+      const nodes = [...g.nodes.values()]
+        .filter((n) => !g.proposed.has(n.id))
+        .map((n) => ({ id: n.id, title: n.title || n.context || (n.text ?? '').slice(0, 90) || n.id }))
+      res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
+      res.end(JSON.stringify({ nodes }))
+      return
+    }
+
+    // #map-review-live: the stale cards a live reviewer is reading.
+    if (url.pathname === '/api/mark-review') {
+      res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
+      res.end(JSON.stringify({ cards: reviewingNow() }))
+      return
+    }
+
     if (url.pathname === '/api/graph') {
       const body = JSON.stringify(toJSON(foldLog(url.pathname)))
       res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
@@ -969,7 +1095,16 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       const events = readEvents()
       const since = url.searchParams.get('days') === 'all' ? 0 : Date.now() - 30 * 864e5
       const folds = foldTimes(readText(paths.foldTimes), since)
-      const body = JSON.stringify({ rederives: rederives(events, rederiveMemo), probes: readProbeCounts(join(paths.werk, 'runs')), waits: readChatWaits(asks.open()), folds, tests: readTestRuns().slice(-2000), measures: readMeasures() })
+      const chats = readChats()
+      const body = JSON.stringify({
+        rederives: rederives(events, rederiveMemo),
+        probes: readProbeCounts(join(paths.werk, 'runs')),
+        waits: readChatWaits(chats, asks.open()),
+        offers: readNextAnswers(chats),
+        folds,
+        tests: readTestRuns().slice(-2000),
+        measures: readMeasures(),
+      })
       res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
       res.end(body)
       return
@@ -1000,24 +1135,46 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
   }
   mkdirSync(paths.werk, { recursive: true })
 
+  // #map-review-live: the end of a detached reviewer touches no file, so the process check
+  // runs on a timer, and the page hears only when the set of cards changes.
+  const reviewingNow = () => {
+    const record = readReviewRecord(paths.werk)
+    return record ? reviewingCards(record, foldLog('/api/mark-review').stale) : []
+  }
+  let reviewingSeen = ''
+  const reviewTimer = setInterval(() => {
+    const now = reviewingNow().join()
+    if (now === reviewingSeen) return
+    reviewingSeen = now
+    push('mark-review', 1)
+  }, 2000)
+  reviewTimer.unref()
+
   // #vi-sysdiag-quiet: the diagram follows the decided cards from here, never from a chat
   // turn. Off for a project that has no diagram file.
-  diagramSync = existsSync(join(paths.werk, 'diagram-grid-full-minimal.wgrid')) && !process.env.WERK_NO_DIAGRAM_SYNC
-    ? startSysdiagSync({
-        werkDir: paths.werk,
-        logPath: paths.log,
-        runAgent: runClaudeAgent(projectRoot()),
-        runBuild: runGridBuild(projectRoot(), paths.werk),
-        onState: (s) => push('diagram', s),
-        // #vi-sysdiag-declare: a restructure reaches the map as a note on each card that caused it.
-        onRestructure: (cards, reason) => {
-          for (const node of cards) append('note.added', { node, text: `The diagram was restructured for this card: ${reason || 'no reason given'}` }, { actor: 'agent' })
-        },
-      })
-    : null
+  diagramSync =
+    existsSync(join(paths.werk, 'diagram-grid-full-minimal.wgrid')) && !process.env.WERK_NO_DIAGRAM_SYNC
+      ? startSysdiagSync({
+          werkDir: paths.werk,
+          logPath: paths.log,
+          runAgent: runClaudeAgent(projectRoot()),
+          runBuild: runGridBuild(projectRoot(), paths.werk),
+          onState: (s) => push('diagram', s),
+          // #vi-sysdiag-declare: a restructure reaches the map as a note on each card that caused it.
+          onRestructure: (cards, reason) => {
+            for (const node of cards)
+              append(
+                'note.added',
+                { node, text: `The diagram was restructured for this card: ${reason || 'no reason given'}` },
+                { actor: 'agent' },
+              )
+          },
+        })
+      : null
 
-  // #map-review: a person's accept of an amend has no agent running, so a reviewer starts here.
-  const markReview = process.env.WERK_NO_MARK_REVIEW ? null : startMarkReview({ logPath: paths.log, runAgent: runClaudeAgent(projectRoot()) })
+  // #build-offline: the server writes the one status of the connection to the model provider,
+  // and every build process reads it. WERK_NO_CONNECTION_WATCH turns the probe off, as a test does.
+  const connectionWatch = process.env.WERK_NO_CONNECTION_WATCH ? undefined : watchConnection()
 
   // The chat transcript shares the .werk directory. Only the log redraws the map. A pipeline
   // event touches no card, so it sends its own signal and only the Measure panels read again.
@@ -1032,7 +1189,6 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     if (name !== 'log.jsonl') return
     notify()
     diagramSync?.poke()
-    markReview?.poke()
   })
   mkdirSync(paths.attachments, { recursive: true })
   const stopBoard = board.start()
@@ -1041,15 +1197,20 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     project,
     handle,
     push,
-    running: () => manager.list().filter((a) => a.busy).map((a) => a.name),
+    running: () =>
+      manager
+        .list()
+        .filter((a) => a.busy)
+        .map((a) => a.name),
     close: () => {
       manager.stopAll()
       stopBoard()
       diagramSync?.stop()
-      markReview?.stop()
+      connectionWatch?.stop()
       logWatch.close()
       clearTimeout(timer)
       clearTimeout(measureTimer)
+      clearInterval(reviewTimer)
       for (const client of clients) client.end()
       clients.clear()
       releaseLock(LOCK_PATH)

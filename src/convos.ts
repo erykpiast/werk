@@ -12,7 +12,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ChatMessage } from './agent.ts'
 import { paths, projectRoot } from './project.ts'
 
@@ -152,11 +152,26 @@ export function rawPath(sessionId: string, cwd = projectRoot()): string {
  * first prompt — werk's own, so a fork does not show its parent's.
  */
 export function convoTitle(convo: Convo, cwd = projectRoot()): string {
+  // #chat-title: the person's own title beats Claude Code's, and Claude Code's beats werk's.
+  const own = readOwnTitles(dirname(convo.chatPath))
+  if (own.named) return own.named
   const titled = convo.sessionId ? sessionTitle(rawPath(convo.sessionId, cwd)) : null
   if (titled) return titled
+  if (own.title) return own.title
   const first = readChat(convo.chatPath).find((m) => m.from === 'you' && m.text?.trim())
   const line = first?.text.trim().split('\n')[0] ?? ''
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
+}
+
+/** The titles werk keeps in a conversation's settings: the one it generated and the one the
+ *  person typed. Read straight from the file, so a conversation that is not live has them too. */
+function readOwnTitles(dir: string): { title?: string; named?: string } {
+  try {
+    const s = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
+    return { title: s.title || undefined, named: s.named || undefined }
+  } catch {
+    return {}
+  }
 }
 
 /** Keyed by path. A transcript can run to megabytes, and a title only moves when it grows. */

@@ -14,8 +14,10 @@
  * it by name. Its child process is not started until the first message is sent — the same
  * laziness `Agent.start()` already had for `main`.
  */
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
 import { Agent, type Context, type SpawnChild } from './agent.ts'
+import { titlePrompt } from './convo-title.ts'
 import { Asks } from './permission.ts'
 import { describeConvoDisk, listConvos, MAIN } from './convos.ts'
 import { dirFor, nameForCard } from './convo-names.ts'
@@ -42,17 +44,23 @@ export class ConvoManager {
   private parked = new Map<string, number>()
   private reapMs: number
   private sweeper: ReturnType<typeof setInterval>
+  /** #chat-title: asks a small model for a title. Absent means no conversation is titled. */
+  private titler?: (prompt: string) => Promise<string | null>
+  /** Conversations with a title call in flight, and how many calls each has had. */
+  private titling = new Set<string>()
+  private titleTries = new Map<string, number>()
 
   constructor(
     cwd: string,
     allow?: string[],
     fresh = false,
-    opts: { reapMs?: number; checkMs?: number; spawnChild?: SpawnChild } = {},
+    opts: { reapMs?: number; checkMs?: number; spawnChild?: SpawnChild; titler?: (prompt: string) => Promise<string | null> } = {},
   ) {
     this.cwd = cwd
     this.allow = allow
     this.fresh = fresh
     this.spawnChild = opts.spawnChild
+    this.titler = opts.titler
     this.reapMs = opts.reapMs ?? REAP_MS
     // Checking once a minute is fine against 30; a test's few milliseconds check at their
     // own pace. unref: the sweep alone must never keep the process alive.
@@ -83,6 +91,10 @@ export class ConvoManager {
     agent.onMessage(() => this.touch(name))
     agent.onStatus(() => this.touch(name))
     agent.onBackground(() => this.touch(name))
+    // #chat-title: the first turn that ends names the conversation.
+    agent.onStatus((s) => {
+      if (s.state === 'idle') void this.maybeTitle(agent)
+    })
     this.agents.set(name, agent)
     for (const cb of this.spawnListeners) cb(agent)
     return agent
@@ -129,8 +141,8 @@ export class ConvoManager {
     const child = this.spawn(name, atCard, source, parent.context())
     // #werk-mc-fork-notice: the fork runs on the parent's model, not the default. The child
     // has no process yet, so setModel only records it for the first start.
-    const { model, advisor } = parent.modelSetting()
-    child.setModel(model, advisor)
+    const { model, advisor, effort } = parent.modelSetting()
+    child.setModel(model, advisor, effort)
     child.noteFork(parent)
     return child
   }
@@ -142,6 +154,67 @@ export class ConvoManager {
     const child = this.spawn(nameForCard(atCard, taken), atCard, null)
     child.noteEmptyStart()
     return child
+  }
+
+  /**
+   * #chat-title: once a conversation has a first message and a reply, ask the small model for
+   * its title. A failed call is tried again at the next idle moment, twice at most.
+   */
+  private async maybeTitle(agent: Agent) {
+    if (!this.titler || agent.hasTitle() || this.titling.has(agent.name)) return
+    if ((this.titleTries.get(agent.name) ?? 0) >= 2) return
+    const history = agent.history()
+    const first = history.find((m) => m.from === 'you' && m.text?.trim())
+    const reply = history.find((m) => m.from === 'agent' && m.text?.trim())
+    if (!first || !reply) return
+    this.titling.add(agent.name)
+    this.titleTries.set(agent.name, (this.titleTries.get(agent.name) ?? 0) + 1)
+    try {
+      const title = await this.titler(titlePrompt(first.text, reply.text))
+      if (title) agent.setGeneratedTitle(title)
+    } catch {
+      // A conversation with no title still works; the next idle moment tries again.
+    } finally {
+      this.titling.delete(agent.name)
+    }
+  }
+
+  /** #chat-title: the person's own title for a conversation. An empty one drops it. */
+  rename(name: string, title: string) {
+    this.ensure(name).setNamedTitle(title)
+  }
+
+  /**
+   * #chat-tabs-clear: a clear leaves the conversation whole and parks it, and a new empty
+   * conversation takes its place on the same home card with the same model settings. The
+   * conversation without a home card is `main`: its files move to a conversation of their
+   * own, and `main` starts empty again. Returns the replacement's name and the old one's.
+   */
+  clear(name: string): { name: string; old: string } {
+    const old = this.ensure(name)
+    if (old.busy) throw new Error('wait for the current turn to finish before clearing the context')
+    const { model, advisor, effort } = old.modelSetting()
+    if (old.home) {
+      const child = this.startEmpty(old.home)
+      child.setModel(model, advisor, effort)
+      this.park(name)
+      return { name: child.name, old: name }
+    }
+    const taken = new Set([...this.agents.keys(), ...listConvos().map((c) => c.name)])
+    const archived = nameForCard(name, taken)
+    old.stop()
+    this.agents.delete(name)
+    const to = dirFor(archived)
+    mkdirSync(to, { recursive: true })
+    for (const file of ['session', 'chat.jsonl', 'settings.json']) {
+      const from = join(dirFor(name), file)
+      if (existsSync(from)) renameSync(from, join(to, file))
+    }
+    const fresh = this.spawn(name, null, null)
+    fresh.setModel(model, advisor, effort)
+    fresh.noteEmptyStart()
+    this.park(archived)
+    return { name, old: archived }
   }
 
   /** #werk-mc-park, #werk-mc-close: parking hides a tab. It does not kill the child — the

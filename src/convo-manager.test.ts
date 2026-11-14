@@ -129,7 +129,7 @@ describe('ConvoManager', () => {
     await turn(main, 'hi')
     const last = main.history().findLast((m) => m.from === 'you' || m.from === 'agent')!
     const child = manager.fork('main', 'card-a')
-    expect(child.modelSetting()).toEqual({ model: 'opus', advisor: null })
+    expect(child.modelSetting()).toEqual({ model: 'opus', advisor: null, effort: 'medium' })
     expect(child.history()[0].forkOf).toEqual({ convo: 'main', at: last.at, session: main.sessionId })
     await turn(child, 'from the fork')
     expect(flag(launches(log).at(-1)!, '--model')).toBe('opus')

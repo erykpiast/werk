@@ -4,7 +4,7 @@
  * counted. Everything here is pure: the transcript reader in cost-history.ts feeds it, and
  * the report is a fold over the plan-turn events of the pipeline log (#ms-store).
  */
-import type { PipelineEvent, PlanTurnEnded } from './pipeline.ts'
+import type { PipelineEvent, PlanTurnEnded, TurnSetting } from './pipeline.ts'
 import type { Event } from './types.ts'
 
 /** Dollars per million tokens. Cache writes are a multiple of input, by lifetime. */
@@ -157,6 +157,8 @@ export type Turn = {
   responses: Response[]
   /** Responses of subagents started in this turn. They follow the turn's ratio. */
   subagent: Response[]
+  /** The effort the turn's API requests asked for. Unset when the transcript saved no request. */
+  effort?: string
 }
 
 /**
@@ -166,7 +168,9 @@ export type Turn = {
 export function planTurn(turn: Turn, homeCard: string | null, prices = PRICES_FROM): PlanTurnEnded {
   const t = turnTotals(turn)
   const written = new Set<string>()
-  for (const r of turn.responses) r.cards.forEach(c => written.add(c))
+  for (const r of turn.responses) {
+    for (const c of r.cards) written.add(c)
+  }
   return {
     stage: 'plan',
     step: 'turn',
@@ -351,7 +355,8 @@ export function foldPlanCost(pipeline: PipelineEvent[], decisions: Event[]): Pla
     const protoUsd = planUsd * a.prototype
     // A later part of a turn adds cost and time, not a turn.
     const first = (turn.part ?? 0) === 0 ? 1 : 0
-    const r = (reasons[a.reason] ??= { turns: 0, dollars: 0 })
+    reasons[a.reason] ??= { turns: 0, dollars: 0 }
+    const r = reasons[a.reason]
     r.turns += first
     r.dollars += turn.costUsd
     dollars.plan += planUsd
@@ -390,4 +395,56 @@ export function foldPlanCost(pipeline: PipelineEvent[], decisions: Event[]): Pla
     perCard: distribution(cardList.map(c => c.dollars)),
     perDecidedCardPerDay: distribution(dayList.flatMap(d => (d.perDecided === null ? [] : [d.perDecided]))),
   }
+}
+
+/** The key a setting is counted under (#ms-cost-model). A turn with no recorded setting is `unknown`. */
+export const settingKey = (s: PlanTurnEnded['setting']) =>
+  s ? `${s.model.replace(/\[.*\]$/, '')}${s.advisor ? ` + ${s.advisor} advisor` : ''} @ ${s.effort ?? 'unknown effort'}` : 'unknown'
+
+/**
+ * The setting of a backfilled chat turn (#chat-model-turn-record). The model is the one most
+ * of the turn's responses ran on, and the effort is what its requests asked for. The advisor
+ * is not in the transcript, so it comes from the conversation's last switch line before the
+ * turn: Opus never had one, a line that names an advisor had it, a line that names Sonnet
+ * alone did not, and with no line the turn ran on the default, which has the advisor.
+ */
+export function inferSetting(turn: Turn, switches: { at: string; text: string }[], defaultAdvisor = 'claude-opus-5-5'): TurnSetting | undefined {
+  const counts = new Map<string, number>()
+  for (const r of turn.responses) if (r.model !== '<synthetic>') counts.set(r.model, (counts.get(r.model) ?? 0) + 1)
+  const model = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (!model) return undefined
+  let advisor: string | null = null
+  if (!model.includes('opus')) {
+    const last = switches.filter(s => s.at <= turn.at).at(-1)?.text ?? ''
+    advisor = /advisor/.test(last) || !/sonnet/.test(last) ? defaultAdvisor : null
+  }
+  return { model, advisor, effort: turn.effort ?? null, advisorInferred: !model.includes('opus') }
+}
+
+export type SettingUsage = { setting: string; turns: number; dollars: number; tokens: Tokens; turnShare: number; dollarShare: number }
+
+/**
+ * Chat turns, tokens and dollars per model setting, folded from the pipeline log's plan turns
+ * (#ms-cost-model). Only a chat-pane turn counts: it is the one with a model selector. A later
+ * part of a turn adds cost and tokens, not a turn.
+ */
+export function foldModelUsage(pipeline: PipelineEvent[]): SettingUsage[] {
+  const by = new Map<string, SettingUsage>()
+  for (const { turn } of planTurns(pipeline)) {
+    if (!turn.card && !turn.setting) continue
+    const key = settingKey(turn.setting)
+    const u = by.get(key) ?? { setting: key, turns: 0, dollars: 0, tokens: ZERO_TOKENS, turnShare: 0, dollarShare: 0 }
+    u.turns += (turn.part ?? 0) === 0 ? 1 : 0
+    u.dollars += turn.costUsd
+    u.tokens = addTokens(u.tokens, turn.tokens)
+    by.set(key, u)
+  }
+  const all = [...by.values()]
+  const turns = all.reduce((n, u) => n + u.turns, 0)
+  const usd = all.reduce((n, u) => n + u.dollars, 0)
+  for (const u of all) {
+    u.turnShare = turns ? u.turns / turns : 0
+    u.dollarShare = usd ? u.dollars / usd : 0
+  }
+  return all.sort((a, b) => b.dollars - a.dollars)
 }

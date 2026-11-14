@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { foldLog } from './fold-time.ts'
 import { recordTurn, transcriptDir } from './cost-history.ts'
+import { appendRetry } from './crash-retries.ts'
 
 /** How long a turn's record waits after its result, for the transcript to be complete. */
 const RECORD_DELAY_MS = 2000
@@ -39,7 +40,15 @@ function writeSession(dir: string, id: string) {
 
 /** What a conversation ran on and how full it was, kept beside its session so a server
  *  restart resumes the same model and shows the same context pie. */
-type Settings = { model?: string; advisor?: string | null; context?: Context }
+type Settings = {
+  model?: string
+  advisor?: string | null
+  effort?: string
+  context?: Context
+  /** #chat-title: the title werk generated, and the one the person typed. */
+  title?: string
+  named?: string
+}
 
 function readSettings(dir: string): Settings {
   try {
@@ -92,6 +101,9 @@ export type ChatMessage = {
   forkOf?: { convo: string; at: string | null; session: string | null }
   /** On an empty conversation's first line: it has no parent. #werk-mc-empty-control. */
   emptyStart?: true
+  /** On a message of the person: a next-action button sent it, or the person typed it.
+   *  #chat-next-clicks counts these. A line written before messages recorded it has none. */
+  via?: 'button' | 'typed'
 }
 
 /** What the pane shows while a turn runs. Never written to the transcript. */
@@ -169,6 +181,13 @@ const PERMISSION_MODE = 'auto'
  */
 const DEFAULT_MODEL = 'claude-sonnet-5-5[1m]'
 const DEFAULT_ADVISOR = 'claude-opus-5-5'
+
+/** The effort a model starts with: Sonnet thinks hard because Opus only advises it; Opus
+ *  runs every turn itself, so it starts lower. The selector can override either. */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+export function defaultEffort(model: string): string {
+  return model.includes('opus') ? 'medium' : 'high'
+}
 
 /**
  * The value that routes a permission prompt onto the stream instead of to an MCP tool.
@@ -256,10 +275,16 @@ export class Agent {
   /** The session this child was told to resume, and whether it ever reported init. */
   private resumedFrom: string | null = null
   private sawInit = false
+  /** True once any part of a reply, or a tool result, arrived for the turn in flight. With
+   *  `sawInit` it decides whether an exit is early — #chat-crash-retry. */
+  private replied = false
   /** Everything the child wrote to stderr. The pane shows it whole when the child dies. */
   private stderr = new StderrLog()
-  /** One automatic retry per failure, so a crash loop cannot spin. */
+  /** One automatic retry per send, so a crash loop cannot spin. Each new send resets it. */
   private retried = false
+  /** When the automatic retry now running started. Null when none runs.
+   *  #chat-crash-retry-success writes one record when it finishes. */
+  private retryAt: string | null = null
   /**
    * `tool_use_id`s the pane answered with a picked message rather than a bare decline —
    * currently only an AskUserQuestion form's "Submit answer". The CLI reports these as
@@ -288,6 +313,7 @@ export class Agent {
   private asks: Asks
   private model: string = DEFAULT_MODEL
   private advisor: string | null = DEFAULT_ADVISOR
+  private effort: string = defaultEffort(DEFAULT_MODEL)
   /** True while a kill is deliberate (a model switch or a context clear), so the exit
    * handler restarts quietly instead of reporting a crash. */
   private switching = false
@@ -303,6 +329,11 @@ export class Agent {
   private contextUsed = 0
   private contextMax = 200000
   private contextListeners = new Set<(c: Context) => void>()
+  /** #chat-title: the title werk generated after the first turn, and the person's own, which
+   *  beats it and is never overwritten. Both live in the settings file. */
+  private title: string | null = null
+  private named: string | null = null
+  private titleListeners = new Set<() => void>()
 
   /** The tab label and the key #werk-multichat's manager tracks this conversation under. */
   name: string
@@ -355,9 +386,14 @@ export class Agent {
     // whatever the parent had used, not zero. Without this the pie reads empty until the
     // first turn lands, which reads as forking having reset the conversation.
     const saved = readSettings(this.dir)
+    this.title = saved.title ?? null
+    this.named = saved.named ?? null
     if (saved.model) {
       this.model = saved.model
       this.advisor = saved.advisor === undefined ? DEFAULT_ADVISOR : saved.advisor
+      // Sonnet never runs alone: older settings stored it without the advisor.
+      if (this.model.startsWith('claude-sonnet') && !this.advisor) this.advisor = DEFAULT_ADVISOR
+      this.effort = saved.effort && EFFORTS.includes(saved.effort) ? saved.effort : defaultEffort(this.model)
     }
     this.contextMax = windowFor(this.model)
     const ctx = opts.initialContext ?? (this.sessionId ? saved.context : undefined)
@@ -378,8 +414,8 @@ export class Agent {
   }
 
   /** What the pane's model selector shows. */
-  modelSetting(): { model: string; advisor: string | null } {
-    return { model: this.model, advisor: this.advisor }
+  modelSetting(): { model: string; advisor: string | null; effort: string } {
+    return { model: this.model, advisor: this.advisor, effort: this.effort }
   }
 
   /**
@@ -387,17 +423,18 @@ export class Agent {
    * live setting. Mid-turn, that restart would kill the turn, so the pane must wait for
    * idle. The session id carries over, so the restarted child resumes the conversation.
    */
-  setModel(model: string, advisor: string | null) {
+  setModel(model: string, advisor: string | null, effort?: string) {
     if (this.busy) throw new Error('wait for the current turn to finish before switching models')
     this.model = model
     this.advisor = advisor
+    this.effort = effort ?? defaultEffort(model)
     // The window belongs to the model: until the next turn reports it, the old one is wrong.
     this.contextMax = windowFor(model)
     this.persistSettings()
     this.notifyContext()
     if (!this.proc) return
     this.switching = true
-    this.switchLabel = `Switched to ${model}${advisor ? ` + ${advisor} advisor` : ''}.`
+    this.switchLabel = `Switched to ${model}${advisor ? ` + ${advisor} advisor` : ''}, effort ${this.effort}.`
     this.proc.kill()
   }
 
@@ -444,9 +481,12 @@ export class Agent {
     const endedAt = Date.now()
     const dir = transcriptDir(this.cwd)
     const home = this.home
+    // A switch is refused while a turn is open, so this is the setting the turn ran on, even
+    // if the person switches before the delayed write below.
+    const setting = this.modelSetting()
     setTimeout(() => {
       try {
-        recordTurn(session, home, endedAt, { dir })
+        recordTurn(session, home, endedAt, { dir, setting })
       } catch (err) {
         console.error(`werk: the cost of a turn of ${this.name} was not recorded: ${(err as Error).message}`)
       }
@@ -454,7 +494,39 @@ export class Agent {
   }
 
   private persistSettings() {
-    writeSettings(this.dir, { model: this.model, advisor: this.advisor, context: this.context() })
+    writeSettings(this.dir, {
+      model: this.model,
+      advisor: this.advisor,
+      effort: this.effort,
+      context: this.context(),
+      ...(this.title ? { title: this.title } : {}),
+      ...(this.named ? { named: this.named } : {}),
+    })
+  }
+
+  /** #chat-title: true once the conversation has a title of werk's making or the person's. */
+  hasTitle(): boolean {
+    return !!(this.title || this.named)
+  }
+
+  /** The generated title lands only when the person has not named the conversation. */
+  setGeneratedTitle(title: string) {
+    if (this.named || this.title) return
+    this.title = title
+    this.persistSettings()
+    for (const cb of this.titleListeners) cb()
+  }
+
+  /** The person's own title. An empty one drops it, so the generated title shows again. */
+  setNamedTitle(title: string) {
+    this.named = title.trim() || null
+    this.persistSettings()
+    for (const cb of this.titleListeners) cb()
+  }
+
+  onTitle(cb: () => void) {
+    this.titleListeners.add(cb)
+    return () => this.titleListeners.delete(cb)
   }
 
   private notifyContext() {
@@ -588,6 +660,8 @@ export class Agent {
       '--model',
       this.model,
       ...(this.advisor ? ['--advisor', this.advisor] : []),
+      '--effort',
+      this.effort,
       '--permission-mode',
       PERMISSION_MODE,
       // The CLI decides first, with its own engine. Only what it cannot resolve comes back
@@ -636,6 +710,8 @@ export class Agent {
       // of the messaging below.
       if (this.switching) {
         this.switching = false
+        // A retry cut short on purpose is neither a reply nor a failure: no record.
+        this.retryAt = null
         if (this.switchLabel) this.emit('system', this.switchLabel)
         this.switchLabel = ''
         this.start()
@@ -647,6 +723,7 @@ export class Agent {
       // disk, and the next message to this conversation starts a plain, unremarkable resume.
       if (this.stopping) {
         this.stopping = false
+        this.retryAt = null
         this.inflight = null
         this.endTurns()
         return
@@ -661,18 +738,20 @@ export class Agent {
         return
       }
 
-      this.emit('system', `The agent stopped (code ${code}).`)
-      // The whole message, not a tail. The cause is usually in the first line, and a
-      // result bubble folds the rest away instead of truncating it.
+      // The whole message, not a tail: the pane shows the first line and Copy error hands
+      // over everything (#chat-pane-dead). It travels in the dead status, not in the log.
       const said = this.stderr.text().trim()
-      if (said) this.emit('result', said, { error: true })
+      // The retry that was running exited again before it finished the turn.
+      this.endRetry('failure')
 
       // One automatic retry. The session id stays, so the retry resumes as normal.
       // A failure that will repeat, such as a login problem, is not worth retrying.
-      // #werk-crashmsg-early-exit: only an exit before init is early. After the agent named its
-      // session it may have run a tool or an edit, so a second run could do that twice.
-      if (this.inflight && !this.sawInit && !this.retried && !FATAL.test(said)) {
+      // #chat-crash-retry: an exit is early only when the agent wrote nothing of the turn, no
+      // session id and no part of a reply. After that it may have run a tool or an edit, so a
+      // second run could do that twice.
+      if (this.inflight && !this.sawInit && !this.replied && !this.retried && !FATAL.test(said)) {
         this.retried = true
+        this.retryAt = new Date().toISOString()
         this.emit('system', 'Retrying once.')
         this.replay()
         return
@@ -688,9 +767,23 @@ export class Agent {
       // turns is dead too: the switch and the stop above are the only exits on purpose.
       this.dead = true
       this.endTurns()
-      this.setStatus({ state: 'dead' })
+      this.setStatus({ state: 'dead', detail: said || `exit code ${code}` })
       this.inflight = null
     })
+  }
+
+  /** #chat-crash-retry-success: the retry that ran has finished the turn or exited again.
+   *  One record for each retry; a retry still running has none. A failed write costs the
+   *  record of one retry, never the conversation. */
+  private endRetry(outcome: 'reply' | 'failure') {
+    const at = this.retryAt
+    this.retryAt = null
+    if (!at) return
+    try {
+      appendRetry({ convo: this.name, at, outcome })
+    } catch (err) {
+      console.error(`werk: a crash retry of ${this.name} was not recorded: ${(err as Error).message}`)
+    }
   }
 
   /** Send the turn that was in flight when the child died. */
@@ -715,6 +808,9 @@ export class Agent {
       this.permission(String(e.request_id), e.request)
       return
     }
+
+    // Any part of the reply, or a tool result, means the agent has done work of this turn.
+    if (e.type === 'stream_event' || e.type === 'assistant' || e.type === 'user') this.replied = true
 
     if (e.type === 'system' && e.subtype === 'init') {
       this.sessionId = e.session_id
@@ -865,6 +961,8 @@ export class Agent {
       this.busy = false
       this.inflight = null
       this.retried = false
+      // The retried agent finished the turn: the retry ended in a reply.
+      this.endRetry('reply')
       this.blocks.clear()
       this.opened = []
       const seconds = Math.round((e.duration_api_ms ?? 0) / 100) / 10
@@ -981,6 +1079,7 @@ export class Agent {
   private write(text: string) {
     this.start()
     this.inflight = text
+    this.replied = false
     this.busy = true
     this.tokens = 0
     this.setStatus({ state: 'thinking', tokens: 0 })
@@ -995,7 +1094,7 @@ export class Agent {
    * dropped from context by compaction, or a session resumed after the card last changed,
    * must never leave the agent unable to name what is open.
    */
-  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID()) {
+  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID(), via?: 'button' | 'typed') {
     let payload = text
     // #werk-chat-fresh-agent-card: the last card heard belongs to one agent. With no child
     // running, this turn starts a new one, which has heard no card yet.
@@ -1007,13 +1106,18 @@ export class Agent {
       payload = `${list}\n\nOpen each image above with Read before you answer.\n\n${payload}`
     }
     if (card) {
-      payload = `${card === this.lastCard ? tag(card) : describe(card)}\n\n${payload}`
+      payload = `${card === this.lastCard ? tag(card) : describeCard(card)}\n\n${payload}`
       this.lastCard = card
     }
-    this.emit('you', text, { card, images: images.length ? images : undefined, turn })
+    this.emit('you', text, { card, images: images.length ? images : undefined, turn, ...(via ? { via } : {}) })
     this.turns.push(turn)
     if (this.busy) this.queue.push(payload)
-    else this.write(payload)
+    else {
+      // #chat-crash-retry: each new send gets its own one retry. A send that waits behind a
+      // running turn does not, because the turn in flight still owns the flag.
+      this.retried = false
+      this.write(payload)
+    }
   }
 
   /**
@@ -1112,7 +1216,7 @@ function tag(id: string): string {
 
 /** A compact description of the open card, from the map itself. #werk-chat-card-block-layout:
  *  one labelled line per fact, in a fixed order, and a fact the card lacks is left out. */
-function describe(id: string): string {
+function describeCard(id: string): string {
   if (id === HOME) return `[the map is now at ${HOME_LINE}]`
   const g = foldLog('chat pane: card line')
   const n = g.nodes.get(id)

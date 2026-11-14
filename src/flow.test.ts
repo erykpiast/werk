@@ -121,7 +121,7 @@ describe('probeCounts (#lp-overseer-psfail-metric)', () => {
 
 describe('chatWaits (#ms-outcome-interv-chat-q)', () => {
   const line = (o: object) => JSON.stringify(o)
-  const next = (t: string) => (/Next: say "([^"]+)"/.exec(t.trim().split('\n').pop() ?? '')?.[1] ?? null)
+  const next = (t: string) => [/Next: say "([^"]+)"/.exec(t.trim().split('\n').pop() ?? '')?.[1]].filter((x) => x != null)
 
   test('a next-action button waits from its message to the next message from the person', () => {
     const text = [

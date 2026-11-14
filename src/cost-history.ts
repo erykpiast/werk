@@ -8,10 +8,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { appendCorrections, appendPipeline, appendPipelineMany, readPipeline, readPipelineRaw, type BuildStepEnded, type PlanTurnEnded, type SessionCorrected } from './pipeline.ts'
+import { appendCorrections, appendPipeline, appendPipelineMany, appendTurnSettings, readPipeline, readPipelineRaw, type BuildStepEnded, type PlanTurnEnded, type SessionCorrected, type TurnSetting, type TurnSettingAdded } from './pipeline.ts'
 import { paths, projectRoot } from './project.ts'
 import {
-  activeSeconds, addTokens, classify, dollars, IDLE_SEC, nextPart, openCard, planTurn, planTurns, tokensOf,
+  activeSeconds, addTokens, classify, dollars, IDLE_SEC, inferSetting, nextPart, openCard, planTurn, planTurns, tokensOf,
   ZERO_TOKENS, type Block, type Response, type Tokens, type Turn,
 } from './cost.ts'
 
@@ -146,6 +146,8 @@ export function readSession(dir: string, session: string): Turn[] {
     }
     const m = e.message
     const turn = turns[turns.length - 1]
+    // Claude Code saves each API request beside the responses, with the effort it asked for.
+    if (turn && e.type === 'api-request' && !turn.effort) turn.effort = e.params?.output_config?.effort
     if (!turn || e.type !== 'assistant' || !m?.id) continue
     if (Array.isArray(m.content)) for (const b of m.content) if (b.type === 'tool_use') turn.toolUses.add(b.id)
     if (!owner.has(m.id)) owner.set(m.id, turns.length - 1)
@@ -195,10 +197,24 @@ export function readPlanTurns(opts: { dir?: string; convoDir?: string; now?: num
   return readFinishedTurns(opts).map(({ at, turn }) => ({ at, turn }))
 }
 
+/** Each conversation's model switch lines, in time order, from its chat log. */
+export function switchLines(convoDir = paths.convos): Map<string, { at: string; text: string }[]> {
+  const out = new Map<string, { at: string; text: string }[]>()
+  if (!existsSync(convoDir)) return out
+  for (const name of readdirSync(convoDir)) {
+    const chat = join(convoDir, name, 'chat.jsonl')
+    if (!existsSync(chat)) continue
+    const list = lines(chat).filter(e => e.from === 'system' && typeof e.text === 'string' && e.text.startsWith('Switched to '))
+    out.set(name, list.map(e => ({ at: e.at, text: e.text })))
+  }
+  return out
+}
+
 function readFinishedTurns(opts: { dir?: string; convoDir?: string; now?: number }): { at: string; turn: PlanTurnEnded; raw: Turn; home: string | null }[] {
   const dir = opts.dir ?? transcriptDir()
   const now = opts.now ?? Date.now()
   const chat = chatSessions(opts.convoDir)
+  const switches = switchLines(opts.convoDir)
   const out: { at: string; turn: PlanTurnEnded; raw: Turn; home: string | null }[] = []
   if (!existsSync(dir)) return out
   for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
@@ -206,7 +222,12 @@ function readFinishedTurns(opts: { dir?: string; convoDir?: string; now?: number
     const home = chat.get(session) ?? chat.get(session.slice(0, 8)) ?? null
     const turns = readSession(dir, session)
     const live = now - statSync(join(dir, f)).mtimeMs < IDLE_SEC * 1000
-    for (const turn of live ? turns.slice(0, -1) : turns) out.push({ at: turn.endAt, turn: planTurn(turn, home), raw: turn, home })
+    for (const turn of live ? turns.slice(0, -1) : turns) {
+      // Only a chat-pane turn has a model selector, so only it gets a setting.
+      const setting = home ? inferSetting(turn, switches.get(home) ?? []) : undefined
+      const facts = planTurn(turn, home)
+      out.push({ at: turn.endAt, turn: setting ? { ...facts, setting } : facts, raw: turn, home })
+    }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at))
 }
@@ -241,14 +262,15 @@ export function recordTurn(
   session: string,
   homeCard: string | null,
   endedAt: number,
-  opts: { dir?: string; pipeline?: string } = {},
+  opts: { dir?: string; pipeline?: string; setting?: PlanTurnEnded['setting'] } = {},
 ): PlanTurnEnded | null {
   const dir = opts.dir ?? transcriptDir()
   if (!existsSync(join(dir, `${session}.jsonl`))) return null
   const turn = readSession(dir, session).filter(t => Date.parse(t.at) <= endedAt).at(-1)
   if (!turn) return null
-  const payload = partEvent(turn, recordedParts(opts.pipeline).get(`${session}\u0000${turn.turnId}`) ?? [], homeCard)
-  if (!payload) return null
+  const part = partEvent(turn, recordedParts(opts.pipeline).get(`${session}\u0000${turn.turnId}`) ?? [], homeCard)
+  if (!part) return null
+  const payload = opts.setting ? { ...part, setting: opts.setting } : part
   appendPipeline('step.ended', payload, { path: opts.pipeline, at: turn.endAt })
   return payload
 }
@@ -396,11 +418,35 @@ export function importPlanTurns(opts: { dir?: string; convoDir?: string; pipelin
   const fresh: { at: string; turn: PlanTurnEnded }[] = []
   for (const { at, turn, raw, home } of readFinishedTurns(opts)) {
     const payload = partEvent(raw, have.get(`${turn.session}\u0000${turn.turnId}`) ?? [], home)
-    if (payload) fresh.push({ at, turn: payload })
+    if (payload) fresh.push({ at, turn: turn.setting ? { ...payload, setting: turn.setting } : payload })
   }
   appendPipelineMany(
     fresh.map(({ at, turn }) => ({ type: 'step.ended' as const, payload: { ...turn, backfilled: true }, at })),
     opts.pipeline,
   )
   return { added: fresh.length, skipped: [...have.values()].reduce((n, parts) => n + parts.length, 0) }
+}
+
+/**
+ * Give every chat turn the log already holds without a setting the setting its transcript and
+ * chat log rebuild (#chat-model-turn-record). The turn event stays as it was; a read merges the
+ * setting in. A turn that already has one, recorded or rebuilt, is left alone.
+ */
+export function importTurnSettings(opts: { dir?: string; convoDir?: string; pipeline?: string; now?: number } = {}): { added: number; lost: number } {
+  const done = new Set<string>()
+  for (const { turn } of planTurns(readPipeline(opts.pipeline))) if (turn.setting) done.add(`${turn.session}\u0000${turn.turnId}`)
+  const rebuilt = new Map<string, TurnSetting>()
+  for (const { turn } of readFinishedTurns(opts)) if (turn.setting) rebuilt.set(`${turn.session}\u0000${turn.turnId}`, turn.setting)
+  const fresh: TurnSettingAdded[] = []
+  let lost = 0
+  for (const { turn } of planTurns(readPipeline(opts.pipeline))) {
+    const key = `${turn.session}\u0000${turn.turnId}`
+    if (!turn.card || done.has(key)) continue
+    done.add(key)
+    const setting = rebuilt.get(key)
+    if (setting) fresh.push({ session: turn.session, turnId: turn.turnId, setting })
+    else lost++
+  }
+  appendTurnSettings(fresh, opts.pipeline)
+  return { added: fresh.length, lost }
 }

@@ -102,6 +102,9 @@ export type PlanTurnEnded = {
   unpriced: number
   /** The date the price table behind costUsd is valid from. */
   prices: string
+  /** The model, advisor and effort the turn ran on (#chat-model-turn-record). Unset on a
+   *  terminal turn, and on a chat turn the transcript gives no model for. */
+  setting?: TurnSetting
   /** Written later from a transcript, not when the turn ended. */
   backfilled?: boolean
   result: string
@@ -116,6 +119,16 @@ export type PlanStarted = { stage: 'plan'; step: 'plan'; subtree: string; scope:
 /** The end of one plan. `file` is the directory with the copy of what it wrote, relative to
  *  the project (#ms-store-plancopy). A plan that stopped before its writers has none. */
 export type PlanEnded = { stage: 'plan'; step: 'plan'; subtree: string; plan: number; ms: number; result: string; file?: string }
+
+/**
+ * What a chat turn ran on. A live turn records it as it was. A backfilled turn rebuilds it:
+ * the model and effort from the transcript, which records both, and the advisor from the
+ * conversation's switch lines, which is a guess and says so. A null effort is unknown.
+ */
+export type TurnSetting = { model: string; advisor: string | null; effort: string | null; advisorInferred?: boolean }
+
+/** A setting rebuilt for a plan turn the log already holds without one. A read merges it in. */
+export type TurnSettingAdded = { session: string; turnId: string; setting: TurnSetting }
 
 export type PipelineEventMap = {
   'step.started': (StepRef & { cap?: number }) | PlanStarted
@@ -135,7 +148,9 @@ export type SessionCorrected = {
   responses: number
   subagents: number
 }
-export type CorrectionEvent = { seq: number; at: string; actor: 'you' | 'agent'; type: 'step.corrected'; payload: SessionCorrected }
+export type CorrectionEvent =
+  | { seq: number; at: string; actor: 'you' | 'agent'; type: 'step.corrected'; payload: SessionCorrected }
+  | { seq: number; at: string; actor: 'you' | 'agent'; type: 'turn.setting'; payload: TurnSettingAdded }
 
 export type PipelineEvent<T extends PipelineEventType = PipelineEventType> = {
   seq: number
@@ -167,13 +182,24 @@ export function readPipelineRaw(path = paths.pipeline): (PipelineEvent | Correct
 export function readPipeline(path = paths.pipeline): PipelineEvent[] {
   const raw = readPipelineRaw(path)
   const fix = new Map<string, SessionCorrected>()
-  for (const e of raw) if (e.type === 'step.corrected') fix.set(e.payload.file, e.payload)
+  const settings = new Map<string, TurnSetting>()
+  for (const e of raw) {
+    if (e.type === 'step.corrected') fix.set(e.payload.file, e.payload)
+    if (e.type === 'turn.setting') settings.set(`${e.payload.session}\u0000${e.payload.turnId}`, e.payload.setting)
+  }
   const out: PipelineEvent[] = []
   for (const e of raw) {
-    if (e.type === 'step.corrected') continue
+    if (e.type === 'step.corrected' || e.type === 'turn.setting') continue
     const p = e.payload as BuildStepEnded
     const c = e.type === 'step.ended' && p.step === 'session' && p.file ? fix.get(p.file) : undefined
-    out.push(c ? { ...e, payload: { ...p, costUsd: c.costUsd, tokens: c.tokens, responses: c.responses, subagents: c.subagents } } : (e as PipelineEvent))
+    if (c) {
+      out.push({ ...e, payload: { ...p, costUsd: c.costUsd, tokens: c.tokens, responses: c.responses, subagents: c.subagents } })
+      continue
+    }
+    const t = e.payload as PlanTurnEnded
+    // A setting the turn recorded itself wins over one rebuilt later.
+    const s = e.type === 'step.ended' && t.step === 'turn' && !t.setting ? settings.get(`${t.session}\u0000${t.turnId}`) : undefined
+    out.push(s ? { ...e, payload: { ...t, setting: s } } : (e as PipelineEvent))
   }
   return out
 }
@@ -210,6 +236,16 @@ export function appendPipelineMany(
     .join('')
   appendFileSync(path, text)
   return events.length
+}
+
+/** Append rebuilt turn settings with one read of the last seq and one write. */
+export function appendTurnSettings(list: TurnSettingAdded[], path = paths.pipeline): number {
+  if (list.length === 0) return 0
+  mkdirSync(dirname(path), { recursive: true })
+  let seq = lastSeq(path)
+  const at = new Date().toISOString()
+  appendFileSync(path, list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'turn.setting', payload }) + '\n').join(''))
+  return list.length
 }
 
 /** Append corrections with one read of the last seq and one write. */

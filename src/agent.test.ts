@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Agent, type ChatMessage, StderrLog } from './agent.ts'
+import { readRetries } from './crash-retries.ts'
 import { Asks, readAlways } from './permission.ts'
 import { fakeEnv, flag, launches, scratchDir, sleep, stdinOf, waitFor } from './test/harness.ts'
 
@@ -66,7 +67,8 @@ describe('agent.ts', () => {
     await sleep(300)
     expect(launches(t.log)).toHaveLength(1)
     expect(t.system()).not.toContain('Retrying once.')
-    expect(t.said.some((m) => m.from === 'result' && m.error && m.text.includes('not logged in'))).toBe(true)
+    // The whole error rides on the dead status, for the pane's Copy error button (#chat-pane-dead).
+    expect(t.agent.status).toEqual({ state: 'dead', detail: 'Error: not logged in. Run claude auth login' })
   })
 
   test('4. "No conversation found" clears the stored session and starts fresh', async () => {
@@ -100,11 +102,13 @@ describe('agent.ts', () => {
     await waitFor(t.done, 'the first turn')
     t.agent.setModel('claude-opus-5-5', null)
     await waitFor(() => launches(t.log).length === 2, 'the restart')
-    await waitFor(() => t.system().includes('Switched to claude-opus-5-5.'), 'the switch message')
+    await waitFor(() => t.system().includes('Switched to claude-opus-5-5, effort medium.'), 'the switch message')
     expect(t.system().some((s) => s.startsWith('The agent stopped'))).toBe(false)
     const second = launches(t.log)[1]
     expect(flag(second, '--model')).toBe('claude-opus-5-5')
     expect(second).not.toContain('--advisor')
+    expect(flag(second, '--effort')).toBe('medium')
+    expect(flag(launches(t.log)[0], '--effort')).toBe('high')
     expect(flag(second, '--resume')).toBe('sess-switch')
   })
 
@@ -141,7 +145,7 @@ describe('agent.ts', () => {
     await waitFor(t.done, 'the turn')
     const again = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
     live.push(again)
-    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-5[1m]', advisor: null })
+    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-5[1m]', advisor: null, effort: 'medium' })
     expect(again.context()).toEqual(t.agent.context())
     expect(again.context().used).toBeGreaterThan(0)
   })
@@ -226,7 +230,97 @@ describe('turns', () => {
     t.agent.send('two', undefined, [], 'turn-b')
     await waitFor(() => t.agent.dead, 'the child to die')
     expect(ends(t.said)).toEqual(['turn-a', 'turn-b'])
-    expect(t.said.find((m) => m.text.startsWith('The agent stopped'))?.turn).toBe('turn-a')
+    expect(t.said.find((m) => m.text.startsWith('Your message was not delivered'))?.turn).toBe('turn-a')
+  })
+})
+
+// #chat-crash-retry: an early exit gets one retry, a late exit none, and each send its own one.
+// #chat-crash-retry-success: each retry that finishes leaves one record.
+describe('crash retry', () => {
+  const GAVE_UP = 'Your message was not delivered. Send it again.'
+  const gaveUp = (t: ReturnType<typeof setup>) => t.system().filter((s) => s === GAVE_UP).length
+  const retries = (t: ReturnType<typeof setup>) => t.system().filter((s) => s === 'Retrying once.').length
+  /** The records this test added: an earlier test of this file may have written some. */
+  const recordsFrom = (before: number) => readRetries().slice(before)
+
+  test('an early crash is retried once with the same message, and a second crash ends the turn', async () => {
+    const t = setup({ FAKE_CLAUDE_MODE: 'crash', FAKE_CLAUDE_STDERR: 'segfault' })
+    t.agent.send('the message')
+    await waitFor(() => gaveUp(t) === 1, 'the give-up message')
+    await sleep(300)
+    expect(retries(t)).toBe(1)
+    expect(launches(t.log)).toHaveLength(2)
+    expect(stdinOf(t.log).map((m) => m.message.content[0].text)).toEqual(['the message', 'the message'])
+  })
+
+  test('a login error is not retried', async () => {
+    const before = readRetries().length
+    const t = setup({ FAKE_CLAUDE_MODE: 'crash', FAKE_CLAUDE_STDERR: 'Invalid API key' })
+    t.agent.send('hi')
+    await waitFor(() => gaveUp(t) === 1, 'the give-up message')
+    await sleep(300)
+    expect(retries(t)).toBe(0)
+    expect(launches(t.log)).toHaveLength(1)
+    expect(recordsFrom(before)).toEqual([])
+  })
+
+  test('a late exit, after the agent named its session, is not run again', async () => {
+    const before = readRetries().length
+    const t = setup({ FAKE_CLAUDE_MODE: 'late', FAKE_CLAUDE_STDERR: 'the agent fell over' })
+    t.agent.send('edit a card')
+    await waitFor(() => gaveUp(t) === 1, 'the give-up message')
+    await sleep(300)
+    expect(retries(t)).toBe(0)
+    expect(launches(t.log)).toHaveLength(1)
+    expect(stdinOf(t.log)).toHaveLength(1)
+    expect([t.agent.dead, t.agent.status.state]).toEqual([true, 'dead'])
+    expect(recordsFrom(before)).toEqual([])
+  })
+
+  test('each new send gets its own retry', async () => {
+    const t = setup({ FAKE_CLAUDE_MODE: 'crash', FAKE_CLAUDE_STDERR: 'segfault' })
+    t.agent.send('first')
+    await waitFor(() => gaveUp(t) === 1, 'the first give-up message')
+    t.agent.send('second')
+    await waitFor(() => gaveUp(t) === 2, 'the second give-up message')
+    await sleep(300)
+    // Two sends, two launches each. Before the flag reset, the second send got none.
+    expect(retries(t)).toBe(2)
+    expect(launches(t.log)).toHaveLength(4)
+    expect(stdinOf(t.log).map((m) => m.message.content[0].text)).toEqual(['first', 'first', 'second', 'second'])
+  })
+
+  test('a retry that finishes the turn is recorded as a reply', async () => {
+    const before = readRetries().length
+    const t = setup({ FAKE_CLAUDE_MODE: 'flaky', FAKE_CLAUDE_STDERR: 'transient' })
+    const started = Date.now()
+    t.agent.send('try me')
+    await waitFor(t.done, 'the retried turn to finish')
+    expect(t.said.some((m) => m.from === 'agent' && m.text === 'echo try me')).toBe(true)
+    const [record, ...rest] = recordsFrom(before)
+    expect(rest).toEqual([])
+    expect(record).toMatchObject({ convo: 't', outcome: 'reply' })
+    expect(Date.parse(record.at)).toBeGreaterThanOrEqual(started - 1000)
+    expect(t.agent.dead).toBe(false)
+  })
+
+  test('a retry that exits again is recorded as a failure', async () => {
+    const before = readRetries().length
+    const t = setup({ FAKE_CLAUDE_MODE: 'crash', FAKE_CLAUDE_STDERR: 'segfault' })
+    t.agent.send('again')
+    await waitFor(() => gaveUp(t) === 1, 'the give-up message')
+    expect(recordsFrom(before).map((r) => r.outcome)).toEqual(['failure'])
+  })
+
+  test('a retry that still runs has no record', async () => {
+    const before = readRetries().length
+    const t = setup({ FAKE_CLAUDE_MODE: 'flaky', FAKE_CLAUDE_AFTER: 'hang' })
+    t.agent.send('slow')
+    await waitFor(() => retries(t) === 1, 'the retry to start')
+    await waitFor(() => existsSync(join(t.dir, 'session')), 'the retried agent to name its session')
+    t.agent.stop()
+    await sleep(300)
+    expect(recordsFrom(before)).toEqual([])
   })
 })
 

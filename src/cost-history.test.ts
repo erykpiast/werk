@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chatSessions, importMissingSessions, importPipelineCosts, importPlanTurns, readSession, recordTurn, sessionTree } from './cost-history.ts'
-import { foldPlanCost } from './cost.ts'
+import { chatSessions, importMissingSessions, importPipelineCosts, importPlanTurns, importTurnSettings, readSession, recordTurn, sessionTree } from './cost-history.ts'
+import { foldModelUsage, foldPlanCost } from './cost.ts'
 import { readPipeline } from './pipeline.ts'
 import type { Event } from './types.ts'
 
@@ -365,5 +365,71 @@ describe('a pipeline session with no event is imported from its transcript (#ms-
     const live = temp('ghi')
     write(live, 'b3', binder)
     expect(importMissingSessions({ ...opts, now: Date.now() }).added).toBe(0)
+  })
+})
+
+describe('chat usage per model setting (#ms-cost-model)', () => {
+  const sonnet = { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' }
+  const opus = { model: 'claude-opus-5-5[1m]', advisor: null, effort: 'medium' }
+
+  test('each turn is counted under the setting its event records, and an old turn is unknown', () => {
+    session('s1', [
+      prompt('one', 0, { uuid: 'p1' }), line('r1', 1, [], 1_000_000),
+      prompt('two', 5, { uuid: 'p2' }), line('r2', 6, [], 1_000_000),
+      prompt('three', 10, { uuid: 'p3' }), line('r3', 11, [], 1_000_000),
+    ])
+    recordTurn('s1', 'a', Date.parse(T(2)), { dir, pipeline, setting: sonnet })
+    recordTurn('s1', 'a', Date.parse(T(7)), { dir, pipeline, setting: opus })
+    recordTurn('s1', 'a', Date.parse(T(12)), { dir, pipeline })
+    const usage = foldModelUsage(readPipeline(pipeline))
+    expect(usage.map((u) => [u.setting, u.turns]).sort()).toEqual([
+      ['claude-opus-5-5 @ medium', 1],
+      ['claude-sonnet-5-5 + claude-opus-5-5 advisor @ high', 1],
+      ['unknown', 1],
+    ])
+    expect(usage.reduce((n, u) => n + u.turnShare, 0)).toBeCloseTo(1)
+    expect(usage.reduce((n, u) => n + u.dollarShare, 0)).toBeCloseTo(1)
+  })
+})
+
+describe('a backfilled chat turn rebuilds its model setting (#chat-model-turn-record)', () => {
+  const request = (min: number, model: string, effort: string) => ({ type: 'api-request', timestamp: T(min), params: { model, output_config: { effort } } })
+  const convo = (name: string, sessionId: string, chat: object[]) => {
+    mkdirSync(join(convoDir, name))
+    writeFileSync(join(convoDir, name, 'session'), sessionId + '\n')
+    writeFileSync(join(convoDir, name, 'chat.jsonl'), chat.map(e => JSON.stringify(e)).join('\n') + '\n')
+  }
+
+  test('the model and effort come from the transcript, and the advisor from the last switch line', () => {
+    session('s1', [
+      prompt('one', 0, { uuid: 'p1' }), request(0, 'claude-sonnet-5-5', 'medium'), line('r1', 1),
+      prompt('two', 5, { uuid: 'p2' }), request(5, 'claude-opus-5-5', 'medium'), line('r2', 6, [], 1_000_000, 'claude-opus-5-5'),
+      prompt('three', 10, { uuid: 'p3' }), line('r3', 11),
+    ])
+    convo('card-a', 's1', [
+      { at: T(3), from: 'system', text: 'Switched to claude-opus-5-5[1m].' },
+      { at: T(8), from: 'system', text: 'Switched to claude-sonnet-5-5[1m].' },
+    ])
+    importAll()
+    const settings = foldModelUsage(readPipeline(pipeline)).map(u => u.setting).sort()
+    expect(settings).toEqual([
+      'claude-opus-5-5 @ medium',
+      'claude-sonnet-5-5 + claude-opus-5-5 advisor @ medium',
+      'claude-sonnet-5-5 @ unknown effort',
+    ])
+  })
+
+  test('a turn the log already holds gets its setting once, and a recorded one is kept', () => {
+    session('s1', [
+      prompt('one', 0, { uuid: 'p1' }), request(0, 'claude-sonnet-5-5', 'medium'), line('r1', 1),
+      prompt('two', 5, { uuid: 'p2' }), line('r2', 6),
+    ])
+    convo('card-a', 's1', [])
+    recordTurn('s1', 'card-a', Date.parse(T(2)), { dir, pipeline })
+    recordTurn('s1', 'card-a', Date.parse(T(7)), { dir, pipeline, setting: { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' } })
+    expect(importTurnSettings({ dir, convoDir, pipeline, now: LATER })).toEqual({ added: 1, lost: 0 })
+    expect(importTurnSettings({ dir, convoDir, pipeline, now: LATER })).toEqual({ added: 0, lost: 0 })
+    const settings = foldModelUsage(readPipeline(pipeline)).map(u => u.setting).sort()
+    expect(settings).toEqual(['claude-sonnet-5-5 + claude-opus-5-5 advisor @ high', 'claude-sonnet-5-5 + claude-opus-5-5 advisor @ medium'])
   })
 })

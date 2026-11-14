@@ -217,7 +217,7 @@ export type ChatWait = {
 export function chatWaits(
   chats: { convo: string; text: string }[],
   asks: string,
-  nextPhrase: (text: string) => string | null,
+  offersOf: (text: string) => string[],
   pending: { tool: string; at: string; convo: string }[] = [],
 ): ChatWait[] {
   const out: ChatWait[] = []
@@ -234,8 +234,11 @@ export function chatWaits(
         yours.push({ at, card })
         if (open) open.end = at
         open = undefined
-      } else if (m.from === 'agent' && nextPhrase(String(m.text ?? ''))) {
-        if (!open) out.push((open = { convo, card, kind: 'button', start: at }))
+      } else if (m.from === 'agent' && offersOf(String(m.text ?? '')).length) {
+        if (!open) {
+          open = { convo, card, kind: 'button', start: at }
+          out.push(open)
+        }
       }
     }
     cards.set(convo, yours)
