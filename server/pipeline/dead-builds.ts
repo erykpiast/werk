@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { BoardState } from "../board/fold";
 import { processAlive } from "../board/running";
 import { openBoard } from "../board/store";
-import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
+import { freePassLimit, standing, ticketPasses } from "./cap-counter";
 import { branchOf, releaseBranch } from "./worktree";
 
 export type DeadBuild = { build: string; ticket: string; cap: number; passes: number };
@@ -97,7 +97,7 @@ async function recoverOnce(
     const reason = archived
       ? "the build process died, and its ticket is archived"
       : where.stop === "free-pass ceiling"
-        ? `the build process died; free-pass ceiling: ${FREE_PASS_LIMIT} red passes in a row blamed nothing in the code`
+        ? `the build process died; free-pass ceiling: ${freePassLimit()} red passes in a row blamed nothing in the code`
         : where.stop !== undefined
           ? `the build process died; ${where.stop}`
           : "the build process died";

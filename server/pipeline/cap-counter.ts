@@ -6,6 +6,12 @@ import { type Fingerprint, fingerprintKey } from "./fingerprint";
 /** Red passes that cost nothing end one build at this many in a row. */
 export const FREE_PASS_LIMIT = 6;
 
+/** The ceiling in force: a whole number above 0 in the environment replaces the default, so a test can reach it cheaply. */
+export function freePassLimit(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.WERK_FREE_PASS_LIMIT);
+  return Number.isInteger(n) && n > 0 ? n : FREE_PASS_LIMIT;
+}
+
 /** One recorded pass of a ticket, in the order recorded. */
 export type PassRecord = {
   build: string;
@@ -73,7 +79,7 @@ export function standing(
   const repeat = repeats === 1;
   if (repeats >= 2) return { stop: "no progress", repeat };
   if (countedPasses(records.slice(resetAfter)).length >= cap) return { stop: "retry cap", repeat };
-  if (freeInARow(records, build) >= FREE_PASS_LIMIT) return { stop: "free-pass ceiling", repeat };
+  if (freeInARow(records, build) >= freePassLimit()) return { stop: "free-pass ceiling", repeat };
   return { stop: undefined, repeat };
 }
 

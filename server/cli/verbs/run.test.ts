@@ -93,6 +93,7 @@ afterEach(() => {
   delete process.env.WERK_AGENT_SCRIPT;
   delete process.env.WERK_GIT_PAUSE_MS;
   delete process.env.WERK_BUILD_PARALLEL;
+  delete process.env.WERK_FREE_PASS_LIMIT;
   rmSync(work, { recursive: true, force: true });
 });
 
@@ -351,6 +352,8 @@ describe("the budget, the watchdog and the main line", () => {
       'test:\n\t@echo "fork: Resource temporarily unavailable"; exit 1\n',
     );
     git(target, "commit", "--quiet", "-am", "resource failure");
+    // Two free passes reach the ceiling, so three builds stay well inside the run's time limit under load.
+    process.env.WERK_FREE_PASS_LIMIT = "2";
     await setUp([{ n: 1, text: ticketText() }]);
     writeFileSync(
       script,

@@ -16,7 +16,7 @@ import { baseResult } from "./baseline";
 import { compareToBase, notComparable } from "./baseline-compare";
 import { type BriefCard, buildBrief, type DecidedCard, failureText, ticketChecks } from "./brief";
 import { budgetLines, budgetSettings, standingOfCost, ticketTotals } from "./budget-line";
-import { FREE_PASS_LIMIT, standing, ticketPasses } from "./cap-counter";
+import { freePassLimit, standing, ticketPasses } from "./cap-counter";
 import { recordCheck, runCheck } from "./check-run";
 import { CAUSE_BASELINE, CAUSE_INFRA } from "./check-verdict";
 import { classify, type FailureFacts, redElsewhere } from "./failure-class";
@@ -93,7 +93,7 @@ function stopReason(
     return `${facts.judge ? "the grader or the review still fails" : "the checks are still red"} (${red}); the retry cap (${cap}) is reached`;
   }
   if (stop === "free-pass ceiling") {
-    return `free-pass ceiling: ${FREE_PASS_LIMIT} red passes in a row blamed nothing in the code; the last was ${failureClass} (${red})`;
+    return `free-pass ceiling: ${freePassLimit()} red passes in a row blamed nothing in the code; the last was ${failureClass} (${red})`;
   }
   return `no progress: pass ${passes} repeats the code and the failure of two earlier passes (${red})`;
 }

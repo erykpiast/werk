@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   countedPasses,
+  FREE_PASS_LIMIT,
   freeInARow,
+  freePassLimit,
   lastFailure,
   type PassRecord,
   repeatsOf,
@@ -115,5 +117,14 @@ describe("a pass that an archive stopped", () => {
     expect(countedPasses([earlier, stopped])).toHaveLength(1);
     expect(lastFailure([earlier, stopped])).toBe(earlier);
     expect(lastFailure([stopped])).toBeUndefined();
+  });
+});
+
+describe("freePassLimit", () => {
+  test("a whole number above 0 in the environment replaces the default, and anything else keeps it", () => {
+    expect(freePassLimit({ WERK_FREE_PASS_LIMIT: "2" })).toBe(2);
+    for (const bad of [undefined, "", "0", "-1", "1.5", "x"]) {
+      expect(freePassLimit({ WERK_FREE_PASS_LIMIT: bad })).toBe(FREE_PASS_LIMIT);
+    }
   });
 });
