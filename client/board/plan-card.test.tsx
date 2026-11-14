@@ -27,7 +27,7 @@ const state = (plan: Partial<SubtreeState["plan"]>, unfinished = 2): SubtreeStat
   restart: { builds: [], tickets: [], done: 0 },
 });
 
-async function draw(s: SubtreeState, send?: () => Promise<{ ok: true }>) {
+async function draw(s: SubtreeState, send?: (path: string) => Promise<{ ok: true }>) {
   await act(async () =>
     root.render(
       <ul>
@@ -70,4 +70,30 @@ test("Resume and Restart… sit on the card while tickets are unfinished and a s
   expect(host.querySelector('[data-action="restart"]')).not.toBeNull();
   await draw(state({}, 0), async () => ({ ok: true }));
   expect(host.querySelector('[data-action="resume"]')).toBeNull();
+});
+
+test("a creating, building or final-check card holds a stop control, and a done or stopped card holds none", async () => {
+  for (const plan of ["creating", "building", "final check"] as const) {
+    await draw(state({ state: plan }), async () => ({ ok: true }));
+    expect(host.querySelector('[data-action="stop"]')).not.toBeNull();
+  }
+  for (const plan of ["done", "stopped"] as const) {
+    await draw(state({ state: plan }), async () => ({ ok: true }));
+    expect(host.querySelector('[data-action="stop"]')).toBeNull();
+  }
+});
+
+test("a press on stop asks first and sends the stop path only after the confirmation", async () => {
+  const sent: string[] = [];
+  await draw(state({ state: "building" }), async (path: string) => {
+    sent.push(path);
+    return { ok: true };
+  });
+  const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
+  await click(host.querySelector('[data-action="stop"]'));
+  expect(sent).toEqual([]);
+  const confirm = document.querySelector('[data-part="stop-confirm"]');
+  expect(confirm?.textContent).toContain("Stop app/sub?");
+  await click(confirm?.querySelector('[data-answer="stop"]') ?? null);
+  expect(sent).toEqual(["/api/subtree-stop/app%2Fsub"]);
 });

@@ -543,6 +543,29 @@ describe("plan", () => {
       expect(project.run(["plan", "app"]).code).toBe(0);
       expect((await events()).some((e) => e.type === "run_started")).toBe(false);
     });
+
+    test("a stop signal during the plan ends the plan stopped by a person and starts no run", async () => {
+      withTarget();
+      play(writer(SPEC, [], [{ sleep: 60000 }]));
+      const proc = Bun.spawn(
+        [process.execPath, join(import.meta.dirname, "..", "main.ts"), "plan", "app", "--run"],
+        { cwd: project.dir, stdout: "pipe", stderr: "pipe" },
+      );
+      for (let i = 0; i < 300; i += 1) {
+        if ((await events()).some((e) => e.type === "plan_stepped")) break;
+        await Bun.sleep(50);
+      }
+      // The spec writer sleeps, so the plan is still running when the signal comes.
+      await Bun.sleep(300);
+      proc.kill("SIGTERM");
+      expect(await proc.exited).toBe(2);
+      const { plans, runs } = (await openBoard(dir())).read().board;
+      expect(plans?.["plan-app"]).toMatchObject({
+        ended: "stopped",
+        reason: "stopped by a person",
+      });
+      expect(runs ?? {}).toEqual({});
+    });
   });
 
   test("the help lists the plan verb with its flags", () => {

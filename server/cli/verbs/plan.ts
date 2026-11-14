@@ -5,6 +5,7 @@ import { parseBudget } from "../../pipeline/run-budget";
 import { driveRun } from "../../pipeline/run-drive";
 import { runGuard } from "../../pipeline/run-guard";
 import { parallelSetting, startRun } from "../../pipeline/run-loop";
+import { STOPPED_BY_PERSON } from "../../pipeline/run-stop";
 import { takeStamp } from "../../pipeline/stamp";
 import { planRun, runSpecStage, Stop } from "../../plan/spec-stage";
 import { runTicketStage } from "../../plan/ticket-stage";
@@ -70,6 +71,16 @@ register({
     const step = (name: string) => store.write([{ type: "plan_stepped", plan, step: name }]);
     const end = (how: string, reason: string) =>
       store.write([{ type: "plan_ended", plan, how, reason }]);
+    // A stop signal while the plan still runs ends the plan stopped and the process with it.
+    const onStop = () => {
+      try {
+        end("stopped", STOPPED_BY_PERSON);
+      } catch {
+        // The plan already ended; the run's own signal handler takes over from here.
+      }
+      process.exit(2);
+    };
+    process.on("SIGTERM", onStop);
     try {
       step("spec writer");
       const spec = await runSpecStage({
@@ -98,6 +109,7 @@ register({
         return 1;
       }
       end("ok", "the tickets are placed and every check passed");
+      process.off("SIGTERM", onStop);
       if (!withRun || board.target === undefined) return 0;
       const handle = startRun({
         subtree,
@@ -117,6 +129,8 @@ register({
       end("stopped", error.message);
       io.err(error.message);
       return 2;
+    } finally {
+      process.off("SIGTERM", onStop);
     }
   },
 });

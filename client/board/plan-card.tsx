@@ -1,11 +1,89 @@
 // The plan card of a subtree: a lasting card above the board columns, coloured by its state. It names the
 // subtree as a link to its map card, pulses with the current step while creating, shows the ticket count
 // otherwise, and carries the run controls. At most four lines high. See #ui-board-plan.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlanCardState } from "../../server/board/plan-card";
 import type { SubtreeState } from "../../server/board/subtree-run";
 import { pathOf } from "../place";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { type Send, SubtreeRunControls } from "./subtree-run";
+
+export const stopPath = (subtree: string) => `/api/subtree-stop/${encodeURIComponent(subtree)}`;
+
+/** The states whose process still works, so the stop control is shown. */
+const STOPPABLE: PlanCardState[] = ["creating", "building", "final check"];
+
+/** The stop control of a plan card: a press asks for a confirmation, then ends the plan and run process. */
+function StopControl({ subtree, send }: { subtree: string; send: Send }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  async function stop() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await send(stopPath(subtree));
+      if (result.ok) setConfirming(false);
+      else setError(result.error);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        data-action="stop"
+        className="h-auto shrink-0 px-1.5 py-0 text-xs"
+        onClick={() => setConfirming(true)}
+      >
+        Stop…
+      </Button>
+      <Dialog open={confirming} onOpenChange={setConfirming} modal={false}>
+        <DialogContent inline data-part="stop-confirm" className="basis-full text-sm">
+          <DialogHeader>
+            <DialogTitle>Stop {subtree}?</DialogTitle>
+            <DialogDescription>
+              It ends the whole plan and run process of this subtree. The tickets stay on the board.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col items-stretch">
+            <Button type="button" size="sm" data-answer="stop" disabled={busy} onClick={stop}>
+              Stop
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-answer="keep"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              Keep running
+            </Button>
+          </DialogFooter>
+          {error === undefined ? null : (
+            <span data-part="error" role="alert" className="text-mark-removal">
+              {error}
+            </span>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 /** One border and one text colour role for each state. */
 const LOOK: Record<PlanCardState, { border: string; text: string }> = {
@@ -75,6 +153,9 @@ export function PlanCard({
           ) : null}
           {plan.state}
         </span>
+        {send && STOPPABLE.includes(plan.state) ? (
+          <StopControl subtree={state.subtree} send={send} />
+        ) : null}
       </span>
       <span
         data-part="plan-detail"
