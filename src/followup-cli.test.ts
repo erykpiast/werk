@@ -13,7 +13,7 @@ function scratch() {
   const board = join(dir, '.werk', 'board.jsonl')
   appendBoard('ticket.planned', { id: 'app/01', run: 'app', file: '01.md', title: 'Login by magic link', blockedBy: [] }, { path: board })
   appendBoard('ticket.planned', { id: 'app/02', run: 'app', file: '02.md', title: 'Add an item', blockedBy: [] }, { path: board })
-  appendBoard('ticket.moved', { id: 'app/01', to: 'done' }, { path: board })
+  for (const to of ['building', 'merging', 'done'] as const) appendBoard('ticket.moved', { id: 'app/01', to }, { path: board })
   appendBoard('ticket.moved', { id: 'app/02', to: 'building' }, { path: board })
   const run = (id: string, flags: Record<string, string | true>) => followupCommand([id], flags, 'agent', { board })
   const records = () => readBoard(board).filter((e) => e.type === 'ticket.followup').map((e) => e.payload)

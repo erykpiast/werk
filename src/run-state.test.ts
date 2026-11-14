@@ -90,9 +90,10 @@ describe('mergedSteps (#st-heldout-merged-only)', () => {
       planned('r1/02', 2),
       planned('r1/03', 3),
       planned('r1/04', 4),
-      ev('ticket.moved', { id: 'r1/01', to: 'done' }, 5),
+      ...(['building', 'merging', 'done'] as const).map((to) => ev('ticket.moved', { id: 'r1/01', to }, 5)),
       ev('ticket.moved', { id: 'r1/02', to: 'building' }, 6),
-      ev('ticket.moved', { id: 'r1/03', to: 'done' }, 7),
+      // A done ticket is never archived (#pipe-ticket-moves), so the archived one left in building.
+      ev('ticket.moved', { id: 'r1/03', to: 'building' }, 7),
       ev('ticket.archived', { id: 'r1/03' }, 8),
     ])
     const step = (ticket: string, n: number) => ({ id: `${ticket.split('/')[1]}.${n}`, ticket, text: 'Given x' })
@@ -151,9 +152,11 @@ describe('passesLeft (#st-build-run-cap, #st-build-conflict)', () => {
     expect(passesLeft(fold(pass(1), ['ticket.merge', { green: false, cmd: 'make test', code: 2 }]), 2)).toBe(1)
   })
 
-  test('a pass that died counts against the cap, though it wrote no pass of its own (#st-build-died)', () => {
+  test('a pass that died is a free pass: it does not count against the cap (#build-died)', () => {
     const died: [string, Record<string, unknown>] = ['ticket.build.ended', { loopRun: 'a', result: 'died' }]
-    expect(passesLeft(fold(['ticket.pass', { loopRun: 'a', pass: 1, green: false }], died), 5)).toBe(3)
+    const t = fold(['ticket.pass', { loopRun: 'a', pass: 1, green: false }], died)
+    expect(t).toMatchObject({ passes: 2, freePasses: 1 })
+    expect(passesLeft(t, 5)).toBe(4)
   })
 })
 
@@ -189,7 +192,7 @@ describe('nextToBuild (#st-build-parallel)', () => {
   })
 
   test('a ticket in merging holds its modules too', () => {
-    const tickets = board([ev('ticket.moved', { id: 'r1/01', to: 'merging' }, 9)])
+    const tickets = board([ev('ticket.moved', { id: 'r1/01', to: 'building' }, 9), ev('ticket.moved', { id: 'r1/01', to: 'merging' }, 10)])
     expect(nextToBuild(tickets, none, touches)?.id).toBe('r1/03')
   })
 
@@ -225,7 +228,11 @@ describe('openFollowUp (#st-followup-one-open)', () => {
   })
 
   test('a done or archived follow-up, or one of another ticket, is not open', () => {
-    const done = [planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2), ev('ticket.moved', { id: 'r1/02', to: 'done' }, 3)]
+    const done = [
+      planned('r1/01', 1),
+      followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2),
+      ...(['building', 'merging', 'done'] as const).map((to) => ev('ticket.moved', { id: 'r1/02', to }, 3)),
+    ]
     expect(openFollowUp(tickets(done), 'r1/01', 'steps')).toBeUndefined()
     const archived = [planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2), ev('ticket.archived', { id: 'r1/02' }, 3)]
     expect(openFollowUp(tickets(archived), 'r1/01', 'steps')).toBeUndefined()

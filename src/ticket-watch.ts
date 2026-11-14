@@ -74,6 +74,21 @@ export function printChanges(was: CardPrint, now: CardPrint): string[] {
 
 const isOpen = (t: Ticket) => !t.archived && (t.column === 'ready' || t.column === 'blocked')
 
+/**
+ * The built cards (#plan-scope-built): each card that a ticket in the done column cites at the
+ * card's current version. A card that changed after that ticket's plan recorded it is not built.
+ */
+export function builtCards(g: Graph, board: Pick<Board, 'tickets'>): Set<string> {
+  const out = new Set<string>()
+  for (const t of board.tickets.values()) {
+    if (t.archived || t.column !== 'done' || !t.cites) continue
+    for (const [id, was] of Object.entries(t.cites)) {
+      if (!out.has(id) && printChanges(was, cardPrint(g, id)).length === 0) out.add(id)
+    }
+  }
+  return out
+}
+
 export type WatchEvent =
   | { type: 'ticket.moved'; payload: BoardEventMap['ticket.moved'] }
   | { type: 'run.cited'; payload: BoardEventMap['run.cited'] }
@@ -119,11 +134,13 @@ export function ticketWatch(g: Graph, board: Board): WatchEvent[] {
     list.push(t)
     byRun.set(t.run, list)
   }
+  // #plan-scope-built: no ticket must cite a built card.
+  const built = byRun.size ? builtCards(g, board) : new Set<string>()
   for (const [run, tickets] of byRun) {
     if (!tickets.some(isOpen) || !g.nodes.has(run)) continue
     const cited = new Set(tickets.flatMap((t) => Object.keys(t.cites!)))
-    const missing = planScope(g, run)
-      .cards.filter((n) => (n.status ?? 'decided') === 'decided' && !cited.has(n.id))
+    const missing = planScope(g, run, built)
+      .cite.filter((n) => (n.status ?? 'decided') === 'decided' && !cited.has(n.id))
       .map((n) => n.id)
     const ok = missing.length === 0
     const detail = ok ? 'every decided card is cited' : `not cited: ${missing.join(', ')}`

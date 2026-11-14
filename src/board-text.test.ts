@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { BoardEvent } from './board.ts'
-import { isRunId, isTicketId, parseTicketText, plannedFromRun, plannedIds, summarizeLogLine, ticketId } from './board-text.ts'
+import { isRunId, isTicketId, parseTicketText, summarizeLogLine, ticketId } from './board-text.ts'
 
 const TICKET = `title: Show the board
 cites: vi-board, #werk-board-columns
@@ -60,51 +59,6 @@ describe('ticketId', () => {
     expect(ticketId('r', 1)).toBe('r/01')
     expect(ticketId('r', '07')).toBe('r/07')
     expect(ticketId('r', 123)).toBe('r/123')
-  })
-})
-
-describe('plannedFromRun', () => {
-  const body = (blocked = '') =>
-    `cites:\nblocked_by: ${blocked}\nstories:\ntouches: the module\n## What to build\n\nIt.\n\n## Acceptance criteria\n\n- [ ] works\n\n## Checks\n\n- \`make test\`\n`
-  const files = [
-    { name: '02.md', path: 'p/02.md', text: `title: Two\n${body('1')}` },
-    { name: '01.md', path: 'p/01.md', text: `title: One\n${body()}` },
-    { name: '03.md', path: 'p/03.md', text: 'no header' },
-    { name: '4.md', path: 'p/4.md', text: `title: Four\n${body('2')}` },
-    { name: '05.md', path: 'p/05.md', text: `title: Five\n${body()}Edit src/a.ts.\n` },
-  ]
-
-  test('plans every file that passes its own checks, in order, with blockers as ids', () => {
-    expect(plannedFromRun('r', files, new Set())).toEqual({
-      planned: [
-        { id: 'r/01', run: 'r', file: 'p/01.md', title: 'One', blockedBy: [] },
-        { id: 'r/02', run: 'r', file: 'p/02.md', title: 'Two', blockedBy: ['r/01'] },
-        { id: 'r/04', run: 'r', file: 'p/4.md', title: 'Four', blockedBy: ['r/02'] },
-      ],
-      // #st-ticket-partial: a ticket that fails its own checks stays off the board.
-      failed: [
-        { name: '03.md', failures: ['title: no title line'] },
-        { name: '05.md', failures: ['no-file-paths: names file paths: src/a.ts (line 17)'] },
-      ],
-    })
-  })
-
-  test('skips a ticket the board already has', () => {
-    expect(plannedFromRun('r', files, new Set(['r/01', 'r/02', 'r/03', 'r/04', 'r/05']))).toEqual({ planned: [], failed: [] })
-  })
-})
-
-describe('plannedIds', () => {
-  test('is every planned ticket id, archived ones included, and nothing else', () => {
-    const ev = (type: string, payload: unknown, seq: number) => ({ seq, at: '', actor: 'agent', type, payload }) as BoardEvent
-    const events = [
-      ev('ticket.planned', { id: 'r/01', run: 'r', file: 'f', title: 'One', blockedBy: [] }, 1),
-      ev('ticket.planned', { id: 'r/02', run: 'r', file: 'f', title: 'Two', blockedBy: [] }, 2),
-      ev('ticket.archived', { id: 'r/02' }, 3),
-      ev('ticket.moved', { id: 'r/09', to: 'ready' }, 4),
-    ]
-    expect([...plannedIds(events)]).toEqual(['r/01', 'r/02'])
-    expect(plannedIds([]).size).toBe(0)
   })
 })
 

@@ -15,7 +15,7 @@
  *   ## Checks
  *
  * A ticket names no file paths: they go out of date before the build reaches the ticket.
- * Everything here is pure, so `werk plan` and `werk build` read a ticket the same way.
+ * Everything here is pure, so `werk plan` and the build read a ticket the same way.
  */
 import { DEFAULT_CHECKS, isMakeCheck } from './rubric.ts'
 

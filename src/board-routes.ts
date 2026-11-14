@@ -10,7 +10,7 @@
  * manualMove for trigger and stop, canArchive for archive, checkReorder for reorder.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -197,7 +197,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
 
   /** A session runs while the board log says so and its process is alive (#vi-board-session-file). */
   function isLive(b: Board, t: Ticket): boolean {
-    const pid = t.pid ?? b.runs.get(t.run)?.pid
+    const pid = b.runs.get(t.run)?.pid
     return t.live && (children.has(t.id) || pid === undefined || alive(pid))
   }
 
@@ -207,8 +207,8 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const tickets = [...b.tickets.values()].map((t) => {
       const text = readTicketText(t, ticketsDir, cwd)
       // #vi-board-session-file: a session runs while the board log says it started and has not
-      // ended, and its process is alive. A build under `werk run` names no process of its own:
-      // the run's process is its process. A start that names no process at all is trusted.
+      // ended, and its process is alive. A build runs only under `werk run` (#build-run-only):
+      // the run's process is its process. A start with no run process at all is trusted.
       const live = isLive(b, t)
       return {
         ...t,
@@ -216,9 +216,8 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         // A trigger the person can press right now. The board greys the icon otherwise.
         canTrigger: manualMove(t, 'building').ok,
         canArchive: canArchive(t),
-        // A build is still running, spawned by this server or found by its recorded pid: the
-        // stop drag has something to kill.
-        running: children.has(t.id) || (live && !!t.pid),
+        // A run this server spawned for the ticket is still running: a stop has something to kill.
+        running: children.has(t.id),
         text: text ?? null,
       }
     })
@@ -229,7 +228,9 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       columns: Object.fromEntries(COLUMNS.map((c) => [c, cols[c].map((t) => t.id)])),
       tickets,
       // #vi-board-plan: one card per planned subtree, in the row below the columns.
-      plans: [...b.plans.values()].map(planView).sort((x, y) => (y.startedAt ?? '').localeCompare(x.startedAt ?? '') || x.run.localeCompare(y.run)),
+      plans: [...b.plans.values()]
+        .map(planView)
+        .sort((x, y) => (y.startedAt ?? '').localeCompare(x.startedAt ?? '') || x.run.localeCompare(y.run)),
     }
   }
 
@@ -242,8 +243,35 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const b = board()
     const busy = startRefusal(b, p.run, ancestors(p.run), alive)
     const controls = { inProgress: busy?.run === p.run, unfinished: unfinishedWork(b, p.run).length, blockedBy: busy?.run ?? null }
-    if (!p.live || p.pid === undefined || alive(p.pid)) return { ...p, building, ...controls }
-    return { ...p, building, ...controls, live: false, state: 'stopped', result: 'error', detail: 'the plan process ended without a result' }
+    if (!p.live || p.pid === undefined || alive(p.pid)) {
+      // #ui-board-plan: every ticket is done, but the run still works on its final held-out run.
+      const state = p.state === 'done' && controls.inProgress ? 'validating' : p.state
+      return { ...p, state, building, ...controls }
+    }
+    return {
+      ...p,
+      building,
+      ...controls,
+      live: false,
+      state: 'stopped',
+      result: 'error',
+      detail: 'the plan process ended without a result',
+    }
+  }
+
+  /** The logs a plan card shows: both writers', then the binder sessions of the run's final
+   *  held-out run, which the run keeps in its own folder (#val-heldout-own). */
+  function planLogFiles(p: Plan): Array<{ step: string; path: string }> {
+    const files: Array<{ step: string; path: string }> = p.logs.map((l) => ({ step: l.step, path: planLogPath(l.path) }))
+    const dir = join(cwd, '.werk', 'runs', `${p.run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-heldout`)
+    const since = Date.parse(board().runs.get(p.run)?.startedAt ?? '') || Infinity
+    if (!existsSync(dir)) return files
+    for (const f of readdirSync(dir)
+      .filter((n) => /^binder-final-.*\.jsonl$/.test(n))
+      .sort()) {
+      if (statSync(join(dir, f)).mtimeMs >= since) files.push({ step: 'final', path: join(dir, f) })
+    }
+    return files
   }
 
   function lookupPlan(run: unknown): Plan {
@@ -257,10 +285,9 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   /** Both writers' logs, spec writer first, each line tagged with its step. */
   function planLog(p: Plan): Array<Omit<LogLine, 'end'> & { step: string }> {
     const out: Array<Omit<LogLine, 'end'> & { step: string }> = []
-    for (const l of p.logs) {
-      const path = planLogPath(l.path)
-      if (!existsSync(path)) continue
-      for (const { end, ...line } of summarize(readFrom(path, 0).lines)) out.push({ ...line, step: l.step })
+    for (const l of planLogFiles(p)) {
+      if (!existsSync(l.path)) continue
+      for (const { end, ...line } of summarize(readFrom(l.path, 0).lines)) out.push({ ...line, step: l.step })
     }
     return out.slice(-500)
   }
@@ -285,8 +312,8 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /**
-   * A build the trigger started that never reached ticket.build.started — `werk build`
-   * refused the ticket, or the process did not start — would sit in building, not live, until
+   * A build the trigger started that never reached ticket.build.started — `werk run`
+   * refused the run, or the process did not start — would sit in building, not live, until
    * a person dragged it back. Move it back to ready with the reason instead.
    */
   function sendBackIfRefused(id: string, triggerSeq: number, why: string) {
@@ -313,7 +340,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         cwd,
         detached: true,
         stdio: ['ignore', out, err],
-        env: { ...process.env, WERK_BOARD: boardPath, WERK_BUILD_GROUP: '1' },
+        env: { ...process.env, WERK_BOARD: boardPath },
       })
     } finally {
       closeSync(out)
@@ -334,7 +361,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       children.delete(id)
       if (settled) return
       settled = true
-      // The build verb ends its own session. One that died first would pulse forever.
+      // The run ends its own sessions. One that died first would pulse forever.
       reap()
       const said = outputTail(`${base}.err`) || outputTail(`${base}.out`)
       const how = signal ? `was killed by ${signal}` : `exited with ${code}`
@@ -355,10 +382,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const restart = new Map<string, { id: string; seq: number }>()
     for (const t of b.tickets.values()) {
       if (!t.live || children.has(t.id)) continue
-      // A build under `werk run` names no process of its own: the run's process is its process.
-      const pid = t.pid ?? b.runs.get(t.run)?.pid
+      // A build runs only under `werk run` (#build-run-only): the run's process is its process.
+      const pid = b.runs.get(t.run)?.pid
       if (pid === undefined || alive(pid)) continue
-      const ended = appendBoard('ticket.build.ended', { id: t.id, loopRun: t.loopRun ?? '', result: 'died', detail: `the build process ${pid} is gone` }, { path: boardPath })
+      const ended = appendBoard(
+        'ticket.build.ended',
+        { id: t.id, loopRun: t.loopRun ?? '', result: 'died', detail: `the build process ${pid} is gone` },
+        { path: boardPath },
+      )
       if (t.column === 'building' && !t.archived && !restart.has(t.run)) restart.set(t.run, { id: t.id, seq: ended.seq })
     }
     for (const [run, { id, seq }] of restart) {
@@ -367,32 +398,23 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /**
-   * Stop a ticket's build. A child this server spawned comes first. Otherwise the pid that
-   * `werk build` wrote in ticket.build.started: a build started before a server restart, or
-   * from a terminal. The pid is signalled only while the session is live and the process is
-   * alive; its process group only when the build said it leads one.
+   * Stop a ticket's build: the run this server spawned for it, with its whole process group.
+   * Any other build runs inside a `werk run` (#build-run-only), which the restart's start
+   * guard refuses while it lives, and which the archive ends.
    */
   function stopBuild(t: Ticket): boolean {
     const child = children.get(t.id)
-    if (child?.pid) {
-      try {
-        process.kill(-child.pid, 'SIGTERM')
-      } catch {
-        try {
-          child.kill('SIGTERM')
-        } catch {
-          return false
-        }
-      }
-      return true
-    }
-    if (!t.live || !t.pid || !alive(t.pid)) return false
+    if (!child?.pid) return false
     try {
-      process.kill(t.pidGroup ? -t.pid : t.pid, 'SIGTERM')
-      return true
+      process.kill(-child.pid, 'SIGTERM')
     } catch {
-      return false
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        return false
+      }
     }
+    return true
   }
 
   /**
@@ -440,10 +462,15 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       }
       case '/api/ticket/archive': {
         const t = lookup(body.id)
-        if (!canArchive(t)) refuse(`${t.id} is in ${t.column}${t.archived ? ' and archived' : ''}; only a ready, blocked or building ticket is archived`)
+        if (!canArchive(t))
+          refuse(`${t.id} is in ${t.column}${t.archived ? ' and archived' : ''}; only a ready, blocked or building ticket is archived`)
+        // #ui-board-control, #agents-cli-tickets: the reason is what a person reads before a
+        // restore, so an archive without one is refused.
+        const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+        if (!reason) refuse(`archiving ${t.id} needs a reason that is not empty`)
         // #werk-board-control-archive-ends-build: the archive is the whole stop. It sends no
         // signal. The builder loop of the ticket reads the board and ends its own build.
-        appendBoard('ticket.archived', { id: t.id }, { actor: 'you', path: boardPath })
+        appendBoard('ticket.archived', { id: t.id, reason }, { actor: 'you', path: boardPath })
         return { ok: true }
       }
       case '/api/ticket/trigger': {
@@ -529,7 +556,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       refusal: refusal ?? null,
       restartRefusal: action === 'resume' ? (restartRefusal(b, id, found, alive, up) ?? null) : null,
       blockedBy: busy?.run ?? null,
-      unfinished: unfinished.map((t) => ({ id: t.id, column: t.column, live: t.live && !!t.pid && alive(t.pid) })),
+      unfinished: unfinished.map((t) => ({ id: t.id, column: t.column, live: isLive(b, t) })),
       restart: action === 'resume' ? restartLines(id, restartPlan(b, id)) : [],
     }
   }
@@ -657,13 +684,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     // A live plan's logs: the push only says the log grew. The drawer reads it again whole,
     // which is at most 500 lines of two small files.
     for (const p of b.plans.values()) {
-      if (!p.live) continue
+      // A plan shows its log while its agents run, and while its run works on the final held-out run.
+      const pid = b.runs.get(p.run)?.pid
+      if (!p.live && !(pid !== undefined && alive(pid))) continue
       let grew = false
-      for (const l of p.logs) {
-        const path = planLogPath(l.path)
-        const key = `plan:${p.run}:${l.step}`
-        if (!existsSync(path)) continue
-        const size = statSync(path).size
+      for (const l of planLogFiles(p)) {
+        const key = `plan:${p.run}:${l.path}`
+        if (!existsSync(l.path)) continue
+        const size = statSync(l.path).size
         if (planSizes.get(key) !== size) grew = true
         planSizes.set(key, size)
       }

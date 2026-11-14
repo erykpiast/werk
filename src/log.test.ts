@@ -98,7 +98,7 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     append('node.proposed', { id: 'p', kind: 'card', title: 'P', status: 'decided', obligation: 'build-b1' }, { path })
     appendBoard('ticket.planned', { id: 'x/01', run: 'x', file: '.werk/tickets/x/01.md', title: 't', blockedBy: [] }, { path: boardPath })
     appendBoard('ticket.proposals', { id: 'x/01', cards: citePrints(fold(readEvents(path)), ['p'], { held: true }) }, { path: boardPath })
-    appendBoard('ticket.moved', { id: 'x/01', to: 'done' }, { path: boardPath })
+    for (const to of ['building', 'merging', 'done'] as const) appendBoard('ticket.moved', { id: 'x/01', to }, { path: boardPath })
 
     append('change.discarded', { id: 'p' }, { path })
     append('note.added', { node: 'x', text: 'a later write runs the watch again' }, { path })

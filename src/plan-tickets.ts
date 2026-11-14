@@ -31,21 +31,31 @@ export function subtreeCards(g: Graph, rootId: string): GraphNode[] {
 }
 
 /**
- * The cards a plan of `subtreeId` covers, in two tiers (#st-spec-linked). The first tier,
- * `cards`, is the subtree and the cards it links, one hop out: it is gated and must be cited.
- * The second tier, `context`, is every other decided card the first tier rests on — see
- * `scopeClosure`. A stale or postponed card is not a decision in force, so it is out of both
+ * The cards a plan of `subtreeId` covers, in two tiers (#plan-scope). The first tier, `cards`,
+ * is the subtree and the cards it links, one hop out: it is gated and must be cited, except a
+ * built one. The second tier, `context`, is every other decided card the first tier rests on —
+ * see `scopeClosure`. A stale or postponed card is not a decision in force, so it is out of both
  * tiers, the same as the builder's closure leaves it out (#st-ticket-set-checks).
+ *
+ * `built` holds the ids of the built cards (#plan-scope-built), from the board. A built card
+ * outside the subtree is in the scope in full, but the walk does not go below it or past its
+ * dependencies. `cite` is the first tier without its built cards: what the tickets must cite,
+ * and where an open or proto card stops the plan.
  */
 export function planScope(
   g: Graph,
   subtreeId: string,
-): { tree: GraphNode[]; linked: GraphNode[]; cards: GraphNode[]; context: GraphNode[] } {
+  built: ReadonlySet<string> = new Set(),
+): { tree: GraphNode[]; linked: GraphNode[]; cards: GraphNode[]; context: GraphNode[]; cite: GraphNode[] } {
   const inForce = (n: { id: string }) => !g.stale.has(n.id) && !g.postponed.has(n.id) && !g.postponedOrigins.has(n.id)
   const tree = subtreeCards(g, subtreeId).filter(inForce)
   const linked = linkedCards(g, tree).filter(inForce)
   const cards = [...tree, ...linked]
-  return { tree, linked, cards, context: scopeClosure(g, cards) }
+  // A card of the subtree itself is always walked, built or not.
+  const inTree = new Set(tree.map((n) => n.id))
+  const stop = new Set([...built].filter((id) => !inTree.has(id)))
+  const cite = cards.filter((n) => !built.has(n.id))
+  return { tree, linked, cards, context: scopeClosure(g, cards, stop), cite }
 }
 
 /**
@@ -53,9 +63,10 @@ export function planScope(
  * in the scope adds its refines children and its depends_on targets, until nothing new comes
  * in, so a target arrives with its whole subtree. The walk never goes from a card to its
  * parent. It stops at a card that is open, proto, stale or postponed, and does not go below it
- * (#st-spec-linked).
+ * (#plan-scope). A card in `stop` — a built card (#plan-scope-built) — comes in, but the walk
+ * does not go below it or past its dependencies.
  */
-export function scopeClosure(g: Graph, start: GraphNode[]): GraphNode[] {
+export function scopeClosure(g: Graph, start: GraphNode[], stop: ReadonlySet<string> = new Set()): GraphNode[] {
   const next = new Map<string, string[]>()
   const add = (from: string, to: string) => next.set(from, [...(next.get(from) ?? []), to])
   for (const e of g.edges) {
@@ -70,7 +81,7 @@ export function scopeClosure(g: Graph, start: GraphNode[]): GraphNode[] {
     !g.postponed.has(n.id) &&
     !g.postponedOrigins.has(n.id)
   const inScope = new Set(start.map((n) => n.id))
-  const queue = start.filter(inForce).map((n) => n.id)
+  const queue = start.filter((n) => inForce(n) && !stop.has(n.id)).map((n) => n.id)
   const walked = new Set<string>()
   const out: GraphNode[] = []
   while (queue.length > 0) {
@@ -84,17 +95,18 @@ export function scopeClosure(g: Graph, start: GraphNode[]): GraphNode[] {
         inScope.add(to)
         out.push(n)
       }
-      queue.push(to)
+      if (!stop.has(to)) queue.push(to)
     }
   }
   return out
 }
 
-/** The open and proto cards in the plan's scope. Any one of them stops a plan before an agent
- *  call, and greys the map's Build button (#st-spec-linked, #werk-board-build-subtree). */
-export function planBlockers(g: Graph, subtreeId: string): string[] {
-  return planScope(g, subtreeId)
-    .cards.filter((n) => n.status === 'open' || n.status === 'proto')
+/** The open and proto cards in the plan's first tier. Any one of them stops a plan before an
+ *  agent call, and greys the map's Build button (#plan-scope, #werk-board-build-subtree). A
+ *  built card is never one (#plan-scope-built). */
+export function planBlockers(g: Graph, subtreeId: string, built: ReadonlySet<string> = new Set()): string[] {
+  return planScope(g, subtreeId, built)
+    .cite.filter((n) => n.status === 'open' || n.status === 'proto')
     .map((n) => n.id)
 }
 
@@ -140,8 +152,11 @@ export function linkedCards(g: Graph, subtree: GraphNode[]): GraphNode[] {
 }
 
 
-export function renderCard(g: Graph, n: GraphNode): string {
+/** `built`: the card is built (#plan-scope-built). It is shown in full, marked, so the planner
+ *  reads it as an interface that exists and no ticket must cite it. */
+export function renderCard(g: Graph, n: GraphNode, o: { built?: boolean } = {}): string {
   const lines = [`### ${n.id} — ${n.title}`, `status: ${n.status ?? 'decided'}`]
+  if (o.built) lines.push('built: a done ticket built this card at its current version. It exists; no ticket must cite it.')
   if (n.why) lines.push(`why: ${n.why}`)
   if (n.body) lines.push('', n.body)
   const rejected = rejectedOptionsFor(g, n.id)

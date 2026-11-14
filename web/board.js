@@ -6,7 +6,18 @@
 // refused drag never leaves a card where the server does not have it.
 
 import { cardHref, cardOfHref } from './md.js'
-import { bannerHTML, boxDefault, buildHTML, decisionsHTML, defaultSel, esc, keepSel, miniHTML, rowsOf, stateOfTicket } from './ticket-view.js'
+import {
+  bannerHTML,
+  boxDefault,
+  buildHTML,
+  decisionsHTML,
+  defaultSel,
+  esc,
+  keepSel,
+  miniHTML,
+  rowsOf,
+  stateOfTicket,
+} from './ticket-view.js'
 import { drawLines } from './ticket-lines.js'
 
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
@@ -139,7 +150,11 @@ export function onTicketLog(msg) {
 export function takeLogPush(offset, { from = 0, reset = false, lines = [] }) {
   if (reset || from > offset) return { reload: true, lines: [], offset }
   const fresh = lines.filter((l) => l.end > offset)
-  return { reload: false, lines: fresh.map(({ text, at }) => (at ? { text, at } : { text })), offset: fresh.length ? fresh[fresh.length - 1].end : offset }
+  return {
+    reload: false,
+    lines: fresh.map(({ text, at }) => (at ? { text, at } : { text })),
+    offset: fresh.length ? fresh[fresh.length - 1].end : offset,
+  }
 }
 
 /** "4s", "12m 04s", "3h 07m": how long since an ISO time. Pure. */
@@ -193,7 +208,9 @@ function cardHTML(t) {
       : '',
     heldoutBadges(t),
     // #vi-board-plan: every ticket links to the card of the plan that created it.
-    plansByRun.has(t.run) ? `<button type="button" class="tb tb-plan" data-plan="${esc(t.run)}" title="Planned from #${esc(t.run)} — open the plan">◆</button>` : '',
+    plansByRun.has(t.run)
+      ? `<button type="button" class="tb tb-plan" data-plan="${esc(t.run)}" title="Planned from #${esc(t.run)} — open the plan">◆</button>`
+      : '',
   ].join('')
   const trigger =
     t.column === 'ready'
@@ -230,35 +247,53 @@ function fitColumns() {
   }
 }
 
-export const PLAN_STATE_LABEL = { creating: 'creating', building: 'building', done: 'done', stopped: 'stopped' }
-const STEP_LABEL = { spec: 'spec writer', tickets: 'ticket writer', checks: 'checks' }
-const RESULT_LABEL = { blocked: 'open cards in the scope', 'agent-error': 'agent error', 'spec-invalid': 'invalid spec', error: 'plan failed' }
+export const PLAN_STATE_LABEL = { creating: 'creating', building: 'building', validating: 'final check', done: 'done', stopped: 'stopped' }
+const STEP_LABEL = { spec: 'spec writer', tickets: 'ticket writer', checks: 'checks', final: 'final held-out run: binder' }
+const RESULT_LABEL = {
+  blocked: 'open cards in the scope',
+  'agent-error': 'agent error',
+  'spec-invalid': 'invalid spec',
+  error: 'plan failed',
+}
 
-/** The line under a plan card's title. Pure. */
-export function planLine(p, tickets) {
+/** The line under a plan card's title. `run` is the run state of the plan's subtree: while it
+ *  waits for a healthy machine, the line says so (#build-machine-healthy). Pure. */
+export function planLine(p, tickets, run) {
   if (p.state === 'creating') return p.step ? `${STEP_LABEL[p.step] ?? p.step} running` : 'starting'
-  if (p.state === 'stopped') return `${RESULT_LABEL[p.result] ?? p.result}${p.failedStep ? ` in ${STEP_LABEL[p.failedStep] ?? p.failedStep}` : ''}`
+  if (p.state === 'stopped')
+    return `${RESULT_LABEL[p.result] ?? p.result}${p.failedStep ? ` in ${STEP_LABEL[p.failedStep] ?? p.failedStep}` : ''}`
   const live = tickets.filter((t) => t && !t.archived)
   const done = live.filter((t) => t.column === 'done').length
-  return `${done} of ${live.length} ticket${live.length === 1 ? '' : 's'} done`
+  if (p.state === 'validating') return `${live.length} tickets merged · final held-out run on the merged tree`
+  const waits = run?.machineWaits ?? []
+  const waiting = waits.length ? ` · waiting for a healthy machine to build ${waits.join(', ')} again` : ''
+  return `${done} of ${live.length} ticket${live.length === 1 ? '' : 's'} done${waiting}`
 }
 
 /**
- * #vi-board-plan-controls: Resume and Restart… for a subtree with unfinished work and no run
- * in progress on it. A run in progress on an ancestor disables both and names that run. `small`
- * is the plan card's icon form; the drawer has the labelled form. Pure.
+ * #vi-board-plan-controls: Resume and Restart… for a subtree with unfinished work. A run in
+ * progress on the subtree or an ancestor disables both and names that run; the disabled
+ * controls stay visible (#ui-build-resume). `small` is the plan card's icon form; the drawer
+ * has the labelled form. Pure.
  */
 export function planControlsHTML(p, small = false) {
-  if (p.inProgress || !p.unfinished) return ''
-  const blocked = p.blockedBy ? `Blocked by the run on #${p.blockedBy}` : ''
+  if (!p.unfinished) return ''
+  const own = p.blockedBy === p.run
+  const blocked = p.blockedBy ? (own ? 'A run is in progress on this subtree' : `Blocked by the run on #${p.blockedBy}`) : ''
   const off = blocked ? ` disabled title="${esc(blocked)}"` : ''
-  const resumeTitle = blocked || `Resume: start the merge loop again over the ${p.unfinished} unfinished ticket${p.unfinished === 1 ? '' : 's'}`
+  const resumeTitle =
+    blocked || `Resume: start the merge loop again over the ${p.unfinished} unfinished ticket${p.unfinished === 1 ? '' : 's'}`
   const restartTitle = blocked || 'Restart: end the unfinished work, then plan and run again. Asks first.'
   if (small) {
     return `<button type="button" class="pc-resume" data-resume-subtree="${esc(p.run)}"${off} title="${esc(resumeTitle)}" aria-label="Resume">▶</button><button type="button" class="pc-restart" data-restart-subtree="${esc(p.run)}"${off} title="${esc(restartTitle)}" aria-label="Restart…">↻</button>`
   }
   return `<p><button type="button" class="td-btn" data-resume-subtree="${esc(p.run)}"${off} title="${esc(resumeTitle)}">Resume</button> <button type="button" class="td-btn td-btn-small" data-restart-subtree="${esc(p.run)}"${off} title="${esc(restartTitle)}">Restart…</button></p>${
-    blocked ? `<p class="dim">${esc(blocked)} — <button type="button" class="td-tref" data-plan="${esc(p.blockedBy)}">open its plan</button></p>` : ''
+    // The drawer of a subtree's own run is that plan card already, so its line has no link.
+    !blocked
+      ? ''
+      : own
+        ? `<p class="dim">${esc(blocked)}</p>`
+        : `<p class="dim">${esc(blocked)} — <button type="button" class="td-tref" data-plan="${esc(p.blockedBy)}">open its plan</button></p>`
   }`
 }
 
@@ -287,10 +322,18 @@ function plansHTML() {
   const cards = plans.map((p) => {
     const title = opts.knows(p.run) ? opts.titleOf(p.run) : p.run
     return `<div class="pcard pstate-${esc(p.state)}${p.run === selectedPlan ? ' sel' : ''}" data-plan="${esc(p.run)}">
-      <div class="pc-head">${p.live ? '<span class="pulse" title="The plan agents are running"></span>' : ''}<span class="pc-title" title="${esc(title)}">${esc(title)}</span><span class="pc-state">${PLAN_STATE_LABEL[p.state] ?? esc(p.state)}</span>${
-        p.building ? `<button type="button" class="pc-stop" data-stop-build="${esc(p.run)}" title="Stop the build of this subtree">■</button>` : planControlsHTML(p, true)
+      <div class="pc-head">${p.live ? '<span class="pulse" title="The plan agents are running"></span>' : p.state === 'validating' ? '<span class="pulse" title="The final held-out run is running"></span>' : ''}<span class="pc-title" title="${esc(title)}">${esc(title)}</span><span class="pc-state">${PLAN_STATE_LABEL[p.state] ?? esc(p.state)}</span>${
+        (p.building
+          ? `<button type="button" class="pc-stop" data-stop-build="${esc(p.run)}" title="Stop the build of this subtree">■</button>`
+          : '') + planControlsHTML(p, true)
       }</div>
-      <div class="pc-meta">${opts.knows(p.run) ? `<a class="ref" href="${esc(cardHref(p.run))}">#${esc(p.run)}</a>` : `#${esc(p.run)}`} · ${esc(planLine(p, p.tickets.map((id) => byId.get(id))))}</div>
+      <div class="pc-meta">${opts.knows(p.run) ? `<a class="ref" href="${esc(cardHref(p.run))}">#${esc(p.run)}</a>` : `#${esc(p.run)}`} · ${esc(
+        planLine(
+          p,
+          p.tickets.map((id) => byId.get(id)),
+          data.runs?.[p.run],
+        ),
+      )}</div>
     </div>`
   })
   return `<section class="plan-row"><h3>plans</h3><div class="pcards">${cards.join('')}</div></section>`
@@ -302,11 +345,12 @@ function plansHTML() {
 function runsHTML() {
   const rows = Object.entries(data.runs ?? {})
     .map(([run, r]) => {
-      const cited = r.cited && !r.cited.ok
-        ? `<div class="run-row"><span class="run-name">${esc(run)}</span><span class="gate-state waiting">cards-cited fails</span> <span class="dim">${esc(r.cited.detail)} · plan the subtree again</span></div>`
-        : ''
+      const cited =
+        r.cited && !r.cited.ok
+          ? `<div class="run-row"><span class="run-name">${esc(run)}</span><span class="gate-state waiting">cards-cited fails</span> <span class="dim">${esc(r.cited.detail)} · plan the subtree again</span></div>`
+          : ''
       const g2 = r.gates?.G2
-      if (!g2?.waiting && !g2?.passed) return cited
+      if (!g2?.waiting) return cited
       const passed = g2.passed && g2.passed === g2.waiting
       const state = passed
         ? `<span class="gate-state passed">G2 passed</span> <span class="dim">for ${esc(g2.passed.slice(0, 8))}</span>`
@@ -368,7 +412,7 @@ const checkboxes = (body) => body.replace(/^(\s*[-*]\s+)\[ \]\s+/gm, '$1☐ ').r
 
 const clock = (at) => {
   const d = at ? new Date(at) : null
-  return d && !isNaN(d) ? d.toLocaleTimeString([], { hour12: false }) : ''
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour12: false }) : ''
 }
 
 /** A line is `{ text, at }`; `at` is missing on a line the session wrote with no time. */
@@ -394,7 +438,8 @@ async function loadLog(id, src) {
   logSrc = src
   logLines = []
   logOffset = 0
-  const queued = (logPending = [])
+  logPending = []
+  const queued = logPending
   try {
     const out = await (await fetch(`/api/ticket/log?id=${encodeURIComponent(id)}`)).json()
     if (logPending !== queued) return // a newer load, or the drawer moved on
@@ -453,7 +498,9 @@ async function loadPlanLog(run) {
     step = l.step
     html.push(logLineHTML(l))
   }
-  box.innerHTML = html.join('') || `<div class="tl dim">${plansByRun.get(run)?.live ? 'waiting for the agent to write…' : 'no agent log for this plan'}</div>`
+  box.innerHTML =
+    html.join('') ||
+    `<div class="tl dim">${plansByRun.get(run)?.live || plansByRun.get(run)?.state === 'validating' ? 'waiting for the agent to write…' : 'no agent log for this plan'}</div>`
   if (atBottom || box.dataset.fresh) box.scrollTop = box.scrollHeight
   delete box.dataset.fresh
 }
@@ -504,17 +551,33 @@ function renderPlanDrawer(p) {
   drawer.hidden = false
   const title = opts.knows(p.run) ? opts.titleOf(p.run) : p.run
   const tickets = p.tickets.map((id) => byId.get(id)).filter(Boolean)
-  const subtree = opts.knows(p.run) ? `<a class="ref" href="${esc(cardHref(p.run))}" title="${esc(title)}">#${esc(p.run)}</a>` : `<span class="dim">#${esc(p.run)} — not on the map</span>`
+  const subtree = opts.knows(p.run)
+    ? `<a class="ref" href="${esc(cardHref(p.run))}" title="${esc(title)}">#${esc(p.run)}</a>`
+    : `<span class="dim">#${esc(p.run)} — not on the map</span>`
   const ended = p.endedAt
     ? `${p.result === 'ok' ? 'ended ok' : `stopped: ${esc(RESULT_LABEL[p.result] ?? p.result)}${p.failedStep ? ` in ${esc(STEP_LABEL[p.failedStep] ?? p.failedStep)}` : ''}`} · ${clock(p.endedAt)}`
     : ''
   const side = [
     sideSection('Subtree', `<p>${subtree}</p>`),
-    sideSection('State', `<p>${esc(planLine(p, tickets))}</p>`),
+    sideSection('State', `<p>${esc(planLine(p, tickets, data.runs?.[p.run]))}</p>`),
     // #werk-board-build-subtree: a build the map's Build button started stops here.
-    sideSection('Build', p.building ? `<p><button type="button" class="td-btn" data-stop-build="${esc(p.run)}">■ stop the build</button></p>` : planControlsHTML(p)),
-    sideSection('Last plan', p.startedAt ? `<p>started ${clock(p.startedAt)}${p.live ? ` · ${sinceHTML(p.startedAt)}` : ''}${ended ? `<br>${ended}` : ''}</p>` : '<p class="dim">no plan was recorded; the tickets came from an earlier plan</p>'),
-    sideSection('Planned', p.planned.length ? `<p>${p.planned.length} ticket${p.planned.length === 1 ? '' : 's'} new or rewritten${p.archived.length ? `, ${p.archived.length} archived` : ''}</p>` : ''),
+    sideSection(
+      'Build',
+      (p.building ? `<p><button type="button" class="td-btn" data-stop-build="${esc(p.run)}">■ stop the build</button></p>` : '') +
+        planControlsHTML(p),
+    ),
+    sideSection(
+      'Last plan',
+      p.startedAt
+        ? `<p>started ${clock(p.startedAt)}${p.live ? ` · ${sinceHTML(p.startedAt)}` : ''}${ended ? `<br>${ended}` : ''}</p>`
+        : '<p class="dim">no plan was recorded; the tickets came from an earlier plan</p>',
+    ),
+    sideSection(
+      'Planned',
+      p.planned.length
+        ? `<p>${p.planned.length} ticket${p.planned.length === 1 ? '' : 's'} new or rewritten${p.archived.length ? `, ${p.archived.length} archived` : ''}</p>`
+        : '',
+    ),
     sideSection('Tickets', p.tickets.length ? `<ul>${p.tickets.map(ticketRef).join('')}</ul>` : ''),
     // #build-agent-decisions: every decision the run's agents made, newest last.
     sideSection(
@@ -525,10 +588,17 @@ function renderPlanDrawer(p) {
       ),
     ),
     // #build-run-digest: what the run's end wrote for G2.
-    sideSection('Run digest', data.runs?.[p.run]?.digest ? `<div class="td-slice body">${opts.md(data.runs[p.run].digest.text, opts.knows)}</div>` : ''),
+    sideSection(
+      'Run digest',
+      data.runs?.[p.run]?.digest ? `<div class="td-slice body">${opts.md(data.runs[p.run].digest.text, opts.knows)}</div>` : '',
+    ),
   ].join('')
   const bar = `<div class="td-logbar">${
-    p.live ? `<span class="pulse"></span><span class="live">${esc(STEP_LABEL[p.step] ?? 'plan')} running</span>` : '<span>agents not running</span>'
+    p.live
+      ? `<span class="pulse"></span><span class="live">${esc(STEP_LABEL[p.step] ?? 'plan')} running</span>`
+      : p.state === 'validating'
+        ? '<span class="pulse"></span><span class="live">final held-out run: the binder tests the merged tree</span>'
+        : '<span>agents not running</span>'
   }</div>`
   // A redraw from a board push keeps the log it shows and where it is scrolled.
   const old = drawer.dataset.plan === p.run ? drawer.querySelector('.td-log') : null
@@ -571,7 +641,10 @@ function resetPipe() {
 
 const ticketCtx = () => ({
   tickets: byId,
-  ref: (c) => (opts.knows(c) ? `<a class="ref" href="${esc(cardHref(c))}" title="${esc(opts.titleOf(c))}">#${esc(c)}</a>` : `<span class="dim">#${esc(c)}</span>`),
+  ref: (c) =>
+    opts.knows(c)
+      ? `<a class="ref" href="${esc(cardHref(c))}" title="${esc(opts.titleOf(c))}">#${esc(c)}</a>`
+      : `<span class="dim">#${esc(c)}</span>`,
   outputs,
 })
 
@@ -656,15 +729,23 @@ function railExtras(t, text, cardRef) {
   const notRun = (t.heldOutNotRun ?? []).length
     ? `<p class="td-notrun">not run — ${t.heldOutNotRun.length} step${t.heldOutNotRun.length === 1 ? '' : 's'} the binder could not run</p><ul class="td-notrun-list">${t.heldOutNotRun.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
     : ''
-  const merge = t.lastMerge && !t.lastMerge.green
-    ? `<p class="td-red">merge red${t.lastMerge.cmd ? `: <code>${esc(t.lastMerge.cmd)}</code>` : ''}${t.lastMerge.code != null ? ` exit ${t.lastMerge.code}` : ''}</p>${t.lastMerge.detail ? `<pre class="td-pre">${esc(t.lastMerge.detail.slice(-600))}</pre>` : ''}`
-    : t.lastMerge?.green ? `<p>merged${t.lastMerge.commit ? ` at <code>${esc(t.lastMerge.commit.slice(0, 8))}</code>` : ''}</p>` : ''
+  const merge =
+    t.lastMerge && !t.lastMerge.green
+      ? `<p class="td-red">merge red${t.lastMerge.cmd ? `: <code>${esc(t.lastMerge.cmd)}</code>` : ''}${t.lastMerge.code != null ? ` exit ${t.lastMerge.code}` : ''}</p>${t.lastMerge.detail ? `<pre class="td-pre">${esc(t.lastMerge.detail.slice(-600))}</pre>` : ''}`
+      : t.lastMerge?.green
+        ? `<p>merged${t.lastMerge.commit ? ` at <code>${esc(t.lastMerge.commit.slice(0, 8))}</code>` : ''}</p>`
+        : ''
   const followUpOf = t.followUpOf
     ? `<ul>${ticketRef(t.followUpOf)}</ul>${(t.steps ?? []).length ? `<p class="dim">to make green: ${t.steps.map((x) => `<code>${esc(x)}</code>`).join(' ')}</p>` : ''}`
     : ''
   const planRef = plansByRun.get(t.run)
   return [
-    sideSection('Plan', planRef ? `<p><button type="button" class="td-tref" data-plan="${esc(t.run)}">plan #${esc(t.run)}</button> <span class="dim">${PLAN_STATE_LABEL[planRef.state] ?? ''}</span></p>` : ''),
+    sideSection(
+      'Plan',
+      planRef
+        ? `<p><button type="button" class="td-tref" data-plan="${esc(t.run)}">plan #${esc(t.run)}</button> <span class="dim">${PLAN_STATE_LABEL[planRef.state] ?? ''}</span></p>`
+        : '',
+    ),
     sideSection('Follow-up of', followUpOf),
     // #build-agent-decisions: what the agents decided while they built this ticket.
     sideSection('Decisions made by the agent', decisionsHTML(t.decisions, { ref: cardRef })),
@@ -672,7 +753,10 @@ function railExtras(t, text, cardRef) {
     sideSection('Reason', t.reason ? `<p>${esc(t.reason)}</p>` : ''),
     sideSection('Merge', merge),
     sideSection('Held-out', red + notRun),
-    sideSection('Stories', (text.stories ?? []).length ? `<p>${text.stories.map(esc).join(', ')}</p>` : '<p class="dim">none — an internal ticket</p>'),
+    sideSection(
+      'Stories',
+      (text.stories ?? []).length ? `<p>${text.stories.map(esc).join(', ')}</p>` : '<p class="dim">none — an internal ticket</p>',
+    ),
   ].join('')
 }
 
@@ -695,7 +779,10 @@ function renderDrawer() {
   const cites = (text.cites ?? []).map(ctx.ref).join(' ')
   // The rail: what the ticket asks, what holds it, what it rests on and touches (#ui-board-ticket-view).
   const rail = [
-    sideSection('Brief', `<div class="td-slice body">${text.body ? opts.md(checkboxes(text.body), opts.knows) : '<p class="dim">The ticket file is missing or has no text.</p>'}</div>`),
+    sideSection(
+      'Brief',
+      `<div class="td-slice body">${text.body ? opts.md(checkboxes(text.body), opts.knows) : '<p class="dim">The ticket file is missing or has no text.</p>'}</div>`,
+    ),
     sideSection('Dependencies', miniHTML(t, byId)),
     sideSection('Cited cards', cites),
     sideSection('Touches', (text.touches ?? []).length ? `<p>${text.touches.map(esc).join(', ')}</p>` : ''),
@@ -755,16 +842,20 @@ function onClick(e) {
   const arch = e.target.closest('[data-archive]')
   if (arch) {
     const t = byId.get(arch.dataset.archive)
-    const ok = confirm(
+    const question =
       `Archive "${t?.title ?? arch.dataset.archive}"?\n\n` +
-        // #werk-board-control: archive is the only way to end a build.
-        (t?.column === 'building' ? 'This ends its build. The build branch stays.\n\n' : '') +
-        'It leaves the board, but it is never deleted. An agent can restore it ' +
-        `(werk ticket restore ${arch.dataset.archive}).`,
-    )
-    if (ok) {
+      // #werk-board-control: archive is the only way to end a build.
+      (t?.column === 'building' ? 'This ends its build. The build branch stays.\n\n' : '') +
+      'It leaves the board, but it is never deleted. An agent can restore it ' +
+      `(werk ticket restore ${arch.dataset.archive} --reason "...").\n\n` +
+      'Why does it leave? The reason is what a person reads before a restore.'
+    // #ui-board-control: the confirmation asks for a reason and refuses an empty one. Cancel
+    // archives nothing.
+    let reason = prompt(question, '')
+    while (reason !== null && !reason.trim()) reason = prompt(`An archive needs a reason that is not empty.\n\n${question}`, '')
+    if (reason !== null) {
       selected = null
-      act('/api/ticket/archive', { id: arch.dataset.archive })
+      act('/api/ticket/archive', { id: arch.dataset.archive, reason: reason.trim() })
     }
     return
   }
@@ -801,20 +892,33 @@ function onClick(e) {
   const resume = e.target.closest('[data-resume-subtree]')
   if (resume) {
     e.stopPropagation()
-    resumeSubtree(resume.dataset.resumeSubtree).then((err) => (err && say(err), refreshBoard()), (err) => say(err.message))
+    resumeSubtree(resume.dataset.resumeSubtree).then(
+      (err) => {
+        if (err) say(err)
+        return refreshBoard()
+      },
+      (err) => say(err.message),
+    )
     return
   }
   const restart = e.target.closest('[data-restart-subtree]')
   if (restart) {
     e.stopPropagation()
-    restartSubtree(restart.dataset.restartSubtree).then((err) => (err && say(err), refreshBoard()), (err) => say(err.message))
+    restartSubtree(restart.dataset.restartSubtree).then(
+      (err) => {
+        if (err) say(err)
+        return refreshBoard()
+      },
+      (err) => say(err.message),
+    )
     return
   }
   const stopBuild = e.target.closest('[data-stop-build]')
   if (stopBuild) {
     e.stopPropagation()
     const run = stopBuild.dataset.stopBuild
-    if (confirm(`Stop the build of #${run}? The plan or the merge loop ends, and the tickets it was building go back to ready.`)) act('/api/subtree/stop', { run })
+    if (confirm(`Stop the build of #${run}? The plan or the merge loop ends, and the tickets it was building go back to ready.`))
+      act('/api/subtree/stop', { run })
     return
   }
   const plan = e.target.closest('[data-plan]')
@@ -850,8 +954,8 @@ function onDragEnd(e) {
 }
 
 function clearDropMarks() {
-  opts.root.querySelectorAll('.drop-ok').forEach((x) => x.classList.remove('drop-ok'))
-  opts.root.querySelectorAll('.drop-line').forEach((x) => x.remove())
+  for (const x of opts.root.querySelectorAll('.drop-ok')) x.classList.remove('drop-ok')
+  for (const x of opts.root.querySelectorAll('.drop-line')) x.remove()
 }
 
 /** Where a drag may land: the person's moves in #werk-board-control, nothing else. */

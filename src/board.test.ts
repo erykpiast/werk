@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { paths } from './project.ts'
 import {
+  ALLOWED_MOVES,
   appendBoard,
   agentMove,
   buildRefusal,
@@ -21,7 +22,6 @@ import {
   resumeRefusal,
   runHolder,
   runInProgress,
-  signalBuild,
   startRefusal,
   unfinishedWork,
   type BoardEvent,
@@ -37,6 +37,12 @@ function log(...events: Array<{ [T in BoardEventType]: [T, BoardEventMap[T]] }[B
 const planned = (id: string, blockedBy: string[] = []) =>
   ['ticket.planned', { id, run: 'r', file: `${id}.md`, title: id, blockedBy }] as ['ticket.planned', BoardEventMap['ticket.planned']]
 
+/** The allowed moves that take a ready ticket to `col` (#pipe-ticket-moves). */
+const movesTo = (id: string, col: 'building' | 'merging' | 'done') => {
+  const path = ['building', 'merging', 'done'] as const
+  return path.slice(0, path.indexOf(col) + 1).map((to) => ['ticket.moved', { id, to }] as ['ticket.moved', BoardEventMap['ticket.moved']])
+}
+
 describe('foldBoard', () => {
   test('a planned ticket enters ready, or blocked when it has a blocker', () => {
     const b = foldBoard(log(planned('a'), planned('b', ['a'])))
@@ -46,9 +52,90 @@ describe('foldBoard', () => {
     expect(b.seq).toBe(2)
   })
 
+  test('a new ticket starts in blocked only when it names an open blocker: a done blocker starts it in ready (#pipe-ticket-start-column)', () => {
+    const b = foldBoard(log(planned('a'), ...movesTo('a', 'done'), planned('b', ['a']), planned('c', ['a', 'gone'])))
+    expect(b.tickets.get('b')!.column).toBe('ready')
+    // A blocker the board does not hold is not done, so it is open.
+    expect(b.tickets.get('c')!.column).toBe('blocked')
+  })
+
   test('a blocker that reaches done no longer counts as open', () => {
-    const b = foldBoard(log(planned('a'), planned('b', ['a']), ['ticket.moved', { id: 'a', to: 'done' }]))
+    const b = foldBoard(log(planned('a'), planned('b', ['a']), ...movesTo('a', 'done')))
     expect(b.tickets.get('b')!.openBlockers).toEqual([])
+  })
+
+  test('each move a card names applies; every other move is set aside with its line and why (#pipe-ticket-moves)', () => {
+    const b = foldBoard(
+      log(
+        planned('a'),
+        planned('b'),
+        ['ticket.moved', { id: 'a', to: 'merging' }],
+        ['ticket.moved', { id: 'a', to: 'done' }],
+        ...movesTo('b', 'done'),
+        ['ticket.moved', { id: 'b', to: 'ready' }],
+        ['ticket.moved', { id: 'nope', to: 'ready' }],
+      ),
+    )
+    expect(b.tickets.get('a')!.column).toBe('ready')
+    expect(b.tickets.get('b')!.column).toBe('done')
+    expect(b.setAside).toEqual([
+      { seq: 3, type: 'ticket.moved', id: 'a', why: 'ready → merging is a move no card names' },
+      { seq: 4, type: 'ticket.moved', id: 'a', why: 'ready → done is a move no card names' },
+      { seq: 8, type: 'ticket.moved', id: 'b', why: 'b is done; a done ticket never moves' },
+      { seq: 9, type: 'ticket.moved', id: 'nope', why: 'no ticket with the id "nope"' },
+    ])
+  })
+
+  test('the allowed moves are the table on the card, and nothing leaves done', () => {
+    expect(ALLOWED_MOVES).toEqual({
+      blocked: ['ready'],
+      ready: ['blocked', 'building'],
+      building: ['merging', 'ready', 'blocked'],
+      merging: ['ready', 'building', 'done'],
+      done: [],
+    })
+  })
+
+  test('a move into building with an open blocker is set aside; once the blocker is done it applies', () => {
+    const early = foldBoard(log(planned('a'), planned('b', ['a']), ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }], ['ticket.moved', { id: 'b', to: 'building' }]))
+    expect(early.tickets.get('b')!.column).toBe('ready')
+    expect(early.setAside.map((s) => s.why)).toEqual(['b has an open blocker: a'])
+    const later = foldBoard(log(planned('a'), planned('b', ['a']), ...movesTo('a', 'done'), ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }], ['ticket.moved', { id: 'b', to: 'building' }]))
+    expect([later.tickets.get('b')!.column, later.setAside]).toEqual(['building', []])
+  })
+
+  test('an archived ticket does not move until it is restored, and keeps its column', () => {
+    const b = foldBoard(log(planned('a'), ['ticket.archived', { id: 'a', reason: 'not now' }], ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }]))
+    expect(b.tickets.get('a')).toMatchObject({ column: 'ready', archived: true, reason: 'not now' })
+    expect(b.setAside.map((s) => s.why)).toEqual(['a is archived; an archived ticket does not move until it is restored'])
+    const back = foldBoard(log(planned('a'), ['ticket.archived', { id: 'a' }], ['ticket.restored', { id: 'a', reason: 'needed' }], ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }]))
+    expect([back.tickets.get('a')!.column, back.setAside]).toEqual(['blocked', []])
+  })
+
+  test('an archive of an archived, merging or done ticket, and a restore of one that is not archived, are set aside', () => {
+    const b = foldBoard(
+      log(
+        planned('a'),
+        planned('b'),
+        ['ticket.restored', { id: 'a' }],
+        ['ticket.archived', { id: 'a' }],
+        ['ticket.archived', { id: 'a' }],
+        ...movesTo('b', 'merging'),
+        ['ticket.archived', { id: 'b' }],
+      ),
+    )
+    expect(b.setAside.map((s) => [s.seq, s.type, s.why])).toEqual([
+      [3, 'ticket.restored', 'a is not archived'],
+      [5, 'ticket.archived', 'a is already archived'],
+      [8, 'ticket.archived', 'b is in merging; only a ready, blocked or building ticket is archived'],
+    ])
+    expect(b.tickets.get('b')!.archived).toBe(false)
+  })
+
+  test('a move that names the column the ticket is in restates its reason or hold and changes no column', () => {
+    const b = foldBoard(log(planned('a', ['x']), ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check failed', check: 'blocked_by' }]))
+    expect(b.tickets.get('a')).toMatchObject({ column: 'blocked', heldBy: 'blocked_by', reason: 'set check failed' })
+    expect(b.setAside).toEqual([])
   })
 
   test('a failed set check holds a ticket until a move to ready (#st-ticket-partial)', () => {
@@ -86,27 +173,17 @@ describe('foldBoard', () => {
     expect([again.since, again.liveSince]).toEqual(['t1', undefined])
   })
 
-  test('a live session keeps the build pid; ending it or leaving building drops it', () => {
-    const started = ['ticket.build.started', { id: 'a', loopRun: 'L1', pid: 4242, group: true }] as const
-    const live = foldBoard(log(planned('a'), ['ticket.moved', { id: 'a', to: 'building' }], [...started])).tickets.get('a')!
-    expect([live.pid, live.pidGroup]).toEqual([4242, true])
-    const ended = foldBoard(log(planned('a'), [...started], ['ticket.build.ended', { id: 'a', loopRun: 'L1', result: 'stopped' }])).tickets.get('a')!
-    expect([ended.pid, ended.pidGroup]).toEqual([undefined, undefined])
-    const moved = foldBoard(log(planned('a'), [...started], ['ticket.moved', { id: 'a', to: 'ready' }])).tickets.get('a')!
-    expect([moved.pid, moved.pidGroup]).toEqual([undefined, undefined])
-    const plain = foldBoard(log(planned('a'), ['ticket.build.started', { id: 'a', loopRun: 'L1', pid: 7 }])).tickets.get('a')!
-    expect([plain.pid, plain.pidGroup]).toEqual([7, false])
-    const none = foldBoard(log(planned('a'), ['ticket.build.started', { id: 'a', loopRun: 'L1' }])).tickets.get('a')!
-    expect([none.pid, none.pidGroup]).toEqual([undefined, undefined])
-  })
-
   test('entering building without a reason drops the old one; with one, keeps it', () => {
     const refused = ['ticket.moved', { id: 'a', to: 'ready', reason: 'the build refused: x' }] as const
     expect(foldBoard(log(planned('a'), [...refused])).tickets.get('a')!.reason).toBe('the build refused: x')
-    expect(foldBoard(log(planned('a'), [...refused], ['ticket.moved', { id: 'a', to: 'building' }])).tickets.get('a')!.reason).toBeUndefined()
+    expect(
+      foldBoard(log(planned('a'), [...refused], ['ticket.moved', { id: 'a', to: 'building' }])).tickets.get('a')!.reason,
+    ).toBeUndefined()
     const red = foldBoard(log(planned('a'), [...refused], ['ticket.moved', { id: 'a', to: 'building', reason: 'red on the run tree' }]))
     expect(red.tickets.get('a')!.reason).toBe('red on the run tree')
-    expect(foldBoard(log(planned('a'), [...refused], ['ticket.moved', { id: 'a', to: 'done' }])).tickets.get('a')!.reason).toBe('the build refused: x')
+    expect(foldBoard(log(planned('a'), [...refused], ['ticket.moved', { id: 'a', to: 'done' }])).tickets.get('a')!.reason).toBe(
+      'the build refused: x',
+    )
   })
 
   test('a build session counts passes and records how it ended', () => {
@@ -132,15 +209,25 @@ describe('foldBoard', () => {
   })
 
   test('a step the binder could not run is not run, not red (#st-heldout-notrun)', () => {
-    const notRun = foldBoard(log(planned('a'), ['ticket.heldout', { id: 'a', green: false, binderErrors: ['01.1 x: timed out'] }])).tickets.get('a')!
+    const notRun = foldBoard(
+      log(planned('a'), ['ticket.heldout', { id: 'a', green: false, binderErrors: ['01.1 x: timed out'] }]),
+    ).tickets.get('a')!
     expect([notRun.heldOutRed, notRun.heldOutNotRun, notRun.followUp]).toEqual([false, ['01.1 x: timed out'], undefined])
     // A real failure beside a not-run step is still red, and both lists are kept.
-    const both = foldBoard(log(planned('a'), ['ticket.heldout', { id: 'a', green: false, failed: ['01.2 y'], binderErrors: ['01.1 x: timed out'] }])).tickets.get('a')!
+    const both = foldBoard(
+      log(planned('a'), ['ticket.heldout', { id: 'a', green: false, failed: ['01.2 y'], binderErrors: ['01.1 x: timed out'] }]),
+    ).tickets.get('a')!
     expect([both.heldOutRed, both.heldOutFailed, both.heldOutNotRun]).toEqual([true, ['01.2 y'], ['01.1 x: timed out']])
     // A red result that names neither kind stays red.
     expect(foldBoard(log(planned('a'), ['ticket.heldout', { id: 'a', green: false }])).tickets.get('a')!.heldOutRed).toBe(true)
     // A later green run clears it.
-    const later = foldBoard(log(planned('a'), ['ticket.heldout', { id: 'a', green: false, binderErrors: ['01.1 x: y'] }], ['ticket.heldout', { id: 'a', green: true }])).tickets.get('a')!
+    const later = foldBoard(
+      log(
+        planned('a'),
+        ['ticket.heldout', { id: 'a', green: false, binderErrors: ['01.1 x: y'] }],
+        ['ticket.heldout', { id: 'a', green: true }],
+      ),
+    ).tickets.get('a')!
     expect(later.heldOutNotRun).toEqual([])
   })
 
@@ -153,7 +240,10 @@ describe('foldBoard', () => {
   })
 
   test('a move back to ready by a stopped loop carries its end until the ticket leaves ready (#st-build-stop-ready)', () => {
-    const stopped = ['ticket.moved', { id: 'a', to: 'ready', reason: 'the merge loop stopped: stuck — a: cap', loopStop: 'stuck' }] as ['ticket.moved', BoardEventMap['ticket.moved']]
+    const stopped = ['ticket.moved', { id: 'a', to: 'ready', reason: 'the merge loop stopped: stuck — a: cap', loopStop: 'stuck' }] as [
+      'ticket.moved',
+      BoardEventMap['ticket.moved'],
+    ]
     const t = foldBoard(log(planned('a'), ['ticket.moved', { id: 'a', to: 'building' }], stopped)).tickets.get('a')!
     expect(t).toMatchObject({ column: 'ready', loopStop: 'stuck', reason: 'the merge loop stopped: stuck — a: cap' })
     const again = foldBoard(log(planned('a'), stopped, ['ticket.moved', { id: 'a', to: 'building' }])).tickets.get('a')!
@@ -168,7 +258,9 @@ describe('foldBoard', () => {
 
   test('archive and restore flip archived', () => {
     expect(foldBoard(log(planned('a'), ['ticket.archived', { id: 'a' }])).tickets.get('a')!.archived).toBe(true)
-    expect(foldBoard(log(planned('a'), ['ticket.archived', { id: 'a' }], ['ticket.restored', { id: 'a' }])).tickets.get('a')!.archived).toBe(false)
+    expect(
+      foldBoard(log(planned('a'), ['ticket.archived', { id: 'a' }], ['ticket.restored', { id: 'a' }])).tickets.get('a')!.archived,
+    ).toBe(false)
   })
 
   test('an event for an unknown ticket changes nothing', () => {
@@ -197,17 +289,21 @@ describe('plans (#vi-board-plan)', () => {
     )
     const running = foldBoard(events).plans.get('r')!
     expect(running).toMatchObject({ live: true, pid: 7, step: 'checks', state: 'creating', startedAt: 't0' })
-    expect(running.logs).toEqual([{ step: 'spec', path: 's.jsonl' }, { step: 'tickets', path: 't.jsonl' }])
+    expect(running.logs).toEqual([
+      { step: 'spec', path: 's.jsonl' },
+      { step: 'tickets', path: 't.jsonl' },
+    ])
 
-    const ended = log(
-      ...events.map((e) => [e.type, e.payload] as any),
-      planned('a'),
-      planned('b'),
-      ['plan.ended', { run: 'r', result: 'ok', planned: ['a', 'b'], archived: [] }],
-    )
+    const ended = log(...events.map((e) => [e.type, e.payload] as any), planned('a'), planned('b'), [
+      'plan.ended',
+      { run: 'r', result: 'ok', planned: ['a', 'b'], archived: [] },
+    ])
     const p = foldBoard(ended).plans.get('r')!
     expect(p).toMatchObject({ live: false, pid: undefined, result: 'ok', planned: ['a', 'b'], state: 'building', tickets: ['a', 'b'] })
-    const done = [...ended, ...log(['ticket.moved', { id: 'a', to: 'done' }], ['ticket.archived', { id: 'b' }]).map((e, i) => ({ ...e, seq: 100 + i }))]
+    const done = [
+      ...ended,
+      ...log(...movesTo('a', 'done'), ['ticket.archived', { id: 'b' }]).map((e, i) => ({ ...e, seq: 100 + i })),
+    ]
     expect(foldBoard(done).plans.get('r')!.state).toBe('done')
   })
 
@@ -216,9 +312,20 @@ describe('plans (#vi-board-plan)', () => {
       ['plan.started', { run: 'r' }],
       ['plan.ended', { run: 'r', result: 'agent-error', step: 'spec', detail: 'timed out' }],
     )
-    expect(foldBoard(stopped).plans.get('r')).toMatchObject({ state: 'stopped', result: 'agent-error', failedStep: 'spec', detail: 'timed out' })
+    expect(foldBoard(stopped).plans.get('r')).toMatchObject({
+      state: 'stopped',
+      result: 'agent-error',
+      failedStep: 'spec',
+      detail: 'timed out',
+    })
     const again = log(...stopped.map((e) => [e.type, e.payload] as any), ['plan.started', { run: 'r' }])
-    expect(foldBoard(again).plans.get('r')).toMatchObject({ state: 'creating', result: undefined, failedStep: undefined, detail: undefined, logs: [] })
+    expect(foldBoard(again).plans.get('r')).toMatchObject({
+      state: 'creating',
+      result: undefined,
+      failedStep: undefined,
+      detail: undefined,
+      logs: [],
+    })
   })
 
   test('tickets planned before plans were recorded still get a plan card', () => {
@@ -231,7 +338,14 @@ describe('plans (#vi-board-plan)', () => {
 describe('columns', () => {
   test('groups by column in hand order, ties by id, archived left out', () => {
     const b = foldBoard(
-      log(planned('a'), planned('b'), planned('c'), planned('z'), ['ticket.reordered', { ids: ['c', 'a', 'b'] }], ['ticket.archived', { id: 'z' }]),
+      log(
+        planned('a'),
+        planned('b'),
+        planned('c'),
+        planned('z'),
+        ['ticket.reordered', { ids: ['c', 'a', 'b'] }],
+        ['ticket.archived', { id: 'z' }],
+      ),
     )
     // z kept order 3 from planning; c, a, b were reordered to 0, 1, 2.
     expect(columns(b).ready.map((t) => t.id)).toEqual(['c', 'a', 'b'])
@@ -269,7 +383,7 @@ describe('the moves a person may make', () => {
     expect(manualMove(t('built'), 'ready')).toEqual({ ok: false, why: 'a build is not stopped in place: archive its ticket to end it' })
   })
   test('nothing else, and never an archived ticket', () => {
-    expect(manualMove(t('free'), 'done')).toEqual({ ok: false, why: 'ready → done is not a person\'s move' })
+    expect(manualMove(t('free'), 'done')).toEqual({ ok: false, why: "ready → done is not a person's move" })
     expect(manualMove(t('gone'), 'building').ok).toBe(false)
   })
   test('archive is offered on a ready, blocked or building ticket', () => {
@@ -319,8 +433,19 @@ const rplanned = (id: string, blockedBy: string[] = []): [BoardEventType, unknow
 ]
 const rmoved = (id: string, to: string, reason?: string): [BoardEventType, unknown] => ['ticket.moved', { id, to, reason }]
 
-describe('the person\'s moves', () => {
-  const board = foldBoard(rlog(rplanned('r/01'), rplanned('r/02', ['r/01']), rplanned('r/03'), rmoved('r/03', 'building'), rplanned('r/04'), rmoved('r/04', 'done')))
+describe("the person's moves", () => {
+  const board = foldBoard(
+    rlog(
+      rplanned('r/01'),
+      rplanned('r/02', ['r/01']),
+      rplanned('r/03'),
+      rmoved('r/03', 'building'),
+      rplanned('r/04'),
+      rmoved('r/04', 'building'),
+      rmoved('r/04', 'merging'),
+      rmoved('r/04', 'done'),
+    ),
+  )
   const t = (id: string) => board.tickets.get(id)!
 
   test('ready → building is a trigger, refused while a blocker is open', () => {
@@ -374,19 +499,28 @@ describe('agentMove', () => {
 
 describe('a run in progress refuses a start on its subtree and below it', () => {
   const ev = (type: BoardEventType, payload: unknown): [BoardEventType, unknown] => [type, payload]
-  const x = (id: string, blockedBy: string[] = []): [BoardEventType, unknown] => ['ticket.planned', { id, run: 'x', file: `${id}.md`, title: id, blockedBy }]
+  const x = (id: string, blockedBy: string[] = []): [BoardEventType, unknown] => [
+    'ticket.planned',
+    { id, run: 'x', file: `${id}.md`, title: id, blockedBy },
+  ]
   const yes = () => true
+  const done = (id: string) => movesTo(id, 'done') as Array<[BoardEventType, unknown]>
 
   test('a run on an ancestor blocks, and the refusal names it; a run on a descendant does not', () => {
     const b = foldBoard(rlog(ev('project.target', { repo: '/t' }), ev('run.started', { run: 'billing', pid: 11 })))
-    expect(startRefusal(b, 'x', ['billing', 'root-ish'], yes)).toEqual({ run: 'billing', why: 'a run is in progress on #billing: see its plan card on the board' })
+    expect(startRefusal(b, 'x', ['billing', 'root-ish'], yes)).toEqual({
+      run: 'billing',
+      why: 'a run is in progress on #billing: see its plan card on the board',
+    })
     expect(startRefusal(b, 'billing', [], yes)?.run).toBe('billing')
     // x is not an ancestor of billing: a run on a descendant is not covered.
     expect(startRefusal(foldBoard(rlog(ev('run.started', { run: 'x', pid: 11 }))), 'billing', [], yes)).toBeUndefined()
   })
 
   test('a run is in progress only while its process is alive: a Build button group, a plan, or a merge loop', () => {
-    const b = foldBoard(rlog(ev('build.started', { run: 'a', pid: 1 }), ev('plan.started', { run: 'b', pid: 2 }), ev('run.started', { run: 'c', pid: 3 })))
+    const b = foldBoard(
+      rlog(ev('build.started', { run: 'a', pid: 1 }), ev('plan.started', { run: 'b', pid: 2 }), ev('run.started', { run: 'c', pid: 3 })),
+    )
     for (const run of ['a', 'b', 'c']) expect(runInProgress(b, run, yes)).toBeDefined()
     expect(runInProgress(b, 'a', () => false)).toBeUndefined()
     // The caller's own process, or its parent, is not a blocking run.
@@ -394,20 +528,26 @@ describe('a run in progress refuses a start on its subtree and below it', () => 
   })
 
   test('the Build button refuses a subtree with unfinished work, and resume needs it', () => {
-    const b = foldBoard(rlog(ev('project.target', { repo: '/t' }), x('x/01'), x('x/02'), ev('ticket.moved', { id: 'x/01', to: 'done' })))
+    const b = foldBoard(rlog(ev('project.target', { repo: '/t' }), x('x/01'), x('x/02'), ...done('x/01')))
     expect(unfinishedWork(b, 'x').map((t) => t.id)).toEqual(['x/02'])
     expect(buildRefusal(b, 'x', [], yes)).toBe('#x has unfinished work: resume it, or restart it')
     expect(resumeRefusal(b, 'x', yes)).toBeUndefined()
-    const done = foldBoard(rlog(ev('project.target', { repo: '/t' }), x('x/01'), ev('ticket.moved', { id: 'x/01', to: 'done' })))
-    expect(buildRefusal(done, 'x', [], yes)).toBeUndefined()
-    expect(resumeRefusal(done, 'x', yes)).toBe('#x has no unfinished work to resume')
+    const finished = foldBoard(rlog(ev('project.target', { repo: '/t' }), x('x/01'), ...done('x/01')))
+    expect(buildRefusal(finished, 'x', [], yes)).toBeUndefined()
+    expect(resumeRefusal(finished, 'x', yes)).toBe('#x has no unfinished work to resume')
   })
 
   test('a restart lists what it cancels, archives and keeps, and archives with the reason', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'werk-restart-')), 'board.jsonl')
     const seed: Array<[BoardEventType, unknown]> = [
-      x('x/01'), x('x/02'), x('x/03'), x('x/04'), x('x/05', ['x/04']),
-      ev('ticket.moved', { id: 'x/01', to: 'done' }), ev('ticket.moved', { id: 'x/02', to: 'done' }), ev('ticket.moved', { id: 'x/03', to: 'building' }),
+      x('x/01'),
+      x('x/02'),
+      x('x/03'),
+      x('x/04'),
+      x('x/05', ['x/04']),
+      ...done('x/01'),
+      ...done('x/02'),
+      ev('ticket.moved', { id: 'x/03', to: 'building' }),
     ]
     for (const [type, payload] of seed) appendBoard(type, payload as never, { path })
     const b = foldBoard(readBoard(path))
@@ -421,7 +561,14 @@ describe('a run in progress refuses a start on its subtree and below it', () => 
       '  then plan the subtree again from its current spec, and run it',
     ])
     const stopped: string[] = []
-    const out = endUnfinishedWork(b, 'x', { path, actor: 'you', stop: (t) => (stopped.push(t.id), false) })
+    const out = endUnfinishedWork(b, 'x', {
+      path,
+      actor: 'you',
+      stop: (t) => {
+        stopped.push(t.id)
+        return false
+      },
+    })
     expect([stopped, out]).toEqual([['x/03'], { cancelled: [], archived: ['x/03', 'x/04', 'x/05'] }])
     const after = foldBoard(readBoard(path))
     expect(unfinishedWork(after, 'x')).toEqual([])
@@ -442,9 +589,39 @@ describe('foldBoard: revisions, cited cards, runs and gates', () => {
     expect([same.column, same.since]).toEqual(['ready', 't0'])
   })
 
+  test("a second planned event for an id replaces an open ticket's words and blockers and keeps the rest (#pipe-board-replan)", () => {
+    const again = (id: string, title: string, blockedBy: string[]) =>
+      ['ticket.planned', { id, run: 'r', file: `${id}.md`, title, blockedBy }] as const
+    const moved = ['ticket.moved', { id: 'a', to: 'blocked', reason: 'waits for a person' }] as const
+    const open = foldBoard(
+      log(planned('z'), planned('a'), [...moved], ['ticket.archived', { id: 'a' }], [...again('a', 'A2', ['z'])]),
+    ).tickets.get('a')!
+    expect([open.title, open.blockedBy, open.column, open.reason, open.archived, open.since]).toEqual([
+      'A2',
+      ['z'],
+      'blocked',
+      'waits for a person',
+      true,
+      't2',
+    ])
+    // Words and blockers change; where the ticket stands does not.
+    const ready = foldBoard(log(planned('a'), [...again('a', 'A2', ['z'])])).tickets.get('a')!
+    expect([ready.title, ready.column, ready.since]).toEqual(['A2', 'ready', 't0'])
+    // A ticket that started to build is set aside, as are the events after it.
+    const building = foldBoard(log(planned('a'), ['ticket.moved', { id: 'a', to: 'building' }], [...again('a', 'A2', ['z'])])).tickets.get(
+      'a',
+    )!
+    expect([building.title, building.blockedBy, building.column]).toEqual(['a', [], 'building'])
+    expect(foldBoard(log(planned('a'), [...again('a', 'A2', [])])).tickets.size).toBe(1)
+  })
+
   test('a revision does not lift a ticket a failed set check holds', () => {
     const b = foldBoard(
-      log(planned('a'), ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check failed', check: 'blocked_by' }], ['ticket.revised', { id: 'a', title: 'A', blockedBy: [] }]),
+      log(
+        planned('a'),
+        ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check failed', check: 'blocked_by' }],
+        ['ticket.revised', { id: 'a', title: 'A', blockedBy: [] }],
+      ),
     )
     expect(b.tickets.get('a')!.column).toBe('blocked')
   })
@@ -455,7 +632,13 @@ describe('foldBoard: revisions, cited cards, runs and gates', () => {
     const hold = ['ticket.moved', { id: 'a', to: 'blocked', reason: 'card changed', check: 'cited-changed' }] as const
     const cites = ['ticket.cites', { id: 'a', cards: { c: print } }] as const
     const ready = foldBoard(log(planned('a'), [...hold], [...cites])).tickets.get('a')!
-    expect([ready.column, ready.heldBy, ready.reason, ready.since, ready.cites]).toEqual(['ready', undefined, undefined, 't2', { c: print }])
+    expect([ready.column, ready.heldBy, ready.reason, ready.since, ready.cites]).toEqual([
+      'ready',
+      undefined,
+      undefined,
+      't2',
+      { c: print },
+    ])
     const blocked = foldBoard(log(planned('z'), planned('a', ['z']), [...hold], [...cites])).tickets.get('a')!
     // It never left blocked, so it keeps the since of its planning.
     expect([blocked.column, blocked.heldBy, blocked.since]).toEqual(['blocked', undefined, 't1'])
@@ -463,14 +646,22 @@ describe('foldBoard: revisions, cited cards, runs and gates', () => {
 
   test('recording the cited cards keeps a hold of another check', () => {
     const b = foldBoard(
-      log(planned('a'), ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x', check: 'blocked_by' }], ['ticket.cites', { id: 'a', cards: {} }]),
+      log(
+        planned('a'),
+        ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x', check: 'blocked_by' }],
+        ['ticket.cites', { id: 'a', cards: {} }],
+      ),
     )
     expect(b.tickets.get('a')).toMatchObject({ column: 'blocked', heldBy: 'blocked_by', cites: {} })
   })
 
   test('proposals and a changed decision are recorded on the ticket', () => {
     const b = foldBoard(
-      log(planned('a'), ['ticket.proposals', { id: 'a', cards: { p: print } }], ['ticket.decision-changed', { id: 'a', reason: 'p reopened', followUp: 'r/09' }]),
+      log(
+        planned('a'),
+        ['ticket.proposals', { id: 'a', cards: { p: print } }],
+        ['ticket.decision-changed', { id: 'a', reason: 'p reopened', followUp: 'r/09' }],
+      ),
     )
     expect(b.tickets.get('a')).toMatchObject({ proposals: { p: print }, decisionChanged: 'p reopened' })
   })
@@ -489,10 +680,30 @@ describe('foldBoard: revisions, cited cards, runs and gates', () => {
   })
 
   test('a run records its tier, its cited check, and its pid until it ends', () => {
-    const started = log(['run.tier', { run: 'r', tier: 'feature' }], ['run.cited', { run: 'r', ok: false, detail: 'c missing' }], ['run.started', { run: 'r', pid: 42 }])
+    const started = log(
+      ['run.tier', { run: 'r', tier: 'feature' }],
+      ['run.cited', { run: 'r', ok: false, detail: 'c missing' }],
+      ['run.started', { run: 'r', pid: 42 }],
+    )
     expect(foldBoard(started).runs.get('r')).toMatchObject({ tier: 'feature', pid: 42, cited: { ok: false, detail: 'c missing' } })
     const ended = log(...started.map((e) => [e.type, e.payload] as any), ['run.ended', { run: 'r', end: 'green' }])
     expect(foldBoard(ended).runs.get('r')!.pid).toBeUndefined()
+  })
+
+  test('a run shows its wait for a healthy machine until the wait or the run ends (#build-machine-healthy)', () => {
+    const waiting: Parameters<typeof log> = [
+      ['run.started', { run: 'r', pid: 42 }],
+      ['run.machine.waiting', { run: 'r', id: 'r/a' }],
+      ['run.machine.waiting', { run: 'r', id: 'r/b' }],
+    ]
+    expect(foldBoard(log(...waiting)).runs.get('r')!.machineWaits).toEqual(['r/a', 'r/b'])
+    expect(foldBoard(log(...waiting, ['run.machine.healthy', { run: 'r', id: 'r/a' }])).runs.get('r')!.machineWaits).toEqual(['r/b'])
+    const stopped = foldBoard(
+      log(...waiting, ['run.machine.healthy', { run: 'r', id: 'r/b', stopped: true }], ['run.ended', { run: 'r', end: 'stopped' }]),
+    )
+    expect(stopped.runs.get('r')!.machineWaits).toEqual([])
+    // A run that died while it waited shows no wait once it starts again.
+    expect(foldBoard(log(...waiting, ['run.started', { run: 'r', pid: 43 }])).runs.get('r')!.machineWaits).toEqual([])
   })
 
   test('a Build button build holds its plan card until it ends', () => {
@@ -510,6 +721,20 @@ describe('foldBoard: revisions, cited cards, runs and gates', () => {
       ),
     )
     expect(b.runs.get('r')!.gates.G2).toEqual({ waiting: 'def', passed: 'abc', reason: 'again' })
+  })
+
+  test('a run that starts again after its gate waited no longer waits, and the passed tree stays', () => {
+    const b = foldBoard(
+      log(
+        ['gate.waiting', { run: 'r', gate: 'G2', tip: 'abc', reason: 'one parked' }],
+        ['gate.passed', { run: 'r', gate: 'G2', tip: 'abc' }],
+        ['gate.waiting', { run: 'r', gate: 'G2', tip: 'def', reason: 'one parked' }],
+        ['run.started', { run: 'r', pid: 7 }],
+      ),
+    )
+    expect(b.runs.get('r')!.gates.G2).toMatchObject({ passed: 'abc' })
+    expect(b.runs.get('r')!.gates.G2?.waiting).toBeUndefined()
+    expect(b.runs.get('r')!.gates.G2?.reason).toBeUndefined()
   })
 })
 
@@ -554,32 +779,5 @@ describe('holders, restart refusal and the build signal', () => {
       '  nothing to archive',
       '  then plan the subtree again from its current spec, and run it',
     ])
-  })
-
-  const liveTicket = (pid: number | undefined, group = false) =>
-    foldBoard(log(planned('a'), ['ticket.moved', { id: 'a', to: 'building' }], ['ticket.build.started', { id: 'a', loopRun: 'L', pid, group }])).tickets.get('a')!
-
-  test('signalBuild sends nothing to a ticket with no live session, no pid, or a dead pid', () => {
-    expect(signalBuild(foldBoard(log(planned('a'))).tickets.get('a')!, yes)).toBe(false)
-    expect(signalBuild(liveTicket(undefined), yes)).toBe(false)
-    expect(signalBuild(liveTicket(12345), no)).toBe(false)
-  })
-
-  test('signalBuild ends a live build process and says it signalled', async () => {
-    const child = Bun.spawn(['sleep', '30'])
-    expect(signalBuild(liveTicket(child.pid), yes)).toBe(true)
-    expect(await child.exited).not.toBe(0)
-    expect(child.signalCode).toBe('SIGTERM')
-  })
-
-  test('signalBuild is false, not a throw, when the signal cannot go out', async () => {
-    // The child does not lead a process group, so a signal to its group fails.
-    const child = Bun.spawn(['sleep', '30'])
-    try {
-      expect(signalBuild(liveTicket(child.pid, true), yes)).toBe(false)
-    } finally {
-      child.kill()
-      await child.exited
-    }
   })
 })

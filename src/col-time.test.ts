@@ -58,10 +58,16 @@ describe('columnTimes (#ms-col-time)', () => {
   test('a done ticket is not timed, and events that name no ticket change nothing', () => {
     const times = columnTimes([
       planned('10:00', 'app/01'),
+      moved('10:01', 'app/01', 'building'),
+      moved('10:01', 'app/01', 'merging'),
       moved('10:01', 'app/01', 'done'),
       ev('10:02', 'ticket.reordered', { ids: ['app/01'] }),
       moved('10:03', 'app/99', 'building'),
     ])
-    expect(times).toEqual([{ ticket: 'app/01', column: 'ready', ms: MIN, visits: 1 }])
+    expect(times).toEqual([
+      { ticket: 'app/01', column: 'ready', ms: MIN, visits: 1 },
+      { ticket: 'app/01', column: 'building', ms: 0, visits: 1 },
+      { ticket: 'app/01', column: 'merging', ms: 0, visits: 1 },
+    ])
   })
 })

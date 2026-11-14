@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
 import { fileDecisionFollowUp } from './follow-up.ts'
@@ -22,14 +22,27 @@ export function readEvents(path = paths.log): Event[] {
     })
 }
 
+/**
+ * The map is created by its first event. Its folder gets an ignore file that keeps every
+ * local file out of version control except the map's log and the pipeline log
+ * (#map-local-ignore). werk never edits the project's own ignore file.
+ */
+function createMapFolder(logPath: string): void {
+  const dir = dirname(logPath)
+  mkdirSync(dir, { recursive: true })
+  const ignore = join(dir, '.gitignore')
+  if (existsSync(logPath) || existsSync(ignore)) return
+  writeFileSync(ignore, `*\n!.gitignore\n!${basename(logPath)}\n!pipeline.jsonl\n`)
+}
+
 /** Append one event. The seq and the timestamp are assigned here, not by the caller. */
 export function append(
   type: EventType,
   payload: unknown,
-  opts: { actor?: 'you' | 'agent'; path?: string; at?: string } = {},
+  opts: { actor?: 'you' | 'agent'; path?: string; at?: string; session?: string } = {},
 ): Event {
   const path = opts.path ?? paths.log
-  mkdirSync(dirname(path), { recursive: true })
+  createMapFolder(path)
   const prev = readEvents(path)
   const event: Event = {
     seq: prev.length === 0 ? 1 : prev[prev.length - 1].seq + 1,
@@ -37,6 +50,7 @@ export function append(
     actor: opts.actor ?? 'agent',
     type,
     payload,
+    ...(opts.session ? { session: opts.session } : {}),
   }
   appendFileSync(path, JSON.stringify(event) + '\n')
   watchTickets([...prev, event], boardBeside(path), path)
@@ -85,7 +99,14 @@ export function watchTickets(events: Event[], boardPath: string, source = ''): v
       const live = (id: string) => g.nodes.has(id)
       // #st-followup-one-open: a rework that has not started takes the new changes in place.
       const open = openFollowUp([...board.tickets.values()], of.id, 'rework')
-      const followUp = fileDecisionFollowUp(dirname(dirname(boardPath)), { of, changes: e.payload.changes, live, boardPath, open: open && !open.started ? open.ticket : undefined })
+      const followUp = fileDecisionFollowUp(dirname(dirname(boardPath)), {
+        g,
+        of,
+        changes: e.payload.changes,
+        live,
+        boardPath,
+        open: open && !open.started ? open.ticket : undefined,
+      })
       // What the watch folded, so a batch that compared against the wrong map can be traced.
       const seen = { source, events: events.length, cards: g.nodes.size }
       appendBoard('ticket.decision-changed', { id: of.id, reason: e.payload.reason, followUp, seen }, { path: boardPath })
@@ -98,16 +119,23 @@ export function watchTickets(events: Event[], boardPath: string, source = ''): v
 
 /** Append many events in one pass. Used by the importer. */
 export function appendMany(
-  events: Array<{ type: EventType; payload: unknown; actor?: 'you' | 'agent'; at?: string }>,
+  events: Array<{ type: EventType; payload: unknown; actor?: 'you' | 'agent'; at?: string; session?: string }>,
   path = paths.log,
 ): number {
-  mkdirSync(dirname(path), { recursive: true })
+  createMapFolder(path)
   const prev = readEvents(path)
   let seq = prev.length === 0 ? 0 : prev[prev.length - 1].seq
   const at = new Date().toISOString()
   const written: Event[] = events.map((e) => {
     seq += 1
-    return { seq, at: e.at ?? at, actor: e.actor ?? 'agent', type: e.type, payload: e.payload }
+    return {
+      seq,
+      at: e.at ?? at,
+      actor: e.actor ?? 'agent',
+      type: e.type,
+      payload: e.payload,
+      ...(e.session ? { session: e.session } : {}),
+    }
   })
   appendFileSync(path, written.map((e) => JSON.stringify(e)).join('\n') + '\n')
   watchTickets([...prev, ...written], boardBeside(path), path)

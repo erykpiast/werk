@@ -115,19 +115,23 @@ test('an open ticket shows the cards its builds proposed, or that they proposed 
   await expect(page.locator('#alarms')).not.toContainText('owes the map')
 })
 
-test('no archive on a done ticket; archive asks first and says nothing is deleted', async ({ page }) => {
+test('no archive on a done ticket; archive asks for a reason, refuses an empty one, and says nothing is deleted', async ({ page }) => {
   await card(page, 'demo/01').click()
   await expect(page.locator('#ticket-drawer [data-archive]')).toHaveCount(0)
   await card(page, 'demo/04').click()
-  let message = ''
-  page.once('dialog', (d) => {
-    message = d.message()
-    d.accept()
+  // #ui-board-control: the first answer is empty and is asked again; the second has a reason.
+  const messages: string[] = []
+  const answers = ['  ', 'the spec dropped it']
+  page.on('dialog', (d) => {
+    messages.push(d.message())
+    void d.accept(answers.shift())
   })
   await page.locator('#ticket-drawer [data-archive]').click()
-  expect(message).toContain('never deleted')
-  expect(message).toContain('werk ticket restore demo/04')
   await expect(card(page, 'demo/04')).toHaveCount(0)
+  expect(messages).toHaveLength(2)
+  expect(messages[0]).toContain('never deleted')
+  expect(messages[0]).toContain('werk ticket restore demo/04')
+  expect(messages[1]).toContain('needs a reason that is not empty')
 })
 
 test('dragging a ready ticket to the top reorders ready', async ({ page }) => {
@@ -146,7 +150,7 @@ test('a building ticket does not drag back to ready; archiving it ends the build
   let message = ''
   page.once('dialog', (d) => {
     message = d.message()
-    d.accept()
+    void d.accept('stop this build')
   })
   await page.locator('#ticket-drawer [data-archive]').click()
   expect(message).toContain('This ends its build. The build branch stays.')

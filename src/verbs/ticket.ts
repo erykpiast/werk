@@ -1,8 +1,26 @@
+import { foldLog } from '../fold-time.ts'
+import { ticketCommand, ticketUsage } from '../ticket-cli.ts'
+import { loadTicketSubverbs, TicketExit } from '../ticket-subverbs.ts'
 import { registerVerb } from '../verbs.ts'
-import { ticketCommand } from '../ticket-cli.ts'
+
+// #build-ticket-subverbs: each board operation registers itself from src/ticket-verbs/.
+await loadTicketSubverbs()
 
 registerVerb({
   name: 'ticket',
-  summary: 'ticket list|move|archive|restore|import   the agent\'s side of the board (#werk-board-control)',
-  run: ({ positional, flags, actor }) => ticketCommand(positional, flags, actor),
+  // The usage comes from the registered subverbs, so a new one changes no line here.
+  get summary() {
+    return ticketUsage()
+  },
+  run: ({ positional, flags, actor }) => {
+    try {
+      return ticketCommand(positional, flags, actor, { graph: () => foldLog('werk ticket') })
+    } catch (err) {
+      // A subverb that ends with its own exit code: the ticket check (#agents-cli-tickets).
+      if (!(err instanceof TicketExit)) throw err
+      if (err.message) console.error(`werk: ${err.message}`)
+      process.exitCode = err.code
+      return err.lines
+    }
+  },
 })

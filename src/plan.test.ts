@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
-import { fakeClaude, makeRepo, readJsonl, runCli, writeLog } from './testing/fixture.ts'
+import { fakeClaude, git, makeRepo, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 import { SPEC, ticket } from './testing/samples.ts'
 
@@ -227,6 +227,41 @@ describe('werk plan', () => {
     expect(readFileSync(join(copy3, '02.md'), 'utf8')).toContain('Add an item')
     expect(existsSync(join(copy3, 'spec.md'))).toBe(false)
     expect(existsSync(join(copy3, '01.md'))).toBe(false)
+  })
+
+  test("both writers read the target's main line in a checkout of its own, and a done ticket covers only what that code delivers (#plan-reads-target)", async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }, { id: 'kid', parent: 'root' }])
+    const target = makeRepo({ 'src/list.ts': 'export const list = []\n' })
+    git(target, 'checkout', '-q', '-b', 'side')
+    appendBoard('project.target', { repo: realpathSync(target) }, { path: join(repo, '.werk', 'board.jsonl') })
+    const first = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'kid', stories: '2' }) }))
+    expect((await runCli(repo, first, ['plan', 'root'])).code).toBe(0)
+    for (const to of ['building', 'merging', 'done'] as const) appendBoard('ticket.moved', { id: 'root/01', to }, { path: join(repo, '.werk', 'board.jsonl') })
+
+    const second = fakeClaude(plannerRules({ '02': ticket({ title: 'Add', cites: 'kid', stories: '2' }) }))
+    expect((await runCli(repo, second, ['plan', 'root'])).code).toBe(0)
+    const [specCall, ticketCall] = second.calls()
+    const code = specCall.argv[specCall.argv.indexOf('--add-dir') + 1]
+    expect(specCall.prompt).toContain(`## The code that exists now\n\nThe project's main line is checked out at ${code}.`)
+    expect(ticketCall.argv[ticketCall.argv.indexOf('--add-dir') + 1]).toBe(code)
+    expect(ticketCall.prompt).toContain('They count as cover only for what the code delivers')
+    // The checkout is the main line, not the branch the target has checked out, and it is gone
+    // once the plan ends.
+    expect(git(target, 'rev-parse', 'side')).toBe(git(target, 'rev-parse', 'main'))
+    expect(existsSync(code)).toBe(false)
+    expect(git(target, 'worktree', 'list').split('\n')).toHaveLength(1)
+  })
+
+  test('a project with no target plans from the cards alone (#plan-reads-target)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const fake = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }))
+    expect((await runCli(repo, fake, ['plan', 'root'])).code).toBe(0)
+    for (const call of fake.calls()) {
+      expect(call.argv).not.toContain('--add-dir')
+      expect(call.prompt).not.toContain('## The code that exists now')
+    }
   })
 
   test('plan refuses --run: the subtree id is the key', async () => {

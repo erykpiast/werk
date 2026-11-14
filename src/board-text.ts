@@ -6,8 +6,7 @@
  * The file shape is ticket.ts's: header lines `title:`, `cites:`, `blocked_by:`, `stories:`,
  * then the slice in markdown, then `## Checks` with one command per bullet.
  */
-import { checkTicketFile, parseTicket, ticketChecks } from './ticket.ts'
-import type { BoardEvent, BoardEventMap } from './board.ts'
+import { parseTicket, ticketChecks } from './ticket.ts'
 
 const HEADER = /^(title|cites|blocked_by|stories|touches|files):/
 
@@ -26,7 +25,7 @@ export type TicketText = {
 }
 
 /**
- * The fields through ticket.ts's parser, the one `werk plan` and `werk build` use, plus the
+ * The fields through ticket.ts's parser, the one `werk plan` and the build use, plus the
  * slice as markdown for the drawer: everything after the header lines, up to `## Checks`.
  */
 export function parseTicketText(text: string): TicketText | undefined {
@@ -64,39 +63,6 @@ export function isTicketId(id: string): boolean {
 
 /** A ticket's board id, the way `werk plan` makes it: "<run>/<NN>", two digits at least. */
 export const ticketId = (run: string, num: number | string) => `${run}/${String(Number(num)).padStart(2, '0')}`
-
-/**
- * The ticket.planned payloads for one run's files that the board does not hold yet, and the
- * files kept off it because they fail their own checks (#st-ticket-own-checks,
- * #st-ticket-partial), each with the failed details. Pure: the caller reads the files.
- * Running it twice over the same files plans nothing the second time, which is what makes
- * `werk ticket import` idempotent.
- */
-export function plannedFromRun(
-  run: string,
-  files: Array<{ name: string; path: string; text: string }>,
-  known: Set<string>,
-): { planned: Array<BoardEventMap['ticket.planned']>; failed: Array<{ name: string; failures: string[] }> } {
-  const planned: Array<BoardEventMap['ticket.planned']> = []
-  const failed: Array<{ name: string; failures: string[] }> = []
-  for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
-    const id = ticketId(run, f.name.replace(/\.md$/, ''))
-    if (known.has(id)) continue
-    const { ticket, checks } = checkTicketFile(f.name, f.text)
-    const failures = checks.filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`)
-    if (!ticket || failures.length) {
-      failed.push({ name: f.name, failures })
-      continue
-    }
-    planned.push({ id, run, file: f.path, title: ticket.title, blockedBy: ticket.blockedBy.map((n) => ticketId(run, n)) })
-  }
-  return { planned, failed }
-}
-
-/** Every ticket id the board has ever planned, archived ones included. */
-export function plannedIds(events: BoardEvent[]): Set<string> {
-  return new Set(events.filter((e) => e.type === 'ticket.planned').map((e) => (e.payload as { id: string }).id))
-}
 
 const clip = (s: string, n = 240) => {
   const one = s.replace(/\s+/g, ' ').trim()

@@ -137,6 +137,39 @@ describe('what the planner is shown', () => {
     expect(planScope(pg, 'top').context.map((n) => n.id)).toEqual([])
   })
 
+  // The worked example on #plan-scope-built: #mail is built.
+  test('a built card comes into the scope, but the walk goes neither below it nor past its dependencies', () => {
+    const s = planScope(mg, 'app', new Set(['mail']))
+    expect(s.cards.map((n) => n.id)).toEqual(['app', 'app-login', 'mail'])
+    expect(s.context.map((n) => n.id)).toEqual([])
+    const dg = fold(log(node('app'), node('app-login'), node('mail'), node('smtp'), edge('app-login', 'app', 'refines'), edge('app-login', 'mail', 'depends_on'), edge('mail', 'smtp', 'depends_on')))
+    expect(planScope(dg, 'app', new Set(['mail'])).context.map((n) => n.id)).toEqual([])
+    expect(planScope(dg, 'app').context.map((n) => n.id)).toEqual(['smtp'])
+  })
+
+  test('a built card reached in the second tier is in the scope, and the walk stops there', () => {
+    expect(planScope(mg, 'app', new Set(['mail-retry'])).context.map((n) => n.id)).toEqual(['mail-retry'])
+  })
+
+  test('no ticket must cite a built card, and a built card is never a blocker', () => {
+    expect(planScope(mg, 'app', new Set(['mail'])).cite.map((n) => n.id)).toEqual(['app', 'app-login'])
+    const og = fold(log(node('top'), node('dep', { status: 'open' }), edge('top', 'dep', 'depends_on')))
+    expect(planBlockers(og, 'top')).toEqual(['dep'])
+    expect(planBlockers(og, 'top', new Set(['dep']))).toEqual([])
+  })
+
+  test('a card of the subtree is walked even when it is built', () => {
+    const s = planScope(mg, 'app', new Set(['app-login']))
+    expect(s.context.map((n) => n.id)).toEqual(['mail-retry', 'queue'])
+    expect(s.cards.map((n) => n.id)).toContain('mail')
+    expect(s.cite.map((n) => n.id)).toEqual(['app', 'mail'])
+  })
+
+  test('renderCard marks a built card', () => {
+    expect(renderCard(g, g.nodes.get('b')!, { built: true })).toContain('\nbuilt: ')
+    expect(renderCard(g, g.nodes.get('b')!)).not.toContain('built')
+  })
+
   test('mapIndex lists every real card, never a ghost or an option', () => {
     expect(mapIndex(g).split('\n')).toEqual(['root: T root', 'a: T a', 'b: T b', 'c: T c', 'out: T out'])
   })

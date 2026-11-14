@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CITED_CHANGED, foldBoard, type BoardEvent, type BoardEventMap, type BoardEventType } from './board.ts'
 import { fold } from './fold.ts'
-import { cardPrint, citePrints, printChanges, ticketWatch, type CardPrint } from './ticket-watch.ts'
+import { builtCards, cardPrint, citePrints, printChanges, ticketWatch, type CardPrint } from './ticket-watch.ts'
 import type { Event } from './types.ts'
 
 /** A decision log from [type, payload] pairs. */
@@ -31,6 +31,12 @@ const cites = (id: string, cards: Record<string, CardPrint>) => ['ticket.cites',
 function boardAt(before: Event[], ...more: Array<{ [T in BoardEventType]: [T, BoardEventMap[T]] }[BoardEventType]>) {
   const g = fold(before)
   return foldBoard(boardLog(planned('root/01'), planned('root/02'), cites('root/01', citePrints(g, ['root', 'a'])), cites('root/02', citePrints(g, ['b'])), ...more))
+}
+
+/** The allowed moves that take a ready ticket to `col` (#pipe-ticket-moves). */
+const movesTo = (id: string, col: 'building' | 'merging' | 'done') => {
+  const path = ['building', 'merging', 'done'] as const
+  return path.slice(0, path.indexOf(col) + 1).map((to) => ['ticket.moved', { id, to }] as ['ticket.moved', BoardEventMap['ticket.moved']])
 }
 
 describe('cardPrint', () => {
@@ -121,7 +127,7 @@ describe('ticketWatch: a changed cited card', () => {
     const b = boardAt(before, ['ticket.moved', { id: 'root/01', to: 'building' }], ['ticket.archived', { id: 'root/02' }])
     expect(ticketWatch(fold(after), b).filter((e) => e.type === 'ticket.moved')).toEqual([])
     for (const col of ['merging', 'done'] as const) {
-      const moved = boardAt(before, ['ticket.moved', { id: 'root/01', to: col }], ['ticket.moved', { id: 'root/02', to: col }])
+      const moved = boardAt(before, ...movesTo('root/01', col), ...movesTo('root/02', col))
       expect(ticketWatch(fold(after), moved)).toEqual([])
     }
   })
@@ -164,10 +170,47 @@ describe('ticketWatch: a card no ticket cites', () => {
   test('a plan with no open ticket, or whose root is gone, is not checked', () => {
     const before = mapLog(...base())
     const after = mapLog(...base(), card('c'), refines('c', 'root'))
-    const built = boardAt(before, ['ticket.moved', { id: 'root/01', to: 'done' }], ['ticket.moved', { id: 'root/02', to: 'done' }])
+    const built = boardAt(before, ...movesTo('root/01', 'done'), ...movesTo('root/02', 'done'))
     expect(ticketWatch(fold(after), built)).toEqual([])
     const noRoot = mapLog(...base(), ['node.removed', { id: 'root' }])
     expect(ticketWatch(fold(noRoot), boardAt(before)).filter((e) => e.type === 'run.cited')).toEqual([])
+  })
+})
+
+describe('builtCards (#plan-scope-built)', () => {
+  /** The moves that take a ready ticket to done. */
+  const toDone = (id: string) =>
+    (['building', 'merging', 'done'] as const).map((to) => ['ticket.moved', { id, to }] as ['ticket.moved', BoardEventMap['ticket.moved']])
+
+  test('a card a done ticket cites at its current version is built; an open or merging ticket builds nothing', () => {
+    const before = mapLog(...base())
+    expect([...builtCards(fold(before), boardAt(before, ...toDone('root/02')))]).toEqual(['b'])
+    expect(builtCards(fold(before), boardAt(before)).size).toBe(0)
+    expect(builtCards(fold(before), boardAt(before, ...toDone('root/02').slice(0, 2))).size).toBe(0)
+  })
+
+  test('a card that changed after the done ticket recorded it is not built', () => {
+    const before = mapLog(...base())
+    const after = mapLog(...base(), ['node.retitled', { id: 'b', title: 'new' }])
+    expect(builtCards(fold(after), boardAt(before, ...toDone('root/02'))).size).toBe(0)
+  })
+
+  test('a built card that a subtree card links need not be cited by the plan', () => {
+    // #other's done ticket built #ext; #root's tickets link #ext but none cites it.
+    const before = mapLog(...base(), card('ext'), card('other'), dependsOn('a', 'ext'))
+    const g = fold(before)
+    const b = (...more: Array<{ [T in BoardEventType]: [T, BoardEventMap[T]] }[BoardEventType]>) =>
+      foldBoard(
+        boardLog(
+          planned('root/01'),
+          cites('root/01', citePrints(g, ['root', 'a', 'b'])),
+          ['ticket.planned', { id: 'other/01', run: 'other', file: 'o.md', title: 'o', blockedBy: [] }],
+          cites('other/01', citePrints(g, ['other', 'ext'])),
+          ...more,
+        ),
+      )
+    expect(ticketWatch(g, b())).toEqual([{ type: 'run.cited', payload: { run: 'root', ok: false, detail: 'not cited: ext' } }])
+    expect(ticketWatch(g, b(...toDone('other/01')))).toEqual([])
   })
 })
 
@@ -199,17 +242,17 @@ describe('ticketWatch: a proposal a ticket was built on (#st-build-missing-decis
 
   test('an accept is not a change: the held edge counts the same once it goes live', () => {
     const before = mapLog(...ghost())
-    const b = boardAt(before, proposals('root/01', fold(before)), ['ticket.moved', { id: 'root/01', to: 'done' }])
+    const b = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'))
     expect(ticketWatch(fold(mapLog(...ghost(), ['change.accepted', { id: 'p' }])), b)).toEqual([])
   })
 
   test('a discard asks for a follow-up of the merged ticket, once for the same change', () => {
     const before = mapLog(...ghost())
     const after = fold(mapLog(...ghost(), ['change.discarded', { id: 'p' }]))
-    const done = boardAt(before, proposals('root/01', fold(before)), ['ticket.moved', { id: 'root/01', to: 'done' }])
+    const done = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'))
     const reason = 'a decision it was built on changed: #p removed'
     expect(ticketWatch(after, done)).toEqual([{ type: 'decision.changed', payload: { id: 'root/01', reason, changes: ['#p removed'] } }])
-    const filed = boardAt(before, proposals('root/01', fold(before)), ['ticket.moved', { id: 'root/01', to: 'done' }], ['ticket.decision-changed', { id: 'root/01', reason, followUp: 'root/03' }])
+    const filed = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'), ['ticket.decision-changed', { id: 'root/01', reason, followUp: 'root/03' }])
     expect(ticketWatch(after, filed)).toEqual([])
   })
 

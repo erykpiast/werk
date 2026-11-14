@@ -16,12 +16,13 @@ import { paths } from './project.ts'
 import type { CardPrint } from './ticket-watch.ts'
 import type { Stamp } from './stamp.ts'
 import type { AgentDecision } from './decisions.ts'
+import type { NamedCause } from './build-prompt.ts'
 
 /** The check name a cited-card change holds a ticket with (#st-ticket-watch). A later plan's
  *  record of the cited cards lifts it. */
 export const CITED_CHANGED = 'cited-changed'
 
-export const COLUMNS =['blocked', 'ready', 'building', 'merging', 'done'] as const
+export const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done'] as const
 export type Column = (typeof COLUMNS)[number]
 
 /** How one build session of a ticket ended. `died`: its process was gone with the session
@@ -35,9 +36,11 @@ export type FollowUpClass = 'plan' | 'build'
 export type FollowUpFound = 'review' | 'after-merge'
 /** How one `werk plan` ended. `error` is a throw the plan did not expect. */
 export type PlanEnd = 'ok' | 'blocked' | 'agent-error' | 'spec-invalid' | 'error'
-/** The color of a plan card (#vi-board-plan). Creating while its agents run, stopped when the
- *  last plan did not end ok, then building until every ticket of the plan is done or archived. */
-export type PlanState = 'creating' | 'stopped' | 'building' | 'done'
+/** The color of a plan card (#ui-board-plan). Creating while its agents run, stopped when the
+ *  last plan did not end ok, then building until every ticket of the plan is done or archived.
+ *  Validating is set by the board's reader, not by the fold: every ticket is done but the run
+ *  still works, on its final held-out run. */
+export type PlanState = 'creating' | 'stopped' | 'building' | 'validating' | 'done'
 
 export type BoardEventMap = {
   /** `werk plan` wrote this ticket. It enters blocked or ready, from its blocked_by. */
@@ -70,7 +73,8 @@ export type BoardEventMap = {
   /** The full order of the ready column after a person dragged one ticket. */
   'ticket.reordered': { ids: string[] }
   /** `reason` is set when a plan archived the ticket because the subtree's spec no longer needs
-   *  it (#st-plan-archive). A person's archive carries none. */
+   *  it (#st-plan-archive), and on every archive from the command line (#agents-cli-tickets) or
+   *  from the board (#ui-board-control). Older events from the board carry none. */
   'ticket.archived': {
     id: string
     reason?: string
@@ -79,7 +83,12 @@ export type BoardEventMap = {
      *  (#ms-outcome-interv). */
     restart?: string
   }
-  'ticket.restored': { id: string }
+  /** `reason` is required from the command line (#agents-cli-tickets). Older events carry none. */
+  'ticket.restored': { id: string; reason?: string }
+  /** The builder named the cause of the failure before its pass (#build-dispute-builder-names-cause-last).
+   *  `lines`: the grader lines a false finding disputes. `question`: what no card answers, for a
+   *  spec gap. The record is a hint: it never makes a pass free (#build-retry-cap). */
+  'ticket.cause': { id: string; cause: NamedCause; reason: string; lines?: string[]; question?: string }
   /** A later plan of the same subtree rewrote this open ticket in place (#st-plan-extend). */
   'ticket.revised': { id: string; title: string; blockedBy: string[]; steps?: string[] }
   /** A plan recorded the cards this ticket cites, as they were at the plan (#st-ticket-watch).
@@ -89,27 +98,49 @@ export type BoardEventMap = {
   /** A green build recorded the cards this ticket's builds proposed, as they were then
    *  (#st-build-missing-decision). The ticket answers to them like to its cited cards. */
   'ticket.proposals': { id: string; cards: Record<string, CardPrint> }
-  /** A proposal this merged ticket was built on changed or went, and `followUp` reworks it.
+  /** A proposal this merged ticket was built on changed or went, and `followUp` reworks it. No
+   *  `followUp` when the rework failed its own checks and stays off the board (#plan-ticket-checks).
    *  `reason` names each change, so the same change files one follow-up only. */
-  'ticket.decision-changed': { id: string; reason: string; followUp: string; seen?: { source: string; events: number; cards: number } }
+  'ticket.decision-changed': { id: string; reason: string; followUp?: string; seen?: { source: string; events: number; cards: number } }
   /** A builder session started. `log` is the path of its live event stream, for the preview.
-   *  `pid` is the `werk build` process, so a stop can reach it after a server restart; `group`
-   *  says it leads its own process group (the board spawned it detached), so the stop signals
-   *  the group, the builder's children included. */
-  'ticket.build.started': { id: string; loopRun: string; log?: string; pid?: number; group?: boolean; stamp?: Stamp }
+   *  A build runs only inside a run (#build-run-only), so its process is the run's, which
+   *  run.started names. */
+  'ticket.build.started': { id: string; loopRun: string; log?: string; stamp?: Stamp }
   /** One builder pass finished. Retries are counted from these. */
   /** `free`: this pass ended on a spec gap. `freed`: this pass named the pass before it a spec
    *  gap. Neither counts against the cap (#st-build-cap-spec-gap). */
   /** `fingerprint` and `class`: the failure record of a red pass (#build-failure-record). A pass
    *  whose class is not charged is `free` (#build-router). */
-  'ticket.pass': { id: string; loopRun: string; pass: number; green: boolean; free?: true; freed?: number; fingerprint?: string; class?: string }
-  /** `costUsd`: what the build's sessions cost, for the ticket's money ceiling (#build-budget-money). */
+  'ticket.pass': {
+    id: string
+    loopRun: string
+    pass: number
+    green: boolean
+    free?: true
+    freed?: number
+    fingerprint?: string
+    class?: string
+  }
+  /** The first pass whose total across the ticket's builds crossed the over-budget line. The
+   *  build goes on (#build-budget-money). */
+  'ticket.over-budget': { id: string; loopRun: string; pass: number; spentUsd: number; lineUsd: number }
+  /** `costUsd`: what the build's sessions cost, for the ticket's money lines (#build-budget-money). */
   'ticket.build.ended': { id: string; loopRun: string; result: BuildEnd; detail?: string; costUsd?: number }
   /** The merge queue tried this ticket on the main line (#st-build-run). Red sends it back
    *  to building; `detail` is the failure its next pass reads. `conflict`: git could not
    *  merge the branch at all, before any check ran (#st-build-conflict). `failedChecks`: the
    *  checks that were red on a green merge; a follow-up ticket fixes them (#ms-merge-red-follow-up). */
-  'ticket.merge': { id: string; green: boolean; commit?: string; branch?: string; cmd?: string; code?: number; detail?: string; conflict?: boolean; failedChecks?: string[] }
+  'ticket.merge': {
+    id: string
+    green: boolean
+    commit?: string
+    branch?: string
+    cmd?: string
+    code?: number
+    detail?: string
+    conflict?: boolean
+    failedChecks?: string[]
+  }
   /** The step author wrote this ticket's held-out steps, or failed to (#lp-heldout-author). */
   /** `rewritten`: the source cards that changed, when the step author rewrote the steps
    *  (#st-heldout-step-fresh). */
@@ -131,6 +162,10 @@ export type BoardEventMap = {
   /** `proposals`: the cards the run's builders proposed that still wait for a person
    *  (#st-build-missing-decision). */
   'run.ended': { run: string; end: string; proposals?: string[]; detail?: string }
+  /** The run waits for a healthy machine before it builds ticket `id` again (#build-machine-healthy). */
+  'run.machine.waiting': { run: string; id: string }
+  /** That wait ended: the machine is healthy, or `stopped` when a stop ended it. */
+  'run.machine.healthy': { run: string; id: string; stopped?: true }
   /** `werk plan` started on the subtree `run` (#vi-board-plan). `pid` lets the board tell a
    *  plan that died without ending from one that still runs. */
   'plan.started': { run: string; pid?: number }
@@ -196,14 +231,10 @@ export type Ticket = {
   liveSince?: string
   loopRun?: string
   log?: string
-  /** The running `werk build` process, while a session is live, and whether it leads its own
-   *  process group. Cleared when the session ends or the ticket leaves building. */
-  pid?: number
-  pidGroup?: boolean
   /** Builder passes across every session of this ticket. A retry is every pass after the first. */
   passes: number
-  /** The failed passes that ended on a spec gap: they do not count against the cap
-   *  (#st-build-cap-spec-gap). */
+  /** The failed passes that do not count against the cap: a pass whose failure record is not
+   *  charged, and a pass whose process died (#build-retry-cap, #build-died). */
   freePasses: number
   /** The passes that counted against the cap when a person last moved the ticket out of a
    *  stuck stop. The next builds start a new budget from there (#st-build-stuck-retry). */
@@ -251,12 +282,17 @@ export type RunState = {
   /** The `werk run` process that holds this run, until it ends. It may have died without
    *  ending, so a reader checks it is alive. */
   pid?: number
+  /** When the last `werk run` of the subtree started. */
+  startedAt?: string
   /** Per gate, the last waiting and the last passed run tree. */
   gates: Partial<Record<Gate, { waiting?: string; passed?: string; reason?: string }>>
   /** The last cards-cited result after a map change, if one was recorded. */
   cited?: { ok: boolean; detail: string }
   /** The last digest the run wrote at its end (#build-run-digest). */
   digest?: BoardEventMap['run.digest']
+  /** The tickets the run waits to build again until the machine is healthy
+   *  (#build-machine-healthy). A run that starts or ends waits for nothing. */
+  machineWaits: string[]
 }
 
 /** One card per planned subtree (#vi-board-plan). A later plan of the subtree takes the same
@@ -285,6 +321,9 @@ export type Plan = {
   tickets: string[]
 }
 
+/** A board log line the fold did not apply, and why (#pipe-ticket-moves). */
+export type SetAside = { seq: number; type: BoardEventType; id: string; why: string }
+
 export type Board = {
   tickets: Map<string, Ticket>
   runs: Map<string, RunState>
@@ -292,6 +331,34 @@ export type Board = {
   /** The project's target repository (#st-build-target), unset until `werk target` sets it. */
   target?: string
   seq: number
+  /** The moves, archives and restores the fold refused, in log order. The list reports them
+   *  (#agents-cli-tickets). */
+  setAside: SetAside[]
+}
+
+/** Every column change a card names, from → to (#pipe-ticket-moves). A done ticket never moves. */
+export const ALLOWED_MOVES: Record<Column, readonly Column[]> = {
+  blocked: ['ready'],
+  ready: ['blocked', 'building'],
+  building: ['merging', 'ready', 'blocked'],
+  merging: ['ready', 'building', 'done'],
+  done: [],
+}
+
+/**
+ * Why a move of `t` to `to` is refused, or undefined when a card names it (#pipe-ticket-moves).
+ * An event that names the column the ticket is already in changes no column: it restates the
+ * reason or a hold, so it passes, except on a done ticket. `tickets` gives the blockers' columns,
+ * because the move into building takes a ticket with no open blocker only.
+ */
+export function moveRefusal(t: Ticket, to: Column, tickets: ReadonlyMap<string, Ticket>): string | undefined {
+  if (t.archived) return `${t.id} is archived; an archived ticket does not move until it is restored`
+  if (t.column === 'done') return `${t.id} is done; a done ticket never moves`
+  if (t.column === to) return undefined
+  if (!ALLOWED_MOVES[t.column].includes(to)) return `${t.column} → ${to} is a move no card names`
+  const open = t.blockedBy.filter((b) => tickets.get(b)?.column !== 'done')
+  if (to === 'building' && open.length) return `${t.id} has an open blocker: ${open.join(', ')}`
+  return undefined
 }
 
 export function readBoard(path = paths.board): BoardEvent[] {
@@ -327,26 +394,50 @@ export function appendBoard<T extends BoardEventType>(
   return event
 }
 
+/** New words and blockers for a ticket. The column follows the new blockers the way a planned
+ *  ticket's does. A ticket a failed set check holds stays held. */
+function reviseTicket(t: Ticket, title: string, blockedBy: string[], at: string): void {
+  t.title = title
+  t.blockedBy = blockedBy
+  const was = t.column
+  if (t.column === 'ready' && blockedBy.length > 0) t.column = 'blocked'
+  else if (t.column === 'blocked' && !t.heldBy && blockedBy.length === 0) t.column = 'ready'
+  if (t.column !== was) t.since = at
+}
+
 /** `after` sees the tickets after each event, so a measure over time (#ms-col-time) follows
  *  the same column rules as the board. */
 export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets: ReadonlyMap<string, Ticket>) => void): Board {
   const tickets = new Map<string, Ticket>()
   const runs = new Map<string, RunState>()
-  const runOf = (run: string) => runs.get(run) ?? runs.set(run, { gates: {} }).get(run)!
+  const runOf = (run: string) => runs.get(run) ?? runs.set(run, { gates: {}, machineWaits: [] }).get(run)!
   const plans = new Map<string, Plan>()
   const planOf = (run: string) =>
     plans.get(run) ?? plans.set(run, { run, live: false, logs: [], planned: [], archived: [], state: 'done', tickets: [] }).get(run)!
   let next = 0
   let seq = 0
   let target: string | undefined
+  const setAside: SetAside[] = []
   for (const e of events) {
     seq = e.seq
     switch (e.type) {
       case 'ticket.planned': {
         const p = e.payload as BoardEventMap['ticket.planned']
+        const known = tickets.get(p.id)
+        if (known) {
+          // #pipe-board-replan: a second planned event for an id is a replan. An open ticket
+          // takes the new words and blockers and keeps its column, reason and archive state;
+          // a ticket that started to build is set aside.
+          if (known.column === 'ready' || known.column === 'blocked') {
+            known.title = p.title
+            known.blockedBy = p.blockedBy
+          }
+          break
+        }
         tickets.set(p.id, {
           ...p,
-          column: p.blockedBy.length > 0 ? 'blocked' : 'ready',
+          // #pipe-ticket-start-column: blocked only with an open blocker, one whose ticket is not done.
+          column: p.blockedBy.some((b) => tickets.get(b)?.column !== 'done') ? 'blocked' : 'ready',
           since: e.at,
           order: next++,
           archived: false,
@@ -367,10 +458,16 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
       case 'ticket.moved': {
         const p = e.payload as BoardEventMap['ticket.moved']
         const t = tickets.get(p.id)
-        if (!t) break
+        // #pipe-ticket-moves: a move no card names is refused in the fold too, and set aside.
+        const refused = t ? moveRefusal(t, p.to, tickets) : `no ticket with the id "${p.id}"`
+        if (refused || !t) {
+          setAside.push({ seq: e.seq, type: e.type, id: p.id, why: refused ?? '' })
+          break
+        }
         if (t.column !== p.to) t.since = e.at
         // #st-build-stuck-retry: leaving a stuck stop for ready or building starts a new budget.
-        if (t.column === 'blocked' && t.heldBy === 'stuck' && (p.to === 'ready' || p.to === 'building')) t.spentBefore = t.passes - t.conflicts - t.freePasses
+        if (t.column === 'blocked' && t.heldBy === 'stuck' && (p.to === 'ready' || p.to === 'building'))
+          t.spentBefore = t.passes - t.conflicts - t.freePasses
         t.column = p.to
         if (p.to === 'blocked' && p.check) t.heldBy = p.check
         else if (p.to === 'ready') t.heldBy = undefined
@@ -382,8 +479,6 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         if (p.to !== 'building') {
           t.live = false
           t.liveSince = undefined
-          t.pid = undefined
-          t.pidGroup = undefined
         }
         break
       }
@@ -399,27 +494,31 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
       case 'ticket.restored': {
         const p = e.payload as BoardEventMap['ticket.archived']
         const t = tickets.get(p.id)
-        if (!t) break
-        // #vi-board-state-archive-once: an archive of an archived ticket changes nothing, and a
-        // restore of a ticket that is not archived changes nothing.
-        if (t.archived === (e.type === 'ticket.archived')) break
-        t.archived = e.type === 'ticket.archived'
-        if (p.reason) t.reason = p.reason
+        const archive = e.type === 'ticket.archived'
+        // #pipe-ticket-moves: an archive of an archived ticket, a restore of one that is not, and
+        // an archive of a merging or done ticket change nothing and are set aside.
+        const refused = !t
+          ? `no ticket with the id "${p.id}"`
+          : t.archived === archive
+            ? `${t.id} is ${archive ? 'already archived' : 'not archived'}`
+            : archive && !canArchive(t)
+              ? `${t.id} is in ${t.column}; only a ready, blocked or building ticket is archived`
+              : undefined
+        if (refused || !t) {
+          setAside.push({ seq: e.seq, type: e.type, id: p.id, why: refused ?? '' })
+          break
+        }
+        t.archived = archive
+        // The restore's reason stays on its event: the ticket keeps the reason it was archived with.
+        if (archive && p.reason) t.reason = p.reason
         break
       }
       case 'ticket.revised': {
         const p = e.payload as BoardEventMap['ticket.revised']
         const t = tickets.get(p.id)
         if (!t) break
-        t.title = p.title
-        t.blockedBy = p.blockedBy
+        reviseTicket(t, p.title, p.blockedBy, e.at)
         if (p.steps) t.steps = p.steps
-        // The column follows the new blockers the way a planned ticket's does. A ticket a
-        // failed set check holds stays held.
-        const was = t.column
-        if (t.column === 'ready' && p.blockedBy.length > 0) t.column = 'blocked'
-        else if (t.column === 'blocked' && !t.heldBy && p.blockedBy.length === 0) t.column = 'ready'
-        if (t.column !== was) t.since = e.at
         break
       }
       case 'ticket.cites': {
@@ -477,8 +576,6 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         t.liveSince = e.at
         t.loopRun = p.loopRun
         t.log = p.log
-        t.pid = p.pid
-        t.pidGroup = p.pid === undefined ? undefined : !!p.group
         break
       }
       case 'ticket.pass': {
@@ -496,10 +593,12 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         t.live = false
         t.liveSince = undefined
         t.lastEnd = p.result
-        // #st-build-died: the pass that died wrote no ticket.pass, and it counts against the cap.
-        if (p.result === 'died') t.passes += 1
-        t.pid = undefined
-        t.pidGroup = undefined
+        // #build-died: the pass that died wrote no ticket.pass. A death is a free pass: it does
+        // not count against the cap (#build-retry-cap).
+        if (p.result === 'died') {
+          t.passes += 1
+          t.freePasses += 1
+        }
         break
       }
       case 'ticket.merge': {
@@ -520,11 +619,29 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
       }
       case 'run.started': {
         const p = e.payload as BoardEventMap['run.started']
-        runOf(p.run).pid = p.pid
+        const r = runOf(p.run)
+        r.pid = p.pid
+        r.startedAt = e.at
+        r.machineWaits = []
+        // A gate waits only after a run ended at it. A run that starts again no longer waits.
+        for (const g of Object.values(r.gates)) {
+          g.waiting = undefined
+          g.reason = undefined
+        }
         break
       }
       case 'run.ended': {
-        runOf((e.payload as BoardEventMap['run.ended']).run).pid = undefined
+        const r = runOf((e.payload as BoardEventMap['run.ended']).run)
+        r.pid = undefined
+        r.machineWaits = []
+        break
+      }
+      case 'run.machine.waiting':
+      case 'run.machine.healthy': {
+        const p = e.payload as BoardEventMap['run.machine.waiting']
+        const r = runOf(p.run)
+        r.machineWaits = r.machineWaits.filter((id) => id !== p.id)
+        if (e.type === 'run.machine.waiting') r.machineWaits.push(p.id)
         break
       }
       case 'plan.started': {
@@ -582,7 +699,8 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
       case 'gate.passed': {
         const p = e.payload as BoardEventMap['gate.waiting']
         const r = runOf(p.run)
-        const g = (r.gates[p.gate] ??= {})
+        const g = r.gates[p.gate] ?? {}
+        r.gates[p.gate] = g
         if (e.type === 'gate.waiting') {
           g.waiting = p.tip
           g.reason = p.reason
@@ -613,9 +731,12 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
   }
   for (const pl of plans.values()) {
     pl.tickets.sort()
-    pl.state = planState(pl, pl.tickets.map((id) => tickets.get(id)!))
+    pl.state = planState(
+      pl,
+      pl.tickets.map((id) => tickets.get(id)!),
+    )
   }
-  return { tickets, runs, plans, target, seq }
+  return { tickets, runs, plans, target, seq, setAside }
 }
 
 /** The color of a plan card, from the plan and its tickets (#vi-board-plan). */
@@ -641,9 +762,7 @@ export function columns(board: Board): Record<Column, Ticket[]> {
 export function manualMove(t: Ticket, to: Column): { ok: true } | { ok: false; why: string } {
   if (t.archived) return { ok: false, why: 'an archived ticket does not move' }
   if (t.column === 'ready' && to === 'building') {
-    return t.openBlockers.length === 0
-      ? { ok: true }
-      : { ok: false, why: `blocked by ${t.openBlockers.join(', ')}` }
+    return t.openBlockers.length === 0 ? { ok: true } : { ok: false, why: `blocked by ${t.openBlockers.join(', ')}` }
   }
   if (t.column === 'building' && to === 'ready') return { ok: false, why: 'a build is not stopped in place: archive its ticket to end it' }
   return { ok: false, why: `${t.column} → ${to} is not a person's move` }
@@ -750,7 +869,9 @@ export function restartRefusal(
  *  and keeps its branch, archives every unfinished ticket, and keeps the done ones. */
 export function restartPlan(b: Board, run: string): { cancel: Ticket[]; archive: Ticket[]; keep: Ticket[] } {
   const archive = unfinishedWork(b, run)
-  const keep = [...b.tickets.values()].filter((t) => t.run === run && !t.archived && t.column === 'done').sort((x, y) => x.id.localeCompare(y.id))
+  const keep = [...b.tickets.values()]
+    .filter((t) => t.run === run && !t.archived && t.column === 'done')
+    .sort((x, y) => x.id.localeCompare(y.id))
   return { cancel: archive.filter((t) => t.column === 'building'), archive, keep }
 }
 
@@ -778,20 +899,13 @@ export function endUnfinishedWork(
 ): { cancelled: string[]; archived: string[] } {
   const p = restartPlan(b, run)
   const cancelled = p.cancel.filter((t) => opts.stop(t)).map((t) => t.id)
-  for (const t of p.archive) appendBoard('ticket.archived', { id: t.id, reason: `a restart of #${run} ended the unfinished work`, restart: run }, { actor: opts.actor, path: opts.path })
+  for (const t of p.archive)
+    appendBoard(
+      'ticket.archived',
+      { id: t.id, reason: `a restart of #${run} ended the unfinished work`, restart: run },
+      { actor: opts.actor, path: opts.path },
+    )
   return { cancelled, archived: p.archive.map((t) => t.id) }
-}
-
-/** Signal the build process a ticket's live session names, when it is still alive: its group
- *  when the build leads one. True when a signal went out. */
-export function signalBuild(t: Ticket, alive: (pid: number) => boolean): boolean {
-  if (!t.live || !t.pid || !alive(t.pid)) return false
-  try {
-    process.kill(t.pidGroup ? -t.pid : t.pid, 'SIGTERM')
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** Archive is offered on a ticket that is ready, blocked or building (#werk-board-control).
@@ -813,7 +927,8 @@ export function agentMove(t: Ticket, to: Column, reason: string | undefined): { 
   }
   if (t.column === to) return { ok: false, why: `${t.id} is already in ${to}` }
   // #st-ticket-watch-marked-blocked: only a plan that keeps the ticket clears a cited-card mark.
-  if (to === 'ready' && t.heldBy === CITED_CHANGED) return { ok: false, why: `${t.id} is marked: a cited card changed. Only a plan that keeps the ticket clears the mark` }
+  if (to === 'ready' && t.heldBy === CITED_CHANGED)
+    return { ok: false, why: `${t.id} is marked: a cited card changed. Only a plan that keeps the ticket clears the mark` }
   if (!reason?.trim()) return { ok: false, why: 'a move between blocked and ready needs --reason' }
   return { ok: true }
 }
