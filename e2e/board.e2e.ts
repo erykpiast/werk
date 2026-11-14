@@ -49,7 +49,8 @@ test("the board address shows five columns with the fixture's tickets in their c
   await expect(column(page, "building").locator("[data-ticket]")).toHaveCount(2);
   await expect(column(page, "merging").locator(`[data-ticket="fx/2"]`)).toHaveCount(1);
   await expect(column(page, "done").locator(`[data-ticket="fx/1"]`)).toHaveCount(1);
-  await expect(ticket(page, "fx/7")).toHaveCount(0);
+  // An archived ticket keeps its column and says so until a restore.
+  await expect(ticket(page, "fx/7").locator('[data-part="ticket-archived"]')).toBeVisible();
   await shoot(page, "running");
 });
 
@@ -292,7 +293,7 @@ test("a click on a ticket opens its drawer with the brief, the relations and the
   await expectPrinciples(page);
 });
 
-test("Archive without the token is refused, and with it the ticket leaves the board", async ({
+test("Archive without the token is refused, and with it the ticket stays marked archived", async ({
   page,
 }) => {
   plan(2, "A ticket to archive");
@@ -303,8 +304,8 @@ test("Archive without the token is refused, and with it the ticket leaves the bo
   await expect(ticket(page, "dr/2")).toBeVisible();
   await ticket(page, "dr/2").locator("button").click();
   await drawer(page).locator('[data-part="archive"]').click();
-  await expect(ticket(page, "dr/2")).toHaveCount(0);
-  await expect(drawer(page)).toHaveCount(0);
+  await expect(ticket(page, "dr/2").locator('[data-part="ticket-archived"]')).toBeVisible();
+  await expect(drawer(page).locator('[data-part="archive"]')).toHaveCount(0);
 });
 
 test("a ticket with a proposed decision card shows it marked proposal", async ({ page }) => {
