@@ -33,7 +33,9 @@ test("a click on how opens its address with no page load, and Back returns to th
     .click();
   await expect(page).toHaveURL(/\/map\/how$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("build rules");
-  await expect(page.getByRole("link", { name: "The client is React" })).toBeVisible();
+  await expect(
+    page.locator('a[data-kind="card"]', { hasText: "The client is React" }),
+  ).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/card-how.png` });
 
   await page.goBack();
@@ -119,7 +121,7 @@ test("a card added to the log from outside shows with its count, with no reload"
     log,
     `${JSON.stringify({ type: "added", id: "fresh", kind: "card", title: "A fresh child", why: "w", body: "", parent: "what" })}\n${JSON.stringify({ type: "accepted", id: "fresh" })}\n`,
   );
-  await expect(page.getByRole("link", { name: "A fresh child" })).toBeVisible();
+  await expect(page.locator('a[data-kind="card"]', { hasText: "A fresh child" })).toBeVisible();
   await expect(page.locator('[data-part="counts"] [data-count="cards"]')).toHaveText("4");
   expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe(
     "same-document",

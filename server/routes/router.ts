@@ -15,6 +15,7 @@ import { page } from "./page";
 import { removeWrite } from "./remove";
 import type { Route } from "./route";
 import { status } from "./status";
+import { subtreeBuild } from "./subtree-build";
 import { subtreeRead } from "./subtree-read";
 import { subtreeRestart, subtreeResume } from "./subtree-run";
 import { testWrite } from "./test-write";
@@ -49,4 +50,5 @@ export const routes: Route[] = [
   subtreeResume,
   subtreeRestart,
   subtreeRead,
+  subtreeBuild,
 ];
