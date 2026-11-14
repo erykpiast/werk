@@ -128,3 +128,24 @@ describe("pipeline fold", () => {
     expect(planPipelineWrite("", [started, ended])).toBeUndefined();
   });
 });
+
+describe("pipeline fold: pass number", () => {
+  test("a started event keeps its pass number on the step", () => {
+    const { steps, setAside } = foldPipeline(text({ ...started, pass: 2 }));
+    expect(setAside).toEqual([]);
+    expect(steps[0]?.pass).toBe(2);
+  });
+
+  test("an old started event folds with no pass number", () => {
+    const { steps } = foldPipeline(text(started));
+    expect(steps[0] && "pass" in steps[0]).toBe(false);
+  });
+
+  test("a started event with an invalid pass number is set aside with a reason", () => {
+    for (const pass of [0, -1, 1.5, "1", null]) {
+      const { steps, setAside } = foldPipeline(text({ ...started, pass }));
+      expect(steps).toEqual([]);
+      expect(setAside).toEqual([{ line: 1, rule: "a pass number is a whole number of 1 or more" }]);
+    }
+  });
+});

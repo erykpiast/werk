@@ -21,6 +21,8 @@ export type GradeRequest = {
   mapDir: string;
   /** The build id, which every pipeline step of the build shares. */
   run: string;
+  /** The builder pass the grader judges. */
+  pass?: number;
   ticketText: string;
   storyLines: string[];
   criteria: string[];
@@ -50,6 +52,7 @@ async function ask(request: GradeRequest, prompt: string): Promise<string | unde
       cwd: request.worktree.path,
       prompt,
       run: request.run,
+      ...(request.pass === undefined ? {} : { pass: request.pass }),
       mapDir: request.mapDir,
       ...(request.baseEnv ? { baseEnv: request.baseEnv } : {}),
       onLine: (line) => {
