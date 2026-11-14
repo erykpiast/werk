@@ -1,6 +1,7 @@
 // The plan card of a subtree: a lasting card above the board columns, coloured by its state. It names the
 // subtree as a link to its map card, pulses with the current step while creating, shows the ticket count
 // otherwise, and carries the run controls. At most four lines high. See #ui-board-plan.
+import { useEffect, useRef } from "react";
 import type { PlanCardState } from "../../server/board/plan-card";
 import type { SubtreeState } from "../../server/board/subtree-run";
 import { pathOf } from "../place";
@@ -28,19 +29,28 @@ export function PlanCard({
   state,
   send,
   onOpenDigest,
+  selected,
 }: {
   state: SubtreeState;
+  /** True while a ticket's plan link points at this card. */
+  selected?: boolean;
   send?: Send;
   onOpenDigest?: (run: string) => void;
 }) {
   const { plan } = state;
   const look = LOOK[plan.state];
   const detail = planDetail(plan);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
   return (
     <li
+      ref={ref}
+      data-selected={selected ? "true" : "false"}
       data-plan-card={state.subtree}
       data-plan-state={plan.state}
-      className={`grid min-w-[240px] flex-1 basis-0 content-start gap-1 rounded-md border border-l-4 border-border bg-surface px-2 py-1 text-sm ${look.border}`}
+      className={`grid min-w-[240px] flex-1 basis-0 content-start gap-1 rounded-md border border-l-4 bg-surface px-2 py-1 text-sm ${look.border} ${selected ? "border-ring ring-1 ring-ring" : "border-border"}`}
     >
       <span className="flex min-w-0 items-center gap-2">
         <a

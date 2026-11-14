@@ -41,9 +41,8 @@ test("the board address shows five columns with the fixture's tickets in their c
     .evaluateAll((els) => els.map((el) => el.getAttribute("data-column")));
   expect(names).toEqual(COLUMNS);
   await expect(column(page, "blocked").locator("[data-ticket]")).toHaveText([/fx\/6/]);
-  await expect(ticket(page, "fx/6").locator('[data-part="ticket-reason"]')).toContainText(
-    "waits on fx/5",
-  );
+  await expect(ticket(page, "fx/6")).toHaveAttribute("title", /waits on fx\/5/);
+  await expect(ticket(page, "fx/6").locator('[data-part="ticket-reason"]')).toHaveCount(0);
   await expect(ticket(page, "fx/5")).toBeVisible();
   await expect(column(page, "ready").locator(`[data-ticket="fx/5"]`)).toHaveCount(1);
   await expect(column(page, "building").locator("[data-ticket]")).toHaveCount(2);
@@ -91,7 +90,7 @@ test("long titles truncate inside their card, and no control leaves the pane at 
   const fits = await title.evaluate((el) => {
     const card = el.closest("li")?.getBoundingClientRect();
     const own = el.getBoundingClientRect();
-    return card !== undefined && own.right <= card.right + 0.5 && el.scrollWidth > el.clientWidth;
+    return card !== undefined && own.right <= card.right + 0.5 && el.scrollHeight > el.clientHeight;
   });
   expect(fits).toBe(true);
   await expectPrinciples(page);
@@ -747,4 +746,85 @@ test("a plan card shows each of the five states, links to its subtree and stays 
   );
   for (const lines of tall) expect(lines).toBeLessThanOrEqual(4);
   await expectPrinciples(page);
+});
+
+// A ticket card keeps two rows at one small size. The tickets live in a subtree of their own.
+// See #ui-board-ticket.
+test("a ticket card keeps one small size, with the dot, the id and the icons on its first row", async ({
+  page,
+}) => {
+  const stamp = { commit: "e2e" };
+  const long =
+    "A ticket with a three line title that goes on and on, so that the card has to cut it after two lines with an ellipsis and keep every word of it in the hover text of the card";
+  append(
+    { type: "plan_started", plan: "plan-tk", subtree: "tk", pid: process.pid, stamp },
+    { type: "plan_ended", plan: "plan-tk", how: "ok" },
+    { type: "ticket_planned", id: "tk/1", title: long, plan: "plan-tk" },
+    { type: "ticket_planned", id: "tk/2", title: "Short", plan: "plan-tk" },
+    { type: "ticket_planned", id: "tk/3", title: "Waits on the first", blocked_by: ["tk/1"] },
+    { type: "ticket_planned", id: "tk/4", title: "Builds now", plan: "plan-tk" },
+    { type: "ticket_moved", id: "tk/3", to: "blocked", reason: "waits on tk/1, not merged yet" },
+    { type: "ticket_moved", id: "tk/4", to: "building" },
+    { type: "run_started", run: "run-tk", subtree: "tk", pid: process.pid, stamp },
+    {
+      type: "session_started",
+      session: "tk-live",
+      pid: process.pid,
+      log: "sessions/tk-live.jsonl",
+      ticket: "tk/4",
+    },
+    build("tk/1", "tk-build"),
+    {
+      type: "pass_recorded",
+      build: "tk-build",
+      pass: 1,
+      result: "red",
+      class: "code",
+      gate: { kind: "check", name: "lint" },
+    },
+  );
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto("/board");
+  const card = (id: string) => ticket(page, id);
+  await expect(card("tk/1")).toBeVisible();
+  await expect(card("tk/1")).toHaveAttribute("title", new RegExp(long.slice(0, 40)));
+  await expect(card("tk/1").locator('[data-part="ticket-title"]')).toHaveAttribute("title", long);
+  const clamped = await card("tk/1")
+    .locator('[data-part="ticket-title"]')
+    .evaluate((el) => {
+      const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+      return el.clientHeight <= line * 2 + 1 && el.scrollHeight > el.clientHeight;
+    });
+  expect(clamped).toBe(true);
+  const heights = await Promise.all(
+    ["tk/1", "tk/2"].map(async (id) => (await card(id).boundingBox())?.height),
+  );
+  expect(heights[0]).toBeDefined();
+  expect(heights[0]).toBe(heights[1]);
+  const first = (id: string, part: string) => card(id).locator(`[data-part="${part}"]`);
+  await expect(first("tk/1", "ticket-retries")).toContainText("1");
+  await expect(first("tk/1", "ticket-plan")).toBeVisible();
+  await expect(first("tk/1", "ticket-trigger")).toBeVisible();
+  await expect(first("tk/2", "ticket-trigger")).toBeVisible();
+  await expect(first("tk/4", "ticket-trigger")).toHaveCount(0);
+  await expect(first("tk/3", "ticket-blockers")).toContainText("1");
+  await expect(first("tk/3", "ticket-reason")).toHaveCount(0);
+  await expect(card("tk/3")).not.toContainText("not merged yet");
+  await expect(card("tk/3")).toHaveAttribute("title", /not merged yet/);
+  const order = await card("tk/4")
+    .locator('[data-part="pulse"], [data-part="ticket-id"]')
+    .evaluateAll((els) =>
+      els.map((el) => `${el.getAttribute("data-part")}:${el.getBoundingClientRect().left}`),
+    );
+  expect(order[0]?.startsWith("pulse:")).toBe(true);
+  expect(order[1]?.startsWith("ticket-id:")).toBe(true);
+  expect(Number.parseFloat(order[0]?.split(":")[1] ?? "0")).toBeLessThan(
+    Number.parseFloat(order[1]?.split(":")[1] ?? "0"),
+  );
+  await expectPrinciples(page);
+  await shoot(page, "ticket-card");
+  await first("tk/1", "ticket-plan").click();
+  await expect(page.locator('[data-plan-card="tk"]')).toHaveAttribute("data-selected", "true");
+  await first("tk/2", "ticket-trigger").click();
+  await expect(column(page, "building").locator('[data-ticket="tk/2"]')).toBeVisible();
 });

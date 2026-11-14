@@ -21,6 +21,7 @@ import { subtreeRestart, subtreeResume } from "./subtree-run";
 import { testWrite } from "./test-write";
 import { ticketArchive } from "./ticket-archive";
 import { ticketRead } from "./ticket-read";
+import { ticketTrigger } from "./ticket-trigger";
 import { cardRead, homeRead } from "./view-read";
 
 export const routes: Route[] = [
@@ -45,6 +46,7 @@ export const routes: Route[] = [
   boardRead,
   ticketRead,
   ticketArchive,
+  ticketTrigger,
   subtreeResume,
   subtreeRestart,
   subtreeRead,

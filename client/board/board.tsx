@@ -4,7 +4,7 @@
 // The page reads the board on load and again on each signal; it never patches from a signal.
 import { useEffect, useRef, useState } from "react";
 import type { TicketDetail } from "../../server/board/ticket-detail";
-import type { BoardView, BoardViewTicket } from "../../server/board/view";
+import type { BoardView } from "../../server/board/view";
 import type { WriteResult } from "../card-actions";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -13,6 +13,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Drawer } from "./drawer";
 import { PlanCard } from "./plan-card";
 import type { Send } from "./subtree-run";
+import { TicketCard } from "./ticket-card";
 
 export type BoardProps = {
   /** Reads the board from the server. */
@@ -23,6 +24,8 @@ export type BoardProps = {
   loadTicket?: (id: string) => Promise<TicketDetail>;
   /** Archives a ticket with the server's token. Without it the drawer has no Archive button. */
   archive?: (id: string) => Promise<WriteResult>;
+  /** Triggers a ready ticket inside a run in progress. Without it no ticket has a trigger icon. */
+  trigger?: (id: string) => Promise<WriteResult>;
   /** Sends a write with the server's token: Resume and Restart. Without it the plan card has no controls. */
   send?: Send;
   /** The browser store of the drawer's two layout choices. */
@@ -33,7 +36,16 @@ export type BoardProps = {
 
 type Read = { state: "loading" } | { state: "failed" } | { state: "ok"; view: BoardView };
 
-export function Board({ load, tick, loadTicket, archive, send, storage, pollMs }: BoardProps) {
+export function Board({
+  load,
+  tick,
+  loadTicket,
+  archive,
+  trigger,
+  send,
+  storage,
+  pollMs,
+}: BoardProps) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const [again, setAgain] = useState(0);
   const newest = useRef(0);
@@ -72,6 +84,7 @@ export function Board({ load, tick, loadTicket, archive, send, storage, pollMs }
       tick={tick}
       loadTicket={loadTicket}
       archive={archive}
+      trigger={trigger}
       send={send}
       storage={storage ?? window.localStorage}
       pollMs={pollMs}
@@ -79,17 +92,33 @@ export function Board({ load, tick, loadTicket, archive, send, storage, pollMs }
   );
 }
 
-type ColumnsProps = Pick<BoardProps, "loadTicket" | "archive" | "send" | "pollMs" | "tick"> & {
+type ColumnsProps = Pick<
+  BoardProps,
+  "loadTicket" | "archive" | "trigger" | "send" | "pollMs" | "tick"
+> & {
   view: BoardView;
   storage: NonNullable<BoardProps["storage"]>;
 };
 
-function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: ColumnsProps) {
+function Columns({
+  view,
+  tick,
+  loadTicket,
+  archive,
+  trigger,
+  send,
+  storage,
+  pollMs,
+}: ColumnsProps) {
   const [openId, setOpenId] = useState<string | undefined>();
   const [digestRun, setDigestRun] = useState<string | undefined>();
+  const [planPick, setPlanPick] = useState<string | undefined>();
   const lines = view.subtrees;
   const digest = lines.find((line) => line.digest?.run === digestRun)?.digest;
   // A ticket that left the board, planned away, closes its drawer; an archived one stays until a restore.
+  const planOf = (planId: string) => lines.find((line) => line.plan.plan === planId)?.subtree;
+  const running = (ticketId: string) =>
+    lines.some((line) => line.run.state === "running" && ticketId.startsWith(`${line.subtree}/`));
   const open = view.tickets.find((ticket) => ticket.id === openId);
   return (
     <div className="grid gap-3">
@@ -105,7 +134,13 @@ function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: Col
           className="m-0 flex min-w-0 list-none items-start gap-2 overflow-x-auto p-0 pb-1"
         >
           {lines.map((line) => (
-            <PlanCard key={line.subtree} state={line} send={send} onOpenDigest={setDigestRun} />
+            <PlanCard
+              key={line.subtree}
+              state={line}
+              send={send}
+              onOpenDigest={setDigestRun}
+              selected={line.subtree === planPick}
+            />
           ))}
         </ul>
       )}
@@ -159,6 +194,12 @@ function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: Col
                         : undefined
                     }
                     onJump={loadTicket ? setOpenId : undefined}
+                    onSelectPlan={(planId) => setPlanPick(planOf(planId))}
+                    trigger={
+                      trigger && ticket.column === "ready" && !ticket.archived && running(ticket.id)
+                        ? trigger
+                        : undefined
+                    }
                   />
                 ))}
               </ul>
@@ -178,108 +219,6 @@ function Columns({ view, tick, loadTicket, archive, send, storage, pollMs }: Col
           pollMs={pollMs}
         />
       ) : null}
-    </div>
-  );
-}
-
-function TicketCard({
-  ticket,
-  selected,
-  onOpen,
-  onJump,
-}: {
-  ticket: BoardViewTicket;
-  selected: boolean;
-  onOpen?: () => void;
-  onJump?: (id: string) => void;
-}) {
-  return (
-    <li data-ticket={ticket.id} data-running={ticket.running ? "true" : "false"}>
-      <button
-        type="button"
-        data-part="ticket-open"
-        aria-pressed={selected}
-        disabled={onOpen === undefined}
-        onClick={onOpen}
-        className={`grid w-full min-w-0 gap-1 rounded-md border bg-surface p-2 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-          selected ? "border-ring ring-1 ring-ring" : "border-border"
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span title={ticket.id} className="min-w-0 flex-1 truncate text-xs text-muted">
-            {ticket.id}
-          </span>
-          {ticket.running ? (
-            <span
-              data-part="pulse"
-              role="img"
-              aria-label="Building now"
-              className="size-2 shrink-0 animate-pulse rounded-full bg-pulse motion-reduce:animate-none"
-            />
-          ) : null}
-        </span>
-        <span data-part="ticket-title" title={ticket.title} className="block min-w-0 truncate">
-          {ticket.title}
-        </span>
-        {ticket.archived ? (
-          <span data-part="ticket-archived" className="block min-w-0 truncate text-xs text-muted">
-            archived
-          </span>
-        ) : null}
-        {ticket.column === "blocked" && ticket.reason !== "" ? (
-          <span
-            data-part="ticket-reason"
-            title={ticket.reason}
-            className="block min-w-0 truncate text-xs text-mark-stale"
-          >
-            {ticket.reason}
-          </span>
-        ) : null}
-      </button>
-      {ticket.heldOut ? (
-        <HeldOutBadges ticket={ticket} heldOut={ticket.heldOut} onJump={onJump} />
-      ) : null}
-    </li>
-  );
-}
-
-/** A red badge for red held-out steps and a grey one for steps not run. The red one links to the follow-up. */
-function HeldOutBadges({
-  ticket,
-  heldOut,
-  onJump,
-}: {
-  ticket: BoardViewTicket;
-  heldOut: NonNullable<BoardViewTicket["heldOut"]>;
-  onJump?: (id: string) => void;
-}) {
-  const target = heldOut.followUp ?? ticket.id;
-  const badge = (part: string, count: number, label: string, colour: string) => (
-    <button
-      type="button"
-      data-part={part}
-      data-target={target}
-      disabled={onJump === undefined}
-      title={`${label}: ${target}`}
-      onClick={() => onJump?.(target)}
-      className={`min-w-0 max-w-full truncate rounded-full px-1.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${colour}`}
-    >
-      {count} {label}
-    </button>
-  );
-  return (
-    <div className="mt-1 flex min-w-0 flex-wrap gap-1">
-      {heldOut.red > 0
-        ? badge("held-out-red", heldOut.red, "held-out red", "bg-mark-stale-bg text-mark-stale")
-        : null}
-      {heldOut.notRun > 0
-        ? badge(
-            "held-out-not-run",
-            heldOut.notRun,
-            "held-out not run",
-            "bg-surface-sunken text-muted",
-          )
-        : null}
     </div>
   );
 }

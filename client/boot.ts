@@ -85,6 +85,7 @@ export async function sendWrite(
 export const ticketReadPath = (id: string) => `/api/ticket/${encodeURIComponent(id)}`;
 
 /** The address of one ticket's archive write. */
+export const ticketTriggerPath = (id: string) => `/api/ticket-trigger/${encodeURIComponent(id)}`;
 export const ticketArchivePath = (id: string) => `/api/ticket-archive/${encodeURIComponent(id)}`;
 
 /** Reads one ticket for its drawer. It changes nothing, so it carries no token. See #ui-board-drawer. */

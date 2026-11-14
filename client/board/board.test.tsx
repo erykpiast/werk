@@ -26,6 +26,8 @@ const ticket = (id: string, column: BoardViewTicket["column"], more = {}): Board
   reason: "",
   running: false,
   archived: false,
+  retries: 0,
+  blockers: 0,
   ...more,
 });
 const view = (tickets: BoardViewTicket[]): BoardView => ({
@@ -61,7 +63,7 @@ test("an empty board shows the five columns and says no ticket is on it", async 
   ).toEqual([...COLUMNS]);
 });
 
-test("each ticket sits in its column with its id and title, and a blocked one shows its reason", async () => {
+test("each ticket sits in its column with its id and title, and a blocked one keeps its reason in the hover text", async () => {
   await draw(async () =>
     view([
       ticket("t/1", "blocked", { reason: "waits on t/9" }),
@@ -71,10 +73,13 @@ test("each ticket sits in its column with its id and title, and a blocked one sh
   );
   expect(host.querySelector('[data-part="board-empty"]')).toBeNull();
   expect(column("blocked").textContent).toContain("t/1");
-  expect(column("blocked").querySelector('[data-part="ticket-reason"]')?.textContent).toBe(
-    "waits on t/9",
+  const blocked = column("blocked").querySelector('[data-ticket="t/1"]') as HTMLElement;
+  expect(blocked.querySelector('[data-part="ticket-reason"]')).toBeNull();
+  expect(blocked.textContent).not.toContain("waits on t/9");
+  expect(blocked.title).toBe("Title t/1\nwaits on t/9");
+  expect((column("ready").querySelector('[data-ticket="t/2"]') as HTMLElement).title).toBe(
+    "Title t/2",
   );
-  expect(column("ready").querySelector('[data-part="ticket-reason"]')).toBeNull();
   expect(column("done").querySelector('[data-ticket="t/3"]')?.textContent).toContain("Title t/3");
   expect(column("blocked").querySelector('[data-part="column-count"]')?.textContent).toBe("1");
 });
@@ -88,12 +93,144 @@ test("only a running ticket has a pulse", async () => {
   expect(host.querySelector('[data-ticket="t/2"]')?.getAttribute("data-running")).toBe("false");
 });
 
-test("a long title truncates inside its card and keeps its full text in the title", async () => {
+test("a long title clamps to two lines and keeps its full text in the hover text", async () => {
   const long = "A very long title ".repeat(20);
   await draw(async () => view([ticket("t/1", "ready", { title: long })]));
   const title = host.querySelector('[data-part="ticket-title"]') as HTMLElement;
-  expect(title.className).toContain("truncate");
+  expect(title.className).toContain("line-clamp-2");
   expect(title.getAttribute("title")).toBe(long);
+  expect((host.querySelector('[data-ticket="t/1"]') as HTMLElement).title).toBe(long);
+});
+
+test("every ticket card has the same fixed height class, whatever its title and marks", async () => {
+  await draw(async () =>
+    view([
+      ticket("t/1", "ready"),
+      ticket("t/2", "ready", { title: "x ".repeat(100), retries: 2, blockers: 1, archived: true }),
+    ]),
+  );
+  const sizes = [...host.querySelectorAll("[data-ticket]")].map((card) =>
+    [...card.classList].filter((c) => c.startsWith("h-")).join(" "),
+  );
+  expect(sizes[0]).not.toBe("");
+  expect(sizes[0]).toBe(sizes[1]);
+});
+
+test("the live dot sits right before the id in the first row, and only on a running ticket", async () => {
+  await draw(async () =>
+    view([ticket("t/1", "building", { running: true }), ticket("t/2", "building")]),
+  );
+  const row = host.querySelector('[data-ticket="t/1"] [data-part="pulse"]')?.parentElement;
+  const kids = [...(row?.children ?? [])].map((c) => c.getAttribute("data-part"));
+  expect(kids.slice(0, 2)).toEqual(["pulse", "ticket-id"]);
+  expect(host.querySelector('[data-ticket="t/2"] [data-part="pulse"]')).toBeNull();
+});
+
+test("retry, blocked, archived and plan icons sit in the first row when they apply", async () => {
+  await act(async () =>
+    root.render(
+      <Board
+        load={async () =>
+          view([
+            ticket("t/1", "blocked", { retries: 2, blockers: 3, archived: true, plan: "p1" }),
+            ticket("t/2", "ready"),
+          ])
+        }
+        tick={0}
+        loadTicket={async () => new Promise(() => {})}
+        storage={{ getItem: () => null, setItem: () => {} }}
+      />,
+    ),
+  );
+  const first = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
+  const row = first.querySelector('[data-part="ticket-id"]')?.parentElement as HTMLElement;
+  for (const part of ["ticket-retries", "ticket-blockers", "ticket-archived"]) {
+    expect(row.querySelector(`[data-part="${part}"]`)).not.toBeNull();
+  }
+  expect(first.querySelector('[data-part="ticket-retries"]')?.textContent).toContain("2");
+  expect(first.querySelector('[data-part="ticket-blockers"]')?.textContent).toContain("3");
+  const quiet = host.querySelector('[data-ticket="t/2"]') as HTMLElement;
+  for (const part of ["ticket-retries", "ticket-blockers", "ticket-archived", "ticket-trigger"]) {
+    expect(quiet.querySelector(`[data-part="${part}"]`)).toBeNull();
+  }
+});
+
+test("the plan icon selects the card of the ticket's plan", async () => {
+  const plan = (subtree: string, id: string) => ({
+    subtree,
+    plan: { subtree, state: "building" as const, plan: id, tickets: 1 },
+    tickets: 1,
+    unfinished: 1,
+    run: { state: "none" as const },
+    restart: { builds: [], tickets: [], done: 0 },
+  });
+  await draw(async () => ({
+    ...view([
+      ticket("a/1", "ready", { plan: "plan-a" }),
+      ticket("b/1", "ready", { plan: "plan-b" }),
+    ]),
+    subtrees: [plan("a", "plan-a"), plan("b", "plan-b")],
+  }));
+  await act(async () =>
+    (host.querySelector('[data-ticket="b/1"] [data-part="ticket-plan"]') as HTMLElement).click(),
+  );
+  const selected = (subtree: string) =>
+    host.querySelector(`[data-plan-card="${subtree}"]`)?.getAttribute("data-selected");
+  expect(selected("b")).toBe("true");
+  expect(selected("a")).toBe("false");
+});
+
+test("an archived ticket's note is in its hover text and not in its body", async () => {
+  await act(async () =>
+    root.render(
+      <Board
+        load={async () =>
+          view([ticket("t/1", "ready", { archived: true, archiveNote: "superseded by t/9" })])
+        }
+        tick={0}
+      />,
+    ),
+  );
+  const card = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
+  expect(card.title).toContain("superseded by t/9");
+  expect(card.textContent).not.toContain("superseded by t/9");
+});
+
+test("the trigger icon shows only on a ready ticket inside a run in progress, and sends the ticket", async () => {
+  const triggered: string[] = [];
+  const state = (run: "running" | "none") => ({
+    subtree: "a",
+    plan: { subtree: "a", state: "building" as const, tickets: 2 },
+    tickets: 2,
+    unfinished: 2,
+    run: { state: run },
+    restart: { builds: [], tickets: [], done: 0 },
+  });
+  const read = (run: "running" | "none") => async () => ({
+    ...view([ticket("a/1", "ready"), ticket("a/2", "building")]),
+    subtrees: [state(run)],
+  });
+  const render = (run: "running" | "none") =>
+    act(async () =>
+      root.render(
+        <Board
+          load={read(run)}
+          tick={run === "running" ? 0 : 1}
+          trigger={async (id) => {
+            triggered.push(id);
+            return { ok: true };
+          }}
+        />,
+      ),
+    );
+  await render("none");
+  expect(host.querySelector('[data-part="ticket-trigger"]')).toBeNull();
+  await render("running");
+  expect(host.querySelector('[data-ticket="a/2"] [data-part="ticket-trigger"]')).toBeNull();
+  await act(async () =>
+    (host.querySelector('[data-ticket="a/1"] [data-part="ticket-trigger"]') as HTMLElement).click(),
+  );
+  expect(triggered).toEqual(["a/1"]);
 });
 
 test("a failed read shows the failed state, and the retry button reads again", async () => {
@@ -168,7 +305,11 @@ test("steps not run show a grey badge and no red one; a clean done ticket shows 
 test("an archived ticket stays in its column, marked archived, and opens its drawer", async () => {
   await draw(async () => view([ticket("t/1", "ready", { archived: true })]));
   const card = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
-  expect(card.querySelector('[data-part="ticket-archived"]')?.textContent).toBe("archived");
+  expect(card.querySelector('[data-part="ticket-archived"]')?.getAttribute("aria-label")).toBe(
+    "Archived",
+  );
+  expect(card.title).toContain("archived");
+  expect(card.textContent).not.toContain("archived");
 });
 
 test("the board draws one plan card for each subtree above the columns", async () => {
