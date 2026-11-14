@@ -7,6 +7,8 @@ export const ROLES = [
   "reviewer",
   "arbiter",
   "step-author",
+  "spec-writer",
+  "ticket-writer",
   "binder",
   "classifier",
   "run-review",
@@ -49,7 +51,24 @@ export const BUILDER_ALLOW = [
   "Bash(git:*)",
 ];
 
+/** The plan writers: one-shot agents with no project settings that write only the files a request names. */
+const PLAN_WRITER_ROLES: Role[] = ["spec-writer", "ticket-writer"];
+
+/** What a plan writer may read and run with no ask. Writes are added per request, for the named files only. */
+export const WRITER_READ_TOOLS = [
+  "Read",
+  "Grep",
+  "Glob",
+  "Bash(git diff:*)",
+  "Bash(git log:*)",
+  "Bash(git show:*)",
+  "Bash(git status:*)",
+  "Bash(git ls-files:*)",
+  "Bash(git grep:*)",
+];
+
 export const isJudge = (role: Role): boolean => JUDGE_ROLES.includes(role);
+export const isPlanWriter = (role: Role): boolean => PLAN_WRITER_ROLES.includes(role);
 export const getsProject = (role: Role): boolean => PROJECT_ROLES.includes(role);
 export const getsInstructions = (role: Role): boolean => WRITER_ROLES.includes(role);
 
@@ -83,8 +102,28 @@ export function agentEnv(
   return env;
 }
 
-/** The permission arguments of a role. A judge has a fixed list and no way to ask for more. Only a builder gets the auto mode. The step author gets no tools. */
-export function permissionArgs(role: Role): string[] {
+/** The permission rules that let a plan writer write one file. A rule path that starts with two slashes is absolute. */
+export function writeRules(path: string): string[] {
+  const rulePath = path.startsWith("/") ? `/${path}` : path;
+  return [`Write(${rulePath})`, `Edit(${rulePath})`];
+}
+
+/**
+ * The permission arguments of a role. A judge has a fixed list and no way to ask for more. A plan writer
+ * has the judge's reads and writes only to the files in `writes`; the mode refuses every other call
+ * without an ask. Only a builder gets the auto mode. The step author gets no tools.
+ */
+export function permissionArgs(role: Role, writes: string[] = []): string[] {
+  if (isPlanWriter(role)) {
+    return [
+      "--tools",
+      ["Read", "Grep", "Glob", "Bash", "Write", "Edit"].join(","),
+      "--allowedTools",
+      [...WRITER_READ_TOOLS, ...writes.flatMap(writeRules)].join(","),
+      "--permission-mode",
+      "dontAsk",
+    ];
+  }
   if (isJudge(role)) {
     return [
       "--tools",
@@ -104,7 +143,12 @@ export function permissionArgs(role: Role): string[] {
 }
 
 /** The arguments after the program name: one-shot, streaming JSON in and out. */
-export function agentArgs(role: Role, extra: string[] = [], model?: string): string[] {
+export function agentArgs(
+  role: Role,
+  extra: string[] = [],
+  model?: string,
+  writes: string[] = [],
+): string[] {
   return [
     "-p",
     "--input-format",
@@ -113,7 +157,7 @@ export function agentArgs(role: Role, extra: string[] = [], model?: string): str
     "stream-json",
     "--verbose",
     "--include-partial-messages",
-    ...permissionArgs(role),
+    ...permissionArgs(role, writes),
     ...(model === undefined ? [] : ["--model", model]),
     ...extra,
   ];

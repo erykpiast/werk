@@ -49,6 +49,8 @@ export type OverseerOptions = {
   record: (line: string) => void;
   /** Whether this session's permission asks are answered here. */
   answersAsks: boolean;
+  /** Whether every ask is refused at once, with no classification and no wait. */
+  deniesAsks?: boolean;
   classify: Classify;
   ticket: string;
   silenceMs: number;
@@ -231,6 +233,13 @@ export function startOverseer(options: OverseerOptions): Overseer {
     Math.min(1000, Math.max(10, Math.floor(Math.min(silenceMs, options.loopMs) / 5))),
   );
 
+  function refuse(ask: Ask): void {
+    const comment = "A plan writer has no one to ask, so the call is refused.";
+    record(act({ act: "ask", id: ask.id, tool: ask.tool, input: ask.input }));
+    record(act({ act: "deny", id: ask.id, comment }));
+    agent.write(controlResponse(ask.id, { behavior: "deny", message: comment }));
+  }
+
   async function answer(ask: Ask): Promise<void> {
     record(act({ act: "ask", id: ask.id, tool: ask.tool, input: ask.input }));
     waiting.add(ask.id);
@@ -284,9 +293,11 @@ export function startOverseer(options: OverseerOptions): Overseer {
       }
       const gone = cancelledAsk(event);
       if (gone !== undefined) withdrawn.add(gone);
-      if (!options.answersAsks) return;
+      if (!options.answersAsks && !options.deniesAsks) return;
       const ask = parseAsk(event);
-      if (ask) void answer(ask);
+      if (!ask) return;
+      if (options.deniesAsks) refuse(ask);
+      else void answer(ask);
     },
     stop() {
       if (ended) return;

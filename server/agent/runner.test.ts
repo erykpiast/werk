@@ -26,7 +26,7 @@ beforeEach(async () => {
   mkdirSync(work);
   script = join(dir, "script.json");
   const roles = Object.fromEntries(
-    ["builder", "grader", "binder"].map((role) => [
+    ["builder", "grader", "binder", "spec-writer", "ticket-writer"].map((role) => [
       role,
       { replies: [[{ event: { type: "assistant", text: "hi" } }, { event: result }]] },
     ]),
@@ -45,7 +45,10 @@ const launches = () =>
     .map((l) => JSON.parse(l))
     .filter((r) => r.type === "launch");
 
-const start = (role: "builder" | "grader" | "binder", extra = {}) =>
+const start = (
+  role: "builder" | "grader" | "binder" | "spec-writer" | "ticket-writer",
+  extra = {},
+) =>
   runAgent({
     role,
     cwd: work,
@@ -167,6 +170,105 @@ describe("runAgent", () => {
     await start("grader");
     const steps = foldPipeline(readFileSync(join(dir, "map", "pipeline.jsonl"), "utf8")).steps;
     expect(steps[0]?.result).toBe("ok");
+  });
+});
+
+describe("the plan writers in the runner", () => {
+  const writers = ["spec-writer", "ticket-writer"] as const;
+  const file = () => join(work, "out.md");
+  const write = (roles: object) => writeFileSync(script, JSON.stringify({ roles }));
+  const acts = (path: string) =>
+    readFileSync(path, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(JSON.parse(l).line))
+      .filter((e) => e.type === "werk_overseer");
+
+  test("a launch of each writer records its role and no project setting", async () => {
+    for (const role of writers) await start(role, { writes: [file()] });
+    const records = launches();
+    expect(records.map((l) => l.env.WERK_AGENT_ROLE)).toEqual([...writers]);
+    for (const launch of records) {
+      expect(launch.env.WERK_LOG).toBeUndefined();
+      expect(launch.env.WERK_BOARD).toBeUndefined();
+      expect(launch.env.WERK_SCRATCH_MAP).toBeUndefined();
+      expect(launch.args).not.toContain("--append-system-prompt");
+      expect(launch.args).not.toContain("--agents");
+    }
+  });
+
+  test("the launch arguments allow reads and read-only git, and writes to the named file only", async () => {
+    await start("spec-writer", { writes: [file()] });
+    const { args } = launches()[0];
+    const allowed: string[] = args[args.indexOf("--allowedTools") + 1].split(",");
+    expect(allowed).toContain("Read");
+    expect(allowed).toContain("Grep");
+    expect(allowed).toContain("Bash(git log:*)");
+    expect(allowed).toContain(`Write(/${file()})`);
+    expect(allowed.filter((rule) => rule.startsWith("Write"))).toHaveLength(1);
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
+  });
+
+  test("a permission ask is refused at once, with no classification and no wait", async () => {
+    write({
+      "ticket-writer": {
+        replies: [[{ ask: { id: "a1", tool: "Bash", input: { command: "curl x" } } }]],
+      },
+    });
+    const run = await start("ticket-writer", {
+      classify: async () => {
+        throw new Error("a writer's ask is not classified");
+      },
+    });
+    const answered = readFileSync(`${script}.launches.jsonl`, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((r) => r.type === "answer");
+    expect(answered).toHaveLength(1);
+    expect(answered[0].behavior).toBe("deny");
+    expect(acts(run.logPath).map((a) => a.act)).toEqual(["ask", "deny"]);
+  });
+
+  test("a writer that is silent past the caller's cap is ended for silence", async () => {
+    write({ "spec-writer": { replies: [[{ event: { type: "assistant" } }]], hang: true } });
+    const run = await start("spec-writer", { silenceMs: 300 });
+    expect(run.cancelled).toBe("silence");
+    expect(acts(run.logPath)[0]).toMatchObject({ act: "cancel", reason: "silence" });
+  });
+
+  test("a writer that runs past the caller's wall-clock cap is ended for the cap", async () => {
+    write({
+      "ticket-writer": {
+        replies: [
+          [{ event: { type: "assistant" } }, { sleep: 600 }, { event: { type: "assistant" } }],
+        ],
+        hang: true,
+      },
+    });
+    const run = await start("ticket-writer", {
+      silenceMs: 60_000,
+      capMs: 200,
+      classify: async () => undefined,
+    });
+    expect(run.cancelled).toBe("cap");
+  });
+
+  test("each writer session has a start and an end with time and cost under the given run id", async () => {
+    const spec = await start("spec-writer", { run: "plan-1" });
+    const tickets = await start("ticket-writer", { run: "plan-1" });
+    const { steps, setAside } = foldPipeline(
+      readFileSync(join(dir, "map", "pipeline.jsonl"), "utf8"),
+    );
+    expect(setAside).toEqual([]);
+    expect(steps.map((s) => [s.stepId, s.step, s.run, s.result])).toEqual([
+      [spec.session, "spec-writer", "plan-1", "ok"],
+      [tickets.session, "ticket-writer", "plan-1", "ok"],
+    ]);
+    for (const step of steps) {
+      expect(step.cost?.usd).toBe(0.5);
+      expect(step.wallMs).toBeGreaterThanOrEqual(0);
+    }
   });
 });
 

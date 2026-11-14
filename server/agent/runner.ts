@@ -13,7 +13,14 @@ import type { FoldedMap } from "./build-rule-titles";
 import { buildLaunchConfig } from "./launch-config";
 import { type Cancelled, type Classify, type ProbeFn, psProbe, startOverseer } from "./overseer";
 import { askTimeoutMs, capMs, lineFacts, loopIntervalMs, silenceLimitMs } from "./overseer-policy";
-import { agentArgs, agentEnv, type Env, getsInstructions, type Role } from "./run-policy";
+import {
+  agentArgs,
+  agentEnv,
+  type Env,
+  getsInstructions,
+  isPlanWriter,
+  type Role,
+} from "./run-policy";
 import { costOfLine, NO_COST } from "./session-cost";
 
 export type RunRequest = {
@@ -39,6 +46,12 @@ export type RunRequest = {
   onStart?: (agent: Agent, session: string) => void;
   /** Why a step started, for a role that has more than one cause: the arbiter's gap or dispute. */
   cause?: string;
+  /** The files a plan writer may write. Every other write is refused. */
+  writes?: string[];
+  /** A plan writer's silence cap in milliseconds, from the caller. Default: the policy's. */
+  silenceMs?: number;
+  /** A plan writer's wall-clock cap in milliseconds, from the caller. Default: the policy's. */
+  capMs?: number;
   /** The ticket text that the classification call judges a builder's ask against. Default: the prompt. */
   ticket?: string;
   /** The classification call for an ask. Default: a session of the role classifier. */
@@ -160,7 +173,7 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
   let overseer: ReturnType<typeof startOverseer> | undefined;
   try {
     const agent: Agent = startAgent({
-      args: agentArgs(role, config.args, request.model),
+      args: agentArgs(role, config.args, request.model, request.writes),
       env: config.env,
       cwd: request.cwd,
       onLine(line) {
@@ -193,12 +206,13 @@ export async function runAgent(request: RunRequest): Promise<RunResult> {
         agent,
         record,
         answersAsks: role === "builder",
+        deniesAsks: isPlanWriter(role),
         classify: request.classify ?? classifierRunner(request),
         ticket: request.ticket ?? request.prompt,
-        silenceMs: silenceLimitMs(role, env),
+        silenceMs: request.silenceMs ?? silenceLimitMs(role, env),
         askTimeoutMs: askTimeoutMs(env),
         loopMs: loopIntervalMs(env),
-        capMs: capMs(env),
+        capMs: request.capMs ?? capMs(env),
         probe: request.probe ?? psProbe,
         kill:
           request.kill ??
