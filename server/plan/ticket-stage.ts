@@ -1,7 +1,7 @@
 // The ticket stage of a plan: runs the ticket writer in the plan folder, checks the tickets it wrote,
 // proposes its answers and places the tickets on the board. See #plan-stage, #plan-ticket-checks,
 // #build-place-tickets and #agents-cli-plan. Every stop is a Stop with the message that names its cause.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BoardState } from "../board/fold";
 import { openBoard } from "../board/store";
@@ -10,11 +10,13 @@ import { proposeAnswers } from "../map/propose-answers";
 import type { MapStore } from "../map/store";
 import { LOG_FILE } from "../map/store";
 import { cardVersions, versionOf } from "../ticket/card-version";
+import { extendFiles } from "../ticket/extend";
 import { checkFolder, type FolderChecks, failureLines } from "../ticket/folder-checks";
 import { numbersOf, type Ticket, ticketNumber } from "../ticket/parse";
 import { placeEvents } from "../ticket/place-plan";
 import { type ExistingTicket, ticketPrompt } from "../ticket/plan-prompt";
 import type { ScopeCard } from "../ticket/plan-scope";
+import type { TicketFile } from "../ticket/renumber";
 import { ticketShape } from "../ticket/shape";
 import { parseAnswers, parseDropped } from "../ticket/writer-lists";
 import { ANSWERS_FILE, planFolder, runWriter, SPEC_FILE, Stop, scopePrompt } from "./spec-stage";
@@ -101,6 +103,21 @@ function nextNumber(folder: string, subtree: string, board: BoardState): number 
   return Math.max(0, ...numbers) + 1;
 }
 
+/** The ticket files of the folder, in file name order. */
+function readFiles(folder: string): TicketFile[] {
+  return readdirSync(folder)
+    .filter((file) => file.endsWith(".md"))
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+}
+
+/** Leaves the folder holding exactly these files. */
+function writeFiles(folder: string, files: TicketFile[]): void {
+  const keep = new Set(files.map((f) => f.name));
+  for (const { name } of readFiles(folder)) if (!keep.has(name)) rmSync(join(folder, name));
+  for (const f of files) writeFileSync(join(folder, f.name), f.text);
+}
+
 /** Runs the ticket writer, checks and places its tickets. Throws Stop to stop the plan. */
 export async function runTicketStage(input: TicketStageInput): Promise<TicketStageResult> {
   const { subtree, map: store, say } = input;
@@ -116,6 +133,10 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
   const droppedPath = join(planDir, DROPPED_FILE);
 
   const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+  // The files an earlier plan left, taken before the writer starts. See #plan-extend.
+  const snapshot = readFiles(folder);
+  const extended = [...board.tickets.keys()].some((id) => id.startsWith(`${subtree}/`));
+  const extension: string[] = [];
   let problems: string[] = [];
   let attempt = 0;
   let answers: ReturnType<typeof parseAnswers>;
@@ -171,16 +192,32 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
       }
     }
 
-    const result = checkFolder(
-      "plan",
-      folder,
-      join(planDir, SPEC_FILE),
-      map as MapState,
-      subtree,
-      mustCite,
-      board,
-    );
+    const check = () =>
+      checkFolder(
+        "plan",
+        folder,
+        join(planDir, SPEC_FILE),
+        map as MapState,
+        subtree,
+        mustCite,
+        board,
+      );
+    let result = check();
     if (typeof result === "string") throw new Stop(result);
+    if (extended) {
+      const applied = extendFiles({
+        subtree,
+        before: snapshot,
+        after: readFiles(folder),
+        board,
+        failed: new Set(result.own.map((f) => f.ticket)),
+      });
+      writeFiles(folder, applied.files);
+      extension.length = 0;
+      extension.push(...applied.report);
+      result = check();
+      if (typeof result === "string") throw new Stop(result);
+    }
     checks = result;
     problems = [...shapeProblems(checks.tickets), ...failureLines(checks)];
     if (problems.length === 0 || attempt > MAX_REWRITES) break;
@@ -205,9 +242,21 @@ export async function runTicketStage(input: TicketStageInput): Promise<TicketSta
     actor: "me",
   });
   boardStore.write(placement.events);
+  // Only a ticket that is still ready or blocked is archived. See #plan-archive.
+  const placed = boardStore.read().board;
+  const archives = dropped.entries.flatMap((d) => {
+    const id = `${subtree}/${d.ticket}`;
+    const held = placed.tickets.get(id);
+    const open = held && !held.archived && ["blocked", "ready"].includes(held.column);
+    return open ? [{ id, reason: d.reason }] : [];
+  });
+  boardStore.write(
+    archives.map((a) => ({ type: "ticket_archived", id: a.id, reason: a.reason, actor: "plan" })),
+  );
   const report = [
+    ...extension,
     ...placement.report,
-    ...dropped.entries.map((d) => `dropped ${subtree}/${d.ticket}: ${d.reason}`),
+    ...archives.map((a) => `dropped ${a.id}: ${a.reason}`),
   ];
   return { failures: failureLines(checks), report };
 }

@@ -332,6 +332,50 @@ describe("plan", () => {
     expect(map.nodes.get("t1")).toMatchObject({ ghost: true, parent: "app" });
   });
 
+  test("a second plan puts a building ticket back, replans an open one and archives a dropped one", async () => {
+    const titled = (title: string) => ticket().replace("A person gets the thing", title);
+    const files = {
+      "tickets/01-a.md": ticket(),
+      "tickets/02-b.md": ticket(),
+      "tickets/03-c.md": ticket(),
+    };
+    const first = tickets(files).replies[0] as object[];
+    const second = tickets(
+      {
+        "tickets/01-a.md": titled("Rewritten while building"),
+        "tickets/02-b.md": titled("Rewritten open"),
+        "tickets/03-c.md": ticket(),
+      },
+      [
+        { ticket: 3, reason: "No spec story asks for it." },
+        { ticket: 1, reason: "A building ticket is never archived by a plan." },
+        { ticket: 9, reason: "Not on the board." },
+      ],
+    ).replies[0] as object[];
+    const specReply = [edit("spec.md", SPEC), edit("answers.json", "[]"), { event: result }];
+    play({
+      roles: {
+        "ticket-writer": { replies: [first, second] },
+        "spec-writer": { replies: [specReply, specReply] },
+      },
+    });
+    expect(project.run(["plan", "app"]).code).toBe(0);
+    (await openBoard(dir())).write([
+      { type: "ticket_moved", id: "app/1", to: "building", actor: "me" },
+    ]);
+    const run = project.run(["plan", "app"]);
+    expect(run.out).toContain("app/1");
+    expect(readFileSync(join(dir(), "plans", "app", "tickets", "01-a.md"), "utf8")).toBe(ticket());
+    const held = (await board()).tickets;
+    expect(held.get("app/2")).toMatchObject({ title: "Rewritten open", column: "ready" });
+    expect(held.get("app/3")).toMatchObject({
+      archived: true,
+      archive: { actor: "plan", reason: "No spec story asks for it." },
+    });
+    expect(held.get("app/1")?.archived).toBe(false);
+    expect(held.has("app/9")).toBe(false);
+  });
+
   const chainOf = (n: number) =>
     Object.fromEntries(
       Array.from({ length: n }, (_, i) => [
