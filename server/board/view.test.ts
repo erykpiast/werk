@@ -58,6 +58,16 @@ test("an archived ticket is shown in its kept column, flagged archived", () => {
   ]);
 });
 
+test("an archived ticket carries its archive reason as a note, and others carry none", () => {
+  const { tickets } = view([
+    planned(1),
+    planned(2),
+    line({ type: "ticket_archived", id: "t/1", reason: "superseded by t/9" }),
+  ]);
+  expect(tickets[0]?.archiveNote).toBe("superseded by t/9");
+  expect(tickets[1]?.archiveNote).toBeUndefined();
+});
+
 test("a building ticket runs while its session has a start, no end and a live process", () => {
   const lines = [planned(1), toBuilding(1), started("s1", "t/1")];
   expect(view(lines, () => true).tickets[0]?.running).toBe(true);

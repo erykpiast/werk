@@ -641,6 +641,9 @@ test("a ticket card keeps one small size, with the dot, the id and the icons on 
   const first = (id: string, part: string) => card(id).locator(`[data-part="${part}"]`);
   await expect(first("tk/1", "ticket-retries")).toContainText("1");
   await expect(first("tk/1", "ticket-plan")).toBeVisible();
+  await expect(first("tk/1", "ticket-trigger")).toBeVisible();
+  await expect(first("tk/2", "ticket-trigger")).toBeVisible();
+  await expect(first("tk/4", "ticket-trigger")).toHaveCount(0);
   await expect(first("tk/3", "ticket-blockers")).toContainText("1");
   await expect(first("tk/3", "ticket-reason")).toHaveCount(0);
   await expect(card("tk/3")).not.toContainText("not merged yet");
@@ -659,4 +662,6 @@ test("a ticket card keeps one small size, with the dot, the id and the icons on 
   await shoot(page, "ticket-card");
   await first("tk/1", "ticket-plan").click();
   await expect(page.locator('[data-plan-card="tk"]')).toHaveAttribute("data-selected", "true");
+  await first("tk/2", "ticket-trigger").click();
+  await expect(column(page, "building").locator('[data-ticket="tk/2"]')).toBeVisible();
 });

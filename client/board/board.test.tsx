@@ -180,6 +180,22 @@ test("the plan icon selects the card of the ticket's plan", async () => {
   expect(selected("a")).toBe("false");
 });
 
+test("an archived ticket's note is in its hover text and not in its body", async () => {
+  await act(async () =>
+    root.render(
+      <Board
+        load={async () =>
+          view([ticket("t/1", "ready", { archived: true, archiveNote: "superseded by t/9" })])
+        }
+        tick={0}
+      />,
+    ),
+  );
+  const card = host.querySelector('[data-ticket="t/1"]') as HTMLElement;
+  expect(card.title).toContain("superseded by t/9");
+  expect(card.textContent).not.toContain("superseded by t/9");
+});
+
 test("the trigger icon shows only on a ready ticket inside a run in progress, and sends the ticket", async () => {
   const triggered: string[] = [];
   const state = (run: "running" | "none") => ({

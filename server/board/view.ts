@@ -16,6 +16,8 @@ export type BoardViewTicket = {
   running: boolean;
   /** True for an archived ticket, which stays in its kept column until a restore. See #pipe-ticket-moves. */
   archived: boolean;
+  /** The reason given when the ticket was archived; absent unless it is archived. The card shows it on hover. */
+  archiveNote?: string;
   /** The id of the plan that placed the ticket; the ticket links to that plan's card. See #ui-board-ticket. */
   plan?: string;
   /** Counted failed passes of the ticket, across its builds. See #build-retry-cap. */
@@ -55,6 +57,7 @@ export function boardView(
       column: ticket.column,
       reason: ticket.reason,
       archived: ticket.archived,
+      ...(ticket.archived && ticket.archive?.reason ? { archiveNote: ticket.archive.reason } : {}),
       ...(ticket.plan ? { plan: ticket.plan } : {}),
       retries: retriesOf(board, ticket),
       blockers: ticket.blockedBy.filter((id) => board.tickets.get(id)?.column !== "done").length,

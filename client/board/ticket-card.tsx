@@ -22,6 +22,7 @@ export type TicketCardProps = {
 export function hoverText(ticket: BoardViewTicket): string {
   const notes = [
     ticket.archived ? "archived" : "",
+    ticket.archived ? (ticket.archiveNote ?? "") : "",
     ticket.column === "blocked" ? ticket.reason : "",
   ].filter((note) => note !== "");
   return [ticket.title, ...notes].join("\n");
