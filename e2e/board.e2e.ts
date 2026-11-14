@@ -381,6 +381,58 @@ test("a building ticket's drawer shows new session log lines without a reload", 
   await expect(drawer(page).locator('[data-part="drawer-log"]')).toHaveCount(0);
 });
 
+test("a ticket's passes are one flat row of tabs, coloured by state, with a gap before the second build", async ({
+  page,
+}) => {
+  plan(6, "A ticket with two builds");
+  const pass = (build: string, n: number, result: string) => ({
+    type: "pass_recorded",
+    build,
+    pass: n,
+    result,
+    ...(result === "red" ? { gate: { kind: "check", name: "make test" }, class: "code" } : {}),
+  });
+  append(
+    { type: "ticket_planned", id: "dr/6", title: "A ticket with two builds" },
+    { type: "ticket_moved", id: "dr/6", to: "building" },
+    build("dr/6", "dr6-b1"),
+    pass("dr6-b1", 1, "red"),
+    pass("dr6-b1", 2, "green"),
+    { type: "build_ended", build: "dr6-b1", result: "green", reason: "all green" },
+    build("dr/6", "dr6-b2"),
+    pass("dr6-b2", 1, "red"),
+  );
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto(`/board/${encodeURIComponent("dr/6")}`);
+  const tabs = page.locator('[data-part="pass-tab"]');
+  await expect(tabs).toHaveText(["1 - 1", "1 - 2", "2 - 1", "2 - 2"]);
+  await expect(tabs.nth(0)).toHaveAttribute("data-state", "failed");
+  await expect(tabs.nth(1)).toHaveAttribute("data-state", "passed");
+  await expect(tabs.nth(3)).toHaveAttribute("data-state", "running");
+  await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
+  const [a, b, c] = await tabs.evaluateAll((els) =>
+    els.map((el) => ({
+      left: el.getBoundingClientRect().left,
+      right: el.getBoundingClientRect().right,
+    })),
+  );
+  expect((c?.left ?? 0) - (b?.right ?? 0)).toBeGreaterThan((b?.left ?? 0) - (a?.right ?? 0));
+  await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expectPrinciples(page);
+  await shoot(page, "pass-tabs");
+});
+
+test("a ticket that no build started shows an empty look in place of the tabs", async ({
+  page,
+}) => {
+  plan(7, "A ticket never built");
+  append({ type: "ticket_planned", id: "dr/7", title: "A ticket never built" });
+  await page.goto(`/board/${encodeURIComponent("dr/7")}`);
+  await expect(page.locator('[data-part="passes-empty"]')).toBeVisible();
+  await expect(page.locator('[data-part="pass-tab"]')).toHaveCount(0);
+});
+
 test("a folded sidebar stays folded after a reload", async ({ page }) => {
   plan(5, "A ticket for the sidebar");
   append({ type: "ticket_planned", id: "dr/5", title: "A ticket for the sidebar" });

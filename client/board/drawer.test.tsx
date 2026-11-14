@@ -52,6 +52,7 @@ const detail = (id: string, more: Partial<TicketDetail> = {}): TicketDetail => (
   touches: ["board view"],
   checks: ["make test"],
   status: { failures: [] },
+  passes: [],
   ...more,
 });
 

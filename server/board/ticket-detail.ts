@@ -6,6 +6,7 @@ import { countedPasses, ticketPasses } from "../pipeline/cap-counter";
 import { listOf, parseTicket } from "../ticket/parse";
 import type { BoardState, BoardTicket } from "./fold";
 import type { LogLine } from "./log-line";
+import { foldPasses, type PassFacts, type PassTab } from "./pass-tabs";
 import type { FailedPass, StatusFacts } from "./status-line";
 import type { Column } from "./ticket-moves";
 
@@ -34,6 +35,8 @@ export type TicketDetail = {
   checks: string[];
   /** What the status line of the ticket view reads. See #ui-board-status. */
   status: StatusFacts;
+  /** Every pass of every build as a tab, oldest first; empty before any build. See #ui-board-pipeline. */
+  passes: PassTab[];
   /** The summarised session log; present only while the ticket builds. */
   log?: LogLine[];
   /** Absent for a ticket that no build has started. */
@@ -111,6 +114,8 @@ export function ticketDetail(input: {
   log?: LogLine[];
   /** The stage of the live pass, read from the pipeline log; used only while the ticket is building. */
   stage?: string;
+  /** The pipeline steps of the log; those of other tickets' builds are ignored. */
+  steps?: PassFacts["steps"];
   running: boolean;
 }): TicketDetail | undefined {
   const { board, map, id, ticketText } = input;
@@ -132,6 +137,17 @@ export function ticketDetail(input: {
   const builds = Object.values(board.builds ?? {}).filter((build) => build.ticket === id);
   const { records, resetAfter } = ticketPasses(board.passLog ?? [], id, ticket.capResetAt ?? 0);
   const cap = builds[builds.length - 1]?.cap;
+  const buildEntries = Object.entries(board.builds ?? {}).filter(([, b]) => b.ticket === id);
+  const passes = foldPasses({
+    builds: buildEntries.map(([buildId, b]) => ({
+      id: buildId,
+      passes: b.passes,
+      ...(b.ended ? { ended: b.ended } : {}),
+    })),
+    records: (board.passLog ?? []).filter((p) => p.ticket === id),
+    steps: input.steps ?? [],
+    building: ticket.column === "building",
+  });
 
   const made = (board.decisions ?? []).filter((d) => d.ticket === id && d.card !== undefined);
   const followed = new Set<string>();
@@ -168,6 +184,7 @@ export function ticketDetail(input: {
     touches: listOf(parsed?.header.touches),
     checks: checksOf(parsed?.sections.Checks ?? []),
     status: statusFacts(board, ticket, input.stage),
+    passes,
     ...(ticket.column === "building" ? { log: input.log ?? [] } : {}),
     ...(builds.length === 0
       ? {}

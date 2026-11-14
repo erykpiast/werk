@@ -154,3 +154,4 @@ server/board/events/plan-started.ts
 server/board/events/plan-stepped.ts
 server/board/events/plan-ended.ts
 server/board/status-line.ts
+server/board/pass-tabs.ts

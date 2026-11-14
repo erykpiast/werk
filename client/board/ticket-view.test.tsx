@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { PassTab } from "../../server/board/pass-tabs";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import { TicketMissing } from "./ticket-missing";
 import { TicketView } from "./ticket-view";
@@ -36,6 +37,7 @@ const detail = (more: Partial<TicketDetail> = {}): TicketDetail => ({
   touches: ["board view"],
   checks: ["make test"],
   status: { failures: [] },
+  passes: [],
   ...more,
 });
 
@@ -133,4 +135,51 @@ test("a capped ticket shows a red line with the label, the gate and the card", a
   );
   expect(part("status-line")?.getAttribute("data-role")).toBe("failed");
   expect(part("status-first")?.textContent).toBe("Failed at 1 - 2: grader gap on #ui-filter-order");
+});
+
+const tab = (build: number, pass: number, state: PassTab["state"]): PassTab => ({
+  build,
+  pass,
+  label: `${build} - ${pass}`,
+  state,
+  steps: [],
+});
+const row = () => [...host.querySelectorAll('[data-part="pass-tab"]')] as HTMLElement[];
+
+test("the tabs show build and pass numbers in order, coloured by state, with a gap between builds", async () => {
+  await draw(async () =>
+    detail({ passes: [tab(1, 1, "failed"), tab(1, 2, "passed"), tab(2, 1, "running")] }),
+  );
+  expect(row().map((t) => t.textContent)).toEqual(["1 - 1", "1 - 2", "2 - 1"]);
+  expect(row().map((t) => t.getAttribute("data-state"))).toEqual(["failed", "passed", "running"]);
+  expect(row()[0]?.className).toContain("line-failed");
+  expect(row()[2]?.className).toContain("line-building");
+  expect(row()[2]?.className).toContain("ml-3");
+  expect(row()[1]?.className).not.toContain("ml-3");
+  for (const t of row()) expect(t.textContent).toMatch(/^[\d -]+$/);
+});
+
+test("the running pass is selected on open, otherwise the last tab", async () => {
+  await draw(async () => detail({ passes: [tab(1, 1, "failed"), tab(2, 1, "running")] }));
+  expect(row().map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  await act(async () => root.render(<div />));
+  await draw(async () => detail({ passes: [tab(1, 1, "failed"), tab(2, 1, "passed")] }));
+  expect(row().map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+});
+
+test("a live refresh keeps the tab the person selected", async () => {
+  let passes = [tab(1, 1, "failed"), tab(1, 2, "running")];
+  const load = async () => detail({ passes });
+  await draw(load);
+  await act(async () => row()[0]?.click());
+  expect(row()[0]?.getAttribute("aria-selected")).toBe("true");
+  passes = [tab(1, 1, "failed"), tab(1, 2, "failed"), tab(1, 3, "running")];
+  await act(async () => root.render(<TicketView id="t/3" load={load} tick={1} />));
+  expect(row().map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+});
+
+test("a ticket that no build started shows the empty look in place of the row", async () => {
+  await draw(async () => detail());
+  expect(part("passes-empty")).not.toBeNull();
+  expect(part("pass-tabs")).toBeNull();
 });

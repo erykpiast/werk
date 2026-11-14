@@ -10,6 +10,7 @@ import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { PassTabs } from "./pass-tabs";
 import { TicketMissing } from "./ticket-missing";
 
 export type TicketViewProps = {
@@ -199,9 +200,7 @@ export function TicketView({ id, load, tick, archive, onArchived, pollMs }: Tick
               {line.second}
             </p>
           </div>
-          <p data-part="wide-empty" className="m-0 text-muted">
-            The passes of this ticket show here.
-          </p>
+          <PassTabs passes={detail.passes} />
         </section>
       </div>
     </article>

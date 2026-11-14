@@ -80,6 +80,7 @@ export const ticketRead: Route = {
       }
     }
     const detail = ticketDetail({
+      steps: openPipelineLog(ctx.store.dir).read().steps,
       board,
       map: ctx.read().map,
       id,
