@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TicketDetail } from "../../server/board/ticket-detail";
 import type { BoardView } from "../../server/board/view";
 import type { WriteResult } from "../card-actions";
+import { planOfHash } from "../place";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -112,7 +113,18 @@ function Columns({
 }: ColumnsProps) {
   const [openId, setOpenId] = useState<string | undefined>();
   const [digestRun, setDigestRun] = useState<string | undefined>();
-  const [planPick, setPlanPick] = useState<string | undefined>();
+  const [planPick, setPlanPick] = useState<string | undefined>(() =>
+    planOfHash(window.location.hash),
+  );
+  // A link to a plan card picks it, also while the board is already open.
+  useEffect(() => {
+    const pick = () => {
+      const picked = planOfHash(window.location.hash);
+      if (picked !== undefined) setPlanPick(picked);
+    };
+    window.addEventListener("hashchange", pick);
+    return () => window.removeEventListener("hashchange", pick);
+  }, []);
   const lines = view.subtrees;
   const digest = lines.find((line) => line.digest?.run === digestRun)?.digest;
   // A ticket that left the board, planned away, closes its drawer; an archived one stays until a restore.

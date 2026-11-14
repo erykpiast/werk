@@ -33,7 +33,12 @@ export function SubtreeRunIsland({
   if (state === undefined) return null;
   if (state.unfinished === 0) {
     return state.build === undefined ? null : (
-      <BuildControl subtree={state.subtree} gate={state.build} send={send} />
+      <BuildControl
+        subtree={state.subtree}
+        gate={state.build}
+        send={send}
+        blocked={state.blocked}
+      />
     );
   }
   return <SubtreeRunControls state={state} send={send} where="hero" />;
