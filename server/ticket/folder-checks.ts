@@ -2,6 +2,7 @@
 // See #plan-ticket-checks. The ticket check and the place operation share it.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { BoardState } from "../board/fold";
 import type { MapState } from "../map/fold";
 import { type Failure, formatFailure } from "./failure";
 import { ownChecks } from "./own-checks";
@@ -37,7 +38,7 @@ export function cardsFlag(value: unknown): string[] | undefined {
 }
 
 export type FolderChecks = {
-  /** Every ticket file, in file name order. */
+  /** Every ticket file whose ticket is not archived, in file name order. */
   tickets: Ticket[];
   /** The tickets that passed their own checks. */
   passed: Ticket[];
@@ -50,6 +51,8 @@ export type FolderChecks = {
 /**
  * The checks of a folder, or the message of the broken call that kept them from running.
  * `cards` is the list of cards that must be cited; without it, the subtree's decided cards are.
+ * A file whose ticket the board holds as archived stays in the folder and takes no part in the checks
+ * (see #plan-archive); its number still counts as a known blocker.
  */
 export function checkFolder(
   verb: string,
@@ -58,6 +61,7 @@ export function checkFolder(
   map: MapState,
   root: string,
   cards?: string[],
+  board?: BoardState,
 ): FolderChecks | string {
   const folder = resolve(folderArg);
   const specPath = resolve(specArg);
@@ -74,7 +78,15 @@ export function checkFolder(
   const files = readdirSync(folder)
     .filter((file) => file.endsWith(".md"))
     .sort();
-  const tickets = files.map((file) => parseTicket(file, readFileSync(join(folder, file), "utf8")));
+  const archived = new Set<number>();
+  const tickets = files
+    .map((file) => parseTicket(file, readFileSync(join(folder, file), "utf8")))
+    .filter((t) => {
+      const n = ticketNumber(t.name);
+      if (n === undefined || !board?.tickets.get(`${root}/${n}`)?.archived) return true;
+      archived.add(n);
+      return false;
+    });
   const numbered = new Map<number, number>();
   for (const t of tickets) {
     const n = ticketNumber(t.name);
@@ -98,7 +110,7 @@ export function checkFolder(
     if (failures.length === 0) passed.push(t);
   }
   const mustCite = cards === undefined ? decidedCards(map, root) : realCards(map, cards);
-  const set = setChecks({ tickets: passed, cards: mustCite, stories });
+  const set = setChecks({ tickets: passed, cards: mustCite, stories, archived: [...archived] });
   return { tickets, passed, own, set };
 }
 
