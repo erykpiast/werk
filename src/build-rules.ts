@@ -29,7 +29,7 @@ export function buildRuleTitles(g: Graph): string {
     for (const e of g.edges) {
       if (e.type !== 'refines' || e.to !== id) continue
       const n = g.nodes.get(e.from)
-      if (!n || n.kind !== 'card' || n.proposed) continue
+      if (n?.kind !== 'card' || n.proposed) continue
       const rule = n.status === 'decided'
       if (rule) lines.push(`${'  '.repeat(depth)}- #${n.id} — ${n.title}`)
       walk(n.id, rule ? depth + 1 : depth)

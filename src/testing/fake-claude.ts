@@ -113,7 +113,7 @@ async function main() {
       (r, i) =>
         // A rule for reviewer answers reviewer-<area> too, so a script that names no area still
         // answers every reviewer (#st-build-seam-role-env-reviewer-area).
-        (r.role === undefined || r.role === role || (role !== undefined && role.startsWith(`${r.role}-`))) &&
+        (r.role === undefined || r.role === role || role?.startsWith(`${r.role}-`)) &&
         (r.match === undefined || new RegExp(r.match).test(prompt)) &&
         (r.times === undefined || (used[i] ?? 0) < r.times),
     )

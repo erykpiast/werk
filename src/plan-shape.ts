@@ -58,7 +58,7 @@ export function planShape(tickets: ShapeTicket[]): PlanShape {
     .filter((t) => t.blockedBy.some((b) => byNum.has(b)))
     .map((t) => ({ num: t.num, waiting: waitingOn(t.num) }))
     .reduce<PlanShape['widest']>((a, b) => (!a || b.waiting > a.waiting ? b : a), undefined)
-  return { count: tickets.length, longest, ...(widest && widest.waiting ? { widest } : {}) }
+  return { count: tickets.length, longest, ...(widest?.waiting ? { widest } : {}) }
 }
 
 /** What is wrong with the shape, in words the ticket writer can act on. Empty when it is fine. */

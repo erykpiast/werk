@@ -201,7 +201,6 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
     y.push(acc)
     acc += rowH[r] + ROW_GAP
   }
-  const cellRect = (r: number, c: number): Rect => ({ x: x[c], y: y[r], w: colW[c], h: rowH[r] })
   const centre = (r: number, c: number): Point => ({ x: x[c] + colW[c] / 2, y: y[r] + rowH[r] / 2 })
 
   // A card's box is the union of its cells' rects, so the gaps *inside* a multi-cell card
@@ -285,7 +284,7 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
     const bridged = idx.bridgedEdges.has(edge.id) && !!labelCells
     let points: Point[]
     if (bridged) {
-      points = bridgedPathPoints(cells, idx, edge.from, edge.to, labelCells!, centre, cardBox, labelBox!)
+      points = bridgedPathPoints(cells, idx, edge.from, edge.to, centre, cardBox, labelBox!)
     } else {
       const walked = walkPath(cells, idx, edge.from, edge.to)
       points = walked.map((cell) => centre(cell.r, cell.c))
@@ -522,7 +521,6 @@ function bridgedPathPoints(
   idx: CellIndex,
   from: string,
   to: string,
-  labelCells: Cell[],
   centre: (r: number, c: number) => Point,
   cardBox: Map<string, Rect>,
   labelBox: Rect
@@ -679,8 +677,8 @@ function normalise(g: ResolvedGrid): ResolvedGrid {
     r.x += dx
     r.y += dy
   }
-  g.cards.forEach((c) => shiftRect(c.box))
-  g.groups.forEach((gr) => shiftRect(gr.box))
+  for (const c of g.cards) shiftRect(c.box)
+  for (const gr of g.groups) shiftRect(gr.box)
   g.edges.forEach((e) => {
     if (e.labelBox) shiftRect(e.labelBox)
     e.points.forEach((p) => {

@@ -18,7 +18,7 @@ export function extractJson(text: string): unknown {
   const fenced = text.match(/```(?:json)?\s*\n([\s\S]*?)```/)
   const candidates = [fenced?.[1], text.slice(text.indexOf('['), text.lastIndexOf(']') + 1)]
   for (const c of candidates) {
-    if (!c || !c.trim()) continue
+    if (!c?.trim()) continue
     try {
       return JSON.parse(c)
     } catch {

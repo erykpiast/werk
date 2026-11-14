@@ -38,7 +38,7 @@ export function decidedClosure(g: Graph, ids: string[]): GraphNode[] {
     if (seen.has(id)) continue
     seen.add(id)
     const n = g.nodes.get(id)
-    if (!n || n.kind !== 'card') continue
+    if (n?.kind !== 'card') continue
     if ((n.status ?? 'decided') === 'decided' && !g.stale.has(id)) out.push(n)
     for (const e of g.edges) if (e.type === 'depends_on' && e.from === id) queue.push(e.to)
   }

@@ -69,7 +69,7 @@ export function contractProblems(g: Graph, id: string, change: Change = {}): str
  */
 export function amendRefusal(g: Graph, id: string, change: Change, all: boolean): string | undefined {
   const node = g.nodes.get(id)
-  if (!node || node.kind !== 'card' || node.status !== 'decided' || node.proposed) return undefined
+  if (node?.kind !== 'card' || node.status !== 'decided' || node.proposed) return undefined
   const before = all ? [] : contractProblems(g, id)
   const lost = contractProblems(g, id, change).filter((p) => !before.includes(p))
   if (lost.length === 0) return undefined

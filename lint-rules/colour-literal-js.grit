@@ -1,0 +1,13 @@
+language js;
+
+// A colour value (hex, rgb(), hsl()) in a string or template literal. The theme is the :root
+// block of web/style.css, so script code names a colour as var(--role) and never as a value.
+// A hex value counts only as a whole token: #dead-bar (a selector) and #abc12 are not colours.
+or { JsStringLiteralExpression(), JsTemplateChunkElement() } as $s where {
+  $s <: r"(?s).*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?:[^0-9A-Za-z_-]|$)|\b(?:rgba?|hsla?)\().*",
+  register_diagnostic(
+    span = $s,
+    message = "A colour value outside the theme. Use a theme colour: var(--role) from the :root block of web/style.css.",
+    severity = "error"
+  )
+}

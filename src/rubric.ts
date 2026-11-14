@@ -30,7 +30,9 @@ export function isStaticCheck(cmd: string): boolean {
 export function stageChecks(checks: readonly string[]): { stat: number[]; run: number[] } {
   const stat: number[] = []
   const run: number[] = []
-  checks.forEach((c, i) => (isStaticCheck(c) ? stat : run).push(i))
+  checks.forEach((c, i) => {
+    ;(isStaticCheck(c) ? stat : run).push(i)
+  })
   return { stat, run }
 }
 

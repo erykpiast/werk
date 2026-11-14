@@ -71,7 +71,7 @@ check(seen.length === 0, `a read asks nothing (asked ${seen.length}: ${seen.map(
 //    measured to make, so it is the only live proof that the control request arrives at all.
 let before = seen.length
 await turn(agent, one('curl -sS -o /dev/null -w "%{http_code}" https://example.com'))
-let asked = seen.slice(before)
+const asked = seen.slice(before)
 check(asked.length === 1, `a network call asks (asked ${asked.length})`)
 check(asked[0]?.always === undefined, `a network call offers nothing to widen (got ${asked[0]?.always?.label})`)
 

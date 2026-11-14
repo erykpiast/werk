@@ -25,8 +25,11 @@ dev: bun-version ## Start werk with hot reload
 serve: bun-version ## Start werk without hot reload
 	bun run serve
 
+# FILES limits the fixes to some files, as in `make fix FILES="src/a.ts src/b.ts"`. Empty means every file.
+FILES ?=
+
 fix: bun-version ## Apply the linter's safe fixes
-	bun run lint:fix
+	bun run lint:fix $(FILES)
 
 check: lint typecheck test-coverage e2e ## Run every check, fastest first
 

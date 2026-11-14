@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "src/**/*.{ts,js,mjs,json}",
+      "web/**/*.{js,css}",
+      "e2e/**/*.ts",
+      "!e2e/fixtures",
+      "!.werk",
+      ".claude/hooks/*.ts",
+      "playwright.config.ts",
+      "package.json",
+      "biome.jsonc"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "trailingCommas": "all", "arrowParentheses": "always" }
+  },
+  // The stylesheet is one dense rule per line. A format run would reflow all 1,600 lines of it,
+  // and an agent editing it at the same time would lose its place. The linter still reads it.
+  "css": { "formatter": { "enabled": false } },
+  // Imports are ordered by hand, by feature. A sort would move every import block in the code base.
+  "assist": { "actions": { "source": { "organizeImports": "off" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      // Each rule below is off because the code base uses the pattern on purpose or in bulk, and the
+      // previous linter (oxlint, correctness rules only) never reported it.
+      "style": {
+        // 493 findings: `map.get(id)!` after a has() check is the normal way to read a known key.
+        "noNonNullAssertion": "off",
+        // 113 findings: string concatenation is the existing style in the client code.
+        "useTemplate": "off",
+        // 91 findings: the stylesheet is one dense rule per line, ordered by feature, not by specificity.
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        // 91 findings: parsed log events and JSON payloads are typed `any` at the edge.
+        "noExplicitAny": "off"
+      }
+    },
+    "domains": { "react": "recommended" }
+  },
+  "overrides": [
+    {
+      // A colour rule reports in source code, not in a test: a test holds colour values as data.
+      // The diagram renderer is not part of the theme: it writes a standalone SVG file with its own
+      // palette, and a file opened outside the page cannot read the page's custom properties.
+      "includes": ["src/**", "web/**", "e2e/**", "!**/*.test.ts", "!src/gridsys/render.ts"],
+      "plugins": ["./lint-rules/colour-literal-css.grit", "./lint-rules/colour-literal-js.grit"]
+    }
+  ]
+}

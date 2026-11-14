@@ -1,0 +1,16 @@
+language css;
+
+// A colour value outside the theme. The theme is the :root block of web/style.css, which
+// holds every colour role as a custom property. Anywhere else, a rule uses var(--role).
+or { CssColor(), CssFunction() } as $c where {
+  or {
+    $c <: CssColor(),
+    $c <: r"(?is)^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(.*"
+  },
+  $c <: not within `:root { $_ }`,
+  register_diagnostic(
+    span = $c,
+    message = "A colour value outside the theme. Use a theme colour: var(--role) from the :root block of web/style.css.",
+    severity = "error"
+  )
+}
