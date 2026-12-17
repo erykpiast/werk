@@ -91,6 +91,5 @@ export function forgetSteps(root: string, word: string, ids: string[]): void {
   })
   const tests = testsFolder(root, word)
   if (!existsSync(tests)) return
-  for (const name of readdirSync(tests))
-    if (ids.some((id) => name.startsWith(`${id}.`))) rmSync(join(tests, name), { recursive: true, force: true })
+  for (const name of readdirSync(tests)) if (ids.some((id) => name.startsWith(`${id}.`))) rmSync(join(tests, name), { recursive: true, force: true })
 }

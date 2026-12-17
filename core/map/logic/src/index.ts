@@ -33,6 +33,7 @@ export { type CardView, cardView, type TileView } from './card-view.ts'
 export { headerIndex, type IndexNode } from './header-index.ts'
 export { type MissingCard, missingCard, nearestCards, NEAREST_MAX } from './missing.ts'
 export { findWork } from './find.ts'
+export { scopeBlockers } from './scope.ts'
 export { type Rollup, rollupLine, rollupOf, rollups } from './rollup.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { bodyDiff, diffSegments, inlineDiff, type Seg } from './diff.ts'
@@ -100,7 +101,7 @@ export {
   WHO,
 } from './state.ts'
 export { firstTopCard, type Match, type Proof, proofOf, type SearchQuery, searchCards, termProblem } from './read.ts'
-export { dependencyClosure, isHeld, linksOf } from './tree.ts'
+export { ancestors, dependencyClosure, isHeld, linksOf } from './tree.ts'
 export { REOPEN_REASONS, type ReopenReason } from './events.ts'
 export {
   amendMarked,

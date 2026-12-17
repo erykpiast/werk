@@ -87,6 +87,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (!isText(event.commit)) return 'a run names the commit of the pipeline code that runs it'
       if (event.changes !== undefined && !isText(event.changes)) return 'the hash of the changes is text'
       if (event.budget !== undefined && !isDollars(event.budget)) return 'the budget of a run is dollars above zero'
+      if (event.plan !== undefined && !isText(event.plan)) return 'the plan of a run is a plan id'
       const old = state.runs.get(event.run)
       if (old && old.subtree !== event.subtree) return `run ${event.run} builds ${old.subtree}, not ${event.subtree}`
       if (old?.endedAt) return `run ${event.run} ended already`
@@ -236,6 +237,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         cost: 0,
         arbiter: { gap: 0, dispute: 0 },
         ...(isDollars(event.budget) ? { budget: event.budget } : {}),
+        ...(isText(event.plan) ? { plan: event.plan } : {}),
       })
       return
     }
