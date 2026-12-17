@@ -125,7 +125,7 @@ export const boardHandlers: Handlers = {
 
   async 'board.place'(board, request) {
     const actor = need(request?.actor, 'the actor')
-    return placeTickets(board, need(request.subtree, 'the subtree'), actor, request.ticket)
+    return placeTickets(board, need(request.subtree, 'the subtree'), actor, request.ticket, undefined, request.plan)
   },
 
   async 'board.target'(board) {

@@ -1,4 +1,15 @@
-import { addressOf, isLive, relations, stateLabel, statusLine, summariseLog, ticketAddress, type Chip } from '@werk/headless'
+import {
+  addressOf,
+  isLive,
+  planAddress,
+  planOfTicket,
+  relations,
+  stateLabel,
+  statusLine,
+  summariseLog,
+  ticketAddress,
+  type Chip,
+} from '@werk/headless'
 import type { BoardView, Ticket, TicketDetail } from '@werk/wire'
 import { type ReactNode, useState } from 'react'
 import { Button } from '../components/ui/button.tsx'
@@ -13,6 +24,8 @@ export interface DrawerActions {
   /** The reason is never empty: the confirmation refuses an empty one before it calls. */
   onArchive?: (id: string, reason: string) => void
   onFoldRail?: () => void
+  /** A click on the link to the ticket's plan card. */
+  onOpenPlan?: (id: string) => void
 }
 
 const STATE_ROLE = {
@@ -227,6 +240,20 @@ export function BoardDrawer({
             {stateLabel(ticket)}
           </span>
           <span className="ml-auto flex items-center gap-1.5">
+            {planOfTicket(board, ticket) && (
+              <a
+                data-link="plan"
+                href={planAddress('board', (planOfTicket(board, ticket) as { id: string }).id)}
+                onClick={(event) => {
+                  if (!actions.onOpenPlan) return
+                  event.preventDefault()
+                  actions.onOpenPlan((planOfTicket(board, ticket) as { id: string }).id)
+                }}
+                className="text-sm underline"
+              >
+                plan card
+              </a>
+            )}
             {actions.onArchive && !ticket.archived && ['ready', 'blocked', 'building'].includes(ticket.column) && (
               <ArchiveButton id={ticket.id} onArchive={actions.onArchive} />
             )}

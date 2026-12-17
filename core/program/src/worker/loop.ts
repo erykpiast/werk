@@ -42,6 +42,7 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
       subtree: ctx.subtree,
       pid: process.pid,
       commit: stamp.commit,
+      ...(ctx.plan === undefined ? {} : { plan: ctx.plan }),
       ...(ctx.budget === undefined ? {} : { budget: ctx.budget }),
       ...(stamp.changes ? { changes: stamp.changes } : {}),
     })

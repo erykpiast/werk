@@ -41,6 +41,9 @@ const ticket = (id: string, column: Column, fields: Partial<Ticket> = {}): Ticke
 const board = (tickets: Ticket[], fields: Partial<BoardView> = {}): BoardView => ({
   tickets,
   runs: [],
+  plans: [],
+  liveRuns: [],
+  livePlans: [],
   obligations: [],
   decisions: [],
   pulsing: [],

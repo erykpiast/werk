@@ -88,6 +88,9 @@ test('the board prints each column with its tickets, then the archived line with
     setAside: [{ line: 7, type: 'board:planned', id: 'w/09', why: 'w/09 is in done' }],
     target: null,
     runs: [],
+    plans: [],
+    liveRuns: [],
+    livePlans: [],
     pulsing: [],
     obligations: [],
     decisions: [],
@@ -111,13 +114,29 @@ test('the board prints each column with its tickets, then the archived line with
 })
 
 test('an empty board prints empty columns and no set-aside section; a set-aside line with no ticket omits the id', () => {
-  expect(formatBoard({ tickets: [], setAside: [], target: null, runs: [], pulsing: [], obligations: [], decisions: [] })).not.toContain('set aside')
+  expect(
+    formatBoard({
+      tickets: [],
+      setAside: [],
+      target: null,
+      runs: [],
+      plans: [],
+      liveRuns: [],
+      livePlans: [],
+      pulsing: [],
+      obligations: [],
+      decisions: [],
+    }),
+  ).not.toContain('set aside')
   expect(
     formatBoard({
       tickets: [],
       setAside: [{ line: 1, type: 'board:target-set', why: 'x' }],
       target: null,
       runs: [],
+      plans: [],
+      liveRuns: [],
+      livePlans: [],
       pulsing: [],
       obligations: [],
       decisions: [],
@@ -132,6 +151,9 @@ test('a building ticket whose session runs is marked running, and a building tic
     setAside: [],
     target: null,
     runs: [],
+    plans: [],
+    liveRuns: [],
+    livePlans: [],
     pulsing: ['w/01'],
     obligations: [],
     decisions: [],

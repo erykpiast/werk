@@ -1,22 +1,32 @@
-import type { BoardView, TicketDetail } from '@werk/wire'
+import { planCards } from '@werk/headless'
+import type { BoardView, BuildOffer, PlanDetail, TicketDetail } from '@werk/wire'
 import { BoardColumns, type ColumnActions } from './board-columns.tsx'
 import { BoardDrawer, type DrawerActions } from './board-drawer.tsx'
+import { PlanDrawer } from './plan-drawer.tsx'
+import { type PlanActions, PlanRow } from './plan-card.tsx'
 
 export interface BoardPageProps {
   board: BoardView
   /** The ticket whose drawer is open, by its full id. */
   openId?: string
+  /** The plan whose drawer is open, by its id. */
+  openPlan?: string
   /** The drawer's detail. It is undefined while it loads. */
   detail?: TicketDetail
+  planDetail?: PlanDetail
+  /** What the Build or Resume control of each plan card's subtree offers, by subtree. */
+  offers?: Record<string, BuildOffer>
   /** A line above the board: a ticket that is not there, or the reason a control was refused. */
   message?: string
   railFolded: boolean
-  actions: ColumnActions & DrawerActions
+  actions: ColumnActions & DrawerActions & PlanActions
 }
 
-/** The board view: a message line, the five columns, and under them the drawer of the open ticket (#ui-board). */
-export function BoardPage({ board, openId, detail, message, railFolded, actions }: BoardPageProps) {
+/** The board view: a message line, the row of plan cards, the five columns, and under them the drawer of the open plan or ticket (#ui-board, #ui-board-plan). */
+export function BoardPage({ board, openId, openPlan, detail, planDetail, offers = {}, message, railFolded, actions }: BoardPageProps) {
   const open = openId === undefined ? undefined : board.tickets.find((ticket) => ticket.id === openId)
+  const cards = planCards(board)
+  const plan = openPlan === undefined ? undefined : cards.find((card) => card.plan.id === openPlan)
   return (
     <div data-page="board" className="flex min-h-full flex-col">
       {message && (
@@ -24,8 +34,13 @@ export function BoardPage({ board, openId, detail, message, railFolded, actions 
           {message}
         </p>
       )}
-      <BoardColumns board={board} actions={actions} compact={open !== undefined} />
-      {open && <BoardDrawer board={board} ticket={open} detail={detail} railFolded={railFolded} actions={actions} />}
+      <PlanRow cards={cards} offers={offers} actions={actions} />
+      <BoardColumns board={board} actions={actions} compact={open !== undefined || plan !== undefined} />
+      {plan ? (
+        <PlanDrawer card={plan} detail={planDetail} {...(actions.onClose ? { onClose: actions.onClose } : {})} />
+      ) : (
+        open && <BoardDrawer board={board} ticket={open} detail={detail} railFolded={railFolded} actions={actions} />
+      )}
     </div>
   )
 }

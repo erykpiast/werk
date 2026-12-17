@@ -1,5 +1,5 @@
 import { addressOf, DEFAULT_CHAT_WIDTH, parseAddress, type ViewDef } from '@werk/headless'
-import type { BoardView, TicketDetail } from '@werk/wire'
+import type { BoardView, BuildOffer, TicketDetail } from '@werk/wire'
 import { type CardView, type IndexNode, type MissingCard, nearestCards, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
@@ -56,6 +56,7 @@ export function renderPage(
   card?: CardView,
   missing?: MissingCard,
   boardData?: { board: BoardView; ticket?: TicketDetail },
+  build?: BuildOffer,
 ): Page {
   const route = parseAddress(path, views)
   // An address under a built view that names no page keeps the header and its search box, as a missing card does.
@@ -103,7 +104,7 @@ export function renderPage(
   } else if (route.kind === 'card') {
     if (card) {
       crumbs = trailTo(card, route.view)
-      body = <CardPage card={card} view={route.view} />
+      body = <CardPage card={card} view={route.view} build={build} />
       rollup = byId.get(card.hero.id)?.rollup ?? null
       title = `${card.hero.title} · werk`
     } else {

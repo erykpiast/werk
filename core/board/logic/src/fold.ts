@@ -1,12 +1,13 @@
 import type { BoardEvent } from './events.ts'
 import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
+import { applyPlan, isPlanType, planRefusal } from './plan.ts'
 import { canArchive, moveAllowed } from './moves.ts'
 import { type BoardState, type BoardView, COLUMNS, type Column, type LogSeen, MAKERS, type Maker, RETRY_CAP, type Ticket } from './state.ts'
 
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
 export function emptyBoard(): BoardState {
-  return { tickets: new Map(), obligations: new Map(), decisions: [], order: [], runs: new Map(), setAside: [], passedOver: 0 }
+  return { tickets: new Map(), obligations: new Map(), decisions: [], order: [], runs: new Map(), plans: new Map(), setAside: [], passedOver: 0 }
 }
 
 const KNOWN = new Set([
@@ -19,7 +20,7 @@ const KNOWN = new Set([
   'board:marked',
   'board:cards-rechecked',
 ])
-export const isBoardType = (type: string) => KNOWN.has(type) || isLoopType(type)
+export const isBoardType = (type: string) => KNOWN.has(type) || isLoopType(type) || isPlanType(type)
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const isColumn = (value: unknown): value is Column => (COLUMNS as readonly unknown[]).includes(value)
@@ -66,6 +67,7 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
       if (event.touches !== undefined && !(Array.isArray(event.touches) && event.touches.every((name) => typeof name === 'string')))
         return 'touches is a list of module names'
       if (event.cites !== undefined && !isVersions(event.cites)) return 'cites maps each card id to a version number'
+      if (event.plan !== undefined && !isText(event.plan)) return 'the plan of a ticket is a plan id'
       const old = state.tickets.get(event.id)
       if (old && old.column !== 'ready' && old.column !== 'blocked')
         return `${event.id} is in ${old.column}: a replan changes only a ready or blocked ticket`
@@ -135,6 +137,7 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
     case 'board:target-set':
       return isText(event.path) ? undefined : 'a target needs a path'
     default:
+      if (isPlanType(event.type)) return planRefusal(state, event)
       return isLoopType(event.type) ? loopRefusal(state, event) : `no rule for ${event.type}`
   }
 }
@@ -153,6 +156,7 @@ function apply(state: BoardState, event: BoardEvent): void {
         old.blockedBy = blockedBy
         old.touches = touches
         old.cites = cites
+        if (isText(event.plan)) old.plan = event.plan
         // A place that records the new versions clears the mark (#plan-ticket-watch).
         if (old.marked) {
           delete old.marked
@@ -180,6 +184,7 @@ function apply(state: BoardState, event: BoardEvent): void {
         masked: [],
         column: open.length > 0 || held ? 'blocked' : 'ready',
         reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
+        ...(isText(event.plan) ? { plan: event.plan } : {}),
       })
       state.order.push(id)
       return
@@ -224,7 +229,8 @@ function apply(state: BoardState, event: BoardEvent): void {
       state.target = event.path as string
       return
     default:
-      applyLoop(state, event)
+      if (isPlanType(event.type)) applyPlan(state, event)
+      else applyLoop(state, event)
   }
 }
 
@@ -250,10 +256,15 @@ export function foldBoard(events: Iterable<BoardEvent>): BoardState {
  * whether the process lives is a fact of the machine, so the caller passes the check (#pipe-builder-running).
  */
 export function boardView(state: BoardState, alive: (pid: number) => boolean = () => false): BoardView {
+  const runs = [...state.runs.values()]
+  const plans = [...state.plans.values()]
   const tickets = state.order.map((id) => state.tickets.get(id) as Ticket)
   return {
     tickets,
-    runs: [...state.runs.values()],
+    runs,
+    plans,
+    liveRuns: runs.filter((run) => !run.endedAt && run.pid !== null && alive(run.pid)).map((run) => run.id),
+    livePlans: plans.filter((plan) => !plan.endedAt && plan.pid !== null && alive(plan.pid)).map((plan) => plan.id),
     obligations: [...state.obligations.values()],
     decisions: state.decisions,
     pulsing: tickets

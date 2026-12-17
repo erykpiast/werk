@@ -2,15 +2,21 @@ import {
   archiveTicket,
   dropOf,
   parseAddress,
+  planAddress,
+  planOfHash,
+  pressBuild,
   readBoard,
+  readOffers,
+  readPlanDetail,
   readTicket,
   reorderTicket,
+  stopPlan,
   subscribeLive,
   ticketAddress,
   triggerTicket,
   viewPath,
 } from '@werk/headless'
-import type { BoardView, TicketDetail } from '@werk/wire'
+import type { BoardView, BuildOffer, PlanDetail, TicketDetail } from '@werk/wire'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BOARD_VIEW } from '../views/board-def.ts'
 import { BoardPage } from '../ui/board.tsx'
@@ -51,16 +57,27 @@ export function BoardIsland(props: BoardIslandProps) {
   const [detail, setDetail] = useState<TicketDetail | undefined>(props.detail ?? undefined)
   const [message, setMessage] = useState(props.openId !== undefined && props.detail === null ? `The ticket ${props.openId} is not there.` : undefined)
   const [railFolded, setRailFolded] = useState(false)
-  const latest = useRef({ openId, board })
-  latest.current = { openId, board }
+  const [openPlan, setOpenPlan] = useState<string | undefined>()
+  const [planDetail, setPlanDetail] = useState<PlanDetail | undefined>()
+  const [offers, setOffers] = useState<Record<string, BuildOffer>>({})
+  const latest = useRef({ openId, board, openPlan })
+  latest.current = { openId, board, openPlan }
 
-  // The stored choice is read after the first draw, so the draw of the server and of the browser agree.
-  useEffect(() => setRailFolded(stored()), [])
+  // The stored choice and the plan card of the address are read after the first draw, so the draw of the server and of the browser agree.
+  useEffect(() => {
+    setRailFolded(stored())
+    const id = planOfHash(location.hash)
+    latest.current.openPlan = id
+    setOpenPlan(id)
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
       const next = await readBoard()
       setBoard(next)
+      setOffers(await readOffers(next))
+      const plan = latest.current.openPlan
+      if (plan !== undefined && next.plans.some((each) => each.id === plan)) setPlanDetail(await readPlanDetail(plan))
       const id = latest.current.openId
       if (id === undefined) return
       if (!next.tickets.some((ticket) => ticket.id === id)) {
@@ -74,6 +91,7 @@ export function BoardIsland(props: BoardIslandProps) {
   }, [])
 
   useEffect(() => {
+    void refresh()
     const stops = [subscribeLive('board', () => void refresh()), subscribeLive('open', () => void refresh())]
     const timer = setInterval(() => void refresh(), POLL_MS)
     const onPop = () => {
@@ -83,26 +101,48 @@ export function BoardIsland(props: BoardIslandProps) {
       setDetail(undefined)
       setMessage(undefined)
       latest.current.openId = id
+      const plan = planOfHash(location.hash)
+      latest.current.openPlan = plan
+      setOpenPlan(plan)
+      setPlanDetail(undefined)
       void refresh()
     }
     addEventListener('popstate', onPop)
+    addEventListener('hashchange', onPop)
     return () => {
       for (const stop of stops) stop()
       clearInterval(timer)
       removeEventListener('popstate', onPop)
+      removeEventListener('hashchange', onPop)
     }
   }, [refresh])
 
   const open = (id: string) => {
     history.pushState(null, '', ticketAddress(BOARD_VIEW.id, id))
+    latest.current.openPlan = undefined
+    setOpenPlan(undefined)
     setOpenId(id)
     setDetail(undefined)
     setMessage(undefined)
     latest.current.openId = id
     void refresh()
   }
+  const openPlanCard = (id: string) => {
+    history.pushState(null, '', planAddress(BOARD_VIEW.id, id))
+    latest.current.openPlan = id
+    latest.current.openId = undefined
+    setOpenPlan(id)
+    setOpenId(undefined)
+    setDetail(undefined)
+    setPlanDetail(undefined)
+    setMessage(undefined)
+    void refresh()
+  }
   const close = () => {
     history.pushState(null, '', viewPath(BOARD_VIEW))
+    latest.current.openPlan = undefined
+    setOpenPlan(undefined)
+    setPlanDetail(undefined)
     setOpenId(undefined)
     setDetail(undefined)
     setMessage(undefined)
@@ -122,12 +162,32 @@ export function BoardIsland(props: BoardIslandProps) {
     <BoardPage
       board={board}
       openId={openId}
+      {...(openPlan === undefined ? {} : { openPlan })}
       detail={detail}
+      {...(planDetail === undefined ? {} : { planDetail })}
+      offers={offers}
       message={message}
       railFolded={railFolded}
       actions={{
         onOpen: open,
+        onOpenPlan: openPlanCard,
         onClose: close,
+        // The stop answers the core's reason when it refused, so the confirmation stays open and shows it (#ui-board-stop-confirm).
+        onStopPlan: async (id) => {
+          try {
+            await stopPlan(id)
+          } catch (error) {
+            return (error as Error).message
+          } finally {
+            await refresh()
+          }
+          return undefined
+        },
+        onBuildPlan: (subtree, action) =>
+          void control(async () => {
+            const refused = await pressBuild(subtree, action)
+            if (refused !== undefined) throw new Error(refused)
+          }),
         onTrigger: (id) => void control(() => triggerTicket(id)),
         onArchive: (id, reason) => void control(() => archiveTicket(id, reason)),
         onFoldRail: () => {

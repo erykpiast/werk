@@ -1,4 +1,4 @@
-import { acceptCard, announceDone, announceRefused, isMissingFact, removeCard, showMapWarning } from '@werk/headless'
+import { acceptCard, announceDone, announceRefused, isMissingFact, pressBuild, removeCard, showMapWarning } from '@werk/headless'
 import type { CallError } from '@werk/headless'
 
 /** The reading that the person picked for each card with a pending edit. The pick holds for the card across redraws (#align-diff-result). */
@@ -41,6 +41,21 @@ export async function onMapClick(target: Element | null, redraw: () => Promise<v
       return true
     }
     announceDone(document, { op: 'accept', id })
+    await redraw()
+    return true
+  }
+
+  // The press of Build or Resume starts a run of the card's subtree. It changes no card, so it is no write of the map (#ui-build-button).
+  const build = target?.closest<HTMLElement>('[data-build]')
+  if (build) {
+    if (build.hasAttribute('disabled')) return true
+    build.setAttribute('disabled', '')
+    const refused = await pressBuild(build.dataset.build ?? '', build.dataset.buildAction === 'resume' ? 'resume' : 'build')
+    if (refused !== undefined) {
+      build.removeAttribute('disabled')
+      showMapWarning(document, `${build.dataset.buildAction === 'resume' ? 'Resume' : 'Build'} refused: ${refused}`)
+      return true
+    }
     await redraw()
     return true
   }

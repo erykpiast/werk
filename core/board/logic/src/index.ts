@@ -11,6 +11,7 @@ export {
 } from './decisions.ts'
 export { boardView, emptyBoard, foldBoard, isBoardType, refusal, TICKET_ID } from './fold.ts'
 export { isLoopType, isPersonActor, LOOP_TYPES } from './loop.ts'
+export { applyPlan, type Blocking, blockingRun, hasUnfinished, isPlanType, PLAN_TYPES, planIdFor, planRefusal } from './plan.ts'
 export { canArchive, moveAllowed } from './moves.ts'
 export { type Resolved, resolveTicket } from './resolve.ts'
 export {
@@ -32,6 +33,11 @@ export {
   type MainCheck,
   type Maker,
   type Masked,
+  PLAN_RESULTS,
+  PLAN_STEPS,
+  type Plan,
+  type PlanResult,
+  type PlanStep,
   REPEAT_STOP,
   type Obligation,
   RETRY_CAP,
