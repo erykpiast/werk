@@ -3,6 +3,7 @@ import { type PlaceStore, readHeaderIndex, rememberPlace, tabTarget, viewPath } 
 import { hydrateRoot } from 'react-dom/client'
 import { ChatPane, type ChatPaneProps } from './islands/chat-pane.tsx'
 import { PaneHandle } from './islands/pane-handle.tsx'
+import { SearchBox, type SearchBoxProps } from './islands/search-box.tsx'
 import { ViewTabs, type ViewTabsProps } from './islands/view-tabs.tsx'
 import './styles.css'
 
@@ -45,6 +46,8 @@ function mountIslands() {
       )
     } else if (element.dataset.island === 'chat-pane') {
       hydrateRoot(element, <ChatPane {...propsOf<ChatPaneProps>(element)} />)
+    } else if (element.dataset.island === 'search-box') {
+      hydrateRoot(element, <SearchBox {...propsOf<SearchBoxProps>(element)} />)
     } else if (element.dataset.island === 'pane-handle') {
       hydrateRoot(element, <PaneHandle {...propsOf<{ initialWidth: number }>(element)} />)
     }

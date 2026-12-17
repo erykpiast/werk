@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { ChatPane } from '../islands/chat-pane.tsx'
 import { PaneHandle } from '../islands/pane-handle.tsx'
+import { SearchBox } from '../islands/search-box.tsx'
 import { ViewTabs } from '../islands/view-tabs.tsx'
 import { CardPage } from '../ui/card-page.tsx'
 import { Crumbs, type Crumb } from '../ui/crumbs.tsx'
@@ -16,6 +17,9 @@ export interface Page {
   /** The HTML of the page body. */
   app: string
 }
+
+/** The search opens a node in the map (#ui-search). */
+const SEARCH_VIEW = 'map'
 
 export const NOT_FOUND: Page = {
   status: 404,
@@ -62,6 +66,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
 
   const tabs = { views, active: route.view }
   const chat = route.kind === 'card' ? { card: route.id } : {}
+  const search = { view: SEARCH_VIEW }
   const app = renderToString(
     <Frame
       crumbs={<Crumbs trail={crumbs} />}
@@ -73,6 +78,11 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
       chat={
         <div data-island="chat-pane" data-props={JSON.stringify(chat)} style={{ display: 'contents' }}>
           <ChatPane {...chat} />
+        </div>
+      }
+      search={
+        <div data-island="search-box" data-props={JSON.stringify(search)} style={{ display: 'contents' }}>
+          <SearchBox {...search} />
         </div>
       }
       handle={

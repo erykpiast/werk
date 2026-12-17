@@ -21,3 +21,4 @@ export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCa
 export { type ChatRead, ChatCallError, interruptChat, pageToken, readChat, sendChat } from './chat-wire.ts'
 export { type LiveKind, subscribeLive } from './live.ts'
 export type { ChatUpdate } from '@werk/wire'
+export { MAX_RESULTS, searchNodes } from './search.ts'
