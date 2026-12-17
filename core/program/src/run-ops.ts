@@ -42,6 +42,7 @@ const RECORDABLE = new Set([
   'board:graded',
   'board:session-started',
   'board:session-ended',
+  'board:main-checked',
   'board:moved',
 ])
 const LOOP_MAKERS = new Set(['builder-loop', 'merge-loop', 'trigger'])
@@ -72,8 +73,17 @@ function digestOf(state: BoardState, run: Run): string {
   const tickets = state.order
     .map((id) => state.tickets.get(id) as Ticket)
     .filter(inSubtree(run.subtree))
-    .map((t) => ({ id: t.id, title: t.title, column: t.column, reason: t.reason, passes: t.passes, cost: t.cost }))
-  return buildDigest({ run: run.id, subtree: run.subtree, tickets })
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      column: t.column,
+      reason: t.reason,
+      passes: t.passes,
+      cost: t.cost,
+      blockedBy: t.blockedBy,
+      masked: t.masked,
+    }))
+  return buildDigest({ run: run.id, subtree: run.subtree, tickets, mainChecks: run.mainChecks })
 }
 
 /** One start at a time, so two calls cannot both find the subtree free. */

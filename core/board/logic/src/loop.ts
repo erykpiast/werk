@@ -1,5 +1,5 @@
 import type { BoardEvent } from './events.ts'
-import { COUNTED_CLASSES, type BoardState, type GradeLine, type Run, type Ticket } from './state.ts'
+import { COUNTED_CLASSES, type BoardState, type GradeLine, type Masked, REPEAT_STOP, type Run, type Ticket } from './state.ts'
 
 /** The events that the merge loop and its builder loops write: a run, a build, a pass, a builder session and the gate of a run (#pipe-board-log). */
 export const LOOP_TYPES = [
@@ -12,6 +12,7 @@ export const LOOP_TYPES = [
   'board:graded',
   'board:session-started',
   'board:session-ended',
+  'board:main-checked',
 ] as const
 
 export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
@@ -33,6 +34,8 @@ const isLines = (value: unknown): value is GradeLine[] =>
       typeof line.passed === 'boolean',
   )
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
+const isMasked = (value: unknown): value is Masked[] =>
+  Array.isArray(value) && value.every((entry) => typeof entry === 'object' && entry !== null && isText(entry.check) && isNames(entry.tests))
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0
 
 /** The person's actor id, as the identity port names it. A gate is passed by the person only (#agents-cli-gate). */
@@ -87,6 +90,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
     case 'board:build-started': {
       const ticket = buildingTicket(state, event)
       if (typeof ticket === 'string') return ticket
+      if (event.cap !== undefined && !isCount(event.cap)) return 'the retry cap of a build is a whole number of passes'
       return isText(event.run) ? undefined : 'a build names its run'
     }
     case 'board:pass-ended': {
@@ -98,6 +102,11 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (event.cost !== undefined && !(typeof event.cost === 'number' && Number.isFinite(event.cost) && event.cost >= 0))
         return 'the cost is dollars of zero or more'
       if (event.lines !== undefined && !isNames(event.lines)) return 'the lines of a pass are the ids of its failed grade lines'
+      if (event.fingerprint !== undefined && !isText(event.fingerprint)) return 'the fingerprint of a pass is text'
+      if (event.ids !== undefined && !isNames(event.ids)) return 'the ids of a pass name what was red'
+      if (event.masked !== undefined && !isMasked(event.masked)) return 'the masked tests of a pass name their check and their tests'
+      if (event.flaky !== undefined && !isNames(event.flaky)) return 'the flaky checks of a pass are check names'
+      if (event.hint !== undefined && !isText(event.hint)) return 'the hint is the cause that the builder named, as text'
       return undefined
     }
     case 'board:graded': {
@@ -122,6 +131,13 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (!ticket) return `no ticket ${event.id} on the board`
       return ticket.session && ticket.session.id === event.session ? undefined : `${ticket.id} has no open session ${String(event.session)}`
     }
+    case 'board:main-checked': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (!isText(event.commit) || !isText(event.check)) return 'a main-line check names its commit and its check'
+      if (typeof event.red !== 'boolean') return 'a main-line check is red or not'
+      return event.seen === 'base' || event.seen === 'held-out' ? undefined : 'a main-line check is seen by a base check or a held-out run'
+    }
     default:
       return `no rule for ${event.type}`
   }
@@ -145,6 +161,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         pid: event.pid as number,
         stamp,
         startedAt: event.at,
+        mainChecks: [],
       })
       return
     }
@@ -173,6 +190,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.builds++
       ticket.free = 0
+      if (isCount(event.cap)) ticket.cap = event.cap
       if (isText(event.branch)) ticket.branch = event.branch
       return
     }
@@ -180,10 +198,23 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.passes++
       if (typeof event.cost === 'number') ticket.cost += event.cost
-      if (event.result === 'red') {
-        if ((COUNTED_CLASSES as readonly unknown[]).includes(event.class)) ticket.spent++
-        else ticket.free++
+      if (isMasked(event.masked)) {
+        for (const entry of event.masked) {
+          const known = ticket.masked.find((m) => m.check === entry.check)
+          if (known) known.tests = [...new Set([...known.tests, ...entry.tests])]
+          else ticket.masked.push({ check: entry.check, tests: [...entry.tests] })
+        }
       }
+      if (event.result !== 'red') return
+      if (isNames(event.ids) && event.ids.length > 0) ticket.lastRed = { at: event.at, ids: event.ids }
+      if ((COUNTED_CLASSES as readonly unknown[]).includes(event.class)) {
+        ticket.spent++
+        // Only a failure that costs a pass can repeat. A free pass leaves the count of repeats as it was (#build-no-progress).
+        if (isText(event.fingerprint)) {
+          ticket.repeat = Math.min(ticket.fingerprints.filter((seen) => seen === event.fingerprint).length, REPEAT_STOP)
+          ticket.fingerprints.push(event.fingerprint)
+        }
+      } else ticket.free++
       return
     }
     case 'board:graded': {
@@ -196,5 +227,17 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       return
     case 'board:session-ended':
       delete (state.tickets.get(event.id as string) as Ticket).session
+      return
+    case 'board:main-checked': {
+      const run = state.runs.get(event.run as string) as Run
+      const check = {
+        commit: event.commit as string,
+        check: event.check as string,
+        red: event.red as boolean,
+        seen: event.seen as 'base' | 'held-out',
+      }
+      // One entry for each commit, check and place, so a base result that serves several builds counts once (#build-main-red).
+      if (!run.mainChecks.some((m) => m.commit === check.commit && m.check === check.check && m.seen === check.seen)) run.mainChecks.push(check)
+    }
   }
 }

@@ -1,10 +1,11 @@
 import type { Grade } from '@werk/board'
-import { createStepRegistry, failureText, type PortRange, type StepResult } from '@werk/build'
+import { createStepRegistry, failureText, maskedByBase, type PortRange, redTests, showsExhaustion, type StepResult, testId } from '@werk/build'
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
 import type { RunBrief } from '@werk/wire'
-import type { Client } from './client.ts'
+import type { Baseline } from './baseline.ts'
 import { runCheck } from './checks.ts'
+import type { Client } from './client.ts'
 
 /** What a step of a pass is given: the folder of the ticket's worktree, its checks, and the pipeline step that holds the pass. */
 export interface PassContext {
@@ -36,30 +37,88 @@ export interface PassContext {
   reviews: { done: number; advice: string }
   /** The folder of this pass's screenshots, outside the worktree and empty when the pass starts (#pipe-visual-shots). */
   shots: string
+  /** The checks on the base commit (#build-baseline). */
+  baseline: Baseline
+  /** What the checks of the pass leave on its record: the checks that were red and then green, and the red tests that the base commit masked. */
+  record: { flaky: string[]; masked: { check: string; tests: string[] }[] }
 }
 
 /** The steps of a pass, by rank. The grader registers here (#pipe-grader), then the review and the visual judge (#pipe-review, #pipe-visual-review), and each runs only when every step before it is green (#build-ticket). */
 export const passSteps = createStepRegistry<PassContext>()
 
-/** The checks: each make target the ticket lists, run by the loop. The exit codes are the verdict, and the first red check fails the pass. */
+/**
+ * The checks: each make target the ticket lists, run by the loop. The exit codes are the verdict.
+ * A red check that could not run is check infrastructure and runs no more. Any other red check runs once more on the same commit: green gives the cause flaky
+ * and the pass goes on (#ms-fail-cause). A check still red runs on the base commit, and when every red test it names is red there too, the check counts as green
+ * against the baseline and its masked tests stay on the pass record (#build-baseline).
+ */
 passSteps.register({
   name: 'check',
   rank: 10,
   async run(context): Promise<StepResult> {
+    const { client } = context
     for (const target of context.checks) {
       const step = `${context.step}.check-${target}`
-      await context.client.stepStart(step, 'check', `make ${target}`, context.step)
-      const run = await runCheck(context.runner, context.cwd, target, context.signal, context.range, { WERK_SHOTS_DIR: context.shots })
-      const green = run.code === 0
-      const cause = run.couldNotRun ? 'infra' : 'code'
-      await context.client.stepEnd(step, {
-        wallMs: run.wallMs,
-        result: green ? 'green' : 'red',
-        ...(green ? {} : { gate: 'check', cause }),
-        ...(run.code === null ? {} : { exitCode: run.code }),
-        detail: { kind: 'check', text: run.output },
+      const extra = { WERK_SHOTS_DIR: context.shots }
+      await client.stepStart(step, 'check', `make ${target}`, context.step)
+      const run = await runCheck(context.runner, context.cwd, target, context.signal, context.range, extra)
+      const ended = (check: typeof run, extraEnd: { cause?: string }) =>
+        client.stepEnd(step, {
+          wallMs: check.wallMs,
+          result: check.code === 0 ? 'green' : 'red',
+          ...(check.code === 0 ? {} : { gate: 'check' }),
+          ...extraEnd,
+          ...(check.code === null ? {} : { exitCode: check.code }),
+          detail: { kind: 'check', text: check.output },
+        })
+      if (run.code === 0) {
+        await ended(run, {})
+        continue
+      }
+      const exhausted = showsExhaustion(run.output)
+      if (run.couldNotRun || run.aborted) {
+        await ended(run, { cause: 'infra' })
+        return { result: 'red', failure: failureText(`make ${target}`, run.output), class: 'infra', ids: [`check:${target}`] }
+      }
+
+      const rerunStep = `${step}.rerun`
+      await client.stepStart(rerunStep, 'check', `make ${target}, once more`, step)
+      const again = await runCheck(context.runner, context.cwd, target, context.signal, context.range, extra)
+      await client.stepEnd(rerunStep, {
+        wallMs: again.wallMs,
+        result: again.code === 0 ? 'green' : 'red',
+        ...(again.code === 0 ? {} : { gate: 'check', cause: 'code' }),
+        ...(again.code === null ? {} : { exitCode: again.code }),
+        detail: { kind: 'check', text: again.output },
       })
-      if (!green) return { result: 'red', failure: failureText(`make ${target}`, run.output), class: cause }
+      if (again.code === 0) {
+        await ended(run, { cause: 'flaky' })
+        context.record.flaky.push(target)
+        continue
+      }
+      if (again.couldNotRun || again.aborted) {
+        await ended(run, { cause: 'infra' })
+        return { result: 'red', failure: failureText(`make ${target}`, again.output), class: 'infra', ids: [`check:${target}`] }
+      }
+
+      const tests = redTests(again.output)
+      const exhaustedNow = exhausted || showsExhaustion(again.output)
+      if (tests.length > 0 && !exhaustedNow) {
+        const base = await context.baseline.result(target)
+        if (!base.unusable && base.red && maskedByBase(tests, base.tests)) {
+          await ended(run, { cause: 'inherited' })
+          context.record.masked.push({ check: target, tests })
+          continue
+        }
+      }
+      await ended(again, { cause: exhaustedNow ? 'env' : 'code' })
+      return {
+        result: 'red',
+        failure: failureText(`make ${target}`, again.output),
+        class: 'code',
+        ids: [`check:${target}`, ...tests.map((name) => testId(target, name))],
+        ...(exhaustedNow ? { exhausted: true } : {}),
+      }
     }
     return { result: 'green' }
   },

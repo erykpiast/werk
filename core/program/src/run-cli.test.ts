@@ -1,5 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { REPEAT_WARNING } from '@werk/build'
 import { readRecords } from '@werk/fake-agent'
 import { edit, reply, result, runProject, ticketText } from './run-testkit.ts'
 import { call } from './wire-client.ts'
@@ -165,11 +169,12 @@ test('a ticket does not pulse when the process of its session is gone, though it
 })
 
 test('a ticket that is red at the retry cap parks as stuck, the ticket that needs it stays blocked, and the run still ends', async () => {
-  const bad = reply({ 'bad.txt': 'x\n' })
+  // Each pass leaves other code, so no pass repeats an earlier one.
+  const bad = (n: number) => reply({ 'bad.txt': `x${n}\n` })
   const p = await open({
     tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two', '1'), '03-three.md': ticketText('Three') },
     targets: { test: 'test -f good.txt' },
-    replies: [bad, bad, bad, bad, bad, reply({ 'good.txt': 'y\n' })],
+    replies: [bad(1), bad(2), bad(3), bad(4), bad(5), reply({ 'good.txt': 'y\n' })],
   })
   const ran = await p.run(['run', 'app', '--wait'])
   expect(ran.code).toBe(0)
@@ -265,4 +270,97 @@ test('a run refuses with no target, with no placed ticket, and for a subtree tha
   expect((await p.run(['run', 'what'])).err).toContain('no ticket of #what is on the board')
   expect((await p.run(['gate', 'nope'])).err).toContain('no run nope on the board')
   expect((await p.run(['gate', 'app', 'bogus'])).code).toBe(2)
+})
+
+const causes = async (p: Project) =>
+  (await call(p.url, 'pipeline.read', {})).steps.filter((s) => s.kind === 'pass' || s.kind === 'check').map((s) => [s.id, s.result, s.cause ?? ''])
+
+test('a check that is red and then green on a rerun records flaky, and the pass goes on and merges', async () => {
+  const marks = mkdtempSync(join(tmpdir(), 'werk-flaky-'))
+  try {
+    const mark = join(marks, 'ran')
+    const p = await open({
+      tickets: { '01-one.md': ticketText('One') },
+      targets: { test: `if [ -f ${mark} ]; then exit 0; fi; touch ${mark}; echo "an unlucky run"; exit 1` },
+      replies: [reply({ 'one.txt': '1\n' })],
+    })
+    const ran = await p.run(['run', 'app', '--wait'])
+    expect(ran.code).toBe(0)
+    expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', passes: 1, spent: 0, free: 0 })
+    expect((await causes(p)).filter(([id]) => (id as string).startsWith('app-01.b1.p1'))).toEqual([
+      ['app-01.b1.p1', 'green', ''],
+      ['app-01.b1.p1.check-test', 'red', 'flaky'],
+      ['app-01.b1.p1.check-test.rerun', 'green', ''],
+    ])
+  } finally {
+    rmSync(marks, { recursive: true, force: true })
+  }
+})
+
+test('a red test that is also red on the base commit does not fail the pass, and the digest lists it with the main line counts', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: { test: 'echo "(fail) adds an item [1.00ms]"; exit 1' },
+    replies: [reply({ 'one.txt': '1\n' })],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  const ticket = (await p.board()).tickets[0]
+  expect(ticket).toMatchObject({ column: 'done', passes: 1, spent: 0, masked: [{ check: 'test', tests: ['adds an item'] }] })
+  expect(ran.out).toContain('## Tests that merged red and were red on the base too\n- app/01 make test: adds an item')
+  expect(ran.out).toContain('main line red: 1 of 1 checks (base 1 of 1, held-out 0 of 0)')
+})
+
+test('a red test that the base commit passes keeps the pass red, with the red test ids in its record', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: { test: 'if [ -f one.txt ]; then echo "(fail) adds an item"; exit 1; fi' },
+    replies: [1, 2, 3, 4, 5].map((n) => reply({ 'one.txt': `${n}\n` })),
+  })
+  await p.run(['run', 'app', '--wait'])
+  const ticket = (await p.board()).tickets[0]
+  expect(ticket).toMatchObject({ column: 'blocked', spent: 5, reason: expect.stringContaining('retry cap') })
+  expect(ticket?.lastRed?.ids).toEqual(['check:test', 'test:test:adds an item'])
+  expect(ticket?.masked).toEqual([])
+  const run = (await p.board()).runs[0]
+  expect(run?.mainChecks).toEqual([{ commit: expect.any(String), check: 'test', red: false, seen: 'base' }])
+})
+
+test('red passes from an exhausted machine do not count toward the cap, and the next code failure still does', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: { test: 'test -f good.txt && exit 0; echo "fork: retry: Resource temporarily unavailable"; exit 1' },
+    replies: [reply({ 'a.txt': '1\n' }), reply({ 'b.txt': '2\n' }), reply({ 'good.txt': 'y\n' })],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', passes: 3, spent: 0, free: 2 })
+  expect((await causes(p)).filter(([id]) => /^app-01\.b1\.p\d$/.test(id as string))).toEqual([
+    ['app-01.b1.p1', 'red', 'env'],
+    ['app-01.b1.p2', 'red', 'env'],
+    ['app-01.b1.p3', 'green', ''],
+  ])
+})
+
+test('the same code and the same red check three times in a row warns the second pass after it repeats, then stops the build with no progress', async () => {
+  const same = reply({ 'bad.txt': 'x\n' })
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two', '1'), '03-three.md': ticketText('Three') },
+    targets: { test: 'test -f good.txt' },
+    replies: [same, same, same, same, reply({ 'good.txt': 'y\n' })],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')
+  expect(prompts[1]?.text).not.toContain(REPEAT_WARNING)
+  expect(prompts[2]?.text).toContain(REPEAT_WARNING)
+  const board = await p.board()
+  expect(board.tickets.map((t) => [t.id, t.column])).toEqual([
+    ['app/01', 'blocked'],
+    ['app/02', 'blocked'],
+    ['app/03', 'done'],
+  ])
+  expect(board.tickets[0]).toMatchObject({ passes: 3, spent: 3, repeat: 2, reason: expect.stringContaining('no progress') })
+  expect(ran.out).toContain('## Parked tickets\n- app/01 One: stuck: no progress')
+  expect(ran.out).toContain('waiting on it: app/02')
 })

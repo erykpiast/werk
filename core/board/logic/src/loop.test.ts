@@ -173,3 +173,82 @@ test('a pass end may name the grade lines that failed it, as text ids', () => {
   const bad = foldBoard([...building, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'red', class: 'judge', lines: [1] })])
   expect(bad.setAside.length).toBe(1)
 })
+
+const redPass = (n: number, fingerprint: string, extra: Record<string, unknown> = {}) =>
+  ev('board:pass-ended', { id: 'w/01', pass: n, result: 'red', class: 'code', fingerprint, ids: ['test:t:x'], ...extra })
+
+test('the retry cap of a build is recorded at its start, and a build with no cap keeps the default', () => {
+  const s = foldBoard([...building, ev('board:build-started', { id: 'w/01', run: 'w-r1', cap: 3 })])
+  expect(s.tickets.get('w/01')?.cap).toBe(3)
+  expect(refusal(foldBoard(building), ev('board:build-started', { id: 'w/01', run: 'w-r1', cap: 0 }))).toContain('retry cap')
+  expect(foldBoard([...building, ev('board:build-started', { id: 'w/01', run: 'w-r1' })]).tickets.get('w/01')?.cap).toBe(5)
+})
+
+test('the first repeat of a fingerprint is seen by the next pass, the second ends the build, and a new fingerprint starts again', () => {
+  const start = ev('board:build-started', { id: 'w/01', run: 'w-r1' })
+  const after = (...events: BoardEvent[]) => foldBoard([...building, start, ...events]).tickets.get('w/01')
+  expect(after(redPass(1, 'A'))?.repeat).toBe(0)
+  expect(after(redPass(1, 'A'), redPass(2, 'A'))?.repeat).toBe(1)
+  expect(after(redPass(1, 'A'), redPass(2, 'A'), redPass(3, 'A'))?.repeat).toBe(2)
+  expect(after(redPass(1, 'A'), redPass(2, 'A'), redPass(3, 'B'))?.repeat).toBe(0)
+  expect(after(redPass(1, 'A'), redPass(2, 'B'), redPass(3, 'A'))?.repeat).toBe(1)
+})
+
+test('only a failure that costs a pass of the cap can repeat, and a free pass leaves the count of repeats as it was', () => {
+  const start = ev('board:build-started', { id: 'w/01', run: 'w-r1' })
+  const ticket = foldBoard([
+    ...building,
+    start,
+    redPass(1, 'A'),
+    redPass(2, 'A'),
+    redPass(3, 'A', { class: 'env' }),
+    redPass(4, 'A', { class: 'infra' }),
+  ]).tickets.get('w/01')
+  expect(ticket).toMatchObject({ spent: 2, free: 2, repeat: 1, fingerprints: ['A', 'A'] })
+})
+
+test('a repeat counts across every build of the ticket', () => {
+  const start = ev('board:build-started', { id: 'w/01', run: 'w-r1' })
+  const s = foldBoard([...building, start, redPass(1, 'A'), start, redPass(1, 'A')])
+  expect(s.tickets.get('w/01')?.repeat).toBe(1)
+})
+
+test('a person who frees a stuck ticket gets a new budget and a new count of repeats, and the spent passes stay in the record', () => {
+  const start = ev('board:build-started', { id: 'w/01', run: 'w-r1' })
+  const park = moved('w/01', 'blocked', 'builder-loop', { reason: 'stuck: no progress' })
+  const stuck = [...building, start, redPass(1, 'A'), redPass(2, 'A'), redPass(3, 'A'), park]
+  const freed = foldBoard([...stuck, moved('w/01', 'ready', 'agent', { reason: 'the person looked' })]).tickets.get('w/01')
+  expect(freed).toMatchObject({ spent: 0, repeat: 0, fingerprints: [], passes: 3 })
+  expect(foldBoard(stuck).tickets.get('w/01')).toMatchObject({ spent: 3, repeat: 2 })
+})
+
+test('the red ids of a red pass stay on the ticket with the time, and the tests that a base check masked collect without a repeat', () => {
+  const start = ev('board:build-started', { id: 'w/01', run: 'w-r1' })
+  const masked = (tests: string[]) =>
+    ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'green', masked: [{ check: 'test', tests }], flaky: ['lint'] })
+  const s = foldBoard([...building, start, redPass(1, 'A'), masked(['a']), masked(['a', 'b'])]).tickets.get('w/01')
+  expect(s?.lastRed).toEqual({ at, ids: ['test:t:x'] })
+  expect(s?.masked).toEqual([{ check: 'test', tests: ['a', 'b'] }])
+  const b = foldBoard(building)
+  expect(refusal(b, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'green', masked: [{ check: 'test' }] }))).toContain('masked')
+  expect(refusal(b, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'green', flaky: [1] }))).toContain('flaky')
+  expect(refusal(b, redPass(1, ' '))).toContain('fingerprint')
+  expect(refusal(b, redPass(1, 'A', { ids: [1] }))).toContain('ids')
+  expect(refusal(b, redPass(1, 'A', { hint: '' }))).toContain('hint')
+})
+
+test('a main-line check counts once for each commit, check and place, and a malformed one is refused', () => {
+  const checked = (extra: Record<string, unknown> = {}) =>
+    ev('board:main-checked', { run: 'w-r1', commit: 'c1', check: 'test', red: true, seen: 'base', ...extra })
+  const s = foldBoard([runStarted(), checked(), checked(), checked({ seen: 'held-out' }), checked({ check: 'lint', red: false })])
+  expect(s.runs.get('w-r1')?.mainChecks).toEqual([
+    { commit: 'c1', check: 'test', red: true, seen: 'base' },
+    { commit: 'c1', check: 'test', red: true, seen: 'held-out' },
+    { commit: 'c1', check: 'lint', red: false, seen: 'base' },
+  ])
+  const r = foldBoard([runStarted()])
+  expect(refusal(r, checked({ run: 'nope' }))).toContain('no run nope')
+  expect(refusal(r, checked({ commit: '' }))).toContain('commit')
+  expect(refusal(r, checked({ red: 'yes' }))).toContain('red')
+  expect(refusal(r, checked({ seen: 'guess' }))).toContain('seen by')
+})

@@ -1,5 +1,6 @@
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
+import type { Baseline } from './baseline.ts'
 import type { Client } from './client.ts'
 import type { PortRegistry } from './ports.ts'
 
@@ -24,7 +25,14 @@ export interface WorkerContext {
   returned: Map<string, string>
   /** How many times the build of a ticket broke for a reason outside its passes, in this run of the loop. */
   breaks: Map<string, number>
+  /** How many times in a row the merge of a ticket conflicted in this run of the loop. Ten park it (#build-conflict). */
+  conflicts: Map<string, number>
+  /** The checks on the base commit, whose results the builds of the run share (#build-baseline). */
+  baseline: Baseline
 }
+
+/** A ticket whose merge conflicts this many times in a row is parked as stuck (#build-conflict). */
+export const CONFLICT_LIMIT = 10
 
 /** The loop ends here without ending the run: its tickets go back to ready, and a start of the run resumes it (#build-column-live). */
 export class LoopStop extends Error {}

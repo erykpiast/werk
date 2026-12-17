@@ -135,3 +135,6 @@ core/map/logic/src/rollup.ts
 core/map/logic/src/find.ts
 client/src/ui/counts.tsx
 headless/src/chat-next.ts
+core/build/logic/src/classify.ts
+core/build/logic/src/red-tests.ts
+core/build/logic/src/fingerprint.ts

@@ -1,6 +1,7 @@
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import { createLocalRunner } from '@werk/runner-local'
 import { call } from '../wire-client.ts'
+import { createBaseline } from './baseline.ts'
 import { CoreGone, createClient } from './client.ts'
 import type { WorkerContext } from './context.ts'
 import { runLoop } from './loop.ts'
@@ -31,20 +32,25 @@ export async function runWorker(options: {
       return 2
     }
     const ports = portSettings(process.env)
+    const main = mainLine(target)
+    const runner = createLocalRunner()
+    const registry = createPortRegistry(ports.dir, ports.pool)
     const ctx: WorkerContext = {
       root: options.root,
       run: options.run,
       subtree: options.subtree,
       repo: target,
-      main: mainLine(target),
+      main,
       client,
       harness: createClaudeCodeHarness(),
-      runner: createLocalRunner(),
-      ports: createPortRegistry(ports.dir, ports.pool),
+      runner,
+      ports: registry,
       signal: abort.signal,
       log: (line) => options.out(`${line}\n`),
       returned: new Map(),
       breaks: new Map(),
+      conflicts: new Map(),
+      baseline: createBaseline({ repo: target, main, runner, ports: registry, client, signal: abort.signal }),
     }
     return (await runLoop(ctx)) === 'ended' ? 0 : 1
   } catch (error) {
