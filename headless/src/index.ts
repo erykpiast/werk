@@ -11,6 +11,7 @@ export {
   emptyThread,
   reduceThread,
   runningTurn,
+  turnOpen,
   type SentImage,
   type Thread,
   type ThreadAction,
@@ -26,6 +27,7 @@ export {
   answerAsk,
   type ChatRead,
   ChatCallError,
+  clearChat,
   imageAddress,
   interruptChat,
   pageToken,
@@ -33,6 +35,8 @@ export {
   readChat,
   readChatCommands,
   sendChat,
+  setChatEffort,
+  setChatModel,
   uploadImage,
 } from './chat-wire.ts'
 export { type Aside, type AsideAction, emptyAside, firstLine, isBusy, reduceAside } from './chat-aside.ts'

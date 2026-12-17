@@ -26,7 +26,8 @@ export function createClaudeCodeHarness(adapterOptions: ClaudeCodeOptions = {}):
       const base = options.env ?? Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
       const proc = await runner.start({ cmd: [command, ...claudeArgs(options)], cwd: options.cwd, env: { ...base, [ROLE_ENV]: options.role } })
       const session = createSession(proc)
-      session.send(options.prompt)
+      // An empty prompt starts an agent that waits for its first message, as a restart on a changed model does.
+      if (options.prompt !== '') session.send(options.prompt)
       return session
     },
   }

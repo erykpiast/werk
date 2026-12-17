@@ -1,4 +1,5 @@
 import type { AskDecision, OpenAsk } from './ask.ts'
+import type { ChatSettings } from './settings.ts'
 
 /** The one conversation of a v0 project (#v0-chat-name). */
 export const DEFAULT_CONVERSATION = 'chat'
@@ -38,6 +39,10 @@ export type ChatUpdate =
   /** The count of the agent's running background tasks: the length of the last list it sent (#chat-background-agents). */
   | { type: 'chat.background'; conversation: string; count: number }
   | { type: 'chat.dead'; conversation: string; error: string | null }
+  /** The settings of a conversation changed: a model switch, an effort change, a clear, or a new context fill (#chat-model, #chat-context-pie). */
+  | { type: 'chat.settings'; conversation: string; settings: ChatSettings }
+  /** The conversation was cleared: every page empties its chat (#chat-context-pie). */
+  | { type: 'chat.cleared'; conversation: string }
 
 /** A turn the server holds: sent, and not yet ended. */
 export interface OpenTurn {

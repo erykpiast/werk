@@ -95,3 +95,22 @@ test('a launch that fails at once ends its turn with the reason from the agent',
   expect(events[0]).toMatchObject({ type: 'end', ok: false })
   expect((events[0] as { error: string }).error).toContain('exited with code')
 })
+
+test('a launch with an empty prompt sends no message and waits for the first one', async () => {
+  const { fixture, scriptPath, dir } = makeFixture()
+  dirs.push(dir)
+  await fixture.play('chat', [[{ text: 'hello' }, { end: { costUsd: 0 } }]])
+  const session = await fixture.harness.start(
+    { role: 'chat', cwd: fixture.cwd, prompt: '', model: 'claude-opus-5-5', effort: 'medium' },
+    fixture.runner,
+  )
+  try {
+    await Bun.sleep(300)
+    expect(readRecords(scriptPath).filter((r) => r.kind === 'message')).toEqual([])
+    const launch = readRecords(scriptPath).find((r) => r.kind === 'launch')
+    expect(launch?.args).toContain('claude-opus-5-5')
+    expect(launch?.args).toContain('medium')
+  } finally {
+    await session.stop()
+  }
+})

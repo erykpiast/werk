@@ -40,6 +40,27 @@ export {
   summarize,
 } from './recall.ts'
 export {
+  type ChatSettings,
+  choiceOf,
+  countLines,
+  defaultSettings,
+  EFFORT_LABELS,
+  EFFORTS,
+  type FillBand,
+  fillBand,
+  fillFraction,
+  isEffort,
+  MODEL_CHOICES,
+  type ModelChoice,
+  OPUS_MODEL,
+  parseSettings,
+  serializeSettings,
+  SONNET_MODEL,
+  startWindow,
+  switchedSettings,
+  windowFor,
+} from './settings.ts'
+export {
   IMAGE_TOO_LARGE,
   imageLines,
   imageProblem,

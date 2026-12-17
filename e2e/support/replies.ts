@@ -32,3 +32,18 @@ export function tool(id: string, name: string, input: Record<string, unknown>, o
     ...(output === undefined ? [] : [line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } })]),
   ]
 }
+
+/** The context in use after one model call, as the usage of an assistant message (#chat-context-pie). */
+export const usage = (message: string, tokens: number): Step =>
+  line({ type: 'assistant', message: { id: message, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: tokens } } })
+
+/** The end of a turn that reports the window of each model it used. */
+export const resultWithWindows = (windows: Record<string, number>): Step =>
+  line({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    total_cost_usd: 0.1,
+    duration_ms: 1000,
+    modelUsage: Object.fromEntries(Object.entries(windows).map(([model, contextWindow]) => [model, { contextWindow }])),
+  })

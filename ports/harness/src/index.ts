@@ -22,7 +22,21 @@ export type HarnessEvent =
   /** The agent's whole list of running background tasks, sent on every change (#chat-background-agents). */
   | { type: 'background'; tasks: unknown[] }
   /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false and `exited` true. */
-  | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string; exited?: boolean }
+  | {
+      type: 'end'
+      ok: boolean
+      costUsd: number | null
+      durationMs?: number
+      error?: string
+      exited?: boolean
+      /** The context window of each model the turn used, in tokens, by the model's name. */
+      windows?: Record<string, number>
+    }
+  /** The context in use after one model call: the sum of its input, output, cache-read and cache-creation tokens. */
+  | { type: 'context'; tokens: number }
+
+/** How hard an agent thinks. */
+export type HarnessEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** What an adapter can do beyond the required part. A feature works without the ones it lacks. */
 export interface HarnessCapabilities {
@@ -54,6 +68,11 @@ export interface StartOptions {
   partialMessages?: boolean
   /** Folders the agent may use besides its own, when the adapter can. */
   addDirs?: string[]
+  /** The exact model id of the session, when the adapter can pick one. Omitted means the agent's default. */
+  model?: string
+  /** The exact model id of the advisor that the model consults. Omitted means no advisor. */
+  advisor?: string
+  effort?: HarnessEffort
   /** Text added after the agent's own system prompt. It never replaces that prompt. */
   appendSystemPrompt?: string
   /** Subagents the agent may use, by name, besides the ones its project defines. */

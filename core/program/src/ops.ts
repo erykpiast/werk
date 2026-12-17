@@ -165,7 +165,7 @@ export const handlers: Handlers = {
     const conversation = conversationOf(request)
     if (typeof request.card !== 'string' || request.card === '') throw new OperationError('map.quote needs the id of the citing card', 'bad-request')
     if (typeof request.text !== 'string') throw new OperationError('map.quote needs the words', 'bad-request')
-    const match = findQuote(ctx.chat.read(conversation).messages, request.text)
+    const match = findQuote(ctx.chat.readAll(conversation), request.text)
     return ctx.write(request, (state) => {
       const problem = quoteProblem(match, conversation)
       if (match.found !== 'one' || problem !== undefined) throw new Refusal(problem ?? 'the words were not found')
@@ -255,7 +255,7 @@ export const handlers: Handlers = {
       throw new OperationError('chat.recall needs a session, card or conversation', 'bad-request')
     const found = resolveConvo(ctx.chat.conversations(), request.reference)
     if (!found.ok) throw new OperationError(found.error, found.error.includes(' fits ') ? 'ambiguous' : 'not-found')
-    return { convo: found.convo, messages: ctx.chat.read(found.convo.name).messages }
+    return { convo: found.convo, messages: ctx.chat.readAll(found.convo.name) }
   },
 
   async 'chat.asks'(ctx) {
@@ -266,6 +266,21 @@ export const handlers: Handlers = {
     if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('chat.answer needs the id of a question', 'bad-request')
     await ctx.chat.answer(request.id, request.decision, request.answers)
     return { id: request.id, decision: request.decision }
+  },
+
+  async 'chat.model'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, settings: await ctx.chat.setModel(conversation, request?.model, request?.advisor) }
+  },
+
+  async 'chat.effort'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, settings: await ctx.chat.setEffort(conversation, request?.effort) }
+  },
+
+  async 'chat.clear'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, settings: await ctx.chat.clear(conversation) }
   },
 
   async 'chat.read'(ctx, request) {

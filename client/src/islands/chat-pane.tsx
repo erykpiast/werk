@@ -3,6 +3,7 @@ import {
   answerAsk,
   answersOf,
   type ChatCallError,
+  clearChat,
   COMPOSE_EVENT,
   type ComposerImage,
   composedDraft,
@@ -25,12 +26,16 @@ import {
   removeImage,
   runningTurn,
   sendChat,
+  setChatEffort,
+  setChatModel,
   sizeProblem,
   stashDraft,
   subscribeLive,
   takeDraft,
+  turnOpen,
   uploadImage,
 } from '@werk/headless'
+import { type ChatSettings, defaultSettings } from '@werk/wire'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { ChatAsks, formQuestions } from '../ui/chat-asks.tsx'
 import { ChatComposer } from '../ui/chat-composer.tsx'
@@ -82,6 +87,7 @@ export function ChatPane({ card }: ChatPaneProps) {
   const [draft, setDraft] = useState('')
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [settings, setSettings] = useState<ChatSettings>(defaultSettings)
   const [now, setNow] = useState(0)
   const log = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -114,6 +120,7 @@ export function ChatPane({ card }: ChatPaneProps) {
       const [read, asks] = await Promise.all([readChat(), readAsks().catch(() => [])])
       dispatch({ type: 'loaded', messages: read.messages, open: read.turns, now: Date.now() })
       dispatchAside({ type: 'loaded', asks, dead: read.dead?.error ?? null, background: read.background ?? 0 })
+      if (read.settings) setSettings(read.settings)
       setFailed(null)
     } catch (error) {
       setFailed((error as ChatCallError).message)
@@ -122,6 +129,7 @@ export function ChatPane({ card }: ChatPaneProps) {
       for (const update of waiting.current.splice(0)) {
         dispatch({ type: 'update', update, now: Date.now(), replay: true })
         dispatchAside({ type: 'update', update })
+        if (update.type === 'chat.settings') setSettings(update.settings)
       }
     }
   }, [])
@@ -138,6 +146,8 @@ export function ChatPane({ card }: ChatPaneProps) {
         else {
           dispatch({ type: 'update', update, now: Date.now() })
           dispatchAside({ type: 'update', update })
+          // Every open page learns of a switch, an effort change, a clear and a new fill from the live channel (#chat-model).
+          if (update.type === 'chat.settings') setSettings(update.settings)
         }
       }),
       // The page reloads when Vite cannot apply an edit: the draft goes to session storage first, and the next load takes it back (#how-dev-loop).
@@ -273,6 +283,15 @@ export function ChatPane({ card }: ChatPaneProps) {
     return () => document.removeEventListener('keydown', onKey)
   }, [first, answer])
 
+  // A switch, an effort change or a clear that the server refuses leaves the settings as they are and says why.
+  const change = async (run: () => Promise<{ settings: ChatSettings }>, what: string) => {
+    try {
+      setSettings((await run()).settings)
+    } catch (error) {
+      showToast(`${what} refused: ${(error as ChatCallError).message}`)
+    }
+  }
+
   const copyError = () => {
     const error = aside.dead
     if (error === null) return
@@ -354,6 +373,11 @@ export function ChatPane({ card }: ChatPaneProps) {
         waiting={aside.asks.length > 0}
         dead={aside.dead !== null}
         background={aside.background}
+        settings={settings}
+        locked={!thread.loaded || turnOpen(thread)}
+        onModel={(model, advisor) => void change(() => setChatModel(model, advisor), 'The model switch')}
+        onEffort={(effort) => void change(() => setChatEffort(effort), 'The effort change')}
+        onClear={() => void change(clearChat, 'The clear')}
       />
       <ChatComposer
         value={draft}

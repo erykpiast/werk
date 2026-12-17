@@ -1,3 +1,14 @@
+export {
+  type ChatSettings,
+  EFFORT_LABELS,
+  defaultSettings,
+  EFFORTS,
+  type FillBand,
+  fillBand,
+  fillFraction,
+  MODEL_CHOICES,
+  type ModelChoice,
+} from '@werk/chat'
 export type { AgentState, AskDecision, ChatKind, ChatLine, ChatUpdate, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 export type { IndexNode } from '@werk/map'
 export {

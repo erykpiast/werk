@@ -1,7 +1,7 @@
 import type { Step } from '@werk/fake-agent'
 import type { Page } from '@playwright/test'
 import { expect, shoot, test } from './support/fixture.ts'
-import { init, result, text, tool, wait } from './support/replies.ts'
+import { init, result, resultWithWindows, text, tool, usage, wait } from './support/replies.ts'
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Message' })
 const headerText = (page: Page) => page.locator('[data-turn-text]')
@@ -200,7 +200,9 @@ test('Escape denies the open question from anywhere', async ({ page, chatWerk })
 })
 
 test('a question form answered with one pick and free text sends the answer and shows no error', async ({ page, chatWerk }) => {
-  const questions = [{ question: 'Which store?', header: 'Store', multiSelect: false, options: [{ label: 'File', description: 'One file' }, { label: 'Db' }] }]
+  const questions = [
+    { question: 'Which store?', header: 'Store', multiSelect: false, options: [{ label: 'File', description: 'One file' }, { label: 'Db' }] },
+  ]
   chatWerk.play([init, { ask: { id: 'q1', tool: 'AskUserQuestion', input: { questions } } }, { await: 'q1' }, ...text('m1', 'thanks'), result()])
   await page.goto(`${chatWerk.url}/map/checkout-retry`)
   await send(page, 'ask me')
@@ -246,4 +248,65 @@ test('a reply offered in the Next line is a button that sends it, keeps the draf
   await expect(page.locator('[data-turn]').nth(1).locator('[data-role="message"]')).toHaveText('go, 1')
   await expect(composer(page)).toHaveValue('my draft')
   await expect(buttons).toHaveCount(0)
+})
+
+const pick = async (page: Page, control: string, option: string) => {
+  await page.getByRole('button', { name: control }).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
+
+test('the header picks the model and the effort, a switch resets the effort, and a reload shows the saved choice', async ({ page, chatWerk }) => {
+  chatWerk.play([init, ...text('m1', 'hi'), result()])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await expect(page.getByRole('button', { name: 'Model' })).toContainText('Sonnet')
+  await expect(page.getByRole('button', { name: 'Effort' })).toContainText('high')
+  await pick(page, 'Effort', 'max')
+  await expect(page.getByRole('button', { name: 'Effort' })).toContainText('max')
+  await pick(page, 'Model', 'Opus')
+  await expect(page.getByRole('button', { name: 'Model' })).toContainText('Opus')
+  await expect(page.getByRole('button', { name: 'Effort' })).toContainText('medium')
+  await shoot(page, 'chat model and effort')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Model' })).toContainText('Opus')
+  await expect(page.getByRole('button', { name: 'Effort' })).toContainText('medium')
+})
+
+test('the selectors are disabled while a reply runs', async ({ page, chatWerk }) => {
+  chatWerk.play([init, ...text('m1', 'part one'), wait(2500), ...text('m2', 'part two'), result()])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'go')
+  await expect(page.getByRole('button', { name: 'Model' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Effort' })).toBeDisabled()
+  await expect(page.locator('[data-turn-end]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Model' })).toBeEnabled()
+})
+
+test('the pie shows the fill of the latest call, and Clear context empties the chat, also after a reload', async ({ page, chatWerk }) => {
+  chatWerk.play([
+    init,
+    usage('m1', 100_000),
+    ...text('m2', 'an old answer'),
+    usage('m3', 250_000),
+    resultWithWindows({ 'claude-sonnet-5-5[1m]': 1_000_000 }),
+  ])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await expect(page.locator('[data-slot="context-pie"]')).toHaveAttribute('aria-label', 'Context 0% full')
+  await send(page, 'hello')
+  await expect(page.locator('[data-turn-end]')).toBeVisible()
+  await expect(page.locator('[data-slot="context-pie"]')).toHaveAttribute('aria-label', 'Context 25% full')
+  await expect(page.locator('[data-slot="context-pie"]')).toHaveAttribute('data-band', 'blue')
+  await page.reload()
+  await expect(page.locator('[data-slot="context-pie"]')).toHaveAttribute('aria-label', 'Context 25% full')
+  await expect(page.locator('[data-turn]')).toHaveCount(1)
+
+  await page.locator('[data-slot="context-pie"]').click()
+  await expect(page.locator('[data-slot="context-percent"]')).toHaveText('25%')
+  await shoot(page, 'chat context popover')
+  await page.getByRole('button', { name: 'Clear context' }).click()
+  await expect(page.locator('[data-turn]')).toHaveCount(0)
+  await expect(page.locator('[data-state="empty"]')).toBeVisible()
+  await expect(page.locator('[data-slot="context-pie"]')).toHaveAttribute('aria-label', 'Context 0% full')
+  await page.reload()
+  await expect(page.locator('[data-state="empty"]')).toBeVisible()
+  await expect(page.locator('[data-turn]')).toHaveCount(0)
 })

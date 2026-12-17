@@ -8,9 +8,13 @@ import {
   cardBlock,
   cardReminder,
   type ChatLine,
+  type ChatSettings,
   type ChatUpdate,
+  choiceOf,
   type ConvoSummary,
+  countLines,
   HOME_CARD,
+  isEffort,
   isNoSuchSession,
   isUnretryable,
   nameProblem,
@@ -18,15 +22,19 @@ import {
   type OpenCard,
   type OpenTurn,
   parseAllowFile,
+  parseSettings,
   QUESTION_TOOL,
   type QuestionAnswer,
   readMessages,
   reduce,
   serializeLine,
+  serializeSettings,
   startTurn,
   summarize,
+  switchedSettings,
   turnText,
   type TurnState,
+  windowFor,
 } from '@werk/chat'
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import type { Harness, HarnessSession } from '@werk/harness-port'
@@ -54,8 +62,22 @@ export interface ChatService {
   send(conversation: string, message: string, card: string | undefined, turn?: string, imageText?: string, via?: 'next-button'): Promise<string>
   /** The slash commands that the most recent agent of a conversation named, without the slash. Empty before the first start (#chat-command-source). */
   commands(conversation: string): string[]
-  /** A conversation as it is now: its messages (the file's lines, then the lines that wait for a session), its open turns, and its death. */
-  read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null; background: number }
+  /** A conversation as it is now: its messages from the last clear (the file's lines, then the lines that wait for a session), its open turns, its death and its settings. */
+  read(conversation: string): {
+    messages: ChatLine[]
+    turns: OpenTurn[]
+    dead: { error: string } | null
+    background: number
+    settings: ChatSettings
+  }
+  /** Every line of a conversation's chat log, also the ones before a clear: a quote and a recall point into the whole log (#chat-context-pie). */
+  readAll(conversation: string): ChatLine[]
+  /** Switches the model: the pair must be one of the two choices. The agent restarts on the same session. Refused while a turn is open (#chat-model). */
+  setModel(conversation: string, model: unknown, advisor: unknown): Promise<ChatSettings>
+  /** Changes the effort. The agent restarts on the same session. Refused while a turn is open (#chat-effort). */
+  setEffort(conversation: string, effort: unknown): Promise<ChatSettings>
+  /** Drops the stored session and saves where the shown chat starts. The chat log keeps every line. Refused while a turn is open (#chat-context-pie). */
+  clear(conversation: string): Promise<ChatSettings>
   /** The questions that wait for the person, in the order they came (#chat-approval). */
   asks(): OpenAsk[]
   /** Every conversation that has a chat log, by name (#agents-cli-convos). */
@@ -109,6 +131,8 @@ interface Agent {
   background: number
   /** Set when the stored session is gone: a fresh agent takes over once this one has exited. */
   restart: boolean
+  /** Settles when the stream of this agent is over and its exit is handled. */
+  done: Promise<void>
 }
 
 /** The card that the agent is told about, made from the folded map. */
@@ -161,6 +185,28 @@ export function createChatService(
 
   const logPath = (name: string) => join(folder, `${name}.jsonl`)
   const sessionPath = (name: string) => join(folder, `${name}.session`)
+  const settingsPath = (name: string) => join(folder, `${name}.settings.json`)
+  /** The settings of each conversation that was read or changed in this process (#chat-model-persist). */
+  const settingsCache = new Map<string, ChatSettings>()
+  const settingsOf = (name: string): ChatSettings => {
+    const known = settingsCache.get(name)
+    if (known) return known
+    let text: string | undefined
+    try {
+      text = readFileSync(settingsPath(name), 'utf8')
+    } catch {
+      text = undefined
+    }
+    const settings = parseSettings(text)
+    settingsCache.set(name, settings)
+    return settings
+  }
+  const saveSettings = (name: string, settings: ChatSettings) => {
+    settingsCache.set(name, settings)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(settingsPath(name), serializeSettings(settings))
+    publish({ type: 'chat.settings', conversation: name, settings })
+  }
   const storedSession = (name: string): string | undefined => {
     try {
       return readFileSync(sessionPath(name), 'utf8').trim() || undefined
@@ -218,7 +264,9 @@ export function createChatService(
         ok: false,
         durationMs: index === 0 && open.started ? now - open.startedAt : 0,
         costUsd: null,
-        error: open.started ? `the agent exited before the reply ended: ${error.trim().split('\n')[0]}` : 'the agent exited before this message got an answer',
+        error: open.started
+          ? `the agent exited before the reply ended: ${error.trim().split('\n')[0]}`
+          : 'the agent exited before this message got an answer',
       })
     }
     agent.turns = []
@@ -233,6 +281,7 @@ export function createChatService(
     const [first = '', ...rest] = start.texts
     // A restarted agent starts with what the person chose with Always allow (#chat-always-allow).
     const chosen = readAllow()[name]
+    const settings = settingsOf(name)
     // The chat's agent can write the map, so it gets werk's instructions, the build-rule titles and the launcher (#agents-instructions).
     const launch = agentLaunch(root, await readMap(), writeLauncher(root))
     const session = await harness.start(
@@ -243,6 +292,9 @@ export function createChatService(
         resume: start.resume,
         permissionMode: 'auto',
         partialMessages: true,
+        model: settings.model,
+        ...(settings.advisor === null ? {} : { advisor: settings.advisor }),
+        effort: settings.effort,
         ...launch,
         allowedTools: [...new Set([...allowedTools, ...(chosen?.rules ?? [])])],
         ...(chosen && chosen.directories.length > 0 ? { addDirs: chosen.directories } : {}),
@@ -266,10 +318,11 @@ export function createChatService(
       stopped: false,
       background: 0,
       restart: false,
+      done: Promise.resolve(),
     }
     agents.set(name, agent)
     if (agent.turns[0] && !agent.turns[0].started) beginTurn(name, agent)
-    void pump(name, agent)
+    agent.done = pump(name, agent)
     return agent
   }
 
@@ -326,6 +379,15 @@ export function createChatService(
         agent.background = event.tasks.length
         publish({ type: 'chat.background', conversation: name, count: agent.background })
         continue
+      }
+      // The context in use after a model call, and the window that a turn's result reports for the conversation's own model (#chat-context-pie).
+      if (event.type === 'context') {
+        saveSettings(name, { ...settingsOf(name), fill: event.tokens })
+        continue
+      }
+      if (event.type === 'end') {
+        const window = windowFor(settingsOf(name).model, event.windows)
+        if (window !== undefined && window !== settingsOf(name).window) saveSettings(name, { ...settingsOf(name), window })
       }
       // An end with no open turn belongs to no message.
       if (event.type === 'end' && agent.turns.length === 0) continue
@@ -434,6 +496,33 @@ export function createChatService(
     return [...stored, ...waiting]
   }
 
+  /** Whether any turn of the conversation is open: from the moment a message is sent until its reply ends (#chat-model). */
+  const turnOpen = (conversation: string) => (agents.get(conversation)?.turns.length ?? 0) > 0
+
+  /** Runs a change of the agent's launch settings one at a time with the sends of its conversation, so that a message never meets a stopping agent. */
+  function exclusive<T>(conversation: string, run: () => Promise<T>): Promise<T> {
+    const result = (queues.get(conversation) ?? Promise.resolve()).then(run)
+    queues.set(
+      conversation,
+      result.catch(() => undefined),
+    )
+    return result
+  }
+
+  /** Stops the live agent of a conversation on purpose and starts it again on the given session, with no message to send. A conversation with no live agent starts none: its next message starts one. */
+  async function restartAgent(name: string, resume: string | undefined, heard: string | undefined) {
+    const live = agents.get(name)
+    if (!live) return
+    live.stopped = true
+    await live.session.stop()
+    await live.done
+    await startAgent(name, { texts: [], turns: [], waiting: [], resume, heard, retried: false })
+  }
+
+  const refuseWhileOpen = (conversation: string, what: string) => {
+    if (turnOpen(conversation)) throw new OperationError(`${what} is refused while a turn is open: wait for the reply to end`, 'busy')
+  }
+
   return {
     commands: (conversation) => commandNames.get(conversation) ?? [],
     send(conversation, message, card, turn, imageText = '', via) {
@@ -453,12 +542,54 @@ export function createChatService(
       const agent = agents.get(conversation)
       const waiting = agent?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
       const error = dead.get(conversation)
+      const settings = settingsOf(conversation)
       return {
-        messages: [...stored, ...waiting],
+        // Every read returns the lines from the position that the last clear saved (#chat-context-pie-reload).
+        messages: [...stored.slice(settings.clearFrom), ...waiting],
+        settings,
         turns: agent?.turns.map((t): OpenTurn => ({ turn: t.turn, started: t.started })) ?? [],
         dead: error === undefined ? null : { error },
         background: agent?.background ?? 0,
       }
+    },
+    readAll: readMessagesOf,
+    setModel(conversation, model, advisor) {
+      const choice = choiceOf(model, advisor)
+      if (!choice) throw new OperationError('the model and the advisor must be Sonnet with the Opus advisor, or Opus alone', 'bad-request')
+      return exclusive(conversation, async () => {
+        refuseWhileOpen(conversation, 'a model switch')
+        const settings = switchedSettings(settingsOf(conversation), choice)
+        saveSettings(conversation, settings)
+        // The agent starts again on the same session: the conversation stays, and the stop is no crash (#chat-model).
+        await restartAgent(conversation, storedSession(conversation), agents.get(conversation)?.heard)
+        return settings
+      })
+    },
+    setEffort(conversation, effort) {
+      if (!isEffort(effort)) throw new OperationError('the effort is low, medium, high, xhigh or max', 'bad-request')
+      return exclusive(conversation, async () => {
+        refuseWhileOpen(conversation, 'an effort change')
+        const settings = { ...settingsOf(conversation), effort }
+        saveSettings(conversation, settings)
+        await restartAgent(conversation, storedSession(conversation), agents.get(conversation)?.heard)
+        return settings
+      })
+    },
+    clear(conversation) {
+      return exclusive(conversation, async () => {
+        refuseWhileOpen(conversation, 'a clear')
+        rmSync(sessionPath(conversation), { force: true })
+        // The old agent holds the old context, so a new one starts with none. Its lines are in the file once it has exited.
+        await restartAgent(conversation, undefined, undefined)
+        const settings = {
+          ...settingsOf(conversation),
+          fill: 0,
+          clearFrom: existsSync(logPath(conversation)) ? countLines(readFileSync(logPath(conversation), 'utf8')) : 0,
+        }
+        saveSettings(conversation, settings)
+        publish({ type: 'chat.cleared', conversation })
+        return settings
+      })
     },
     conversations() {
       const names = new Set([...agents.keys()])
