@@ -100,3 +100,13 @@ test('a process that does not ask for reaping leaves its children running', asyn
   expect(() => process.kill(childPid, 0)).not.toThrow()
   process.kill(childPid, 'SIGKILL')
 })
+
+test('a probe counts the processes below the leader, and a stop of the children ends them so the leader can finish', async () => {
+  const proc = await sh('sleep 30 & sleep 30 & wait')
+  await Bun.sleep(300)
+  const probe = await proc.probe?.()
+  expect(probe).toMatchObject({ ok: true, processes: 2 })
+  await proc.stopChildren?.()
+  expect(await proc.exited).toBe(0)
+  await proc.stop()
+})

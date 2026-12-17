@@ -13,6 +13,7 @@ import {
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
 import type { RunBrief } from '@werk/wire'
+import type { OverseerInput } from './agent.ts'
 import type { Baseline } from './baseline.ts'
 import { runCheck } from './checks.ts'
 import type { Client } from './client.ts'
@@ -53,6 +54,8 @@ export interface PassContext {
   ledger: { grade?: Grade }
   /** The reviews of this build so far, and the blocking findings of the last one, which are advice once the limit is spent (#pipe-review-limit). */
   reviews: { done: number; advice: string }
+  /** The overseer that watches each judge session of the pass (#build-overseer). */
+  overseer: OverseerInput
   /** The folder of this pass's screenshots, outside the worktree and empty when the pass starts (#pipe-visual-shots). */
   shots: string
   /** The checks on the base commit (#build-baseline). */

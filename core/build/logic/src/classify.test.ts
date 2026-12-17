@@ -43,6 +43,8 @@ test('a step names its class, and only a class that is a fact sets one', () => {
   expect(factsOfStep('conflict')).toEqual({ conflict: true })
   expect(factsOfStep('judge-defect')).toEqual({ judgeDefect: true })
   expect(factsOfStep('person-gap')).toEqual({ personGap: true })
+  expect(factsOfStep('silent')).toEqual({ silent: true })
+  expect(classifyFailure({ silent: true })).toBe('silent')
   expect(factsOfStep('looping')).toEqual({ looping: true })
   expect(factsOfStep('judge')).toEqual({ judge: true })
   expect(factsOfStep('code')).toEqual({})

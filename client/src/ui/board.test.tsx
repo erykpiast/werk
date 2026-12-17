@@ -32,7 +32,7 @@ const ticket = (id: string, column: Column, fields: Partial<Ticket> = {}): Ticke
   cost: 0,
   spent: 0,
   free: 0,
-  cap: 3,
+  cap: 5,
   fingerprints: [],
   repeat: 0,
   masked: [],
