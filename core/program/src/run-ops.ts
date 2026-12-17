@@ -81,6 +81,7 @@ const RECORDABLE = new Set([
   'board:held-out',
   'board:session-started',
   'board:session-ended',
+  'board:main-checked',
   'board:obligation-opened',
   'board:moved',
 ])
@@ -170,12 +171,14 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
       reason: t.reason,
       passes: t.passes,
       cost: t.cost,
+      blockedBy: t.blockedBy,
+      masked: t.masked,
       ...(t.held ? { held: t.held } : {}),
     }))
   const proposed = runDecisions(state, run.id)
     .filter((decision) => run.proposed?.includes(decision.id))
     .map((decision) => ({ id: decision.id, rule: decision.rule }))
-  return buildDigest({ run: run.id, subtree: run.subtree, tickets, proposed, ...(extra.review ? { review: extra.review } : {}) })
+  return buildDigest({ run: run.id, subtree: run.subtree, tickets, proposed, mainChecks: run.mainChecks, ...(extra.review ? { review: extra.review } : {}) })
 }
 
 /** One start at a time, so two calls cannot both find the subtree free. */

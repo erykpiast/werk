@@ -1,7 +1,17 @@
 import type { BoardEvent } from './events.ts'
 import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
 import { canArchive, moveAllowed } from './moves.ts'
-import { type BoardState, type BoardView, COLUMNS, type Column, type LogSeen, MAKERS, type Maker, type Ticket } from './state.ts'
+import {
+  type BoardState,
+  type BoardView,
+  COLUMNS,
+  type Column,
+  type LogSeen,
+  MAKERS,
+  type Maker,
+  RETRY_CAP,
+  type Ticket,
+} from './state.ts'
 
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
@@ -14,6 +24,7 @@ const KNOWN = new Set([
   'board:moved',
   'board:archived',
   'board:restored',
+  'board:reordered',
   'board:target-set',
   'board:marked',
   'board:cards-rechecked',
@@ -119,6 +130,18 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
       if (!isText(event.reason)) return 'a restore needs a reason that is not empty'
       return undefined
     }
+    case 'board:reordered': {
+      const ticket = existing(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (ticket.archived || ticket.column !== 'ready')
+        return `${ticket.id} is in ${ticket.archived ? 'the archive' : ticket.column}: only a ready ticket is reordered`
+      if (event.before === undefined) return undefined
+      if (!isText(event.before)) return 'the ticket to go before is a ticket id'
+      if (event.before === ticket.id) return `${ticket.id} cannot go before itself`
+      const other = state.tickets.get(event.before)
+      if (!other) return `no ticket ${event.before} on the board`
+      return other.archived || other.column !== 'ready' ? `${other.id} is not a ready ticket: a ticket goes only among the ready tickets` : undefined
+    }
     case 'board:target-set':
       return isText(event.path) ? undefined : 'a target needs a path'
     default:
@@ -161,6 +184,10 @@ function apply(state: BoardState, event: BoardEvent): void {
         cost: 0,
         spent: 0,
         free: 0,
+        cap: RETRY_CAP,
+        fingerprints: [],
+        repeat: 0,
+        masked: [],
         column: open.length > 0 || held ? 'blocked' : 'ready',
         reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
       })
@@ -170,7 +197,11 @@ function apply(state: BoardState, event: BoardEvent): void {
     case 'board:moved': {
       const ticket = state.tickets.get(id) as Ticket
       // A person or an agent who frees a stuck ticket gives it a new budget (#build-retry-cap).
-      if (event.maker === 'agent' && ticket.column === 'blocked' && ticket.reason.startsWith('stuck')) ticket.spent = 0
+      if (event.maker === 'agent' && ticket.column === 'blocked' && ticket.reason.startsWith('stuck')) {
+        ticket.spent = 0
+        ticket.fingerprints = []
+        ticket.repeat = 0
+      }
       ticket.column = event.to as Column
       ticket.reason = typeof event.reason === 'string' ? event.reason : ''
       if (isText(event.branch)) ticket.branch = event.branch
@@ -192,6 +223,13 @@ function apply(state: BoardState, event: BoardEvent): void {
     case 'board:restored':
       delete (state.tickets.get(id) as Ticket).archived
       return
+    case 'board:reordered': {
+      state.order.splice(state.order.indexOf(id), 1)
+      const at = typeof event.before === 'string' ? state.order.indexOf(event.before) : -1
+      if (at === -1) state.order.push(id)
+      else state.order.splice(at, 0, id)
+      return
+    }
     case 'board:target-set':
       state.target = event.path as string
       return

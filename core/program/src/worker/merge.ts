@@ -1,13 +1,13 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { failureText, ticketWord, unblocked } from '@werk/build'
+import { CONFLICT_LIMIT, failureText, ticketWord, unblocked } from '@werk/build'
 import { type CheckRun, runCheck } from './checks.ts'
 import type { WorkerContext } from './context.ts'
 import { LoopStop } from './context.ts'
 import { abortMerge, checkedOut, gitIn, mergeIn, removeWorktree, tipOf, worktreeDetached } from './repo.ts'
 
-export type MergeEnd = 'done' | 'building' | 'ready'
+export type MergeEnd = 'done' | 'building' | 'ready' | 'blocked'
 
 const TAIL = 4000
 
@@ -35,6 +35,19 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
   const finish = (result: string, cause?: string) =>
     client.stepEnd(step, { wallMs: Date.now() - started, result, ...(result === 'red' ? { gate: 'merge', cause: cause ?? 'conflict' } : {}) })
 
+  /** Sends the ticket back to building. The tenth conflict in a row parks it as stuck instead, and the tickets that need it stay blocked (#build-stuck-park). */
+  const sendBack = async (why: string): Promise<MergeEnd> => {
+    const count = (ctx.conflicts.get(id) ?? 0) + 1
+    ctx.conflicts.set(id, count)
+    await move('building', 'merge-loop', why)
+    await finish('red', 'conflict')
+    if (count < CONFLICT_LIMIT) return 'building'
+    ctx.returned.delete(id)
+    ctx.conflicts.delete(id)
+    await move('blocked', 'builder-loop', `stuck: the merge conflicted ${CONFLICT_LIMIT} times in a row`)
+    return 'blocked'
+  }
+
   const tipBefore = tipOf(ctx.repo, ctx.main)
   const tree = mkdtempSync(join(tmpdir(), 'werk-merge-'))
   const ports = ctx.ports.claim(`merge of ${id}`)
@@ -45,10 +58,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
       abortMerge(tree)
       const failure = failureText('the merge with the main line', `conflict in ${merged.files.join(', ')}\n${merged.output}`)
       ctx.returned.set(id, failure)
-      ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
-      await move('building', 'merge-loop', `a conflict with the main line in ${merged.files.join(', ')}`)
-      await finish('red', 'conflict')
-      return 'building'
+      return await sendBack(`a conflict with the main line in ${merged.files.join(', ')}`)
     }
 
     // The checks run once each on the merged tree. A red check is kept for the follow-up and does not stop the merge.
@@ -72,9 +82,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
     const merge = tipOf(tree, 'HEAD')
     if (merge !== tipBefore && !(await moveMainLine(ctx, merge, tipBefore))) {
       ctx.returned.set(id, failureText('the merge', `the main line ${ctx.main} moved while the merge ran: its tip is merged into the branch again`))
-      await move('building', 'merge-loop', 'the main line moved during the merge')
-      await finish('red', 'conflict')
-      return 'building'
+      return await sendBack('the main line moved during the merge')
     }
 
     ctx.conflicts.delete(id)

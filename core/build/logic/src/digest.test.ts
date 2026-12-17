@@ -5,11 +5,21 @@ const input: DigestInput = {
   run: 'w.r1',
   subtree: 'w',
   tickets: [
-    { id: 'w/01', title: 'One', column: 'done', reason: '', passes: 3, cost: 1.5 },
-    { id: 'w/02', title: 'Two', column: 'done', reason: '', passes: 1, cost: 0.255 },
-    { id: 'w/03', title: 'Three', column: 'blocked', reason: 'stuck: the retry cap', passes: 5, cost: 4 },
-    { id: 'w/04', title: 'Four', column: 'blocked', reason: 'waits for w/03', passes: 0, cost: 0 },
+    { id: 'w/01', title: 'One', column: 'done', reason: '', passes: 3, cost: 1.5, blockedBy: [], masked: [] },
+    {
+      id: 'w/02',
+      title: 'Two',
+      column: 'done',
+      reason: '',
+      passes: 1,
+      cost: 0.255,
+      blockedBy: [],
+      masked: [{ check: 'test', tests: ['adds an item'] }],
+    },
+    { id: 'w/03', title: 'Three', column: 'blocked', reason: 'stuck: the retry cap', passes: 5, cost: 4, blockedBy: [], masked: [] },
+    { id: 'w/04', title: 'Four', column: 'blocked', reason: 'waits for w/03', passes: 0, cost: 0, blockedBy: ['w/03'], masked: [] },
   ],
+  mainChecks: [],
 }
 
 test('the digest lists the merged tickets with their passes and cost, then the tickets not built with where each stopped', () => {
@@ -26,6 +36,15 @@ test('the digest lists the merged tickets with their passes and cost, then the t
       '- w/03 Three: blocked, stuck: the retry cap',
       '- w/04 Four: blocked, waits for w/03',
       '',
+      '## Parked tickets',
+      '- w/03 Three: stuck: the retry cap; waiting on it: w/04',
+      '',
+      '## Tests that merged red and were red on the base too',
+      '- w/02 make test: adds an item',
+      '',
+      '## Measures',
+      'main line red: 0 of 0 checks (base 0 of 0, held-out 0 of 0)',
+      '',
     ].join('\n'),
   )
 })
@@ -33,11 +52,48 @@ test('the digest lists the merged tickets with their passes and cost, then the t
 test('a section with nothing to say is left out, and a section that another feature registers prints by its rank', () => {
   const text = buildDigest({ ...input, tickets: input.tickets.slice(0, 1) })
   expect(text).not.toContain('Tickets not built')
+  expect(text).not.toContain('Parked tickets')
   const registry = createDigestRegistry()
   registry.register({ name: 'late', title: 'Late', rank: 90, lines: () => ['- last'] })
   registry.register({ name: 'early', title: 'Early', rank: 10, lines: () => ['- first'] })
   registry.register({ name: 'empty', title: 'Empty', rank: 50, lines: () => [] })
   expect(buildDigest(input, registry)).toBe('# Run w.r1 over w\n\n## Early\n- first\n\n## Late\n- last\n')
+})
+
+test('a parked ticket names every ticket that waits on it, directly or through others, and says when none does', () => {
+  const ticket = (id: string, column: string, reason: string, blockedBy: string[] = []) => ({
+    id,
+    title: id,
+    column,
+    reason,
+    passes: 0,
+    cost: 0,
+    blockedBy,
+    masked: [],
+  })
+  const text = buildDigest({
+    ...input,
+    tickets: [
+      ticket('w/01', 'blocked', 'stuck: no progress'),
+      ticket('w/02', 'blocked', 'waits for w/01', ['w/01']),
+      ticket('w/03', 'blocked', 'waits for w/02', ['w/02']),
+      ticket('w/04', 'done', '', ['w/01']),
+      ticket('w/05', 'blocked', 'stuck: the merge conflicted 10 times in a row'),
+    ],
+  })
+  expect(text).toContain('- w/01 w/01: stuck: no progress; waiting on it: w/02, w/03')
+  expect(text).toContain('- w/05 w/05: stuck: the merge conflicted 10 times in a row; nothing waits on it')
+})
+
+test('the measures count the red main-line checks by where they were seen, one entry for each, and print zero as zero', () => {
+  const mainChecks = [
+    { commit: 'a', check: 'test', red: true, seen: 'base' as const },
+    { commit: 'a', check: 'lint', red: false, seen: 'base' as const },
+    { commit: 'b', check: 'test', red: true, seen: 'held-out' as const },
+    { commit: 'b', check: 'lint', red: false, seen: 'held-out' as const },
+  ]
+  expect(buildDigest({ ...input, mainChecks })).toContain('main line red: 2 of 4 checks (base 1 of 2, held-out 1 of 2)')
+  expect(buildDigest({ ...input, mainChecks: mainChecks.slice(1, 2) })).toContain('main line red: 0 of 1 checks (base 0 of 1, held-out 0 of 0)')
 })
 
 test('the digest lists the held-out steps that are not green before the merged tickets, and a green step is no line', () => {

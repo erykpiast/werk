@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { type PlaceStore, readHeaderIndex, rememberPlace, tabTarget, viewPath } from '@werk/headless'
 import { hydrateRoot } from 'react-dom/client'
+import { BoardIsland, type BoardIslandProps } from './islands/board.tsx'
 import { ChatPane, type ChatPaneProps } from './islands/chat-pane.tsx'
 import { PaneHandle } from './islands/pane-handle.tsx'
 import { SearchBox, type SearchBoxProps } from './islands/search-box.tsx'
@@ -47,6 +48,8 @@ function mountIslands(): ViewTabsProps['views'] {
           }}
         />,
       )
+    } else if (element.dataset.island === 'board') {
+      hydrateRoot(element, <BoardIsland {...propsOf<BoardIslandProps>(element)} />)
     } else if (element.dataset.island === 'chat-pane') {
       hydrateRoot(element, <ChatPane {...propsOf<ChatPaneProps>(element)} />)
     } else if (element.dataset.island === 'search-box') {

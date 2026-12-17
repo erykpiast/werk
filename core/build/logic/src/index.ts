@@ -1,6 +1,16 @@
 export { mergeAddOnly } from './addonly.ts'
 export { PRODUCTION_CHECKS, ticketChecks } from './checks.ts'
 export {
+  classifyFailure,
+  FAILURE_CLASSES,
+  type FailureClass,
+  type FailureFacts,
+  factsOfStep,
+  showsExhaustion,
+} from './classify.ts'
+export { fingerprintOf, REPEAT_WARNING, redIds, withRepeatWarning } from './fingerprint.ts'
+export { BASE_TTL_MS, baseFresh, ELSEWHERE_MS, maskedByBase, redTests, sameElsewhere, testId } from './red-tests.ts'
+export {
   type AgentEnvInput,
   agentProjectEnv,
   checkEnv,
@@ -33,6 +43,9 @@ export {
   type DigestSection,
   type DigestTicket,
   digestSections,
+  maskedSection,
+  measuresSection,
+  parkedSection,
   proposedCardsSection,
 } from './digest.ts'
 export { type FollowUpInput, followUpTicket, scrubPaths } from './followup.ts'

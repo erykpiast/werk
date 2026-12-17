@@ -1,7 +1,13 @@
 import { type ViewDef, viewPath } from './views.ts'
 
 /** What an address names. Only the addresses of built views answer; every other address is not found. */
-export type Route = { kind: 'bare' } | { kind: 'home'; view: string } | { kind: 'card'; view: string; id: string } | { kind: 'not-found' }
+export type Route =
+  | { kind: 'bare' }
+  | { kind: 'home'; view: string }
+  | { kind: 'card'; view: string; id: string }
+  /** A ticket of the board: its full id is `<subtree>/<NN>`. */
+  | { kind: 'ticket'; view: string; subtree: string; id: string }
+  | { kind: 'not-found' }
 
 const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]*$/
 
@@ -12,14 +18,29 @@ export function parseAddress(path: string, views: readonly ViewDef[]): Route {
   const view = views.find((candidate) => viewPath(candidate) === `/${prefix}`)
   if (!view) return { kind: 'not-found' }
   if (rest.length === 0) return { kind: 'home', view: view.id }
-  if (rest.length > 1) return { kind: 'not-found' }
-  let id: string
+  let parts: string[]
   try {
-    id = decodeURIComponent(rest[0] as string)
+    parts = rest.map((part) => decodeURIComponent(part))
   } catch {
     return { kind: 'not-found' }
   }
-  return CARD_ID.test(id) ? { kind: 'card', view: view.id, id } : { kind: 'not-found' }
+  if (view.addresses === 'tickets') {
+    const [subtree, number] = parts
+    if (parts.length !== 2 || !CARD_ID.test(subtree as string) || !/^\d+$/.test(number as string)) return { kind: 'not-found' }
+    return { kind: 'ticket', view: view.id, subtree: subtree as string, id: `${subtree}/${(number as string).padStart(2, '0')}` }
+  }
+  const [id] = parts
+  if (parts.length > 1) return { kind: 'not-found' }
+  return CARD_ID.test(id as string) ? { kind: 'card', view: view.id, id: id as string } : { kind: 'not-found' }
+}
+
+/** Whether a path sits under the address of a built view, so the server answers it with a page even when no page is named. */
+export const underView = (path: string, views: readonly ViewDef[]): ViewDef | undefined => views.find((view) => path.startsWith(`${viewPath(view)}/`))
+
+/** The address of a ticket of the board, from its full id `<subtree>/<NN>`. */
+export function ticketAddress(view: string, ticketId: string): string {
+  const slash = ticketId.lastIndexOf('/')
+  return `${viewPath(view)}/${encodeURIComponent(ticketId.slice(0, slash))}/${ticketId.slice(slash + 1)}`
 }
 
 /** The address of a view's home, or of a card in it. */

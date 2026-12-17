@@ -76,12 +76,12 @@ test('an accept that carried the review session tag drops its report, and the di
 })
 
 test('the run digest shows the review groups, and falls back to one line per proposed card when no review ran', () => {
-  const input = { run: 'w.r1', subtree: 'w', tickets: [], proposed: [{ id: 'w-01-d1', rule: 'A rule.' }] }
+  const input = { run: 'w.r1', subtree: 'w', tickets: [], mainChecks: [], proposed: [{ id: 'w-01-d1', rule: 'A rule.' }] }
   expect(buildDigest(input)).toContain('## Cards the run proposed\n- #w-01-d1: A rule.')
   const grouped = buildDigest({ ...input, review })
   expect(grouped).toContain('## Cards the run proposed\n### Limits\n- #a: Kept. (kept)')
   expect(grouped).not.toContain('- #w-01-d1: A rule.')
-  expect(buildDigest({ run: 'w.r1', subtree: 'w', tickets: [] })).not.toContain('Cards the run proposed')
+  expect(buildDigest({ run: 'w.r1', subtree: 'w', tickets: [], mainChecks: [] })).not.toContain('Cards the run proposed')
   // A review that did nothing leaves the plain list.
   const idle = buildDigest({ ...input, review: { entries: [], discarded: [], proposed: [], amended: [], dropped: false } })
   expect(idle).toContain('- #w-01-d1: A rule.')

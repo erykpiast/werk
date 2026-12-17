@@ -1,17 +1,23 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FREE_PASS_CAP, type Grade, RETRY_CAP } from '@werk/board'
+import { FREE_PASS_CAP, type Grade, REPEAT_STOP, RETRY_CAP } from '@werk/board'
 import {
   agentProjectEnv,
   branchName,
   builderPrompt,
   CONFLICT_LIMIT,
+  classifyFailure,
+  factsOfStep,
   failureText,
+  fingerprintOf,
   overseerFailure,
+  redIds,
   runSteps,
+  sameElsewhere,
   sessionTag,
   ticketWord,
+  withRepeatWarning,
 } from '@werk/build'
 import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
@@ -23,11 +29,11 @@ import './review-step.ts'
 import './visual-step.ts'
 import './held-step.ts'
 import { startAuthor } from './held-author.ts'
-import { passSteps } from './pass-steps.ts'
+import { type PassContext, passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
 import { overseerFor } from './overseer.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
-import { branchExists, commitAll, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
+import { branchExists, commitAll, gitMust, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
 
 /** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
 export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'archived' | 'stopped'
@@ -125,7 +131,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
       const ledger: { grade?: Grade } = before.lastGrade ? { grade: before.lastGrade } : {}
       // A build reviews twice at most (#pipe-review-limit).
       const reviews = { done: 0, advice: '' }
-      await client.record({ type: 'board:build-started', id, branch })
+      await client.record({ type: 'board:build-started', id, branch, cap: RETRY_CAP })
       // The start of a build opens its card obligation, before any code is written. Each build opens its own (#build-card-obligation).
       const obligation = `build-${word}-${Date.now()}`
       await client.record({ type: 'board:obligation-opened', id, obligation, cards: brief.cards.map((card) => card.id) })
@@ -146,7 +152,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
 
       for (let pass = 1; ; pass++) {
         const now = await client.ticket(id)
-        if (now.spent >= RETRY_CAP) return await park(`stuck: ${RETRY_CAP} failed passes use the retry cap`)
+        if (now.spent >= now.cap) return await park(`stuck: ${now.cap} failed passes use the retry cap`)
+        if (now.repeat >= REPEAT_STOP) return await park('stuck: no progress, the same code and the same failures again after a warning')
         if ((ctx.conflicts.get(id) ?? 0) >= CONFLICT_LIMIT) return await park(`stuck: the merge conflicted ${CONFLICT_LIMIT} times in a row`)
         if (now.free >= FREE_PASS_CAP) return await park(`stuck: ${FREE_PASS_CAP} passes failed for causes outside the ticket's code`)
         if (ended) break
@@ -156,6 +163,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         const passStarted = Date.now()
         await client.stepStart(passStep, 'pass', `pass ${pass}`, buildStep)
 
+        // The first repeat of a failure tells the pass to take a different approach (#build-no-progress).
+        const failureForPass = withRepeatWarning(failure, now.repeat)
         const log = join('transcripts', `${tag}.jsonl`)
         await client.record({ type: 'board:session-started', id, session: tag, pid: process.pid, log })
         const agentStep = `${passStep}.agent`
@@ -195,7 +204,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             decisions,
             index: brief.index,
             pass,
-            ...(failure === undefined ? {} : { failure }),
+            ...(failureForPass === undefined ? {} : { failure: failureForPass }),
           }),
           tag,
           log: join(mapPaths(ctx.root).folder, log),
@@ -213,7 +222,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         commitAll(worktree, `werk build ${id}: pass ${pass}`)
         if (ended) break
 
-        let red: { failure: string; class: string; gate: string; lines?: string[] } | undefined
+        let red: { failure: string; class: string; gate: string; lines?: string[]; ids?: string[]; exhausted?: boolean; name: string } | undefined
+        const record: PassContext['record'] = { flaky: [], masked: [] }
         // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
         const tipNow = tipOf(ctx.repo, ctx.main)
         const tipIn =
@@ -221,15 +231,17 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`)
             : undefined
         // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
-        if (agent.ended) red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent' }
+        if (agent.ended) red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent', name: 'agent' }
         else if (tipIn && !tipIn.clean) {
           ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
           red = {
             failure: failureText('the merge of the main line into the branch', `conflict in ${tipIn.files.join(', ')}\n${tipIn.output}`),
             class: 'conflict',
             gate: 'merge',
+            name: 'merge',
           }
-        } else if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check' }
+        } else if (!agent.ok)
+          red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check', name: 'agent' }
         else {
           const shots = join(shotsRoot, `p${pass}`)
           mkdirSync(shots)
@@ -261,11 +273,36 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             ledger,
             reviews,
             shots,
+            baseline: ctx.baseline,
+            record,
             held: { root: ctx.root, word, steps: () => steps ?? Promise.resolve([]) },
             decisions,
           })
           if (ended) break
           red = outcome.red && { ...outcome.red, gate: outcome.red.name }
+        }
+
+        // The class is set from facts: the first that fits, in the order of the failure record (#build-failure-record).
+        let classed: { class: string; fingerprint: string; ids: string[] } | undefined
+        if (red) {
+          const ids = redIds({
+            step: red.name,
+            ...(red.ids === undefined ? {} : { ids: red.ids }),
+            ...(red.lines === undefined ? {} : { lines: red.lines }),
+          })
+          const others = (await client.board()).tickets
+            .filter((t) => t.id !== id && t.lastRed !== undefined)
+            .map((t) => t.lastRed as { at: string; ids: string[] })
+          const tree = gitMust(worktree, ['rev-parse', 'HEAD^{tree}'])
+          classed = {
+            class: classifyFailure({
+              ...factsOfStep(red.class),
+              ...(red.exhausted ? { exhausted: true } : {}),
+              elsewhere: sameElsewhere(ids, others, Date.now()),
+            }),
+            fingerprint: fingerprintOf(tree, ids),
+            ids,
+          }
         }
 
         await client.record({
@@ -274,14 +311,16 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           pass,
           result: red ? 'red' : 'green',
           cost: agent.costUsd,
-          ...(red ? { class: red.class } : {}),
+          ...(classed ? { class: classed.class, fingerprint: classed.fingerprint, ids: classed.ids } : {}),
           ...(red?.lines === undefined ? {} : { lines: red.lines }),
           ...(agent.samples === undefined ? {} : { samples: agent.samples, failedSamples: agent.failedSamples ?? 0 }),
+          ...(record.flaky.length > 0 ? { flaky: record.flaky } : {}),
+          ...(record.masked.length > 0 ? { masked: record.masked } : {}),
         })
         await client.stepEnd(passStep, {
           wallMs: Date.now() - passStarted,
           result: red ? 'red' : 'green',
-          ...(red ? { gate: red.gate, cause: red.class } : {}),
+          ...(red && classed ? { gate: red.gate, cause: classed.class } : {}),
         })
         if (!red) {
           await move('merging', 'builder-loop', 'the checks are green', { branch })

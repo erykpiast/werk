@@ -17,6 +17,23 @@ export const FREE_PASS_CAP = 6
 /** The classes of a red pass that cost the ticket a pass of the cap (#build-retry-cap). Every other class is free. */
 export const COUNTED_CLASSES = ['code', 'judge', 'looping'] as const
 
+/** The third pass that ends on the same code tree and the same red ids ends the build: its fingerprint has repeated twice (#build-no-progress). */
+export const REPEAT_STOP = 2
+
+/** The red tests of one check that the base commit masked on a pass: they were red on the base too (#build-baseline). */
+export interface Masked {
+  check: string
+  tests: string[]
+}
+
+/** A check that ran on a main-line commit with no ticket change in the tree, and where it was seen (#build-main-red). */
+export interface MainCheck {
+  commit: string
+  check: string
+  red: boolean
+  seen: 'base' | 'held-out'
+}
+
 /** A builder session of a ticket, from its start in the board log until its end (#pipe-builder-running). */
 export interface Session {
   id: string
@@ -93,6 +110,16 @@ export interface Ticket {
   /** The red passes that count against the cap across every build, and the free ones of the current build. */
   spent: number
   free: number
+  /** The retry cap that the latest build recorded at its start (#build-retry-cap). */
+  cap: number
+  /** The fingerprint of each failed pass that cost a pass of the cap, in order. A person who frees a stuck ticket clears it (#build-no-progress). */
+  fingerprints: string[]
+  /** How often the latest charged failure's fingerprint was seen before: 1 tells the next pass to take a different approach, REPEAT_STOP ends the build. */
+  repeat: number
+  /** The tests that a base check masked on some pass of the ticket, so the digest lists every test that merged red. */
+  masked: Masked[]
+  /** The ids of what was red on the latest red pass, and when: another ticket's build reads it to find the same red tests (#build-failure-record). */
+  lastRed?: { at: string; ids: string[] }
   /** The session that has a start and no end. Whether its process lives is a fact of the machine, not of the log. */
   session?: Session
   /** The latest grade of the ticket. A later build starts from it (#build-findings-ledger). */
@@ -114,6 +141,8 @@ export interface Run {
   stopped?: string
   endedAt?: string
   digest?: string
+  /** The checks that ran on the main line in this run, one entry per commit, check and place (#build-main-red). */
+  mainChecks: MainCheck[]
   /** G2 opens when the run ends, and the person passes it. */
   gate?: 'open' | 'approved'
   approvedBy?: string

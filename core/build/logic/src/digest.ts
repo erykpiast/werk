@@ -1,3 +1,5 @@
+import type { MainCheck, Masked } from '@werk/board'
+
 import type { HeldLine } from '@werk/board'
 import { heldDigestLines } from './heldout.ts'
 import { type ReviewDigest, reviewLines } from './run-review.ts'
@@ -10,6 +12,10 @@ export interface DigestTicket {
   passes: number
   /** Dollars the builds of the ticket cost. */
   cost: number
+  /** The tickets that block it. */
+  blockedBy: string[]
+  /** The tests that a base check masked on its passes (#build-baseline). */
+  masked: Masked[]
   /** The held-out steps of the ticket, each as its latest pass left it (#val-heldout-own). */
   held?: HeldLine[]
 }
@@ -18,6 +24,8 @@ export interface DigestInput {
   run: string
   subtree: string
   tickets: DigestTicket[]
+  /** The checks that ran on the main line in this run (#build-main-red). */
+  mainChecks: MainCheck[]
   /** The cards that the run's decisions became, each with its rule (#build-decision-card). */
   proposed?: { id: string; rule: string }[]
   /** What the run review did to the proposed cards. Absent when no review ran (#build-run-review). */
@@ -66,6 +74,61 @@ export const notBuiltSection: DigestSection = {
     tickets.filter((t) => t.column !== 'done').map((t) => `- ${t.id} ${t.title}: ${t.column}${t.reason ? `, ${t.reason}` : ''}`),
 }
 
+/** Whether a ticket is parked: it stopped as stuck and waits for a person (#build-stuck-park). */
+const isParked = (ticket: DigestTicket) => ticket.column === 'blocked' && ticket.reason.startsWith('stuck')
+
+/** The tickets that wait on a ticket, directly or through others, and have not merged. */
+function waitingOn(tickets: DigestTicket[], id: string): string[] {
+  const waiting = new Set<string>()
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const ticket of tickets) {
+      if (ticket.column === 'done' || waiting.has(ticket.id)) continue
+      if (ticket.blockedBy.some((blocker) => blocker === id || waiting.has(blocker))) {
+        waiting.add(ticket.id)
+        grew = true
+      }
+    }
+  }
+  return tickets.filter((t) => waiting.has(t.id)).map((t) => t.id)
+}
+
+/** The parked tickets with the reason each stopped, and the tickets that wait on each (#build-stuck-park). */
+export const parkedSection: DigestSection = {
+  name: 'parked',
+  title: 'Parked tickets',
+  rank: 60,
+  lines: ({ tickets }) =>
+    tickets.filter(isParked).map((t) => {
+      const waiting = waitingOn(tickets, t.id)
+      return `- ${t.id} ${t.title}: ${t.reason}; ${waiting.length > 0 ? `waiting on it: ${waiting.join(', ')}` : 'nothing waits on it'}`
+    }),
+}
+
+/** The tests that merged red because they were red on the base commit too (#build-baseline). */
+export const maskedSection: DigestSection = {
+  name: 'masked',
+  title: 'Tests that merged red and were red on the base too',
+  rank: 70,
+  lines: ({ tickets }) =>
+    tickets.filter((t) => t.column === 'done').flatMap((t) => t.masked.map((m) => `- ${t.id} make ${m.check}: ${m.tests.join('; ')}`)),
+}
+
+const ratio = (checks: MainCheck[], seen?: MainCheck['seen']) => {
+  const own = seen ? checks.filter((c) => c.seen === seen) : checks
+  return `${own.filter((c) => c.red).length} of ${own.length}`
+}
+
+/** How often the main line was red, by where it was seen. A run with no red check prints zero (#build-main-red). */
+export const measuresSection: DigestSection = {
+  name: 'measures',
+  title: 'Measures',
+  rank: 80,
+  lines: ({ mainChecks }) => [
+    `main line red: ${ratio(mainChecks)} checks (base ${ratio(mainChecks, 'base')}, held-out ${ratio(mainChecks, 'held-out')})`,
+  ],
+}
+
 /** The held-out steps that ended red, not run, or out of the gate, ticket by ticket. A green step is no line (#val-heldout-own). */
 export const heldOutSection: DigestSection = {
   name: 'held-out',
@@ -95,6 +158,9 @@ digestSections.register(proposedCardsSection)
 digestSections.register(heldOutSection)
 digestSections.register(mergedSection)
 digestSections.register(notBuiltSection)
+digestSections.register(parkedSection)
+digestSections.register(maskedSection)
+digestSections.register(measuresSection)
 
 /** The digest text of a run: a heading, then each section that has lines, in rank order. */
 export function buildDigest(input: DigestInput, registry: DigestRegistry = digestSections): string {
