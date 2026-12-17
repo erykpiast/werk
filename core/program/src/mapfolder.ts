@@ -1,0 +1,41 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from '@werk/map'
+import { createFileStore } from '@werk/store-file'
+
+export interface MapPaths {
+  folder: string
+  log: string
+  pipelineLog: string
+  ignore: string
+  lock: string
+}
+
+export function mapPaths(root: string): MapPaths {
+  const folder = join(root, MAP_FOLDER)
+  return {
+    folder,
+    log: join(folder, LOG_FILE),
+    pipelineLog: join(folder, PIPELINE_LOG_FILE),
+    ignore: join(folder, IGNORE_FILE),
+    lock: join(folder, 'core.json'),
+  }
+}
+
+/** The folder that holds the map: the given folder or the nearest one above it with a .werk folder that holds a log. */
+export function findMapRoot(from: string): string | undefined {
+  for (let dir = resolve(from); ; dir = dirname(dir)) {
+    if (existsSync(mapPaths(dir).log)) return dir
+    if (dirname(dir) === dir) return undefined
+  }
+}
+
+/** Creates a map in a folder: the ignore file first, then the log with the two decided top cards. */
+export async function createMap(dir: string, actor = 'person', now = new Date()): Promise<void> {
+  const root = resolve(dir)
+  const paths = mapPaths(root)
+  mkdirSync(paths.folder, { recursive: true })
+  writeFileSync(paths.ignore, ignoreFileText())
+  // The log goes last: a map exists only once its log does, so an interrupted creation can run again.
+  await createFileStore(paths.log).append(rootEvents(basename(root) || 'project', actor, now.toISOString()))
+}

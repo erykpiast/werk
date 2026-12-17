@@ -1,0 +1,190 @@
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { ROLE_ENV } from '@werk/harness-port'
+import {
+  askEvent,
+  chatReplyFor,
+  isInside,
+  missingLaunchSettings,
+  parseInputLine,
+  parseScript,
+  type ReplyChoice,
+  replyFor,
+  SCRIPT_ENV,
+  type Step,
+  toolResultEvent,
+} from './script.ts'
+
+export interface LaunchRecord {
+  kind: 'launch' | 'message'
+  role: string
+  launch: number
+  at: string
+  args?: string[]
+  text?: string
+}
+
+export const recordPathFor = (scriptPath: string) => `${scriptPath}.launches.jsonl`
+
+export function readRecords(scriptPath: string): LaunchRecord[] {
+  const path = recordPathFor(scriptPath)
+  if (!existsSync(path)) return []
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as LaunchRecord)
+}
+
+export interface FakeIo {
+  env: Record<string, string | undefined>
+  args: string[]
+  cwd: string
+  /** The agent's input, one line at a time. */
+  lines: AsyncIterator<string>
+  out: (line: string) => Promise<void>
+  err: (text: string) => void
+}
+
+class Fail extends Error {
+  constructor(
+    message: string,
+    readonly code: number,
+  ) {
+    super(message)
+  }
+}
+
+/** The nearest part of a path that exists, resolved through links. */
+function realNearest(path: string): string {
+  let current = path
+  while (!existsSync(current)) current = dirname(current)
+  return realpathSync(current)
+}
+
+/** The file an edit writes. A path that leaves the starting folder, also through a link, fails the launch. */
+function editTarget(cwd: string, path: string): string {
+  const target = resolve(cwd, path)
+  const outside = () => new Fail(`fake agent: edit ${path} leaves the starting folder`, 4)
+  let resolved: string
+  if (lstatSafe(target)?.isSymbolicLink()) {
+    try {
+      resolved = realpathSync(target)
+    } catch {
+      throw outside()
+    }
+  } else resolved = realNearest(target)
+  if (!isInside(realpathSync(cwd), resolved)) throw outside()
+  return target
+}
+
+function lstatSafe(path: string) {
+  try {
+    return lstatSync(path)
+  } catch {
+    return undefined
+  }
+}
+
+/** Plays the agent for one launch. Returns the exit code. */
+export async function runFake(io: FakeIo): Promise<number> {
+  const role = io.env[ROLE_ENV] ?? ''
+  const problem = missingLaunchSettings(io.env, ROLE_ENV)
+  if (problem) {
+    io.err(`${problem}\n`)
+    return 2
+  }
+  const scriptPath = io.env[SCRIPT_ENV] as string
+  try {
+    return await play(io, scriptPath, role)
+  } catch (error) {
+    if (error instanceof Fail) {
+      io.err(`${error.message}\n`)
+      return error.code
+    }
+    throw error
+  }
+}
+
+async function play(io: FakeIo, scriptPath: string, role: string): Promise<number> {
+  let script: ReturnType<typeof parseScript>
+  try {
+    script = parseScript(readFileSync(scriptPath, 'utf8'))
+  } catch (error) {
+    throw new Fail(`fake agent: cannot read the script ${scriptPath}: ${(error as Error).message}`, 2)
+  }
+  const record = (entry: Omit<LaunchRecord, 'at'>) =>
+    appendFileSync(recordPathFor(scriptPath), `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`)
+
+  const launch = readRecords(scriptPath).filter((r) => r.kind === 'launch' && r.role === role).length + 1
+  record({ kind: 'launch', role, launch, args: io.args })
+  const open = new Set<string>()
+  const isChat = role === 'chat'
+
+  const settle = async (id: string, allow: boolean) => {
+    if (!open.delete(id)) return
+    await io.out(JSON.stringify(toolResultEvent(id, !allow)))
+  }
+  const denyAll = async () => {
+    for (const id of [...open]) await settle(id, false)
+  }
+
+  const playReply = async (choice: ReplyChoice): Promise<number | undefined> => {
+    if ('error' in choice) throw new Fail(choice.error, 3)
+    // Check every edit before any step plays, so a bad edit writes nothing.
+    for (const step of choice.reply) if ('edit' in step) editTarget(io.cwd, step.edit.path)
+    for (const step of choice.reply as Step[]) {
+      if ('event' in step) await io.out(JSON.stringify(step.event))
+      else if ('edit' in step) {
+        const target = editTarget(io.cwd, step.edit.path)
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, step.edit.content)
+      } else if ('ask' in step) {
+        open.add(step.ask.id)
+        await io.out(JSON.stringify(askEvent(step.ask)))
+      } else return step.crash
+    }
+    return undefined
+  }
+
+  // Reads input until a message arrives. Answers that come before it settle their asks.
+  const nextMessage = async (): Promise<string | undefined> => {
+    for (;;) {
+      const next = await io.lines.next()
+      if (next.done) return undefined
+      const line = parseInputLine(next.value)
+      if (line.kind === 'answer') await settle(line.id, line.allow)
+      else if (line.kind === 'message') return line.text
+    }
+  }
+
+  let count = 0
+  let exit = 0
+  if (isChat) {
+    for (let text = await nextMessage(); text !== undefined; text = await nextMessage()) {
+      count++
+      record({ kind: 'message', role, launch, text })
+      const choice = chatReplyFor(script, role, count)
+      if ('reply' in choice) exit = choice.exit
+      const crashed = await playReply(choice)
+      if (crashed !== undefined) return crashed
+    }
+    await denyAll()
+    return exit
+  }
+
+  const text = await nextMessage()
+  if (text === undefined) throw new Fail('fake agent: the input closed before a message came', 5)
+  record({ kind: 'message', role, launch, text })
+  const choice = replyFor(script, role, launch)
+  const crashed = await playReply(choice)
+  if (crashed !== undefined) return crashed
+  // An ask still open settles from the input; a closed input denies it.
+  while (open.size > 0) {
+    const next = await io.lines.next()
+    if (next.done) break
+    const line = parseInputLine(next.value)
+    if (line.kind === 'answer') await settle(line.id, line.allow)
+  }
+  await denyAll()
+  return 'reply' in choice ? choice.exit : 0
+}

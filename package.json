@@ -1,0 +1,37 @@
+{
+  "name": "werk-v0",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "werk v0: a decision map over an append-only log.",
+  "bin": {
+    "werk": "./core/program/src/cli.ts"
+  },
+  "workspaces": [
+    "core/program",
+    "core/wire",
+    "core/map/*",
+    "ports/*",
+    "adapters/*",
+    "testing/*"
+  ],
+  "scripts": {
+    "dev": "WERK_DEV=1 bun --hot core/program/src/cli.ts serve",
+    "test": "bun tools/test.ts",
+    "test-coverage": "bun tools/test.ts && bun tools/coverage.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "fix": "biome check --write --no-errors-on-unmatched",
+    "check": "bun run lint && bun run typecheck && bun run test-coverage"
+  },
+  "engines": {
+    "bun": "1.4.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "@werk/fake-agent": "workspace:*",
+    "@werk/test-env": "workspace:*"
+  }
+}

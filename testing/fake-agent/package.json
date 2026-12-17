@@ -1,0 +1,15 @@
+{
+  "name": "@werk/fake-agent",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "claude": "./bin/claude"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@werk/harness-port": "workspace:*"
+  }
+}

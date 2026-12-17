@@ -1,0 +1,22 @@
+# Every pure module in werk: a plain function of its input, where a bug answers quietly
+# instead of throwing. A new pure file joins this list the day it is written, in the same change.
+# A file leaves only in a change that deletes it or makes it impure and says so.
+#
+# The list is a set: one path per line, the order has no effect, a repeat counts once.
+# A merge that conflicts here keeps every entry from both sides.
+adapters/harness-claude-code/src/parse.ts
+core/map/logic/src/create.ts
+core/map/logic/src/fold-registry.ts
+core/map/logic/src/fold.ts
+core/map/logic/src/rules.ts
+core/map/logic/src/state.ts
+testing/env/src/clean-env.ts
+testing/fake-agent/src/script.ts
+tools/coverage-lib.ts
+tools/run-config.ts
+core/wire/src/protocol.ts
+core/wire/src/sse.ts
+core/program/src/args.ts
+core/program/src/format.ts
+core/program/src/net.ts
+core/program/src/registry.ts

@@ -1,0 +1,85 @@
+import { expect, test } from 'bun:test'
+import { answerLine, claudeArgs, parseLine, splitLines, userMessageLine } from './parse.ts'
+
+test('complete lines come out and the unfinished tail waits for the next chunk', () => {
+  expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })
+  expect(splitLines('c', 'd\n')).toEqual({ lines: ['cd'], rest: '' })
+  expect(splitLines('', '\n\nx\n')).toEqual({ lines: ['x'], rest: '' })
+})
+
+test('a session init line gives the session id', () => {
+  expect(parseLine('{"type":"system","subtype":"init","session_id":"s1"}')).toEqual([{ type: 'session', sessionId: 's1' }])
+  expect(parseLine('{"type":"system","subtype":"other"}')).toEqual([])
+})
+
+test('an assistant message gives its text blocks and tool calls in order', () => {
+  const line = JSON.stringify({
+    type: 'assistant',
+    message: {
+      content: [{ type: 'text', text: 'hi' }, { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }, { type: 'thinking' }],
+    },
+  })
+  expect(parseLine(line)).toEqual([
+    { type: 'text', text: 'hi' },
+    { type: 'tool_call', id: 't1', name: 'Bash', input: { command: 'ls' } },
+  ])
+  expect(parseLine('{"type":"assistant","message":{}}')).toEqual([])
+})
+
+test('a tool result gives its text from a string or from text parts, and its error flag', () => {
+  const result = (content: unknown, is_error?: boolean) =>
+    parseLine(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content, is_error }] } }))
+  expect(result('plain')).toEqual([{ type: 'tool_result', id: 't1', text: 'plain', error: false }])
+  expect(result([{ type: 'text', text: 'a' }, { type: 'image' }, { type: 'text', text: 'b' }], true)).toEqual([
+    { type: 'tool_result', id: 't1', text: 'ab', error: true },
+  ])
+  expect(result(undefined)).toEqual([{ type: 'tool_result', id: 't1', text: '', error: false }])
+  expect(parseLine('{"type":"user","message":{"content":[{"type":"text"}]}}')).toEqual([])
+})
+
+test('a can_use_tool request gives an ask and another request gives nothing', () => {
+  const request = (subtype: string) =>
+    parseLine(JSON.stringify({ type: 'control_request', request_id: 'r1', request: { subtype, tool_name: 'Bash', input: { command: 'x' } } }))
+  expect(request('can_use_tool')).toEqual([{ type: 'ask', id: 'r1', tool: 'Bash', input: { command: 'x' } }])
+  expect(request('interrupt')).toEqual([])
+})
+
+test('a result gives the end of a turn with its cost, and an error result gives the reason', () => {
+  expect(parseLine('{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.5}')).toEqual([{ type: 'end', ok: true, costUsd: 0.5 }])
+  expect(parseLine('{"type":"result","subtype":"success"}')).toEqual([{ type: 'end', ok: true, costUsd: null }])
+  expect(parseLine('{"type":"result","subtype":"error_max_turns"}')).toEqual([{ type: 'end', ok: false, costUsd: null, error: 'error_max_turns' }])
+  expect(parseLine('{"type":"result","subtype":"success","is_error":true,"result":"no login"}')).toEqual([
+    { type: 'end', ok: false, costUsd: null, error: 'no login' },
+  ])
+  expect(parseLine('{"type":"result"}')).toEqual([{ type: 'end', ok: false, costUsd: null, error: 'the agent reported an error' }])
+})
+
+test('a line that is not JSON, or a type werk does not read, gives no event', () => {
+  expect(parseLine('warning: something')).toEqual([])
+  expect(parseLine('null')).toEqual([])
+  expect(parseLine('{"type":"stream_event"}')).toEqual([])
+})
+
+test('a user message is one JSON line', () => {
+  expect(JSON.parse(userMessageLine('hi'))).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'hi' }] } })
+  expect(userMessageLine('hi').endsWith('\n')).toBe(true)
+})
+
+test('an allow echoes the input of the call and a deny carries a message', () => {
+  expect(JSON.parse(answerLine('r1', true, { a: 1 })).response).toEqual({
+    subtype: 'success',
+    request_id: 'r1',
+    response: { behavior: 'allow', updatedInput: { a: 1 } },
+  })
+  expect(JSON.parse(answerLine('r1', true, undefined)).response.response.updatedInput).toEqual({})
+  expect(JSON.parse(answerLine('r1', false, {})).response.response).toEqual({ behavior: 'deny', message: 'denied' })
+})
+
+test('the arguments name the streaming formats, and add tools and resume only when asked', () => {
+  const base = claudeArgs({})
+  expect(base).toContain('stream-json')
+  expect(base).not.toContain('--resume')
+  expect(base).not.toContain('--allowedTools')
+  const full = claudeArgs({ allowedTools: ['Bash', 'Read'], resume: 's1' })
+  expect(full.slice(-4)).toEqual(['--allowedTools', 'Bash,Read', '--resume', 's1'])
+})

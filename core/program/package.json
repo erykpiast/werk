@@ -1,0 +1,17 @@
+{
+  "name": "@werk/program",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@werk/map": "workspace:*",
+    "@werk/wire": "workspace:*",
+    "@werk/store-port": "workspace:*",
+    "@werk/store-file": "workspace:*",
+    "@werk/runner-port": "workspace:*",
+    "@werk/runner-local": "workspace:*"
+  }
+}

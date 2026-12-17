@@ -1,0 +1,17 @@
+{
+  "name": "@werk/harness-claude-code",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@werk/harness-port": "workspace:*",
+    "@werk/runner-port": "workspace:*"
+  },
+  "devDependencies": {
+    "@werk/fake-agent": "workspace:*",
+    "@werk/runner-local": "workspace:*"
+  }
+}

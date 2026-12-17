@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": ["core/**", "ports/**", "adapters/**", "testing/**", "tools/**", "package.json", "tsconfig.json", "biome.jsonc", "!**/node_modules"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 150 },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "trailingCommas": "all", "arrowParentheses": "always" }
+  },
+  // Imports are ordered by hand. A sort would move every import block when a package is added.
+  "assist": { "actions": { "source": { "organizeImports": "off" } } },
+  "linter": {
+    "enabled": true,
+    "rules": { "preset": "recommended" },
+    // The React rules (hook dependencies and hook order) apply once the client exists.
+    "domains": { "react": "recommended" }
+  }
+}

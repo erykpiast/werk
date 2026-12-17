@@ -1,0 +1,52 @@
+# Every task is a make target that calls a script of the root package file (#how-devex-tasks).
+# `make` with no target lists the targets: each `## ` comment is the line it prints.
+
+.DEFAULT_GOAL := help
+.PHONY: help bun-version deps dev test test-coverage typecheck lint fix check
+
+BUN_WANT := $(shell cat .bun-version)
+
+help: bun-version ## List the targets
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z0-9-]+):.*## /\1\t/' | expand -t 16
+
+# Every target starts here. Bun ships breaking changes in minor releases (#how-toolver).
+bun-version:
+	@have=$$(bun --version 2>/dev/null); \
+	if [ "$$have" != "$(BUN_WANT)" ]; then \
+		echo "werk needs Bun $(BUN_WANT) (the version in .bun-version), found: $${have:-none}."; \
+		echo "Install it: curl -fsSL https://bun.sh/install | bash -s bun-v$(BUN_WANT)"; \
+		exit 1; \
+	fi
+
+# The locked dependencies are installed again only when a package file or the lock file changed.
+PACKAGE_FILES := package.json bun.lock $(shell find core ports adapters testing -name package.json -not -path '*/node_modules/*' 2>/dev/null)
+
+node_modules/.installed: $(PACKAGE_FILES)
+	bun install --frozen-lockfile
+	@touch $@
+
+deps: bun-version node_modules/.installed
+
+dev: deps ## Start werk with hot reload
+	bun run dev
+
+# FILES limits the fixes to some files, as in `make fix FILES="core/a.ts core/b.ts"`. Empty means every file.
+FILES ?=
+
+fix: deps ## Apply the linter's safe fixes and format the code
+	bun run fix $(FILES)
+
+lint: deps ## Lint all code with Biome
+	bun run lint
+
+typecheck: deps ## Check all code with the TypeScript compiler
+	bun run typecheck
+
+test: deps ## Run the unit tests
+	CI=true bun run test
+
+test-coverage: deps ## Run the unit tests, then judge each listed pure file on its own tests
+	CI=true bun run test-coverage
+
+check: deps ## Run every check, fastest first
+	bun run check

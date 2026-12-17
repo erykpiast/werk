@@ -1,0 +1,35 @@
+import { expect, test } from 'bun:test'
+import { encodeFrame, parseFrames, resumePosition } from './sse.ts'
+
+test('a frame carries the position after its event and the event as JSON', () => {
+  expect(encodeFrame(3, { type: 'a:b' })).toBe('id: 3\ndata: {"type":"a:b"}\n\n')
+})
+
+test('whole frames parse and the unfinished rest waits for more text', () => {
+  const first = parseFrames('', 'id: 1\ndata: {"n":1}\n\nid: 2\ndata: {"n"')
+  expect(first.frames).toEqual([{ id: 1, data: '{"n":1}' }])
+  const second = parseFrames(first.rest, ':2}\n\n')
+  expect(second.frames).toEqual([{ id: 2, data: '{"n":2}' }])
+  expect(second.rest).toBe('')
+})
+
+test('a comment line, or a frame with no id or no data, gives nothing', () => {
+  expect(parseFrames('', ': ping\n\n').frames).toEqual([])
+  expect(parseFrames('', 'data: x\n\n').frames).toEqual([])
+  expect(parseFrames('', 'id: 4\n\n').frames).toEqual([])
+  expect(parseFrames('', 'id: nope\ndata: x\n\n').frames).toEqual([])
+})
+
+test('a frame with several data lines joins them with newlines', () => {
+  expect(parseFrames('', 'id: 1\ndata: a\ndata: b\n\n').frames).toEqual([{ id: 1, data: 'a\nb' }])
+})
+
+test('a stream resumes from the query, then the header, then the start', () => {
+  expect(resumePosition('5', '9')).toBe(5)
+  expect(resumePosition(null, '9')).toBe(9)
+  expect(resumePosition(null, null)).toBe(0)
+  expect(resumePosition('', null)).toBe(0)
+  expect(resumePosition('abc', '7')).toBe(7)
+  expect(resumePosition('-1', null)).toBe(0)
+  expect(resumePosition('1.5', null)).toBe(0)
+})
