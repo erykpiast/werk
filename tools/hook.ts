@@ -2,7 +2,7 @@
 // It acts on the source files that changed since its last run: it runs the fix steps on them,
 // then the fast checks, and blocks the end of the turn with the errors that remain.
 // The steps come from the scripts in the package file. It knows no check by name.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { changedFiles, failureReason, parsePorcelain, type StepFailure, stepsFrom } from './hook-lib.ts'
 
@@ -27,7 +27,7 @@ function snapshot(): Record<string, string> {
   const hashes: Record<string, string> = {}
   for (const path of parsePorcelain(status)) {
     const file = join(cwd, path)
-    if (existsSync(file)) hashes[path] = String(Bun.hash(readFileSync(file)))
+    if (existsSync(file) && statSync(file).isFile()) hashes[path] = String(Bun.hash(readFileSync(file)))
   }
   return hashes
 }
