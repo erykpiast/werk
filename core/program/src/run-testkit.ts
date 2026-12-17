@@ -153,6 +153,8 @@ export async function runProject(options: {
     WERK_TREE_PORT_LAST: process.env.WERK_PORT_LAST ?? '41099',
     WERK_TREE_PORT_SIZE: '10',
     WERK_TREE_PORTS_DIR: join(scratch, 'ports'),
+    // A run waits for a healthy machine by the load that the test says, never by the load of the machine the tests run on (#build-machine-healthy).
+    WERK_MACHINE_LOAD: '0',
   }
   const server = await serve(p.dir, [], { env: { WERK_FAKE_SCRIPT: scriptPath, ...ports, ...options.env } })
   cleanups.push(server.stop)

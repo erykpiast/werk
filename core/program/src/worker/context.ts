@@ -30,6 +30,10 @@ export interface WorkerContext {
   breaks: Map<string, number>
   /** How many times in a row the merge of a ticket conflicted in this run of the loop. A ticket with a conflict merges before the others when it is green again, and the tenth in a row parks it (#build-conflict). */
   conflicts: Map<string, number>
+  /** How many times in a row the build of a ticket ended outside its code, in this run of the loop. The third parks it as stuck (#build-watchdog). */
+  outside: Map<string, number>
+  /** How many builds wait for a healthy machine now. The loop starts no build while any waits (#build-machine-healthy). */
+  waiters: { count: number }
   /** The checks on the base commit, whose results the builds of the run share (#build-baseline). */
   baseline: Baseline
 }
