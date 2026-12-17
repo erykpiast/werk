@@ -49,6 +49,10 @@
       "name": "@werk/board",
       "version": "0.0.1",
     },
+    "core/pipeline/logic": {
+      "name": "@werk/pipeline",
+      "version": "0.0.1",
+    },
     "core/chat/logic": {
       "name": "@werk/chat",
       "version": "0.0.1",
@@ -75,6 +79,7 @@
         "@werk/harness-claude-code": "workspace:*",
         "@werk/harness-port": "workspace:*",
         "@werk/map": "workspace:*",
+        "@werk/pipeline": "workspace:*",
         "@werk/runner-local": "workspace:*",
         "@werk/runner-port": "workspace:*",
         "@werk/store-file": "workspace:*",
@@ -97,6 +102,7 @@
         "@werk/board": "workspace:*",
         "@werk/chat": "workspace:*",
         "@werk/map": "workspace:*",
+        "@werk/pipeline": "workspace:*",
       },
     },
     "ports/harness": {
@@ -206,6 +212,8 @@
     "@werk/board": ["@werk/board@workspace:core/board/logic"],
 
     "@werk/chat": ["@werk/chat@workspace:core/chat/logic"],
+
+    "@werk/pipeline": ["@werk/pipeline@workspace:core/pipeline/logic"],
 
     "@werk/fake-agent": ["@werk/fake-agent@workspace:testing/fake-agent"],
 

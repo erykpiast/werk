@@ -1,15 +1,9 @@
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
+import { git } from './git.ts'
 import { mapPaths } from './mapfolder.ts'
 
 const MAIN_LINES = ['main', 'master']
-
-/** Runs git in a folder with none of the caller's git settings, so a repository variable cannot point it elsewhere. */
-function git(cwd: string, args: string[]): { ok: boolean; out: string } {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
-  const result = Bun.spawnSync(['git', ...args], { cwd, env: env as Record<string, string>, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
-  return { ok: result.exitCode === 0, out: result.stdout.toString().trim() }
-}
 
 const inside = (outer: string, inner: string) => {
   const path = relative(outer, inner)

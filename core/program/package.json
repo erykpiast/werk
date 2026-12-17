@@ -19,6 +19,7 @@
     "@werk/identity-port": "workspace:*",
     "@werk/identity-local": "workspace:*",
     "@werk/board": "workspace:*",
+    "@werk/pipeline": "workspace:*",
     "@werk/tickets": "workspace:*"
   },
   "devDependencies": {

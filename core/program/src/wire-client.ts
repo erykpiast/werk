@@ -54,8 +54,8 @@ export interface StreamedEvent {
   event: unknown
 }
 
-/** One item of the event stream: a log event with its position, or a live update of the chat. */
-export type StreamItem = ({ kind: 'log' } & StreamedEvent) | { kind: 'chat'; update: ChatUpdate }
+/** One item of the event stream: a log event with its position, a live update of the chat, or the bare signal that the pipeline log grew. */
+export type StreamItem = ({ kind: 'log' } & StreamedEvent) | { kind: 'chat'; update: ChatUpdate } | { kind: 'pipeline' }
 
 /** The whole event stream of the core, from a position. The stream ends when the connection closes or the signal aborts. */
 export async function* streamItems(baseUrl: string, from = 0, signal?: AbortSignal): AsyncGenerator<StreamItem> {
@@ -69,6 +69,7 @@ export async function* streamItems(baseUrl: string, from = 0, signal?: AbortSign
     for (const frame of parsed.frames) {
       if (frame.id !== null) yield { kind: 'log', position: frame.id, event: JSON.parse(frame.data) }
       else if (frame.event === 'chat') yield { kind: 'chat', update: JSON.parse(frame.data) as ChatUpdate }
+      else if (frame.event === 'pipeline') yield { kind: 'pipeline' }
     }
   }
 }

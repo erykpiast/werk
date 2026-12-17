@@ -33,6 +33,7 @@ import {
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
+import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
@@ -42,6 +43,7 @@ export interface OpContext {
   /** Plans a write against the folded map, checks every event, then appends all of them or none. */
   write(who: WhoCalls, plan: (state: MapState, actor: Actor) => Plan): Promise<{ lines: string[] }>
   board: BoardAccess
+  pipeline: PipelineAccess
   chat: ChatService
 }
 
@@ -53,7 +55,12 @@ function conversationOf(request: { conversation?: string } | undefined): string 
   return name
 }
 
-type Handlers = { [K in Exclude<OperationName, keyof typeof boardHandlers>]: (ctx: OpContext, request: Request<K>) => Promise<Response<K>> }
+type Handlers = {
+  [K in Exclude<OperationName, keyof typeof boardHandlers | keyof typeof pipelineHandlers>]: (
+    ctx: OpContext,
+    request: Request<K>,
+  ) => Promise<Response<K>>
+}
 
 /** The operations of the core interface. Each one is a plain function of the folded map and its request. */
 export const handlers: Handlers = {
@@ -189,4 +196,5 @@ export const handlers: Handlers = {
   },
 }
 
-export const isOperation = (name: string): name is OperationName => Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name)
+export const isOperation = (name: string): name is OperationName =>
+  Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name) || Object.hasOwn(pipelineHandlers, name)

@@ -77,3 +77,5 @@ core/map/logic/src/plan/reopen.ts
 core/map/logic/src/plan/rederive.ts
 core/map/logic/src/events/reopened.ts
 core/map/logic/src/events/rederived.ts
+core/pipeline/logic/src/fold.ts
+core/pipeline/logic/src/ignore.ts
