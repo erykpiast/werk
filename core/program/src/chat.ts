@@ -214,7 +214,7 @@ export function createChatService(
         ok: false,
         durationMs: index === 0 && open.started ? now - open.startedAt : 0,
         costUsd: null,
-        error: open.started ? `the agent exited before the reply ended: ${error}` : 'the agent exited before this message got an answer',
+        error: open.started ? `the agent exited before the reply ended: ${error.trim().split('\n')[0]}` : 'the agent exited before this message got an answer',
       })
     }
     agent.turns = []
