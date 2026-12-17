@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { createLocalRunner } from '@werk/runner-local'
-import { call, WireError } from '@werk/wire'
+import { call, WireError } from './wire-client.ts'
 import { isAlive, readLock } from './lock.ts'
 import { findMapRoot } from './mapfolder.ts'
 import { CliError } from './registry.ts'

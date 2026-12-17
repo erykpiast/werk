@@ -1,9 +1,22 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { portCandidates, wholeNumber } from './net.ts'
 
 const CLI = join(import.meta.dir, 'cli.ts')
+const REPO = join(import.meta.dir, '..', '..', '..')
+
+/** A copy of the program's source that a test may edit. Its imports of other packages resolve to the real ones. */
+export function appCopy() {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'werk-app-')))
+  cpSync(join(REPO, 'core', 'program'), join(base, 'core', 'program'), { recursive: true })
+  symlinkSync(join(REPO, 'node_modules'), join(base, 'node_modules'))
+  return {
+    src: join(base, 'core', 'program', 'src'),
+    cli: join(base, 'core', 'program', 'src', 'cli.ts'),
+    dispose: () => rmSync(base, { recursive: true, force: true }),
+  }
+}
 
 /** A fresh folder that the harness removes. `git` makes it a git repository. */
 export function tmpProject(name = 'proj', options: { git?: boolean } = {}) {
@@ -43,10 +56,10 @@ export async function werk(cwd: string, args: string[], env: Record<string, stri
 }
 
 /** Starts `werk serve` in a folder and waits for its first line. Stop it with `stop`. */
-export async function serve(cwd: string, args: string[] = []) {
-  const proc = Bun.spawn([process.execPath, CLI, 'serve', ...args], {
+export async function serve(cwd: string, args: string[] = [], options: { cli?: string; env?: Record<string, string> } = {}) {
+  const proc = Bun.spawn([process.execPath, options.cli ?? CLI, 'serve', ...args], {
     cwd,
-    env: process.env as Record<string, string>,
+    env: { ...process.env, ...options.env } as Record<string, string>,
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',

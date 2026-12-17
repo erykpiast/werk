@@ -49,6 +49,10 @@
       "name": "@werk/map",
       "version": "0.0.1",
     },
+    "core/markdown": {
+      "name": "@werk/markdown",
+      "version": "0.0.1",
+    },
     "core/program": {
       "name": "@werk/program",
       "version": "0.0.1",
@@ -185,6 +189,8 @@
     "@werk/identity-port": ["@werk/identity-port@workspace:ports/identity"],
 
     "@werk/map": ["@werk/map@workspace:core/map/logic"],
+
+    "@werk/markdown": ["@werk/markdown@workspace:core/markdown"],
 
     "@werk/program": ["@werk/program@workspace:core/program"],
 

@@ -39,6 +39,25 @@ export type Response<K extends OperationName> = Operations[K]['response']
 /** The answer of every call: the result, or an error with a short code that a client can switch on. */
 export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; code: string }
 
+/** The operations that only read. Every other operation changes state or starts an agent, so it needs the server's token. */
+export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show']
+
+/** The request header that carries the server's token, and the name of the meta tag that the served page holds it in. */
+export const TOKEN_HEADER = 'x-werk-token'
+export const TOKEN_META = 'werk-token'
+
+/** Whether a request must carry the token: any request that is not a read, and an operation that is not known to be one. */
+export function needsToken(method: string, path: string): boolean {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false
+  const name = method === 'POST' ? operationOf(path) : undefined
+  return !(name !== undefined && (READ_ONLY_OPERATIONS as readonly string[]).includes(name))
+}
+
+/** The token that a served page holds in its meta tag, or undefined when the page holds none. */
+export function tokenFromPage(html: string): string | undefined {
+  return new RegExp(`<meta name="${TOKEN_META}" content="([A-Za-z0-9]+)"`).exec(html)?.[1]
+}
+
 export const EVENTS_PATH = '/api/events'
 
 export const operationPath = (name: string) => `/api/${name}`

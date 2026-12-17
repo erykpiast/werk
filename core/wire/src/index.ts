@@ -1,4 +1,3 @@
-export { call, streamEvents, type StreamedEvent, WireError } from './client.ts'
 export {
   type Envelope,
   EVENTS_PATH,
@@ -8,11 +7,16 @@ export {
   type ShownLink,
   type WhoCalls,
   type WriteResult,
+  needsToken,
   OperationError,
   type Operations,
   operationOf,
   operationPath,
+  READ_ONLY_OPERATIONS,
   type Request,
   type Response,
+  TOKEN_HEADER,
+  TOKEN_META,
+  tokenFromPage,
 } from './protocol.ts'
 export { encodeFrame, parseFrames, resumePosition, type SseFrame } from './sse.ts'

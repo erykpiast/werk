@@ -26,7 +26,7 @@ try {
   if (!url) failure = `werk printed no address:\n${text}`
   else {
     const body = await (await fetch(url)).text()
-    if (!body.startsWith('werk serves ')) failure = `werk answered an unexpected body: ${body}`
+    if (!body.includes('werk serves ')) failure = `werk answered an unexpected body: ${body}`
     else console.log(`werk serves its map at ${url}`)
   }
 } finally {

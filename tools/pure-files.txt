@@ -18,8 +18,11 @@ core/wire/src/protocol.ts
 core/wire/src/sse.ts
 core/program/src/args.ts
 core/program/src/format.ts
+core/markdown/src/highlight.ts
+core/markdown/src/render.ts
 core/program/src/net.ts
 core/program/src/registry.ts
+tools/boundaries-lib.ts
 tools/hook-lib.ts
 core/map/logic/src/tree.ts
 core/map/logic/src/events/accepted.ts

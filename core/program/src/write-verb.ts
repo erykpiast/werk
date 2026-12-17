@@ -1,6 +1,7 @@
-import { call, type OperationName, type Request, type WhoCalls } from '@werk/wire'
+import type { OperationName, Request, WhoCalls } from '@werk/wire'
 import { connectCore } from './connect.ts'
 import { EXIT, UsageError, type VerbContext } from './registry.ts'
+import { call } from './wire-client.ts'
 
 /** A text flag of the call, or undefined when the call left it out. */
 export const flag = (ctx: VerbContext, name: string): string | undefined => {

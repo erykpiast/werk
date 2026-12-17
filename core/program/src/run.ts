@@ -1,5 +1,5 @@
 import { parseArgs } from './args.ts'
-import { WireError } from '@werk/wire'
+import { WireError } from './wire-client.ts'
 import { CliError, EXIT, UsageError, type VerbContext, type VerbRegistry } from './registry.ts'
 import { formatVerbList } from './format.ts'
 
