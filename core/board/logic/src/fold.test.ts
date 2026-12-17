@@ -174,3 +174,52 @@ describe('a planned ticket with cites, touches and a block reason', () => {
     ])
   })
 })
+
+describe('a mark from a changed cited card', () => {
+  const log = { path: '/p/.werk/log.jsonl', events: 9, cards: 4 }
+  const changes = [{ card: 'a', kinds: ['retitled'] }]
+  const marked = (id = 'w/01') => ev('board:marked', { id, reason: 'cited card changed: #a retitled', changes, log }, 'watch')
+
+  test('moves a ready ticket to blocked with the reason, and keeps the log it read', () => {
+    const s = foldBoard([planned('w/01'), marked()])
+    expect(s.tickets.get('w/01')).toMatchObject({ column: 'blocked', reason: 'cited card changed: #a retitled', marked: { changes, log } })
+  })
+
+  test('is refused for a ticket that is not open, is archived, or has an incomplete mark', () => {
+    const s = foldBoard([
+      planned('w/01'),
+      moved('w/01', 'building', 'trigger'),
+      marked(),
+      ev('board:marked', { id: 'w/09', reason: 'r', changes, log }),
+    ])
+    expect(s.setAside.map((a) => a.why)[0]).toContain('only a ready or blocked ticket is marked')
+    const bad = foldBoard([
+      planned('w/01'),
+      ev('board:marked', { id: 'w/01', reason: '', changes, log }),
+      ev('board:marked', { id: 'w/01', reason: 'r', changes: [], log }),
+      ev('board:marked', { id: 'w/01', reason: 'r', changes, log: { path: 'p' } }),
+    ])
+    expect(bad.setAside).toHaveLength(3)
+    const archived = foldBoard([planned('w/01'), ev('board:archived', { id: 'w/01', reason: 'x' }), marked()])
+    expect(archived.setAside[0]?.why).toContain('archived')
+  })
+
+  test('cannot be moved back to ready, and a replan clears it', () => {
+    const s = foldBoard([planned('w/01'), marked(), moved('w/01', 'ready', 'agent', 'fine')])
+    expect(s.setAside[0]?.why).toContain('changed cited card')
+    expect(s.tickets.get('w/01')?.column).toBe('blocked')
+    const replanned = foldBoard([planned('w/01'), marked(), planned('w/01'), moved('w/01', 'ready', 'agent', 'fine')])
+    expect(replanned.tickets.get('w/01')).toMatchObject({ column: 'ready', reason: 'fine' })
+    expect(replanned.tickets.get('w/01')?.marked).toBeUndefined()
+  })
+
+  test('a re-run cards-cited check is a report that changes no ticket', () => {
+    const s = foldBoard([
+      planned('w/01'),
+      ev('board:cards-rechecked', { subtree: 'w', card: 'b', missing: ['b'] }),
+      ev('board:cards-rechecked', { subtree: '', missing: [] }),
+    ])
+    expect(s.tickets.get('w/01')?.column).toBe('ready')
+    expect(s.setAside).toHaveLength(1)
+  })
+})

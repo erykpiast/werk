@@ -56,6 +56,19 @@ export interface Grade {
   missing: string[]
 }
 
+/** The decision log that a blocking event names: its path, its number of events and its number of cards (#plan-ticket-watch-seen). */
+export interface LogSeen {
+  path: string
+  events: number
+  cards: number
+}
+
+/** The changed cited cards that hold a ticket in blocked, with the kinds of change. */
+export interface Marked {
+  changes: { card: string; kinds: string[] }[]
+  log: LogSeen
+}
+
 export interface Ticket {
   id: string
   title: string
@@ -68,6 +81,8 @@ export interface Ticket {
   reason: string
   /** The actor and reason of the latest archive. It is set only while the ticket is archived. */
   archived?: Archive
+  /** Set while a changed cited card holds the ticket in blocked: what changed, and the decision log the watch read. Only a place of the subtree clears it (#plan-ticket-watch). */
+  marked?: Marked
   /** The branch that holds the ticket's work. A green build moves the ticket to merging with it. */
   branch?: string
   /** How many builds the ticket started. */

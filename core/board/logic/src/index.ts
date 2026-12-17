@@ -26,6 +26,8 @@ export {
   type Grade,
   type GradeLine,
   type HeldLine,
+  type LogSeen,
+  type Marked,
   MAKERS,
   type Maker,
   type Obligation,

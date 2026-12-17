@@ -30,6 +30,7 @@ import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.t
 import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { isRunOperation, type RunAccess, runHandlers } from './run-ops.ts'
+import { createTicketWatch, type TicketWatch } from './ticket-watch.ts'
 import { createWorkerHost, type WorkerHost } from './worker-host.ts'
 import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
@@ -94,6 +95,8 @@ interface CoreState {
   subscribers: Set<Subscriber>
   /** Runs one job at a time, so a write plans against the map that the write before it left. */
   queue<T>(job: () => Promise<T>): Promise<T>
+  /** The ticket watch: runs at start and each time the decision log grows (#plan-ticket-watch). */
+  watch: TicketWatch
   token: string
   chat: ChatService
   attachments: Attachments
@@ -134,6 +137,7 @@ async function appendAndNotify(state: CoreState, events: StoredEvent[]): Promise
     // A bare signal: a page reads the card again, and the signal holds no data.
     sub.push(encodeChangeFrame())
   }
+  await state.watch.run()
 }
 
 /** The one write path: plan against the folded map, check every event in order, then append all of them or none. */
@@ -202,6 +206,8 @@ function boardAccess(state: CoreState): BoardAccess {
   const read = async () => foldBoard((await state.boardStore.read()).events as BoardEvent[])
   return {
     root: state.root,
+    logPath: mapPaths(state.root).log,
+    boardPath: mapPaths(state.root).board,
     read,
     readMapEvents: async () => (await state.store.read()).events as LogEvent[],
     readMap: () => readMap(state.store),
@@ -376,6 +382,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return run
     },
     token: randomBytes(24).toString('hex'),
+    watch: { run: () => Promise.resolve() },
     workers: createWorkerHost(options.root),
     attachments: createAttachments(mapPaths(options.root).attachments),
     web,
@@ -415,6 +422,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     throw new Error(`cannot listen on a port of this machine: ${(lastError as Error)?.message ?? 'no port to try'}`)
   }
   const listening = server
+  // The watch compares the tickets with the log once as the project opens, so a change made while no server ran is caught here (#plan-ticket-watch).
+  state.watch = createTicketWatch(boardAccess(state))
+  await state.watch.run()
   const port = listening.port as number
   setLockPort(options.root, process.pid, port)
 

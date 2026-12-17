@@ -1,7 +1,7 @@
 import type { BoardEvent } from './events.ts'
 import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
 import { canArchive, moveAllowed } from './moves.ts'
-import { type BoardState, type BoardView, COLUMNS, type Column, MAKERS, type Maker, type Ticket } from './state.ts'
+import { type BoardState, type BoardView, COLUMNS, type Column, type LogSeen, MAKERS, type Maker, type Ticket } from './state.ts'
 
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
@@ -9,7 +9,15 @@ export function emptyBoard(): BoardState {
   return { tickets: new Map(), obligations: new Map(), decisions: [], order: [], runs: new Map(), setAside: [], passedOver: 0 }
 }
 
-const KNOWN = new Set(['board:planned', 'board:moved', 'board:archived', 'board:restored', 'board:target-set'])
+const KNOWN = new Set([
+  'board:planned',
+  'board:moved',
+  'board:archived',
+  'board:restored',
+  'board:target-set',
+  'board:marked',
+  'board:cards-rechecked',
+])
 export const isBoardType = (type: string) => KNOWN.has(type) || isLoopType(type)
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
@@ -21,6 +29,21 @@ const isVersions = (value: unknown): value is Record<string, number> =>
   value !== null &&
   !Array.isArray(value) &&
   Object.values(value).every((version) => Number.isInteger(version) && (version as number) >= 0)
+
+const isChanges = (value: unknown): value is { card: string; kinds: string[] }[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(
+    (change) => typeof change === 'object' && change !== null && isText(change.card) && Array.isArray(change.kinds) && change.kinds.every(isText),
+  )
+const isLogSeen = (value: unknown): value is LogSeen =>
+  typeof value === 'object' &&
+  value !== null &&
+  isText((value as LogSeen).path) &&
+  Number.isInteger((value as LogSeen).events) &&
+  (value as LogSeen).events >= 0 &&
+  Number.isInteger((value as LogSeen).cards) &&
+  (value as LogSeen).cards >= 0
 
 const openBlockers = (state: BoardState, blockedBy: string[]) => blockedBy.filter((id) => state.tickets.get(id)?.column !== 'done')
 
@@ -62,8 +85,25 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
       if (event.to === 'building' && openBlockers(state, ticket.blockedBy).length > 0)
         return `${ticket.id} waits for ${openBlockers(state, ticket.blockedBy).join(', ')}: a ticket with an open blocker does not build`
       if (event.branch !== undefined && !isText(event.branch)) return 'the branch is a name'
+      if (event.to === 'ready' && ticket.marked)
+        return `${ticket.id} is blocked by a changed cited card: only a place of its subtree that records the new versions clears the mark`
       return undefined
     }
+    case 'board:marked': {
+      const ticket = existing(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (ticket.archived) return `${ticket.id} is archived: restore it before it is marked`
+      if (ticket.column !== 'ready' && ticket.column !== 'blocked')
+        return `${ticket.id} is in ${ticket.column}: only a ready or blocked ticket is marked`
+      if (!isText(event.reason)) return 'a mark needs a reason that names each changed card'
+      if (!isChanges(event.changes)) return 'a mark lists each changed card with the kinds of change'
+      if (!isLogSeen(event.log)) return 'a mark names the decision log it read, with its number of events and its number of cards'
+      return undefined
+    }
+    case 'board:cards-rechecked':
+      if (!isText(event.subtree)) return 'a re-run check names its subtree'
+      if (!Array.isArray(event.missing) || !event.missing.every(isText)) return 'a re-run check lists the cards that no ticket cites'
+      return undefined
     case 'board:archived': {
       const ticket = existing(state, event)
       if (typeof ticket === 'string') return ticket
@@ -100,6 +140,11 @@ function apply(state: BoardState, event: BoardEvent): void {
         old.blockedBy = blockedBy
         old.touches = touches
         old.cites = cites
+        // A place that records the new versions clears the mark (#plan-ticket-watch).
+        if (old.marked) {
+          delete old.marked
+          old.reason = 'replanned against the new versions of the cited cards'
+        }
         return
       }
       const open = openBlockers(state, blockedBy)
@@ -131,6 +176,16 @@ function apply(state: BoardState, event: BoardEvent): void {
       if (isText(event.branch)) ticket.branch = event.branch
       return
     }
+    case 'board:marked': {
+      const ticket = state.tickets.get(id) as Ticket
+      ticket.column = 'blocked'
+      ticket.reason = event.reason as string
+      ticket.marked = { changes: event.changes as { card: string; kinds: string[] }[], log: event.log as LogSeen }
+      return
+    }
+    case 'board:cards-rechecked':
+      // A report only: it blocks no ticket.
+      return
     case 'board:archived':
       ;(state.tickets.get(id) as Ticket).archived = { by: event.actor, reason: event.reason as string }
       return
