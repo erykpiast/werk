@@ -19,9 +19,15 @@ export interface Page {
   body: string
 }
 
-const NOT_FOUND_HTML = '<main style="padding:1rem"><h1>Not found</h1><p>This address is not a page of werk.</p></main>'
+const notFoundPage = (message: string): Page => {
+  const html = `<main style="padding:1rem"><h1>Not found</h1><p>${message}</p></main>`
+  return { status: 404, title: 'Not found · werk', app: html, crumbs: '', body: html }
+}
 
-export const NOT_FOUND: Page = { status: 404, title: 'Not found · werk', app: NOT_FOUND_HTML, crumbs: '', body: NOT_FOUND_HTML }
+export const NOT_FOUND: Page = notFoundPage('This address is not a page of werk.')
+
+/** The page of an address under a view that names no card the map holds. */
+const CARD_NOT_FOUND: Page = notFoundPage('This card is not in the map.')
 
 /** The crumbs from Home to a card: each ancestor links, and the card itself is the last one. */
 function trailTo(card: CardView, view: string): Crumb[] {
@@ -34,7 +40,7 @@ function trailTo(card: CardView, view: string): Crumb[] {
 /** The page that an address answers, drawn from the header index and, for a card, the card read. An address that no built view owns, and a card the map does not hold, are not found. */
 export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], card?: CardView): Page {
   const route = parseAddress(path, views)
-  if (route.kind === 'not-found') return NOT_FOUND
+  if (route.kind === 'not-found') return path.startsWith('/map/') ? CARD_NOT_FOUND : NOT_FOUND
   if (route.kind === 'bare') {
     const app = '<p style="padding:1rem"><a href="/map">Open the map</a></p>'
     return { status: 200, title: 'werk', app, crumbs: '', body: app }
@@ -50,7 +56,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
     body = <Home what={byId.get(ROOT_IDS[0])} how={byId.get(ROOT_IDS[1])} ids={ids} view={route.view} />
     title = 'Map · werk'
   } else {
-    if (!card) return NOT_FOUND
+    if (!card) return CARD_NOT_FOUND
     crumbs = trailTo(card, route.view)
     body = <CardPage card={card} view={route.view} />
     title = `${card.hero.title} · werk`
