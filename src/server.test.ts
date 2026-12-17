@@ -67,7 +67,7 @@ async function listen() {
 
 describe('server.ts', () => {
   test('1. a second server on the same .werk refuses to start', async () => {
-    const second = await serveScratch(testPort(2), { dir: s.dir, wait: false })
+    const second = await serveScratch(testPort(2), { dir: s.dir, wait: false, env: { WERK_LOCK_WAIT_MS: '400' } })
     const code = await second.proc.exited
     expect(code).toBe(1)
     expect(second.out()).toContain(`another werk is already serving this repository on port ${PORT}`)
@@ -136,6 +136,80 @@ describe('server.ts', () => {
       expect(accepted[0].session).toBeUndefined()
     } finally {
       await tagged.stop()
+    }
+  })
+
+  test('1f. the ✓ answers with the proposals it took and the ones still waiting, each with the conversation that proposed it (#chat-proposer-told)', async () => {
+    const dir = scratchDir('werk-proposers-')
+    const log = join(dir, '.werk', 'log.jsonl')
+    Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
+    const add = (id: string, convo: string) =>
+      Bun.spawnSync(['bun', join(import.meta.dir, 'cli.ts'), 'add', id, '--title', id], {
+        cwd: dir,
+        env: { ...process.env, WERK_LOG: log, WERK_SESSION: '', WERK_CONVO: convo },
+      }).exitCode
+    expect(add('x', 'tab-a')).toBe(0)
+    expect(add('y', 'tab-a')).toBe(0)
+    expect(add('z', '')).toBe(0)
+    const served = await serveScratch(testPort(5), { dir })
+    try {
+      const accept = (id: string) =>
+        fetch(served.url + '/api/change/accept', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id }),
+        }).then((r) => r.json())
+      const first = await accept('x')
+      expect(first).toMatchObject({
+        ok: true,
+        accepted: ['x'],
+        told: [{ id: 'x', convo: 'tab-a' }],
+        pending: [{ id: 'y', convo: 'tab-a' }],
+      })
+      const last = await accept('z')
+      expect(last).toMatchObject({ ok: true, accepted: ['z'], told: [], pending: [{ id: 'y', convo: 'tab-a' }] })
+      const events = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+      for (const e of events.filter((e) => e.type === 'change.accepted')) expect(e.convo).toBeUndefined()
+    } finally {
+      await served.stop()
+    }
+  })
+
+  test('1e. a ✓ that leaves a decided card missing a fact is flagged as a refusal, and any other error is not (#ui-accept-refusal)', async () => {
+    const dir = scratchDir('werk-refusal-')
+    mkdirSync(join(dir, '.werk'), { recursive: true })
+    const events: [string, object][] = [
+      ['node.added', { id: 'root', kind: 'card', title: 'Root', status: 'decided', who: 'you' }],
+      ['node.added', { id: 'g', kind: 'card', title: 'G', status: 'decided', who: 'me', body: 'Old text.' }],
+      ['edge.added', { from: 'g', to: 'root', type: 'refines' }],
+      ['edge.added', { from: 'g', to: 'root', type: 'depends_on', why: 'a basis' }],
+      ['change.proposed', { id: 'g', ops: [{ tag: 'elaborated', old: 'Old text.', new: 'New text.' }] }],
+    ]
+    writeFileSync(
+      join(dir, '.werk', 'log.jsonl'),
+      events
+        .map(([type, payload], i) => JSON.stringify({ seq: i + 1, at: new Date().toISOString(), actor: 'agent', type, payload }))
+        .join('\n') + '\n',
+    )
+    const refusing = await serveScratch(testPort(6), { dir })
+    try {
+      const accept = (id: string) =>
+        fetch(refusing.url + '/api/change/accept', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id }),
+        })
+      const refused = await accept('g')
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ ok: false, refusal: true, error: expect.stringContaining('missing a fact') })
+      const unknown = await accept('nowhere')
+      expect(unknown.status).toBe(400)
+      expect(await unknown.json()).toEqual({ ok: false, error: 'no node with the id "nowhere"' })
+    } finally {
+      await refusing.stop()
     }
   })
 

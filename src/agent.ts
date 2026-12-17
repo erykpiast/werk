@@ -102,8 +102,9 @@ export type ChatMessage = {
   /** On an empty conversation's first line: it has no parent. #werk-mc-empty-control. */
   emptyStart?: true
   /** On a message of the person: a next-action button sent it, or the person typed it.
-   *  #chat-next-clicks counts these. A line written before messages recorded it has none. */
-  via?: 'button' | 'typed'
+   *  #chat-next-clicks counts these. A line written before messages recorded it has none.
+   *  #chat-next-map-answer: "map" when a ✓ or ✕ in the map answered the offer. */
+  via?: 'button' | 'typed' | 'map'
 }
 
 /** What the pane shows while a turn runs. Never written to the transcript. */
@@ -240,11 +241,17 @@ Do not rewrite a file by piping it through python or sed. Use Edit or Write inst
 
 /** How an Agent starts its `claude` child. Node's `spawn` in production; a test passes a
  *  fake so it can drive the stream and watch for a kill without a real CLI. */
-export type SpawnChild = (cmd: string, args: string[], opts: { cwd: string }) => ChildProcessWithoutNullStreams
+export type SpawnChild = (cmd: string, args: string[], opts: { cwd: string; convo?: string }) => ChildProcessWithoutNullStreams
 
 // #st-build-seam-role-env: a chat agent carries the role chat. It answers many messages, so a
-// test fake knows to live until its input closes (#werk-chat-fake-role).
-const spawnClaude: SpawnChild = (cmd, args, opts) => spawn(cmd, args, { cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv('chat') })
+// test fake knows to live until its input closes (#werk-chat-fake-role). #chat-proposer-told:
+// it also carries its conversation, which every event of its commands records.
+const spawnClaude: SpawnChild = (cmd, args, opts) =>
+  spawn(cmd, args, {
+    cwd: opts.cwd,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: agentEnv('chat', opts.convo ? { WERK_CONVO: opts.convo } : {}),
+  })
 
 export class Agent {
   private proc: ChildProcessWithoutNullStreams | null = null
@@ -605,7 +612,10 @@ export class Agent {
     // #werk-chat-turn-id-exit-queued: the pane tells a turn that started from one that never did.
     open.forEach((turn, i) => {
       const started = running && i === 0
-      this.emit('system', started ? 'The agent exited before the reply ended.' : 'The agent exited before this message got an answer.', { done: true, turn })
+      this.emit('system', started ? 'The agent exited before the reply ended.' : 'The agent exited before this message got an answer.', {
+        done: true,
+        turn,
+      })
     })
   }
 
@@ -674,7 +684,7 @@ export class Agent {
       ...this.allow,
     ]
     this.stderr = new StderrLog()
-    const proc = this.spawnChild('claude', args, { cwd: this.cwd })
+    const proc = this.spawnChild('claude', args, { cwd: this.cwd, convo: this.name })
     this.proc = proc
 
     createInterface({ input: proc.stdout }).on('line', (line) => this.handle(line))
@@ -825,12 +835,7 @@ export class Agent {
       // once `stored` exists.
       this.forkFrom = null
       writeSession(this.dir, e.session_id)
-      this.emit(
-        'system',
-        this.resumedFrom
-          ? `Resumed session ${e.session_id.slice(0, 8)}.`
-          : `New session ${e.session_id.slice(0, 8)}.`,
-      )
+      this.emit('system', this.resumedFrom ? `Resumed session ${e.session_id.slice(0, 8)}.` : `New session ${e.session_id.slice(0, 8)}.`)
       return
     }
 
@@ -917,14 +922,9 @@ export class Agent {
       }
       const id = e.message?.id ?? this.msgId
       for (const block of e.message?.content ?? []) {
-        const from: ChatMessage['from'] =
-          block.type === 'thinking' ? 'thinking' : block.type === 'tool_use' ? 'tool' : 'agent'
+        const from: ChatMessage['from'] = block.type === 'thinking' ? 'thinking' : block.type === 'tool_use' ? 'tool' : 'agent'
         const text =
-          block.type === 'text'
-            ? (block.text ?? '').trim()
-            : block.type === 'thinking'
-              ? (block.thinking ?? '').trim()
-              : label(block)
+          block.type === 'text' ? (block.text ?? '').trim() : block.type === 'thinking' ? (block.thinking ?? '').trim() : label(block)
         const key = this.claim(id, from)
         // An empty block streamed no bubble, so there is nothing to replace or show.
         if (!text) continue
@@ -1057,8 +1057,7 @@ export class Agent {
   /** One `control_response` on stdin, carrying the request id the CLI is waiting on. */
   private respond(requestId: string, response: unknown) {
     this.proc?.stdin.write(
-      JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } }) +
-        '\n',
+      JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } }) + '\n',
     )
   }
 
@@ -1083,9 +1082,7 @@ export class Agent {
     this.busy = true
     this.tokens = 0
     this.setStatus({ state: 'thinking', tokens: 0 })
-    this.proc!.stdin.write(
-      JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n',
-    )
+    this.proc!.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n')
   }
 
   /**
@@ -1094,7 +1091,7 @@ export class Agent {
    * dropped from context by compaction, or a session resumed after the card last changed,
    * must never leave the agent unable to name what is open.
    */
-  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID(), via?: 'button' | 'typed') {
+  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID(), via?: 'button' | 'typed' | 'map') {
     let payload = text
     // #werk-chat-fresh-agent-card: the last card heard belongs to one agent. With no child
     // running, this turn starts a new one, which has heard no card yet.
@@ -1195,7 +1192,10 @@ function label(block: any): string {
   for (const key of ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description']) {
     const v = input[key]
     if (typeof v !== 'string') continue
-    const line = v.split('\n').find((l) => l.trim())?.trim()
+    const line = v
+      .split('\n')
+      .find((l) => l.trim())
+      ?.trim()
     if (!line) continue
     const text = `${block.name} ${line}`
     return text.length > 80 ? `${text.slice(0, 79)}\u2026` : text

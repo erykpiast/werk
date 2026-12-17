@@ -156,6 +156,9 @@ export type Event = {
   /** The session tag of the pipeline agent whose command appended the event (#agents-cli-args).
    *  An event of a person in the map has none, and neither does an event from before the tag. */
   session?: string
+  /** The chat conversation whose agent's command appended the event (#chat-proposer-told).
+   *  An event of a person in the map has none, and neither does an event from before the tag. */
+  convo?: string
 }
 
 export type Note = { seq: number; at: string; node: string; from: 'you' | 'agent'; text: string }

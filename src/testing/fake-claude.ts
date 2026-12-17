@@ -52,7 +52,16 @@ export type FakeRule = {
 }
 
 /** One played rule. A chat agent records one call per message, with its `turn`. */
-export type FakeCall = { argv: string[]; prompt: string; cwd: string; rule: number; werkLog?: string; role?: string; turn?: number }
+export type FakeCall = {
+  argv: string[]
+  prompt: string
+  cwd: string
+  rule: number
+  werkLog?: string
+  role?: string
+  turn?: number
+  toolStream?: string
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -89,7 +98,9 @@ async function main() {
       for (const [event, matchers] of Object.entries(first.request?.hooks ?? {})) {
         hooks[event] = (matchers as Array<{ hookCallbackIds: string[] }>).flatMap((m) => m.hookCallbackIds)
       }
-      process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: first.request_id, response: {} } }) + '\n')
+      process.stdout.write(
+        JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: first.request_id, response: {} } }) + '\n',
+      )
       first = JSON.parse((await nextLine()) ?? '{}')
     }
     prompt = first?.message?.content?.[0]?.text ?? ''
@@ -117,7 +128,17 @@ async function main() {
         (r.match === undefined || new RegExp(r.match).test(prompt)) &&
         (r.times === undefined || (used[i] ?? 0) < r.times),
     )
-    const call: FakeCall = { argv, prompt, cwd: process.cwd(), rule: index, werkLog: process.env.WERK_LOG, ...(role ? { role } : {}), ...(turn ? { turn } : {}) }
+    const stream = process.env.CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING
+    const call: FakeCall = {
+      argv,
+      prompt,
+      cwd: process.cwd(),
+      rule: index,
+      werkLog: process.env.WERK_LOG,
+      ...(role ? { role } : {}),
+      ...(turn ? { turn } : {}),
+      ...(stream ? { toolStream: stream } : {}),
+    }
     appendFileSync(`${scriptPath}.calls.jsonl`, JSON.stringify(call) + '\n')
     if (index < 0) {
       console.error(`fake claude: no rule matches the role ${role ?? '(none)'} and the prompt: ${prompt.slice(0, 200)}`)
@@ -177,7 +198,11 @@ async function main() {
         out({ type: 'fake_ask_answer', response })
       }
       if (rule.toolSh) {
-        out({ type: 'assistant', session_id: session, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: rule.toolSh } }] } })
+        out({
+          type: 'assistant',
+          session_id: session,
+          message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: rule.toolSh } }] },
+        })
         const child = spawn('sh', ['-c', rule.toolSh], { stdio: 'ignore' })
         const sig = await new Promise<string | null>((r) => child.on('exit', (_code, signal) => r(signal)))
         // As the real CLI does: a registered PostToolUse (or, for a failed call, PostToolUseFailure)
@@ -185,11 +210,22 @@ async function main() {
         const hookEvent = sig ? 'PostToolUseFailure' : 'PostToolUse'
         for (const id of hooks[hookEvent] ?? []) {
           const input = { hook_event_name: hookEvent, tool_name: 'Bash', tool_input: { command: rule.toolSh }, tool_use_id: 'toolu_1' }
-          out({ type: 'control_request', request_id: `hook-${id}`, request: { subtype: 'hook_callback', callback_id: id, input, tool_use_id: 'toolu_1' } })
+          out({
+            type: 'control_request',
+            request_id: `hook-${id}`,
+            request: { subtype: 'hook_callback', callback_id: id, input, tool_use_id: 'toolu_1' },
+          })
           const answer = await nextLine()
           out({ type: 'fake_hook_answer', response: answer ? JSON.parse(answer)?.response?.response : undefined })
         }
-        out({ type: 'user', session_id: session, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', is_error: !!sig, content: sig ? `killed by ${sig}` : 'ok' }] } })
+        out({
+          type: 'user',
+          session_id: session,
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'toolu_1', is_error: !!sig, content: sig ? `killed by ${sig}` : 'ok' }],
+          },
+        })
       }
       for (const e of rule.events ?? []) {
         if (rule.delayMs) await sleep(rule.delayMs)
@@ -223,7 +259,8 @@ async function main() {
         continue
       }
       if (next?.type === 'user') break
-      if (next?.type === 'control_request') out({ type: 'control_response', response: { subtype: 'success', request_id: next.request_id, response: {} } })
+      if (next?.type === 'control_request')
+        out({ type: 'control_response', response: { subtype: 'success', request_id: next.request_id, response: {} } })
     }
     prompt = next?.message?.content?.[0]?.text ?? ''
   }

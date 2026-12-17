@@ -48,10 +48,13 @@ type Removal = ReturnType<typeof planRemoval>
 // every event it appends, whatever the actor. Only a command line reads the variable. The
 // server appends through the log directly, so a person's action in the map never carries it.
 const SESSION = process.env.WERK_SESSION || undefined
-const append: typeof logAppend = (type, payload, opts = {}) => logAppend(type, payload, { ...opts, session: SESSION })
+// #chat-proposer-told: a command run from a chat agent records its conversation the same way,
+// so the person's ✓ can tell the conversation that proposed a card.
+const CONVO = process.env.WERK_CONVO || undefined
+const append: typeof logAppend = (type, payload, opts = {}) => logAppend(type, payload, { ...opts, session: SESSION, convo: CONVO })
 const appendMany: typeof logAppendMany = (events, path) =>
   logAppendMany(
-    events.map((e) => ({ ...e, session: SESSION })),
+    events.map((e) => ({ ...e, session: SESSION, convo: CONVO })),
     path,
   )
 
@@ -294,8 +297,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        then runs werk plan and werk run in the foreground
   werk gate <plan-run> [approve]      show G2, or pass it for the main line tip it waits on
                                        (gate.passed). The tip is read from the target
-                                       repository (werk target); approve is refused when the
-                                       target's main has moved past the tree G2 waits on.
+                                       repository (werk target). approve passes the tree G2
+                                       waits on, even when the target's main has moved past it.
                                        approve needs --actor you: a gate is a
                                        person's call (#st-gates, #werk-loop-tier)
   werk fails [--json]                 the builder loop's failed passes, over every build in
@@ -1859,10 +1862,10 @@ switch (command) {
       }
       if (!g2?.waiting) fail(`G2 of ${run} is not waiting. Run "werk run ${run}" until it stops at the gate.`)
       if (g2.passed === g2.waiting) fail(`G2 of ${run} is already passed for ${g2.waiting.slice(0, 8)}`)
-      // A pass is for the tree a person looked at. A tree that is no longer the tip is not it.
-      if (moved) fail(`G2 of ${run} waits for ${g2.waiting.slice(0, 8)}, but${moved}`)
+      // A pass is for the tree a person looked at: the one G2 waits on, even when the main line has
+      // moved since. Another run's merge must not strand this gate (#val-heldout-g2).
       appendBoard('gate.passed', { run, gate: 'G2', tip: g2.waiting }, { actor: 'you' })
-      console.log(`G2 of ${run} passed for ${MAIN_LINE} at ${g2.waiting.slice(0, 8)}`)
+      console.log(`G2 of ${run} passed for ${MAIN_LINE} at ${g2.waiting.slice(0, 8)}.${moved}`)
     })()
     break
   }
@@ -2002,7 +2005,9 @@ switch (command) {
     // the builder's own statement that no other option was weighed. The refusal prints the fix.
     const unchallenged = str(flags, 'unchallenged')?.trim()
     if (options.length === 1 && !unchallenged) {
-      const quoted = rawRest.filter((a, i) => a !== '--unchallenged' && rawRest[i - 1] !== '--unchallenged').map((a) => (/^[\w#./:-]+$/.test(a) ? a : `"${a.replace(/(["\\$`])/g, '\\$1')}"`))
+      const quoted = rawRest
+        .filter((a, i) => a !== '--unchallenged' && rawRest[i - 1] !== '--unchallenged')
+        .map((a) => (/^[\w#./:-]+$/.test(a) ? a : `"${a.replace(/(["\\$`])/g, '\\$1')}"`))
       fail(
         `the only option is the chosen one, so the call needs --unchallenged: why no other option was weighed. Add another --option, or run:\n` +
           `    werk decide ${quoted.join(' ')} --unchallenged "<why no other option was weighed>"`,

@@ -34,6 +34,9 @@ process.env.WERK_NO_CONNECTION_WATCH = '1'
 // The project list lives in the person's own config folder. A test never touches it.
 process.env.WERK_CONFIG_DIR = join(root, 'config')
 delete process.env.WERK_DEV
+// The chat agent that runs the tests carries the tag of its conversation (#chat-proposer-told).
+// A test that appends an event is not that conversation.
+delete process.env.WERK_CONVO
 
 const bin = join(root, 'bin')
 mkdirSync(bin, { recursive: true })

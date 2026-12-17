@@ -39,7 +39,7 @@ function createMapFolder(logPath: string): void {
 export function append(
   type: EventType,
   payload: unknown,
-  opts: { actor?: 'you' | 'agent'; path?: string; at?: string; session?: string } = {},
+  opts: { actor?: 'you' | 'agent'; path?: string; at?: string; session?: string; convo?: string } = {},
 ): Event {
   const path = opts.path ?? paths.log
   createMapFolder(path)
@@ -51,6 +51,7 @@ export function append(
     type,
     payload,
     ...(opts.session ? { session: opts.session } : {}),
+    ...(opts.convo ? { convo: opts.convo } : {}),
   }
   appendFileSync(path, JSON.stringify(event) + '\n')
   watchTickets([...prev, event], boardBeside(path), path)
@@ -119,7 +120,7 @@ export function watchTickets(events: Event[], boardPath: string, source = ''): v
 
 /** Append many events in one pass. Used by the importer. */
 export function appendMany(
-  events: Array<{ type: EventType; payload: unknown; actor?: 'you' | 'agent'; at?: string; session?: string }>,
+  events: Array<{ type: EventType; payload: unknown; actor?: 'you' | 'agent'; at?: string; session?: string; convo?: string }>,
   path = paths.log,
 ): number {
   createMapFolder(path)
@@ -135,6 +136,7 @@ export function appendMany(
       type: e.type,
       payload: e.payload,
       ...(e.session ? { session: e.session } : {}),
+      ...(e.convo ? { convo: e.convo } : {}),
     }
   })
   appendFileSync(path, written.map((e) => JSON.stringify(e)).join('\n') + '\n')

@@ -4,8 +4,9 @@
 import { BASE, projectKey } from './project.js'
 import { initProjects, refreshProjects } from './projects.js'
 import { cardHref, cardLinks, cardOfHref, HOME, HOW, md, mdInline, WHAT } from './md.js'
-import { nextOffers } from './next-offers.js'
-import { renderInlineDiff, renderOpsMarkdown } from './diff.js'
+import { mapOffers, nextOffers } from './next-offers.js'
+import { proposerTold } from './proposer-told.js'
+import { changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks } from './diff.js'
 import {
   initBoard,
   mountBoard,
@@ -301,7 +302,49 @@ function inlineDiffHTML(oldText, newText) {
   return /<p>[\s\S]*<p>/.test(html) ? html : html.replace(/^<p>([\s\S]*)<\/p>$/, '$1')
 }
 
-function pendingHTML(n) {
+/** How a pending edit is read: the card as it is, the marks, or the text the card will have after the accept.
+ *  The reader's pick holds per card; without one, a proposal that changes at least half of
+ *  its words opens on the after text, because that many marks no longer show what moved. */
+const diffViews = new Map()
+function diffViewOf(id, n) {
+  const p = n.pending
+  const share = changeShare(p.ops ?? [], [
+    ...(p.title !== undefined ? [[titleOf(n), p.title]] : []),
+    ...(p.why !== undefined ? [[n.why ?? '', p.why]] : []),
+  ])
+  return diffViews.get(id) ?? (share >= 0.5 ? 'after' : 'changes')
+}
+
+/** The switch between the two readings. A proposed removal and a new card have no diff to switch. */
+function diffSwitchHTML(id, n) {
+  if (!n.pending || n.pending.remove) return ''
+  const view = diffViewOf(id, n)
+  const button = (v, label) =>
+    `<button type="button" data-diff-view="${v}" data-diff-id="${esc(id)}" aria-pressed="${v === view}">${label}</button>`
+  return `<div class="diff-switch" role="group" aria-label="How to show the proposed change">${button('before', 'Before')}${button('changes', 'Changes')}${button('after', 'After')}</div>`
+}
+
+/** The after reading of the body: each changed block has a bar in the margin, and a run of
+ *  removed blocks is one line that opens to show them struck through. */
+function resultBodyHTML(ops) {
+  return resultBlocks(ops)
+    .map((b) => {
+      if (b.kind === 'same') return md(b.text, knows)
+      if (b.kind === 'changed') return `<div class="chg">${md(b.text, knows)}</div>`
+      const gone = md(renderOpsMarkdown(b.olds.map((old) => ({ tag: 'removed', old }))), knows)
+      return `<details class="removed-blocks"><summary>${b.olds.length} ${b.olds.length === 1 ? 'block' : 'blocks'} removed</summary>${gone}</details>`
+    })
+    .join('')
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-diff-view]')
+  if (!b) return
+  diffViews.set(b.dataset.diffId, b.dataset.diffView)
+  render()
+})
+
+function pendingHTML(id, n) {
   // A proposed removal keeps the body as it is: the ✓ takes the whole card out — #werk-remove.
   if (n.pending.remove) {
     const what = n.pending.reparent ? 'Its child cards move up one level.' : 'Its refines subtree, options and excerpts go with it.'
@@ -311,7 +354,16 @@ function pendingHTML(n) {
     .map((r) => `<p class="why">Rejected — ${esc(r.reason)}: “${esc(r.op.old ?? '')}”</p>`)
     .join('')
   // A title- or why-only proposal has no body ops: the body is unchanged, so show it as is.
-  const diff = n.pending.ops?.length ? md(renderOpsMarkdown(n.pending.ops), knows) : n.body ? md(n.body, knows) : ''
+  const view = diffViewOf(id, n)
+  const ops = n.pending.ops ?? []
+  const diff =
+    ops.length && view !== 'before'
+      ? view === 'after'
+        ? resultBodyHTML(ops)
+        : md(renderOpsMarkdown(ops), knows)
+      : n.body
+        ? md(n.body, knows)
+        : ''
   return `${rejected}<div class="body">${diff}</div>`
 }
 
@@ -634,6 +686,7 @@ function render() {
   ].join('')
 
   const acceptLabel = n.proposed ? 'Accept this card into the map' : 'Accept this proposed change'
+  const view = n.pending && !n.pending.remove ? diffViewOf(id, n) : null
   el('hero').innerHTML = `<div class="hero d${depth} ${classOf(id)}${n.pending ? ` pending${removing}` : ''}">
     <div class="locate-btns">
       ${n.pending || n.proposed ? `<button type="button" class="locate-btn accept-btn${removing}" data-accept-change="${esc(id)}" title="${acceptLabel}" aria-label="${acceptLabel}">✓</button>` : ''}
@@ -654,13 +707,28 @@ function render() {
     </div>
     <div class="tags">${tags}</div>
     ${n.kind === 'card' && !n.proposed && !isTop(id) ? `<div class="build-ctl" data-build-ctl="${esc(id)}" hidden></div>` : ''}
-    <h1>${n.pending?.title !== undefined ? inlineDiffHTML(titleOf(n), n.pending.title) : titleHTML(titleOf(n))}</h1>
-    ${n.pending?.why !== undefined ? `<div class="why">${inlineDiffHTML(n.why ?? '', n.pending.why)}</div>` : n.why ? `<p class="why">${cardLinks(esc(n.why), knows)}</p>` : ''}
+    ${diffSwitchHTML(id, n)}
+    <h1${view === 'after' && n.pending.title !== undefined ? ' class="chg"' : ''}>${
+      n.pending?.title !== undefined && view !== 'before'
+        ? view === 'after'
+          ? titleHTML(n.pending.title)
+          : inlineDiffHTML(titleOf(n), n.pending.title)
+        : titleHTML(titleOf(n))
+    }</h1>
+    ${
+      n.pending?.why !== undefined && view !== 'before'
+        ? view === 'after'
+          ? `<p class="why chg">${cardLinks(esc(n.pending.why), knows)}</p>`
+          : `<div class="why">${inlineDiffHTML(n.why ?? '', n.pending.why)}</div>`
+        : n.why
+          ? `<p class="why">${cardLinks(esc(n.why), knows)}</p>`
+          : ''
+    }
     ${n.finding ? `<p class="why">${cardLinks(esc(n.finding), knows)}</p>` : ''}
     ${n.url ? `<p class="why"><a href="${esc(n.url)}" target="_blank" rel="noreferrer">${esc(n.url)}</a></p>` : ''}
     ${n.why_not ? `<p class="why">Not chosen: ${esc(n.why_not)}</p>` : ''}
     ${n.text ? `<div class="body">${md(n.text, knows)}</div>` : ''}
-    ${n.pending ? pendingHTML(n) : n.body ? `<div class="body">${md(n.body, knows)}</div>` : ''}
+    ${n.pending ? pendingHTML(id, n) : n.body ? `<div class="body">${md(n.body, knows)}</div>` : ''}
     ${rollupBar(rollup(id))}
     ${rollupLine(rollup(id), 'this card and everything below it,')}
   </div>`
@@ -827,8 +895,8 @@ function buildControlsHTML(id, s) {
     .join('; ')
   const why = (r) => (r ? ` disabled title="${esc(r)}"` : '')
   return `<span class="build-work" title="${esc(s.unfinished.map((u) => `${u.id} ${u.column}${dead(u)}`).join('\n'))}">Unfinished work: ${esc(work)}</span>
-    <button type="button" class="build-resume" data-resume-subtree="${esc(id)}"${why(busy ?? s.refusal)}${busy ?? s.refusal ? '' : ' title="Start the merge loop again over the same tickets"'}>Resume</button>
-    <button type="button" class="build-restart" data-restart-subtree="${esc(id)}"${why(busy ?? s.restartRefusal)}${busy ?? s.restartRefusal ? '' : ' title="End the unfinished work, then plan and run again. Asks first."'}>Restart…</button>
+    <button type="button" class="build-resume" data-resume-subtree="${esc(id)}"${why(busy ?? s.refusal)}${(busy ?? s.refusal) ? '' : ' title="Start the merge loop again over the same tickets"'}>Resume</button>
+    <button type="button" class="build-restart" data-restart-subtree="${esc(id)}"${why(busy ?? s.restartRefusal)}${(busy ?? s.restartRefusal) ? '' : ' title="End the unfinished work, then plan and run again. Asks first."'}>Restart…</button>
     ${blockLine || runLine}`
 }
 
@@ -1219,6 +1287,14 @@ function addChat(tab, m) {
     if (!!tab.offer !== offer) {
       tab.offer = offer
       settleTabs()
+    }
+    // #chat-next-map-answer: the map operations the latest agent message offers, each marked
+    // done as its ✓ or ✕ succeeds. The person's next message ends the offer.
+    tab.mapOffer = m.from === 'agent' ? mapOffers(m.text).map((o) => ({ ...o, done: false })) : []
+    // #chat-proposer-told: the person's message starts a new round of proposals for the tab.
+    if (m.from === 'you') {
+      tab.lastYouAt = m.at ?? ''
+      delete proposerHeld[tab.name]
     }
   }
   const node_ = m.id ? bubble(tab, m.id, m.from, m.turn) : null
@@ -1993,8 +2069,12 @@ function unparkTab(name) {
  *  the positions of the other chips do not move. `main` keeps its name through a clear: its
  *  old conversation is then the archived one, which is only added to the list. */
 function replaceTab(oldName, newName) {
-  if (!tabs.has(newName)) ensureTab(newName, tabs.get(oldName)?.home ?? null)
-  const tab = tabs.get(newName)
+  const prev = tabs.get(oldName)
+  // The stream can name the new conversation before this call returns, so the tab may exist
+  // without a home. The replacement takes the home and the open card of the tab it replaces,
+  // and the map stays where the person was looking.
+  const tab = ensureTab(newName, prev?.home ?? null)
+  if (prev?.at && newName !== oldName) tab.at = prev.at
   tab.title = ''
   tab.lastTouch = Date.now()
   ensureTab(oldName)
@@ -2478,6 +2558,70 @@ async function postChat(body) {
   }
 }
 
+/** #ui-accept-refusal: the server's refusal of an accept, sent to the chat tab in use as a
+ *  message from the person. Null when the chat took it, else the reason it did not. */
+async function sendRefusalToChat(id, refusal) {
+  const convo = activeName
+  const text = `I pressed ✓ on #${id} and werk refused the accept:\n\n${refusal}\n\nHelp me resolve it.`
+  paintStatusUI({ state: 'thinking' })
+  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName() })
+  if (reason !== null) paintStatusUI(tabs.get(convo)?.status ?? { state: 'idle' })
+  return reason
+}
+
+/** #chat-proposer-told: the cards each conversation has had accepted since the person's last
+ *  message to it, held until none of its proposals is still pending. */
+let proposerHeld = {}
+
+/** One message from the map to a tab, so its agent goes on with no typing. */
+function sendMapMessage(convo, tab, text) {
+  if (convo === activeName) paintStatusUI({ state: 'thinking' })
+  postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'map' }).then((reason) => {
+    if (reason === null) return
+    if (convo === activeName) paintStatusUI(tab.status ?? { state: 'idle' })
+    showToast(`Message not sent: ${reason}`)
+  })
+}
+
+/** #chat-proposer-told: a ✓ tells the conversation that proposed each accepted card, whichever
+ *  tab is open. `proposals` is the server's answer: the proposals the ✓ took and the ones still
+ *  pending. Returns the cards that each conversation's proposals cover. */
+function tellProposers(proposals) {
+  if (!proposals) return {}
+  const since = Object.fromEntries([...tabs].map(([convo, tab]) => [convo, tab.lastYouAt ?? '']))
+  const out = proposerTold({ told: proposals.told ?? [], pending: proposals.pending ?? [], held: proposerHeld, since })
+  proposerHeld = out.held
+  for (const { convo, ids } of out.send) {
+    const tab = tabs.get(convo)
+    if (!tab) continue
+    for (const o of tab.mapOffer ?? []) if (o.op === 'accept' && ids.includes(o.id)) o.done = o.told = true
+    sendMapMessage(convo, tab, `accepted ${ids.map((id) => `#${id}`).join(', ')}`)
+  }
+  return out.owned
+}
+
+/** #chat-next-map-answer: a ✓ or ✕ that succeeded marks the cards it took as done in every
+ *  tab whose latest offer names them. A tab whose whole offer is done gets one message from
+ *  the person, so its agent goes on with no typing. An action no offer names sends nothing.
+ *  A card that a conversation proposed is answered by #chat-proposer-told instead. */
+function answerMapOffers(op, ids, proposals) {
+  const owned = op === 'accept' ? tellProposers(proposals) : {}
+  for (const [convo, tab] of tabs) {
+    const offer = tab.mapOffer ?? []
+    let hit = false
+    for (const o of offer) if (o.op === op && !o.done && ids.includes(o.id) && !owned[convo]?.includes(o.id)) hit = o.done = true
+    if (!hit || offer.some((o) => !o.done)) continue
+    tab.mapOffer = []
+    const said = (verb) =>
+      offer
+        .filter((o) => o.op === verb && !o.told)
+        .map((o) => `#${o.id}`)
+        .join(', ')
+    const text = [said('accept') && `accepted ${said('accept')}`, said('remove') && `removed ${said('remove')}`].filter(Boolean).join('; ')
+    sendMapMessage(convo, tab, text)
+  }
+}
+
 const TOAST_MS = 5000
 let toastTimer = null
 /** A line at the bottom of the pane that fades after a few seconds. */
@@ -2719,6 +2863,7 @@ function runRemoval(btn, id, up, reparent) {
       if (!outcome.ok) throw new Error(outcome.error)
       go(up)
       load()
+      answerMapOffers('remove', [id, ...(outcome.removed ?? [])])
     })
     .catch((err) => {
       btn.disabled = false
@@ -2864,11 +3009,17 @@ document.addEventListener('click', (e) => {
     })
       .then((r) => r.json())
       .then((outcome) => {
-        if (!outcome.ok) throw new Error(outcome.error)
+        if (!outcome.ok) throw Object.assign(new Error(outcome.error), { refusal: outcome.refusal === true })
         load()
+        answerMapOffers('accept', [id, ...(outcome.accepted ?? [])], outcome)
       })
-      .catch((err) => {
+      .catch(async (err) => {
         acceptChange.disabled = false
+        // #ui-accept-refusal: a refusal for a missing fact goes to the chat tab in use. The
+        // warning shows only when that message is refused too, so the text is never lost.
+        if (err.refusal) {
+          if ((await sendRefusalToChat(id, err.message)) === null) return
+        }
         alert(`werk could not accept ${id}: ${err.message}`)
       })
     return

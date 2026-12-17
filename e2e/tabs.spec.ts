@@ -70,6 +70,22 @@ test('a clear parks the conversation and opens an empty one on the same card (#c
   await expect(page.locator(`#tab-rows [data-pick="${before}"]`)).toHaveCount(1)
 })
 
+test('a clear keeps the map on the card the tab was showing (#chat-tabs-clear)', async ({ page }) => {
+  await page.goto('/map/what')
+  await fork(page)
+  await page.locator('#context-pie').click()
+  await page.locator('#context-clear').click()
+  await expect(page.locator('#context-pop')).toBeHidden()
+  await expect(page).toHaveURL(/\/map\/what$/)
+
+  // The tab moved to another card before the clear: the replacement opens there, not on its home.
+  await page.goto('/map/how')
+  await page.locator('#context-pie').click()
+  await page.locator('#context-clear').click()
+  await expect(page.locator('#context-pop')).toBeHidden()
+  await expect(page).toHaveURL(/\/map\/how$/)
+})
+
 test('a double click renames a tab, and the menu shows the new title (#chat-title)', async ({ page }) => {
   await page.goto('/map/what')
   const name = await fork(page)

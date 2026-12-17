@@ -548,6 +548,18 @@ describe('cli.ts', () => {
     expect(r.graph().nodes.has('b')).toBe(true)
   })
 
+  test('12c. #chat-proposer-told: a command run from a chat agent records its conversation on the event; a command without one records none', () => {
+    const r = repo()
+    const run = (convo: string, ...args: string[]) =>
+      cli(args, { cwd: r.dir, log: r.log, env: { FAKE_CLAUDE_LOG: r.fake, WERK_SESSION: '', WERK_CONVO: convo } })
+    expect(run('tab-a', 'add', 'a', '--title', 'A').code).toBe(0)
+    expect(run('', 'add', 'b', '--title', 'B').code).toBe(0)
+    expect(r.events().map((e) => [e.payload.id, e.convo])).toEqual([
+      ['a', 'tab-a'],
+      ['b', undefined],
+    ])
+  })
+
   test('8. sample and prototype clamp n and timeout to their caps', () => {
     const r = repo()
     const brief = join(r.dir, 'brief.md')

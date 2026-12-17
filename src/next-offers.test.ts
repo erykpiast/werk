@@ -2,7 +2,7 @@
 // or none, and nothing throws, so it is pure code under the 90% gate. The lines come from
 // real agent replies (#chat-next-shapes:src0).
 import { describe, expect, test } from 'bun:test'
-import { nextOffers } from '../web/next-offers.js'
+import { mapOffers, nextOffers } from '../web/next-offers.js'
 
 describe('nextOffers (#chat-next-shapes)', () => {
   test('a quoted phrase after an asking word is one reply', () => {
@@ -70,5 +70,22 @@ describe('nextOffers (#chat-next-shapes)', () => {
     expect(nextOffers('Next: reload and open a message that ends in `Next: reply "…"`.')).toEqual([])
     expect(nextOffers('Next: say "next" for the next card, or say "next" again.')).toEqual(['next'])
     expect(nextOffers('Next: reply **"go"** and I start.')).toEqual(['go'])
+  })
+})
+
+describe('mapOffers (#chat-next-map-answer)', () => {
+  const pairs = (op: string, ...ids: string[]) => ids.map((id) => ({ op, id }))
+
+  test('an accept or remove at the start of a clause offers each card it names', () => {
+    expect(mapOffers('Next: accept #chat-next-map-answer, or tell me which option.')).toEqual(pairs('accept', 'chat-next-map-answer'))
+    expect(mapOffers('Next: accept #a, #b and #c, then remove #d.')).toEqual([...pairs('accept', 'a', 'b', 'c'), ...pairs('remove', 'd')])
+    expect(mapOffers('**Next:** accept `#x` and #y:opt0.')).toEqual(pairs('accept', 'x', 'y:opt0'))
+  })
+
+  test('an operation inside a clause, or a line with no operation, offers nothing', () => {
+    expect(mapOffers('Next: tell me whether to accept #x.')).toEqual([])
+    expect(mapOffers('Next: say "go".')).toEqual([])
+    expect(mapOffers('Next: accept #x.\n\nMore text.')).toEqual([])
+    expect(mapOffers(undefined)).toEqual([])
   })
 })

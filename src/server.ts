@@ -28,6 +28,7 @@ import {
   type Project,
 } from './projects.ts'
 import { amendRefusal, pendingChange } from './amend.ts'
+import { pendingProposals } from './proposers.ts'
 import { acceptClosure, ancestorsOf, discardClosure, planRemoval } from './stage.ts'
 import { WHAT } from './tops.ts'
 import { askTitle } from './convo-titler.ts'
@@ -311,6 +312,8 @@ const readBody = (req: IncomingMessage) =>
  *  (#werk-projects-one-process). Everything in it runs in the project's own context. */
 type Opened = {
   project: Project
+  /** The long-lived things a hot reload keeps. Each reload builds a new `handle` over them. */
+  live: ProjectLive
   /** Answers one request under the project's /api. False when no route matched. */
   handle: (req: IncomingMessage, res: ServerResponse, url: URL) => boolean | undefined
   push: (event: string, data: unknown) => void
@@ -319,6 +322,24 @@ type Opened = {
   /** Stop every conversation, every watcher and every stream, and let go of the lock. */
   close: () => void
 }
+
+/** #how-runtime-swap: what a project holds that a hot reload must not start again — its lock,
+ *  its conversations, its board and its page streams. */
+type ProjectLive = {
+  lockPath: string
+  clients: Set<ServerResponse>
+  rederiveMemo: Map<string, Rederive | null>
+  manager: ConvoManager
+  board: ReturnType<typeof boardRoutes>
+  push: (event: string, data: unknown) => void
+  diagramSync: ReturnType<typeof startSysdiagSync> | null
+}
+
+type Route = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>
+
+/** The server that outlives a hot reload: its port, its open projects, and the route that the
+ *  listener calls. A reload replaces the route and each project's handler. */
+type Kept = { port: number; route: Route; opening: Map<string, Promise<Opened>>; live: Map<string, Opened> }
 
 type OpenOptions = { port: number; allow?: string[]; fresh: boolean; onBusy: () => void; listening: Promise<void> }
 
@@ -351,19 +372,17 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   // bun --hot reloads this module's top level on every edit under src/. Without this guard
   // it would construct a second Agent and a second listener each time, orphaning whatever
   // the first one was doing. Pinned to globalThis so it survives the reload. See #werk-hmr.
-  const g = globalThis as unknown as { __werkServe?: { port: number } }
-  if (g.__werkServe && g.__werkServe.port === port) {
-    console.log(`werk: hot-reloaded, reusing the live server on port ${port}`)
-    return
-  }
-  g.__werkServe = { port }
+  // #how-runtime-swap: a reload keeps the listener and the open projects, and puts this
+  // module's route and project handlers in place of the old ones.
+  const g = globalThis as unknown as { __werkServe?: Kept }
+  const kept = g.__werkServe?.port === port ? g.__werkServe : undefined
 
   /** Every project opened since the server started, by root. A project opens on its first
    *  request and stays open, so its agents keep running out of view (#werk-projects-background). */
   let listenDone!: () => void
-  const listening = new Promise<void>((r) => (listenDone = r))
-  const opening = new Map<string, Promise<Opened>>()
-  const live = new Map<string, Opened>()
+  const listening = kept ? Promise.resolve() : new Promise<void>((r) => (listenDone = r))
+  const opening = kept?.opening ?? new Map<string, Promise<Opened>>()
+  const live = kept?.live ?? new Map<string, Opened>()
   const pushAll = (event: string, data: unknown) => {
     for (const o of live.values()) o.push(event, data)
   }
@@ -398,7 +417,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
 
   // The project werk started in opens at once, so its conversation resumes as before.
   const first = start ? projectAt(start) : undefined
-  if (first && !first.missing) {
+  if (first && !first.missing && !kept) {
     // open() has already said why it failed.
     await open(first, true).catch(() => process.exit(1))
   }
@@ -485,8 +504,24 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     res.end(readFileSync(file))
   }
 
+  if (kept) {
+    // Each open project gets this module's handler over the things it already holds.
+    for (const [root, old] of live) {
+      const swapped = await inProject(root, () =>
+        openProject(old.project, { port, allow, fresh: false, onBusy: projectsChanged, listening }, old),
+      )
+      live.set(root, swapped)
+      opening.set(root, Promise.resolve(swapped))
+    }
+    kept.route = route
+    console.log(`werk: hot-reloaded, the live server on port ${port} now runs the new handlers`)
+    return
+  }
+  const state: Kept = { port, route, opening, live }
+  g.__werkServe = state
+
   const server = createServer((req, res) => {
-    route(req, res).catch((err) => {
+    state.route(req, res).catch((err) => {
       console.error(`werk: ${req.method} ${req.url} failed:`, (err as Error).message)
       send(res, 500, { ok: false, error: (err as Error).message })
     })
@@ -539,9 +574,9 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   }
 }
 
-/** Open one project: take its lock, start its conversations, its board and its watchers.
- *  Called inside the project's context, so everything it starts belongs to the project. */
-async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
+/** The long-lived part of a project: its lock, its conversations, its board and its page
+ *  streams. A hot reload keeps it (#how-runtime-swap). Called inside the project's context. */
+async function startProject(o: OpenOptions): Promise<ProjectLive> {
   const { port, allow, fresh } = o
   await takeLock()
   const LOCK_PATH = lockPath()
@@ -557,7 +592,6 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     // #chat-title: WERK_NO_TITLES turns the small-model call off, as a test does.
     titler: process.env.WERK_NO_TITLES ? undefined : (prompt) => askTitle(projectRoot(), prompt),
   })
-  let diagramSync: ReturnType<typeof startSysdiagSync> | null = null
 
   const push = (event: string, data: unknown) => {
     const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
@@ -614,6 +648,24 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       )
     }
   })
+  return { lockPath: LOCK_PATH, clients, rederiveMemo, manager, board, push, diagramSync: null }
+}
+
+/** Open one project: start its long-lived part, then its handler and its watchers.
+ *  Called inside the project's context, so everything it starts belongs to the project.
+ *  #how-runtime-swap: a hot reload passes the open project. It keeps the project's
+ *  long-lived part and watchers, and gets this module's handler over them. */
+async function openProject(project: Project, o: OpenOptions, old?: Opened): Promise<Opened> {
+  const live = old?.live ?? (await startProject(o))
+  const { clients, rederiveMemo, manager, board, push } = live
+  const { asks } = manager
+
+  // #map-review-live: the end of a detached reviewer touches no file, so the process check
+  // runs on a timer, and the page hears only when the set of cards changes.
+  const reviewingNow = () => {
+    const record = readReviewRecord(paths.werk)
+    return record ? reviewingCards(record, foldLog('/api/mark-review').stale) : []
+  }
 
   function handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | undefined {
     if (board.handle(req, res, url)) return
@@ -672,8 +724,9 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
           // A tab you type in is on the strip, so it is no longer a #werk-mc-reap target.
           manager.unpark(convo || MAIN)
           // #chat-next-clicks: every message of the person says in the chat log whether a
-          // next-action button sent it or the person typed it.
-          if (via != null && via !== 'button') throw new Error('via is "button" or absent')
+          // next-action button sent it or the person typed it. #chat-next-map-answer: "map"
+          // when a ✓ or ✕ in the map answered the offer.
+          if (via != null && via !== 'button' && via !== 'map') throw new Error('via is "button", "map" or absent')
           manager.ensure(convo || MAIN).send(text?.trim() ?? '', card, images ?? [], turn ?? undefined, via ?? 'typed')
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
         })
@@ -947,14 +1000,30 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
           // The ✓ on a change to a decided card is an amend: every fact must hold after it —
           // #werk-contract-amend-scope.
           const refusal = node.proposed ? undefined : amendRefusal(g, id, pendingChange(node.pending), true)
-          if (refusal) throw new Error(refusal)
+          // #ui-accept-refusal: a refusal for a missing fact is flagged, so the page sends it
+          // to the chat. Every other error of this route stays a plain error for the warning.
+          if (refusal) {
+            res.writeHead(400, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, error: refusal, refusal: true }))
+            return
+          }
           const ids = node.proposed ? acceptClosure(g, id) : [id]
-          const fromSeq = readEvents(paths.log).at(-1)?.seq ?? 0
+          const events = readEvents(paths.log)
+          const fromSeq = events.at(-1)?.seq ?? 0
+          // #chat-proposer-told: the page tells each conversation that proposed an accepted
+          // card, so the answer names the proposals taken now and the ones still waiting.
+          const proposals = pendingProposals(events, g)
           appendMany(ids.map((each) => ({ type: 'change.accepted' as const, payload: { id: each }, actor: 'you' as const })))
           // #map-review-start: the accept starts the reviewer detached and does not wait for it.
           if (!node.proposed && !process.env.WERK_NO_MARK_REVIEW)
             startReviewAfterAccept({ logPath: paths.log, werkDir: paths.werk, cwd: projectRoot(), fromSeq })
-          res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, accepted: ids }))
+          res.writeHead(200, { 'content-type': MIME['.json'] }).end(
+            JSON.stringify({
+              ok: true,
+              accepted: ids,
+              told: proposals.filter((p) => ids.includes(p.id)),
+              pending: proposals.filter((p) => !ids.includes(p.id)),
+            }),
+          )
         })
         .catch((err) => {
           res.writeHead(400, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, error: err.message }))
@@ -1025,7 +1094,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     // serve() only takes effect on a restart).
     if (url.pathname === '/api/diagram-sync') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-      res.end(JSON.stringify(diagramSync?.state() ?? null))
+      res.end(JSON.stringify(live.diagramSync?.state() ?? null))
       return
     }
 
@@ -1124,6 +1193,8 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
 
     return false
   }
+  // A hot reload keeps the watchers and the close of the open project, and swaps the handler.
+  if (old) return { ...old, handle }
 
   // The log is the truth. When it changes, every open map redraws.
   let timer: NodeJS.Timeout | undefined
@@ -1135,12 +1206,6 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
   }
   mkdirSync(paths.werk, { recursive: true })
 
-  // #map-review-live: the end of a detached reviewer touches no file, so the process check
-  // runs on a timer, and the page hears only when the set of cards changes.
-  const reviewingNow = () => {
-    const record = readReviewRecord(paths.werk)
-    return record ? reviewingCards(record, foldLog('/api/mark-review').stale) : []
-  }
   let reviewingSeen = ''
   const reviewTimer = setInterval(() => {
     const now = reviewingNow().join()
@@ -1152,7 +1217,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
 
   // #vi-sysdiag-quiet: the diagram follows the decided cards from here, never from a chat
   // turn. Off for a project that has no diagram file.
-  diagramSync =
+  live.diagramSync =
     existsSync(join(paths.werk, 'diagram-grid-full-minimal.wgrid')) && !process.env.WERK_NO_DIAGRAM_SYNC
       ? startSysdiagSync({
           werkDir: paths.werk,
@@ -1188,13 +1253,14 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     }
     if (name !== 'log.jsonl') return
     notify()
-    diagramSync?.poke()
+    live.diagramSync?.poke()
   })
   mkdirSync(paths.attachments, { recursive: true })
   const stopBoard = board.start()
 
   return {
     project,
+    live,
     handle,
     push,
     running: () =>
@@ -1205,7 +1271,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
     close: () => {
       manager.stopAll()
       stopBoard()
-      diagramSync?.stop()
+      live.diagramSync?.stop()
       connectionWatch?.stop()
       logWatch.close()
       clearTimeout(timer)
@@ -1213,7 +1279,7 @@ async function openProject(project: Project, o: OpenOptions): Promise<Opened> {
       clearInterval(reviewTimer)
       for (const client of clients) client.end()
       clients.clear()
-      releaseLock(LOCK_PATH)
+      releaseLock(live.lockPath)
     },
   }
 }

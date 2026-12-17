@@ -63,3 +63,27 @@ export function nextOffers(text) {
   // A placeholder such as "…" is not a reply.
   return [...new Set(found.filter((t) => /[\p{L}\p{N}]/u.test(t)))]
 }
+
+/** A map operation at the start of a clause, then its card ids joined by commas and "and". */
+const MAP_OP = new RegExp(
+  String.raw`${LEAD}(accept|remove)\s+((?:[*_\x60]*#[A-Za-z0-9][\w.:-]*[*_\x60]*(?:\s*,\s*(?:and\s+)?|\s+and\s+)?)+)`,
+  'gi',
+)
+
+/**
+ * #chat-next-map-answer: the map operations that the last line of an agent message offers, as
+ * `{ op, id }` pairs in the order written. A ✓ or ✕ on every one of them answers the offer.
+ */
+export function mapOffers(text) {
+  const last = (text ?? '').trimEnd().split('\n').pop() ?? ''
+  const at = last.indexOf('Next:')
+  if (at < 0) return []
+  const line = last.slice(at + 5).replace(/^[*_\s]+/, '')
+  const found = []
+  for (const m of line.matchAll(MAP_OP)) {
+    const op = m[1].toLowerCase()
+    for (const [, id] of m[2].matchAll(/#([A-Za-z0-9](?:[\w.:-]*\w)?)/g))
+      if (!found.some((f) => f.op === op && f.id === id)) found.push({ op, id })
+  }
+  return found
+}
