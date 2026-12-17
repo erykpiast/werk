@@ -193,3 +193,12 @@ test('a stderr step writes to the error output, and a chat reply is counted by m
   const second = await launch({ role: 'chat', input: [user('m1 again')] })
   expect(second.out).toEqual([{ b: 2 }])
 })
+
+test('an await step holds the reply until its ask is answered, and the answer is recorded with its message', async () => {
+  writeScript({ roles: { chat: { replies: [[{ ask: { id: 'q1', tool: 'Bash' } }, { await: 'q1' }, { event: { after: 'answer' } }]] } } })
+  const denial = `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'q1', response: { behavior: 'deny', message: 'For "Q?": a' } } })}\n`
+  const result = await launch({ role: 'chat', input: [user('m1'), denial] })
+  expect(result.out.map((e) => e.type ?? Object.keys(e)[0])).toEqual(['control_request', 'user', 'after'])
+  expect(result.out[1].message.content[0]).toMatchObject({ tool_use_id: 'q1', content: 'For "Q?": a', is_error: true })
+  expect(readRecords(scriptPath).find((r) => r.kind === 'answer')).toMatchObject({ ask: 'q1', allow: false, text: 'For "Q?": a' })
+})

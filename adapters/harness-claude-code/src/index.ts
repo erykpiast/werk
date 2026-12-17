@@ -1,6 +1,14 @@
-import { type Harness, type HarnessCapabilities, type HarnessEvent, type HarnessSession, ROLE_ENV, type StartOptions } from '@werk/harness-port'
+import {
+  type AnswerOptions,
+  type Harness,
+  type HarnessCapabilities,
+  type HarnessEvent,
+  type HarnessSession,
+  ROLE_ENV,
+  type StartOptions,
+} from '@werk/harness-port'
 import type { Runner, RunnerProcess } from '@werk/runner-port'
-import { answerLine, claudeArgs, newParseContext, parseLine, splitLines, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, newParseContext, parseLine, sessionPermissions, splitLines, userMessageLine } from './parse.ts'
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = { resume: true, permissionAsks: true, partialMessages: true, cost: true }
 
@@ -25,7 +33,7 @@ export function createClaudeCodeHarness(adapterOptions: ClaudeCodeOptions = {}):
 }
 
 function createSession(proc: RunnerProcess): HarnessSession {
-  const askInputs = new Map<string, unknown>()
+  const asks = new Map<string, { input: unknown; permissions: unknown[] }>()
   // A turn is open from the moment a message goes in until its result comes out.
   let turnOpen = false
   let stopped = false
@@ -43,7 +51,8 @@ function createSession(proc: RunnerProcess): HarnessSession {
       pending = split.rest
       for (const line of split.lines) {
         for (const event of parseLine(line, context)) {
-          if (event.type === 'ask') askInputs.set(event.id, event.input)
+          if (event.type === 'ask')
+            asks.set(event.id, { input: event.input, permissions: sessionPermissions(event.rules ?? [], event.directories ?? []) })
           if (event.type === 'end') turnOpen = false
           yield event
         }
@@ -63,7 +72,11 @@ function createSession(proc: RunnerProcess): HarnessSession {
       turnOpen = true
       proc.write(userMessageLine(message))
     },
-    answer: (id, allow) => proc.write(answerLine(id, allow, askInputs.get(id))),
+    answer: (id, allow, options?: AnswerOptions) => {
+      const ask = asks.get(id)
+      asks.delete(id)
+      proc.write(answerLine(id, allow, ask?.input, { ...options, permissions: ask?.permissions }))
+    },
     async stop() {
       stopped = true
       await proc.stop()

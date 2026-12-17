@@ -1,3 +1,5 @@
+import type { AskDecision, OpenAsk } from './ask.ts'
+
 /** The one conversation of a v0 project (#v0-chat-name). */
 export const DEFAULT_CONVERSATION = 'chat'
 
@@ -23,4 +25,8 @@ export type ChatUpdate =
   /** A streamed token. It shares the id of the finished block it belongs to, and it is never kept. */
   | { type: 'chat.token'; conversation: string; id: string; text: string }
   | { type: 'chat.status'; conversation: string; state: AgentState; seconds: number; tokens: number }
+  /** A question that waits for the person (#chat-approval). */
+  | { type: 'chat.ask'; conversation: string; ask: OpenAsk }
+  /** A question closed: answered by a page, or gone with its agent. Every page removes it. */
+  | { type: 'chat.ask_closed'; conversation: string; id: string; decision: AskDecision | 'expired' }
   | { type: 'chat.turn_end'; conversation: string; ok: boolean; durationMs: number; costUsd: number | null; error?: string }

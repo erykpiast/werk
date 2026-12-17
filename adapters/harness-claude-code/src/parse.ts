@@ -1,4 +1,4 @@
-import type { HarnessEvent, StartOptions } from '@werk/harness-port'
+import type { AnswerOptions, HarnessEvent, StartOptions } from '@werk/harness-port'
 
 /** Splits received text into complete lines and the unfinished rest. */
 export function splitLines(pending: string, chunk: string): { lines: string[]; rest: string } {
@@ -113,17 +113,21 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
       }
       return events
     }
-    case 'control_request':
-      return at(data, 'request', 'subtype') === 'can_use_tool'
-        ? [
-            {
-              type: 'ask',
-              id: String(at(data, 'request_id')),
-              tool: String(at(data, 'request', 'tool_name')),
-              input: at(data, 'request', 'input') ?? {},
-            },
-          ]
-        : []
+    case 'control_request': {
+      if (at(data, 'request', 'subtype') !== 'can_use_tool') return []
+      const ask: HarnessEvent = {
+        type: 'ask',
+        id: String(at(data, 'request_id')),
+        tool: String(at(data, 'request', 'tool_name')),
+        input: at(data, 'request', 'input') ?? {},
+      }
+      const reason = at(data, 'request', 'decision_reason')
+      if (typeof reason === 'string' && reason !== '') ask.reason = reason
+      const { rules, directories } = suggestionsOf(at(data, 'request', 'permission_suggestions'))
+      if (rules.length > 0) ask.rules = rules
+      if (directories.length > 0) ask.directories = directories
+      return [ask]
+    }
     case 'result': {
       const ok = at(data, 'is_error') !== true && at(data, 'subtype') === 'success'
       const cost = at(data, 'total_cost_usd')
@@ -138,23 +142,60 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
   }
 }
 
+const strings = (value: unknown): string[] => list(value).filter((item): item is string => typeof item === 'string')
+
+/** The allow rules and the folders that a request suggests. A suggestion of another shape is left out. */
+export function suggestionsOf(suggestions: unknown): { rules: string[]; directories: string[] } {
+  const rules: string[] = []
+  const directories: string[] = []
+  for (const suggestion of list(suggestions)) {
+    if (at(suggestion, 'type') === 'addDirectories') directories.push(...strings(at(suggestion, 'directories')))
+    if (at(suggestion, 'type') !== 'addRules' || at(suggestion, 'behavior') !== 'allow') continue
+    for (const rule of list(at(suggestion, 'rules'))) {
+      const tool = at(rule, 'toolName')
+      const content = at(rule, 'ruleContent')
+      if (typeof tool !== 'string') continue
+      rules.push(typeof content === 'string' && content !== '' ? `${tool}(${content})` : tool)
+    }
+  }
+  return { rules, directories }
+}
+
+/** The updates that apply allow rules and folders to the live session: the inverse of suggestionsOf. */
+export function sessionPermissions(rules: string[], directories: string[]): unknown[] {
+  const updates: unknown[] = []
+  if (rules.length > 0) {
+    const parsed = rules.map((rule) => {
+      const match = /^([^(]+)\((.*)\)$/s.exec(rule)
+      return match ? { toolName: match[1], ruleContent: match[2] } : { toolName: rule }
+    })
+    updates.push({ type: 'addRules', rules: parsed, behavior: 'allow', destination: 'session' })
+  }
+  if (directories.length > 0) updates.push({ type: 'addDirectories', directories, destination: 'session' })
+  return updates
+}
+
 /** One user message as Claude Code reads it on its input. */
 export function userMessageLine(text: string): string {
   return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`
 }
 
 /** The answer to a permission request. An allow echoes the call's input, as Claude Code expects. */
-export function answerLine(id: string, allow: boolean, input: unknown): string {
-  const response = allow ? { behavior: 'allow', updatedInput: input ?? {} } : { behavior: 'deny', message: 'denied' }
+export function answerLine(id: string, allow: boolean, input: unknown, options: AnswerOptions & { permissions?: unknown[] } = {}): string {
+  const permissions = options.always && options.permissions && options.permissions.length > 0 ? { updatedPermissions: options.permissions } : {}
+  const response = allow
+    ? { behavior: 'allow', updatedInput: input ?? {}, ...permissions }
+    : { behavior: 'deny', message: options.message ?? 'denied' }
   return `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: id, response } })}\n`
 }
 
 /** The arguments that put Claude Code on streaming JSON input and output, with permission asks sent to werk. */
-export function claudeArgs(options: Pick<StartOptions, 'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages'>): string[] {
+export function claudeArgs(options: Pick<StartOptions, 'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages' | 'addDirs'>): string[] {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio']
   if (options.partialMessages) args.push('--include-partial-messages')
   if (options.permissionMode) args.push('--permission-mode', options.permissionMode)
   if (options.allowedTools) args.push('--allowedTools', options.allowedTools.join(','))
+  if (options.addDirs && options.addDirs.length > 0) args.push('--add-dir', ...options.addDirs)
   if (options.resume) args.push('--resume', options.resume)
   return args
 }

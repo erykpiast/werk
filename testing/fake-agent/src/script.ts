@@ -6,7 +6,9 @@ export type Step =
   /** A file written relative to the folder the fake started in. */
   | { edit: { path: string; content: string } }
   /** A permission request. It does not wait: the next steps play at once. */
-  | { ask: { id: string; tool: string; input?: unknown } }
+  | { ask: { id: string; tool: string; input?: unknown; reason?: string; suggestions?: unknown[] } }
+  /** The agent stops playing until the ask with this id has an answer. The steps after it play once it came. */
+  | { await: string }
   /** The agent dies at once, with this exit code and no result. */
   | { crash: number }
   /** Text on the agent's error output, such as the reason of an exit. */
@@ -30,7 +32,7 @@ export function parseScript(text: string): Script {
     for (const reply of entry.replies) {
       if (!Array.isArray(reply)) throw new Error(`a reply of role ${role} is not a list of steps`)
       for (const step of reply)
-        if (!isStep(step)) throw new Error(`role ${role} has a step with no event, edit, ask, crash or stderr: ${JSON.stringify(step)}`)
+        if (!isStep(step)) throw new Error(`role ${role} has a step with no event, edit, ask, await, crash or stderr: ${JSON.stringify(step)}`)
     }
     roles[role] = { replies: entry.replies as Step[][], exit: typeof entry.exit === 'number' ? entry.exit : 0 }
   }
@@ -39,7 +41,7 @@ export function parseScript(text: string): Script {
 
 function isStep(step: unknown): step is Step {
   if (!step || typeof step !== 'object') return false
-  return 'event' in step || 'edit' in step || 'ask' in step || 'crash' in step || 'stderr' in step
+  return 'event' in step || 'edit' in step || 'ask' in step || 'await' in step || 'crash' in step || 'stderr' in step
 }
 
 /** Names what a launch lacks, or returns nothing when it has both a script and a role. */
@@ -66,22 +68,31 @@ export function chatReplyFor(script: Script, role: string, message: number): Rep
   return 'error' in choice ? { error: choice.error.replace(`launch ${message}`, `message ${message}`) } : choice
 }
 
-export function askEvent(ask: { id: string; tool: string; input?: unknown }): Record<string, unknown> {
+export function askEvent(ask: { id: string; tool: string; input?: unknown; reason?: string; suggestions?: unknown[] }): Record<string, unknown> {
   return {
     type: 'control_request',
     request_id: ask.id,
-    request: { subtype: 'can_use_tool', tool_name: ask.tool, input: ask.input ?? {}, tool_use_id: ask.id },
+    request: {
+      subtype: 'can_use_tool',
+      tool_name: ask.tool,
+      input: ask.input ?? {},
+      tool_use_id: ask.id,
+      ...(ask.reason === undefined ? {} : { decision_reason: ask.reason }),
+      ...(ask.suggestions === undefined ? {} : { permission_suggestions: ask.suggestions }),
+    },
   }
 }
 
-export function toolResultEvent(id: string, denied: boolean): Record<string, unknown> {
+/** The result of an ask. A refusal carries its message as the text, as Claude Code's result of a denied call does. */
+export function toolResultEvent(id: string, denied: boolean, message = 'denied'): Record<string, unknown> {
   return {
     type: 'user',
-    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: denied ? 'denied' : 'ok', is_error: denied }] },
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: denied ? message : 'ok', is_error: denied }] },
   }
 }
 
-export type InputLine = { kind: 'message'; text: string } | { kind: 'answer'; id: string; allow: boolean } | { kind: 'other' }
+export type InputLine =
+  { kind: 'message'; text: string } | { kind: 'answer'; id: string; allow: boolean; message?: string; permissions?: unknown } | { kind: 'other' }
 
 export function parseInputLine(line: string): InputLine {
   let data: unknown
@@ -99,7 +110,16 @@ export function parseInputLine(line: string): InputLine {
     return current
   }
   if (read('type') === 'control_response') {
-    return { kind: 'answer', id: String(read('response', 'request_id') ?? ''), allow: read('response', 'response', 'behavior') === 'allow' }
+    const message = read('response', 'response', 'message')
+    return {
+      kind: 'answer',
+      id: String(read('response', 'request_id') ?? ''),
+      allow: read('response', 'response', 'behavior') === 'allow',
+      ...(typeof message === 'string' ? { message } : {}),
+      ...(read('response', 'response', 'updatedPermissions') === undefined
+        ? {}
+        : { permissions: read('response', 'response', 'updatedPermissions') }),
+    }
   }
   if (read('type') === 'user') {
     const content = read('message', 'content')
