@@ -58,7 +58,9 @@ export interface PassContext {
   /** The checks on the base commit (#build-baseline). */
   baseline: Baseline
   /** What the checks of the pass leave on its record: the checks that were red and then green, and the red tests that the base commit masked. */
-  record: { flaky: string[]; masked: { check: string; tests: string[] }[] }
+  record: { flaky: string[]; masked: { check: string; tests: string[] }[]; deferred: { item: string; gap: string }[] }
+  /** True when a pass that fails on its own code would use up the retry cap: small grader gaps do not fail such a pass (#build-grade-defer). */
+  lastCounted: boolean
   /** The ticket's held-out steps (#val-heldout-own). */
   held: HeldHandle
   /** The decisions that the builders of the run recorded: the grader holds the diff to each as if it were a decided card (#build-agent-decisions). */

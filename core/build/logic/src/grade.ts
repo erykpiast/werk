@@ -216,6 +216,20 @@ export function settleGrade(input: { pass: number; items: GradeItem[]; verdicts:
   return { grade, ledger: { pass: input.pass, lines: [...lines, ...carried], missing } }
 }
 
+/**
+ * The small gaps of a red grade (#build-grade-defer): a failed line on a decided card that the diff builds, one point under a pass, that no person must settle.
+ * It is undefined when the grade holds no failed line or any failed line is not small: an unmet criterion, the scope line, a card the ticket does not cite,
+ * a plain contradiction (a score under that one point), a gap that needs a decision, or a line with no gap to quote.
+ */
+export function smallGaps(grade: Grade, built: ReadonlySet<string>): { item: string; gap: string }[] | undefined {
+  const failed = grade.lines.filter((line) => !line.passed)
+  if (failed.length === 0) return undefined
+  const small = (line: GradeLine) =>
+    line.item.startsWith('card:') && built.has(line.item.slice(5)) && line.score === PASS_SCORE - 1 && !line.decision && line.gap !== ''
+  if (!failed.every(small)) return undefined
+  return failed.map((line) => ({ item: line.item, gap: line.gap }))
+}
+
 export type GradeFailure = { failure: string; class: 'judge' | 'person-gap'; lines: string[] }
 
 /** What a red grade tells the next pass: each failed line with its gap. It is undefined when every line passed. */

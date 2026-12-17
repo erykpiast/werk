@@ -276,6 +276,11 @@ export interface Operations {
     request: { run: string; ticket: string; checks: { name: string; tail: string }[]; actor: string }
     response: { id: string }
   }
+  /** Files the follow-up ticket of the small grader gaps that a ticket merged with at its last counted pass: it waits on the board until the ticket is done (#build-grade-defer). */
+  'run.gap-follow-up': {
+    request: { run: string; ticket: string; gaps: { item: string; gap: string }[]; checks: string[]; actor: string }
+    response: { id: string }
+  }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
   'chat.send': {
     request: { message: string; card?: string; conversation?: string; turn?: string; images?: SentImage[]; via?: 'next-button' | 'map' }

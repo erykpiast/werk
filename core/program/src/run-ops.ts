@@ -6,6 +6,7 @@ import {
   type CardStep,
   decisionCardSteps,
   followUpTicket,
+  gapFollowUpTicket,
   type ReviewDigest,
   recoveryEvents,
   reviewTag,
@@ -55,6 +56,7 @@ type RunOps =
   | 'run.end'
   | 'run.gate'
   | 'run.follow-up'
+  | 'run.gap-follow-up'
   | 'run.propose-decisions'
   | 'run.review-accepted'
   | 'run.decide'
@@ -95,6 +97,40 @@ async function appendAll(board: BoardAccess, actor: string, events: { type: stri
   await board.write(async (_before, append) => {
     for (const { type, ...fields } of events) await commit(await board.read(), append, event(type, actor, fields))
   })
+}
+
+/**
+ * Writes a follow-up ticket of a ticket into its subtree under the next free number and puts it on the board (#build-followup-file). `texts` gives the
+ * candidate files from the source ticket's fields, best first: the first that passes the ticket's own checks is filed, and none that passes means no filing.
+ */
+async function fileFollowUp(
+  access: RunAccess,
+  actor: string,
+  id: string,
+  state: BoardState,
+  texts: (fields: { cites: string[]; touches: string[] }) => string[],
+): Promise<string> {
+  const { subtree } = splitTicketId(id)
+  const source = ticketFile(access.board.root, id)
+  const fields = source ? ticketFields(source.text) : { cites: [], touches: [] as string[] }
+  const taken = [
+    ...ticketNumbers(access.board.root, subtree),
+    ...[...state.tickets.keys()].filter((k) => k.startsWith(`${subtree}/`)).map((k) => splitTicketId(k).number),
+  ]
+  const number = Math.max(0, ...taken) + 1
+  const name = `${String(number).padStart(2, '0')}-follow-up-${ticketWord(id)}.md`
+  const candidates = texts(fields)
+  const text = candidates.find((candidate) => checkOwnTicket(name, candidate).length === 0)
+  if (text === undefined) {
+    const failures = checkOwnTicket(name, candidates[candidates.length - 1] as string).map((failure) => `${failure.check}: ${failure.message}`)
+    throw refused(`the follow-up ${name} fails the ticket checks and is not filed: ${failures.join('; ')}`)
+  }
+  const folder = planPaths(access.board.root, subtree).tickets
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, name), text)
+  const placed = await placeTickets(access.board, subtree, actor, name, id)
+  if (placed.failed || placed.placed.length === 0) throw refused(`the follow-up ${name} did not go on the board: ${placed.lines.join('; ')}`)
+  return (placed.placed[0] as { id: string }).id
 }
 
 /** What a stopped or dead loop leaves: its tickets go back to ready and the run records the stop. A start of the same run resumes it. */
@@ -361,26 +397,39 @@ export const runHandlers: Handlers = {
     if (!merged) throw refused(`no ticket ${id} on the board`)
     if (!Array.isArray(request.checks) || request.checks.length === 0)
       throw new OperationError('a follow-up names at least one red check', 'bad-request')
-    const { subtree } = splitTicketId(id)
-    const source = ticketFile(access.board.root, id)
-    const fields = source ? ticketFields(source.text) : { cites: [], touches: [] as string[] }
-    const taken = [
-      ...ticketNumbers(access.board.root, subtree),
-      ...[...state.tickets.keys()].filter((k) => k.startsWith(`${subtree}/`)).map((k) => splitTicketId(k).number),
-    ]
-    const number = Math.max(0, ...taken) + 1
-    const name = `${String(number).padStart(2, '0')}-follow-up-${ticketWord(id)}.md`
-    const build = (checks: { name: string; tail: string }[]) =>
-      followUpTicket({ ticket: id, title: merged.title, cites: fields.cites, touches: fields.touches, checks })
-    // A tail that no ticket may hold, such as one the checks refuse, is left out: the follow-up still names each red check.
-    let text = build(request.checks)
-    if (checkOwnTicket(name, text).length > 0) text = build(request.checks.map((check) => ({ name: check.name, tail: '' })))
-    const folder = planPaths(access.board.root, subtree).tickets
-    mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, name), text)
-    const placed = await placeTickets(access.board, subtree, actor, name, id)
-    if (placed.failed || placed.placed.length === 0) throw refused(`the follow-up ${name} did not go on the board: ${placed.lines.join('; ')}`)
-    return { id: (placed.placed[0] as { id: string }).id }
+    return {
+      id: await fileFollowUp(access, actor, id, state, (fields) => {
+        const build = (checks: { name: string; tail: string }[]) =>
+          followUpTicket({ ticket: id, title: merged.title, cites: fields.cites, touches: fields.touches, checks })
+        // A tail that no ticket may hold, such as one the checks refuse, is left out: the follow-up still names each red check.
+        return [build(request.checks), build(request.checks.map((check) => ({ name: check.name, tail: '' })))]
+      }),
+    }
+  },
+  async 'run.gap-follow-up'(access, request) {
+    const actor = need(request?.actor, 'the actor')
+    const id = need(request.ticket, 'the ticket')
+    const state = await access.board.read()
+    const merged = state.tickets.get(id)
+    if (!merged) throw refused(`no ticket ${id} on the board`)
+    if (!Array.isArray(request.gaps) || request.gaps.length === 0) throw new OperationError('a follow-up names at least one gap', 'bad-request')
+    const checks = Array.isArray(request.checks) ? request.checks : []
+    return {
+      id: await fileFollowUp(access, actor, id, state, (fields) => {
+        const build = (keepExtension: boolean) =>
+          gapFollowUpTicket({
+            ticket: id,
+            title: merged.title,
+            number: splitTicketId(id).number,
+            touches: fields.touches,
+            checks,
+            gaps: request.gaps,
+            keepExtension,
+          })
+        // A file name that still reads as a path to the ticket checks goes without its extension. A follow-up that still fails them is not filed.
+        return [build(true), build(false)]
+      }),
+    }
   },
   async 'run.propose-decisions'(access, request) {
     need(request?.actor, 'the actor')

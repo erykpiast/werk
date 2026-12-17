@@ -48,7 +48,16 @@ export {
   parkedSection,
   proposedCardsSection,
 } from './digest.ts'
-export { type FollowUpInput, followUpTicket, scrubPaths } from './followup.ts'
+export {
+  cutPaths,
+  type FollowUpInput,
+  followUpTicket,
+  type GapFollowUpInput,
+  gapCard,
+  gapFollowUpTicket,
+  type QuotedGap,
+  scrubPaths,
+} from './followup.ts'
 export {
   DIFF_LIMIT,
   GRADER_TOOLS,
@@ -63,6 +72,7 @@ export {
   parseVerdicts,
   type Settled,
   settleGrade,
+  smallGaps,
   type Verdict,
 } from './grade.ts'
 export { cutFailure, FAILURE_LIMIT, failureText } from './failure.ts'
