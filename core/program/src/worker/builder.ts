@@ -2,7 +2,17 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FREE_PASS_CAP, type Grade, RETRY_CAP } from '@werk/board'
-import { agentProjectEnv, branchName, builderPrompt, CONFLICT_LIMIT, failureText, overseerFailure, runSteps, sessionTag, ticketWord } from '@werk/build'
+import {
+  agentProjectEnv,
+  branchName,
+  builderPrompt,
+  CONFLICT_LIMIT,
+  failureText,
+  overseerFailure,
+  runSteps,
+  sessionTag,
+  ticketWord,
+} from '@werk/build'
 import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
 import { runAgent } from './agent.ts'
@@ -198,7 +208,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
         const tipNow = tipOf(ctx.repo, ctx.main)
         const tipIn =
-          agent.ok && !agent.ended && !isAncestor(worktree, tipNow, 'HEAD') ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`) : undefined
+          agent.ok && !agent.ended && !isAncestor(worktree, tipNow, 'HEAD')
+            ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`)
+            : undefined
         // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
         if (agent.ended) red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent' }
         else if (tipIn && !tipIn.clean) {

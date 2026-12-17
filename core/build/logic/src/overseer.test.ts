@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { askPrompt, clampCaps, createWatch, denyComment, loopPrompt, overseerFailure, parseAskVerdict, parseLoopVerdict } from './overseer.ts'
+import {
+  ASK_INPUT_LIMIT,
+  askPrompt,
+  clampCaps,
+  createWatch,
+  denyComment,
+  loopPrompt,
+  overseerFailure,
+  parseAskVerdict,
+  parseLoopVerdict,
+} from './overseer.ts'
 
 const S = 1000
 const limits = { silenceMs: 60 * S, capMs: 600 * S }
@@ -145,9 +155,13 @@ test('an ask verdict is read from its line, and a missing one denies with a comm
   expect(denyComment(undefined)).toContain('no verdict means deny')
   expect(denyComment({ allow: false, comment: 'it reads secrets' })).toContain('it reads secrets')
   expect(denyComment({ allow: false, comment: '' })).toContain('does not make sense')
-  const prompt = askPrompt({ tool: 'Bash', input: { command: 'x'.repeat(400) }, ticket: 'build it' })
+  const tail = 'rm -rf /'
+  const prompt = askPrompt({ tool: 'Bash', input: { command: `${'x'.repeat(400)}${tail}` }, ticket: 'build it' })
   expect(prompt).toContain('Tool: Bash')
-  expect(prompt).toContain('…')
+  expect(prompt).toContain(tail)
+  expect(prompt).toContain('untrusted')
+  expect(askPrompt({ tool: 'Bash', input: 'y'.repeat(ASK_INPUT_LIMIT + 1), ticket: 'build it' })).toBeUndefined()
+  expect(askPrompt({ tool: 'Bash', input: 'a ``` b', ticket: 't' })).toContain('````\na ``` b\n````')
   expect(prompt).toContain('build it')
 })
 

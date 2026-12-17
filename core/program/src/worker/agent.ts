@@ -115,9 +115,12 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
   const answerAsk = async (event: { id: string; tool: string; input: unknown }) => {
     // A judge has a fixed tool list and cannot ask for more (#pipe-judge-read-only), so its ask is refused without a call.
     if (!overseer || input.permissionMode === 'dontAsk') return session.answer(event.id, false, { message: NO_ASK })
-    const verdict = parseAskVerdict(
-      await overseer.classify(askPrompt({ tool: event.tool, input: event.input, ticket: overseer.brief })).catch(() => undefined),
-    )
+    const prompt = askPrompt({ tool: event.tool, input: event.input, ticket: overseer.brief })
+    // An input over the limit is denied without a call: the classifier must see all of what the builder would run.
+    const verdict =
+      prompt === undefined
+        ? { allow: false, comment: 'the tool input is too long to judge in full' }
+        : parseAskVerdict(await overseer.classify(prompt).catch(() => undefined))
     act({ act: 'ask', id: event.id, tool: event.tool, allow: verdict?.allow === true, comment: verdict?.comment ?? denyComment(undefined) })
     if (verdict?.allow) session.answer(event.id, true)
     else session.answer(event.id, false, { message: denyComment(verdict) })
