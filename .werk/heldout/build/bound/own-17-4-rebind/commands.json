@@ -1,7 +1,0 @@
-{
-"17.1": "cd .werk-heldout && bun test ./build17.test.ts -t '17\\.1 '",
-"17.2": "cd .werk-heldout && bun test ./build17.test.ts -t '17\\.2 '",
-"17.3": "cd .werk-heldout && bun test ./build17.test.ts -t '17\\.3 '",
-"17.4": "cd .werk-heldout && bun test ./build17.test.ts -t '17\\.4 '",
-"17.5": "cd .werk-heldout && bun test ./build17.test.ts -t '17\\.5 '"
-}

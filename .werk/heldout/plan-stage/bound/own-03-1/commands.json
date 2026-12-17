@@ -1,7 +1,0 @@
-{
-  "03.1": "cd .werk-heldout && bun test ./board-archive.test.ts -t '03.1'",
-  "03.2": "cd .werk-heldout && bun test ./board-archive.test.ts -t '03.2'",
-  "03.3": "bun .werk-heldout/drawer.pw.ts",
-  "03.4": "cd .werk-heldout && bun test ./board-archive.test.ts -t '03.4'",
-  "03.5": "cd .werk-heldout && bun test ./board-archive.test.ts -t '03.5'"
-}

@@ -1,5 +1,0 @@
-{
-  "07.2": "cd .werk-heldout && bun test pipeline.test.ts -t '07.2 '",
-  "07.3": "cd .werk-heldout && bun test pipeline.test.ts -t '07.3 '",
-  "07.4": "cd .werk-heldout && bun test pipeline.test.ts -t '07.4 '"
-}

@@ -1,3 +1,0 @@
-#!/bin/sh
-# The checkout's own fake agent. It starts under the held-out path map, so it needs no installed packages.
-exec bun --tsconfig-override "$K14_TSCONFIG" "$K14_ROOT/testing/fake-agent/bin/claude" "$@"

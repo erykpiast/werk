@@ -1,7 +1,0 @@
-{
-  "21.1": "cd .werk-heldout && CI=true bun test ./build21.test.ts -t \"21.1 \" --timeout 240000",
-  "21.2": "cd .werk-heldout && CI=true bun test ./build21.test.ts -t \"21.2 \" --timeout 240000",
-  "21.3": "cd .werk-heldout && CI=true bun test ./build21.test.ts -t \"21.3 \" --timeout 240000",
-  "21.4": "cd .werk-heldout && CI=true bun test ./build21.test.ts -t \"21.4 \" --timeout 240000",
-  "21.5": "cd .werk-heldout && CI=true bun test ./build21.test.ts -t \"21.5 \" --timeout 240000"
-}

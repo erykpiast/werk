@@ -1,7 +1,0 @@
-{
-  "01.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.1 '",
-  "01.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.2 '",
-  "01.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.3 '",
-  "01.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.4 '",
-  "01.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/cards-flag.test.ts -t '01\\.5 '"
-}

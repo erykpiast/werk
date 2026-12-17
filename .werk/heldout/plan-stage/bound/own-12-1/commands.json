@@ -1,7 +1,0 @@
-{
- "12.1": "cd .werk-heldout && CI=true bun test plan-rewrite.test.ts -t \"^plan rewrite 12.1 \"",
- "12.2": "cd .werk-heldout && CI=true bun test plan-rewrite.test.ts -t \"^plan rewrite 12.2 \"",
- "12.3": "cd .werk-heldout && CI=true bun test plan-rewrite.test.ts -t \"^plan rewrite 12.3 \"",
- "12.4": "cd .werk-heldout && CI=true bun test plan-rewrite.test.ts -t \"^plan rewrite 12.4 \"",
- "12.5": "cd .werk-heldout && CI=true bun test plan-rewrite.test.ts -t \"^plan rewrite 12.5 \""
-}

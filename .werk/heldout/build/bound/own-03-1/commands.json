@@ -1,7 +1,0 @@
-{
- "03.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-check.test.ts -t '03\\.1 '",
- "03.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-check.test.ts -t '03\\.2 '",
- "03.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-check.test.ts -t '03\\.3 '",
- "03.4": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-check.test.ts -t '03\\.4 '",
- "03.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/ticket-check.test.ts -t '03\\.5 '"
-}

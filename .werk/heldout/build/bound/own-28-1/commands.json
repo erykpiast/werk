@@ -1,7 +1,0 @@
-{
-  "28.1": "cd .werk-heldout && CI=true bun test ./build28.test.ts -t '28.1 '",
-  "28.2": "cd .werk-heldout && CI=true bun test ./build28.test.ts -t '28.2 '",
-  "28.3": "cd .werk-heldout && CI=true bun test ./build28.test.ts -t '28.3 '",
-  "28.4": "cd .werk-heldout && CI=true bun test ./build28.test.ts -t '28.4 '",
-  "28.5": "cd .werk-heldout && CI=true bun test ./build28.test.ts -t '28.5 '"
-}

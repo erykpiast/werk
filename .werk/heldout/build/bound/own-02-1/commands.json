@@ -1,8 +1,0 @@
-{
- "02.1": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.1 '",
- "02.2": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.2 '",
- "02.3": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.3 '",
- "02.4": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.4 '",
- "02.5": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.5 '",
- "02.6": "cd .werk-heldout && CI=true bun test ./target.test.ts -t '02.6 '"
-}

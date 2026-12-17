@@ -1,4 +1,0 @@
-#!/bin/sh
-# A process table that cannot be read.
-echo "ps: cannot read the process table" >&2
-exit 1

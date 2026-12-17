@@ -1,7 +1,0 @@
-{
- "10.1": "cd .werk-heldout && bun test ./overseer-stretch.test.ts -t '10\\.1'",
- "10.2": "cd .werk-heldout && bun test ./overseer-stretch.test.ts -t '10\\.2'",
- "10.3": "cd .werk-heldout && bun test ./overseer-stretch.test.ts -t '10\\.3'",
- "10.4": "cd .werk-heldout && bun test ./overseer-stretch.test.ts -t '10\\.4'",
- "10.5": "cd .werk-heldout && bun test ./overseer-stretch.test.ts -t '10\\.5'"
-}

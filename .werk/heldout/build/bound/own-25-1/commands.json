@@ -1,8 +1,0 @@
-{
-  "25.1": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.1 \"",
-  "25.2": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.2 \"",
-  "25.3": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.3 \"",
-  "25.4": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.4 \"",
-  "25.5": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.5 \"",
-  "25.6": "cd .werk-heldout && bun test ./build25.test.ts -t \"25.6 \""
-}

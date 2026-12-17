@@ -1,6 +1,0 @@
-{
-  "14.1": "cd .werk-heldout && bun test ./watch.test.ts -t '14.1'",
-  "14.2": "cd .werk-heldout && bun test ./watch.test.ts -t '14.2'",
-  "14.3": "cd .werk-heldout && bun test ./watch.test.ts -t '14.3'",
-  "14.4": "cd .werk-heldout && bun test ./watch.test.ts -t '14.4'"
-}

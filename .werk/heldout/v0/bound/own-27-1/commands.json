@@ -1,7 +1,0 @@
-{
-  "27.1": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_1.sh",
-  "27.2": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_2.sh",
-  "27.3": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_3.sh",
-  "27.4": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_4.sh",
-  "27.5": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_5.sh"
-}

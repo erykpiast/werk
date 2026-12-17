@@ -1,9 +1,0 @@
-{
-  "01.1": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.1 \"",
-  "01.2": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.2 \"",
-  "01.3": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.3 \"",
-  "01.4": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.4 \"",
-  "01.5": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.5 \"",
-  "01.6": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.6 \"",
-  "01.7": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.7 \""
-}

@@ -1,7 +1,0 @@
-#!/usr/bin/env bun
-// A held-out agent for the v0/53 steps: it records the whole environment of its launch, then plays the checkout's fake agent.
-import { appendFileSync } from "node:fs";
-const script = process.env.WERK_AGENT_SCRIPT as string;
-appendFileSync(`${script}.fullenv.jsonl`, `${JSON.stringify({ role: process.env.WERK_AGENT_ROLE, env: process.env })}\n`);
-const { runFakeAgent } = await import("../../test/fake-agent");
-await runFakeAgent();

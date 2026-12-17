@@ -1,6 +1,0 @@
-{
-"06.1": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.1",
-"06.2": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.2",
-"06.3": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.3",
-"06.4": "bun test ./.werk-heldout/writer-lists.test.ts -t 06.4"
-}

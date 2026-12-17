@@ -1,7 +1,0 @@
-{
-"09.1": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.1",
-"09.2": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.2",
-"09.3": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.3",
-"09.4": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.4",
-"09.5": "bun test ./.werk-heldout/plan-prompt.test.ts -t 09.5"
-}

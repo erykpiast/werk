@@ -1,6 +1,0 @@
-{
- "08.1": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/agent-runner.test.ts -t \"^08.1 \"",
- "08.2": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/agent-runner.test.ts -t \"^08.2 \"",
- "08.3": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/agent-runner.test.ts -t \"^08.3 \"",
- "08.5": "bun test --config=.werk-heldout/bunfig.toml ./.werk-heldout/agent-runner.test.ts -t \"^08.5 \""
-}
