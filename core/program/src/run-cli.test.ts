@@ -15,6 +15,8 @@ const open = async (options: Parameters<typeof runProject>[0]) => {
   return p
 }
 const GREEN = { test: 'true' }
+/** A ticket text with the modules it touches named, since tickets with distinct touches build at once and their scripted launches would interleave. */
+const touching = (title: string, touches: string, blockedBy = '') => ticketText(title, blockedBy).replace(/touches: .*/, `touches: ${touches}`)
 
 test('a run over two tickets, the second blocked by the first, merges both onto the main line in order, and ends with a digest and an open G2', async () => {
   const p = await open({
@@ -167,7 +169,7 @@ test('a ticket does not pulse when the process of its session is gone, though it
 test('a ticket that is red at the retry cap parks as stuck, the ticket that needs it stays blocked, and the run still ends', async () => {
   const bad = reply({ 'bad.txt': 'x\n' })
   const p = await open({
-    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two', '1'), '03-three.md': ticketText('Three') },
+    tickets: { '01-one.md': touching('One', 'shared'), '02-two.md': ticketText('Two', '1'), '03-three.md': touching('Three', 'shared') },
     targets: { test: 'test -f good.txt' },
     replies: [bad, bad, bad, bad, bad, reply({ 'good.txt': 'y\n' })],
   })
@@ -187,7 +189,7 @@ test('a ticket that is red at the retry cap parks as stuck, the ticket that need
 
 test('an archive of a building ticket ends its build, merges nothing of it and keeps its branch, and the run goes on', async () => {
   const p = await open({
-    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two') },
+    tickets: { '01-one.md': touching('One', 'shared'), '02-two.md': touching('Two', 'shared') },
     targets: GREEN,
     replies: [[edit('one.txt', '1\n'), { wait: 60000 }, result()], reply({ 'two.txt': '2\n' })],
   })
@@ -232,16 +234,13 @@ test('a conflict with a main line that moved sends the ticket back to building, 
 })
 
 test('a red check at the merge does not stop the merge: the ticket merges and a follow-up ticket for the red check is filed and built', async () => {
+  // The check is red only in the merge queue's temporary tree and only until FORBID is there, so the red shows at the merge and the follow-up turns it green.
   const p = await open({
     tickets: { '01-one.md': ticketText('One', '', ['lint']) },
-    targets: { lint: 'if [ -f FORBID ] && ! grep -q good FORBID; then echo "FORBID is bad"; exit 1; fi' },
-    replies: [[edit('one.txt', '1\n'), { wait: 1500 }, result()], reply({ FORBID: 'good\n' })],
+    targets: { lint: 'case "$$(pwd)" in *werk-merge-*) [ -f FORBID ] || { echo "FORBID is missing"; exit 1; };; esac' },
+    replies: [reply({ 'one.txt': '1\n' }), reply({ FORBID: 'good\n' })],
   })
   await p.run(['run', 'app'])
-  await p.until(async () => (await p.board()).pulsing.includes('app/01'), 'the builder session to run')
-  await Bun.write(`${p.target.dir}/FORBID`, 'bad\n')
-  p.target.git('add', '-A')
-  p.target.git('commit', '-q', '-m', 'add FORBID')
   const ended = await p.until(async () => {
     const board = await p.board()
     return board.runs[0]?.endedAt ? board : undefined
@@ -255,7 +254,62 @@ test('a red check at the merge does not stop the merge: the ticket merges and a 
   expect(subjects.slice(0, 2)).toEqual(['werk: merge app/02', 'werk: merge app/01'])
   const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')
   expect(prompts[1]?.text).toContain('The check `make lint` was red')
-  expect(prompts[1]?.text).toContain('FORBID is bad')
+  expect(prompts[1]?.text).toContain('FORBID is missing')
+})
+
+test('two branches that each add a line to the same list merge with both lines and no rebuild', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two') },
+    targets: GREEN,
+    replies: [
+      [edit('list.txt', 'a\nb\none\n'), { wait: 1500 }, result()],
+      [edit('list.txt', 'a\nb\ntwo\n'), { wait: 1500 }, result()],
+    ],
+  })
+  await Bun.write(`${p.target.dir}/list.txt`, 'a\nb\n')
+  p.target.git('add', '-A')
+  p.target.git('commit', '-q', '-m', 'a list')
+  await p.run(['run', 'app'])
+  const ended = await p.until(async () => {
+    const board = await p.board()
+    return board.runs[0]?.endedAt ? board : undefined
+  }, 'the run to end')
+  expect(ended.tickets.map((t) => [t.id, t.column, t.passes])).toEqual([
+    ['app/01', 'done', 1],
+    ['app/02', 'done', 1],
+  ])
+  expect(readFileSync(`${p.target.dir}/list.txt`, 'utf8').split('\n').sort()).toEqual(['', 'a', 'b', 'one', 'two'])
+})
+
+test('three tickets with distinct touches build at once, and a fourth that shares a module waits until the other has merged', async () => {
+  const p = await open({
+    tickets: {
+      '01-one.md': touching('One', 'alpha'),
+      '02-two.md': touching('Two', 'beta'),
+      '03-three.md': touching('Three', 'gamma'),
+      '04-four.md': touching('Four', 'Alpha '),
+    },
+    targets: GREEN,
+    replies: [
+      [edit('1.txt', '1\n'), { wait: 1500 }, result()],
+      [edit('2.txt', '2\n'), { wait: 1500 }, result()],
+      [edit('3.txt', '3\n'), { wait: 1500 }, result()],
+      reply({ '4.txt': '4\n' }),
+    ],
+  })
+  await p.run(['run', 'app'])
+  const together = await p.until(async () => {
+    const board = await p.board()
+    return board.pulsing.length === 3 ? board : undefined
+  }, 'three builds at once')
+  expect(together.tickets.find((t) => t.id === 'app/04')?.column).toBe('ready')
+  const ended = await p.until(async () => {
+    const board = await p.board()
+    return board.runs[0]?.endedAt ? board : undefined
+  }, 'the run to end')
+  expect(ended.tickets.map((t) => t.column)).toEqual(['done', 'done', 'done', 'done'])
+  const subjects = p.target.git('log', '--first-parent', '--format=%s', 'main').split('\n')
+  expect(subjects[0]).toBe('werk: merge app/04')
 })
 
 test('a run refuses with no target, with no placed ticket, and for a subtree that is not in the map', async () => {

@@ -45,6 +45,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
       abortMerge(tree)
       const failure = failureText('the merge with the main line', `conflict in ${merged.files.join(', ')}\n${merged.output}`)
       ctx.returned.set(id, failure)
+      ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
       await move('building', 'merge-loop', `a conflict with the main line in ${merged.files.join(', ')}`)
       await finish('red', 'conflict')
       return 'building'
@@ -76,6 +77,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
       return 'building'
     }
 
+    ctx.conflicts.delete(id)
     await move('done', 'merge-loop', red.length > 0 ? `merged with red checks: ${red.map((r) => `make ${r.target}`).join(', ')}` : 'merged')
     await finish('green')
     // The tickets that waited only on this one are ready now.

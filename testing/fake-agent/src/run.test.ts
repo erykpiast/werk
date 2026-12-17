@@ -135,6 +135,7 @@ test('an edit through a link that points outside fails, also when the link targe
   for (const path of ['dirlink/x.txt', 'filelink']) {
     writeScript({ roles: { builder: { replies: [[{ edit: { path, content: 'x' } }]] } } })
     rmSync(`${scriptPath}.launches.jsonl`, { force: true })
+    rmSync(`${scriptPath}.claims`, { recursive: true, force: true })
     expect((await launch({ role: 'builder', input: [user('go')] })).code).toBe(4)
   }
   expect(existsSync(join(outside, 'x.txt'))).toBe(false)

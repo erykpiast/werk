@@ -151,6 +151,20 @@ export async function runFake(io: FakeIo): Promise<number> {
   }
 }
 
+/** The number of this launch among the launches of its role. A folder made for each number gives it to one launch only, so agents that start together never share a reply. */
+function claimLaunch(scriptPath: string, role: string): number {
+  const claims = `${scriptPath}.claims`
+  mkdirSync(claims, { recursive: true })
+  for (let number = 1; ; number++) {
+    try {
+      mkdirSync(`${claims}/${role}-${number}`)
+      return number
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
 async function play(io: FakeIo, scriptPath: string, role: string): Promise<number> {
   let script: ReturnType<typeof parseScript>
   try {
@@ -162,7 +176,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
   const record = (entry: Omit<LaunchRecord, 'at'>) =>
     appendFileSync(recordPathFor(scriptPath), `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`)
 
-  const launch = readRecords(scriptPath).filter((r) => r.kind === 'launch' && r.role === role).length + 1
+  const launch = claimLaunch(scriptPath, role)
   record({
     kind: 'launch',
     role,

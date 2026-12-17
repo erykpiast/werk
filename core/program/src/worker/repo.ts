@@ -1,4 +1,6 @@
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { mergeAddOnly } from '@werk/build'
 
 export interface GitResult {
   code: number
@@ -70,7 +72,30 @@ export function commitAll(cwd: string, message: string): boolean {
 
 export type MergeResult = { clean: true } | { clean: false; files: string[]; output: string }
 
-/** Merges a ref into the folder's branch with a merge commit. A conflict leaves the merge open and names the files. */
+/** The content of one side of a conflicted file, as it is, or undefined when that side has none. Stage 1 is the common base, 2 the branch, 3 the merged ref. */
+function stageOf(cwd: string, stage: number, file: string): string | undefined {
+  const result = Bun.spawnSync(['git', 'show', `:${stage}:${file}`], { cwd, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+  if (result.exitCode !== 0) return undefined
+  const buffer = result.stdout
+  return buffer.includes(0) ? undefined : buffer.toString()
+}
+
+/** Merges each conflicted file in which both sides only added lines to the base, by keeping both sides' lines (#build-conflict-add-only). Returns the files that stay conflicted. */
+function resolveAddOnly(cwd: string, files: string[]): string[] {
+  return files.filter((file) => {
+    const [base, ours, theirs] = [1, 2, 3].map((stage) => stageOf(cwd, stage, file))
+    if (base === undefined || ours === undefined || theirs === undefined) return true
+    const merged = mergeAddOnly(base, ours, theirs)
+    if (merged === undefined) return true
+    writeFileSync(join(cwd, file), merged)
+    return gitIn(cwd, ['add', '--', file]).code !== 0
+  })
+}
+
+/**
+ * Merges a ref into the folder's branch with a merge commit. A file where both sides only added lines is merged by keeping both. Any other conflict leaves the
+ * merge open and names its files.
+ */
 export function mergeIn(cwd: string, ref: string, message: string): MergeResult {
   const result = gitIn(cwd, ['merge', '--no-ff', '-m', message, ref])
   if (result.code === 0) return { clean: true }
@@ -78,7 +103,12 @@ export function mergeIn(cwd: string, ref: string, message: string): MergeResult 
     .out.split('\n')
     .filter((name) => name !== '')
   if (files.length === 0) throw new Error(`git merge ${ref} failed: ${result.err || result.out}`)
-  return { clean: false, files, output: [result.out, result.err].filter(Boolean).join('\n') }
+  const left = resolveAddOnly(cwd, files)
+  if (left.length === 0) {
+    gitMust(cwd, ['commit', '--no-verify', '-m', message])
+    return { clean: true }
+  }
+  return { clean: false, files: left, output: [result.out, result.err].filter(Boolean).join('\n') }
 }
 
 export const abortMerge = (cwd: string): void => void gitIn(cwd, ['merge', '--abort'])
