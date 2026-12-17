@@ -11,6 +11,7 @@ export {
   emptyThread,
   reduceThread,
   runningTurn,
+  turnOpen,
   type Thread,
   type ThreadAction,
   type ThreadTurn,
@@ -21,7 +22,19 @@ export {
 } from './chat-thread.ts'
 export { nextReplies } from './chat-next.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
-export { answerAsk, type ChatRead, ChatCallError, interruptChat, pageToken, readAsks, readChat, sendChat } from './chat-wire.ts'
+export {
+  answerAsk,
+  type ChatRead,
+  ChatCallError,
+  clearChat,
+  interruptChat,
+  pageToken,
+  readAsks,
+  readChat,
+  sendChat,
+  setChatEffort,
+  setChatModel,
+} from './chat-wire.ts'
 export { type Aside, type AsideAction, emptyAside, firstLine, isBusy, reduceAside } from './chat-aside.ts'
 export {
   answersOf,

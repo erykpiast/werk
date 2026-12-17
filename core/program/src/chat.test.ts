@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatUpdate } from '@werk/chat'
@@ -762,4 +762,186 @@ test('a message sent by a next button says so in the chat log', async () => {
   await watching.finished
   const tooling = readLog().filter((l) => l.speaker === 'person' && l.kind === 'tooling')
   expect(tooling.some((l) => l.text?.includes('next button'))).toBe(true)
+})
+
+const OPUS = 'claude-opus-5-5'
+const SONNET = 'claude-sonnet-5-5[1m]'
+const argAfter = (args: string[] | undefined, flag: string) => args?.[(args?.indexOf(flag) ?? -2) + 1]
+type ReadResult = Awaited<ReturnType<typeof readChatOf>>
+const readChatOf = (core: Core) => call(core.url, 'chat.read', {})
+const sendAndWait = async (core: Core, message: string, turn: string) => {
+  const watching = watch(core, (u) => u.type === 'chat.turn_end' && u.turn === turn)
+  await watching.ready
+  await send(core, message, { turn })
+  return watching.finished
+}
+
+test('a new conversation reads as Sonnet with the Opus advisor at high with an empty pie, and the agent starts on it', async () => {
+  play([init('s1'), text('a1', 'hi'), result()])
+  const core = await open()
+  const read: ReadResult = await readChatOf(core)
+  expect(read.settings).toEqual({ model: SONNET, advisor: OPUS, effort: 'high', fill: 0, window: 1_000_000, clearFrom: 0 })
+  await sendAndWait(core, 'hello', 'ta')
+  const [launch] = launches()
+  expect(argAfter(launch?.args, '--model')).toBe(SONNET)
+  expect(argAfter(launch?.args, '--effort')).toBe('high')
+  expect(argAfter(launch?.args, '--settings')).toBe(JSON.stringify({ advisorModel: OPUS }))
+})
+
+test('a switch to Opus restarts the agent on the same session with the Opus id and medium effort, and every page learns of it', async () => {
+  play([init('s1'), text('a1', 'hi'), result()])
+  const core = await open()
+  await sendAndWait(core, 'hello', 'ta')
+  const watching = watch(core, (u) => u.type === 'chat.settings')
+  await watching.ready
+  const switched = await call(core.url, 'chat.model', { model: OPUS, advisor: null })
+  expect(switched.settings).toMatchObject({ model: OPUS, advisor: null, effort: 'medium', window: 200_000 })
+  await until(() => launches().length === 2, 'the second launch')
+  const second = launches()[1]
+  expect(argAfter(second?.args, '--model')).toBe(OPUS)
+  expect(argAfter(second?.args, '--effort')).toBe('medium')
+  expect(second?.args).not.toContain('--settings')
+  expect(argAfter(second?.args, '--resume')).toBe('s1')
+  // The stop was on purpose: the conversation is not dead, and no message was sent to the new agent.
+  expect((await readChatOf(core)).dead).toBeNull()
+  expect(messages()).toHaveLength(1)
+  expect((await watching.finished).at(-1)).toMatchObject({ type: 'chat.settings', settings: { model: OPUS } })
+})
+
+test('an effort change restarts the agent on the same session at the new effort, and a switch back resets it to the start value', async () => {
+  play([init('s1'), text('a1', 'hi'), result()])
+  const core = await open()
+  await sendAndWait(core, 'hello', 'ta')
+  await call(core.url, 'chat.effort', { effort: 'max' })
+  await until(() => launches().length === 2, 'the second launch')
+  expect(argAfter(launches()[1]?.args, '--effort')).toBe('max')
+  expect(argAfter(launches()[1]?.args, '--resume')).toBe('s1')
+  await call(core.url, 'chat.model', { model: OPUS, advisor: null })
+  expect((await readChatOf(core)).settings.effort).toBe('medium')
+})
+
+test('the server refuses any other pair of model and advisor, and any other effort', async () => {
+  const core = await open()
+  for (const body of [
+    { model: 'sonnet', advisor: 'opus' },
+    { model: SONNET, advisor: null },
+    { model: OPUS, advisor: OPUS },
+    { model: 'claude-haiku-5-5', advisor: null },
+  ])
+    await expect(call(core.url, 'chat.model', body)).rejects.toMatchObject({ code: 'bad-request' })
+  await expect(call(core.url, 'chat.effort', { effort: 'extra high' })).rejects.toMatchObject({ code: 'bad-request' })
+  expect((await readChatOf(core)).settings.model).toBe(SONNET)
+})
+
+test('a switch, an effort change and a clear are refused while a turn is open, and nothing changes', async () => {
+  play([init('s1'), text('a1', 'part one'), wait(600), text('a2', 'part two'), result()])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'first', { turn: 'ta' })
+  await until(() => watching.updates.some((u) => u.type === 'chat.block'), 'the first part')
+  await expect(call(core.url, 'chat.model', { model: OPUS, advisor: null })).rejects.toMatchObject({ code: 'busy' })
+  await expect(call(core.url, 'chat.effort', { effort: 'low' })).rejects.toMatchObject({ code: 'busy' })
+  await expect(call(core.url, 'chat.clear', {})).rejects.toMatchObject({ code: 'busy' })
+  expect((await readChatOf(core)).settings).toMatchObject({ model: SONNET, effort: 'high', clearFrom: 0 })
+  await watching.finished
+  expect(launches()).toHaveLength(1)
+  expect((await readChatOf(core)).messages.length).toBeGreaterThan(0)
+})
+
+const usageOf = (counts: Record<string, number>): Step => ({
+  event: { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'hi' }], usage: counts } },
+})
+const finished = (modelUsage: unknown): Step => ({
+  event: { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.1, duration_ms: 10, modelUsage },
+})
+
+test('the fill is the latest call usage over the window that the result reports for the conversation own model, and it is published', async () => {
+  play([
+    init('s1'),
+    usageOf({ input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 1000 }),
+    usageOf({ input_tokens: 20, output_tokens: 30, cache_read_input_tokens: 200, cache_creation_input_tokens: 2000 }),
+    finished({ [SONNET]: { contextWindow: 900_000 }, [OPUS]: { contextWindow: 200_000 } }),
+  ])
+  const core = await open()
+  const updates = await sendAndWait(core, 'hello', 'ta')
+  expect(updates.filter((u) => u.type === 'chat.settings').map((u) => (u as { settings: { fill: number } }).settings.fill)).toEqual([
+    1115, 2250, 2250,
+  ])
+  expect((await readChatOf(core)).settings).toMatchObject({ fill: 2250, window: 900_000 })
+})
+
+test('the settings survive a server restart and come back with the read before any message', async () => {
+  play([init('s1'), usageOf({ input_tokens: 4000 }), finished({ [OPUS]: { contextWindow: 200_000 } })])
+  const first = await open()
+  await sendAndWait(first, 'hello', 'ta')
+  await call(first.url, 'chat.model', { model: OPUS, advisor: null })
+  await call(first.url, 'chat.effort', { effort: 'low' })
+  await first.stop()
+
+  const second = await open()
+  const read = await readChatOf(second)
+  expect(read.settings).toEqual({ model: OPUS, advisor: null, effort: 'low', fill: 4000, window: 200_000, clearFrom: 0 })
+})
+
+test('a broken settings file means the default model and an empty pie', async () => {
+  mkdirSync(mapPaths(dir).chat, { recursive: true })
+  writeFileSync(join(mapPaths(dir).chat, 'chat.settings.json'), '{ not json')
+  const core = await open()
+  expect((await readChatOf(core)).settings).toEqual({ model: SONNET, advisor: OPUS, effort: 'high', fill: 0, window: 1_000_000, clearFrom: 0 })
+})
+
+test('a clear drops the stored session, keeps every line of the chat log, and every read returns only the lines after it', async () => {
+  play(
+    [init('s1'), usageOf({ input_tokens: 4000 }), finished({ [SONNET]: { contextWindow: 1_000_000 } })],
+    [init('s2'), text('b1', 'fresh start'), result()],
+  )
+  const core = await open()
+  await sendAndWait(core, 'hello', 'ta')
+  const before = readLog().length
+  expect(before).toBeGreaterThan(1)
+  const watching = watch(core, (u) => u.type === 'chat.cleared')
+  await watching.ready
+  const cleared = await call(core.url, 'chat.clear', {})
+  expect(cleared.settings).toMatchObject({ model: SONNET, fill: 0, clearFrom: before })
+  expect((await watching.finished).map((u) => u.type)).toContain('chat.cleared')
+  expect(existsSync(join(mapPaths(dir).chat, 'chat.session'))).toBe(false)
+  expect(readLog()).toHaveLength(before)
+  expect((await readChatOf(core)).messages).toEqual([])
+
+  // The next message starts an empty context, and the shown chat holds only what follows the clear.
+  await sendAndWait(core, 'again', 'tb')
+  expect(launches().at(-1)?.args).not.toContain('--resume')
+  const shown = (await readChatOf(core)).messages
+  expect(shown.map((m) => m.text)).toContain('again')
+  expect(shown.map((m) => m.text)).not.toContain('hello')
+  expect(readLog().map((m) => m.text)).toContain('hello')
+
+  // A reload, a restart and a second page all read the same.
+  await core.stop()
+  const reopened = await open()
+  expect((await readChatOf(reopened)).messages).toEqual(shown)
+  expect((await readChatOf(reopened)).settings.clearFrom).toBe(before)
+})
+
+test('a clear with no live agent saves the position and starts no agent', async () => {
+  play([init('s1'), text('a1', 'hi'), result()])
+  const core = await open()
+  await sendAndWait(core, 'hello', 'ta')
+  await core.stop()
+  const reopened = await open()
+  const lines = readLog().length
+  await call(reopened.url, 'chat.clear', {})
+  expect((await readChatOf(reopened)).settings.clearFrom).toBe(lines)
+  expect(launches()).toHaveLength(1)
+})
+
+test('a quote still finds words that came before a clear', async () => {
+  play([init('s1'), text('a1', 'the old words'), result()])
+  const core = await open()
+  await sendAndWait(core, 'hello', 'ta')
+  await call(core.url, 'chat.clear', {})
+  expect((await readChatOf(core)).messages).toEqual([])
+  const found = await call(core.url, 'chat.recall', { reference: 'chat' })
+  expect(found.messages.map((m) => m.text)).toContain('the old words')
 })

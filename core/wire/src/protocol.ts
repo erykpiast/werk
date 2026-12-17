@@ -1,5 +1,5 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
+import type { AskDecision, ChatLine, ChatSettings, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 import type {
   AddRequest,
   Card,
@@ -214,11 +214,27 @@ export interface Operations {
     request: { message: string; card?: string; conversation?: string; turn?: string; via?: 'next-button' }
     response: { conversation: string; turn: string }
   }
-  /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
+  /** A conversation as it is now: its messages in order from the last clear, the turns that have not ended, the death of its agent, and its settings, so a page can draw the thread, the selectors and the pie. */
   'chat.read': {
     request: { conversation?: string }
-    response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null; background: number }
+    response: {
+      conversation: string
+      messages: ChatLine[]
+      turns: OpenTurn[]
+      dead: { error: string } | null
+      background: number
+      settings: ChatSettings
+    }
   }
+  /** Switches the model of a conversation: the pair of model and advisor must be one of the two choices. The agent restarts on the same session, and the effort goes back to the new model's start. Refused while a turn is open. */
+  'chat.model': {
+    request: { conversation?: string; model: string; advisor: string | null }
+    response: { conversation: string; settings: ChatSettings }
+  }
+  /** Changes the effort of a conversation. The agent restarts on the same session. Refused while a turn is open. */
+  'chat.effort': { request: { conversation?: string; effort: string }; response: { conversation: string; settings: ChatSettings } }
+  /** Clears the context of a conversation: the stored session goes, and the chat log keeps every line but is read only from the position that the clear saves. Refused while a turn is open. */
+  'chat.clear': { request: { conversation?: string }; response: { conversation: string; settings: ChatSettings } }
   /** Every conversation with its session, turn count and last activity. */
   'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
   /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */

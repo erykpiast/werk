@@ -204,3 +204,51 @@ test('a list of background tasks is one event that carries the whole list', () =
   ])
   expect(parseLine('{"type":"system","subtype":"background_tasks"}')).toEqual([{ type: 'background', tasks: [] }])
 })
+
+test('an assistant message gives the context in use: the sum of its four token counts', () => {
+  const usage = { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 300, cache_creation_input_tokens: 4000 }
+  const line = (extra: Record<string, unknown> = {}, counts: Record<string, number> = usage) =>
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }], usage: counts }, ...extra })
+  expect(parseLine(line())).toEqual([
+    { type: 'text', text: 'hi' },
+    { type: 'context', tokens: 4330 },
+  ])
+  // A count that is missing adds nothing, and a message with no counts says nothing.
+  expect(parseLine(line({}, { input_tokens: 5 }))).toEqual([
+    { type: 'text', text: 'hi' },
+    { type: 'context', tokens: 5 },
+  ])
+  expect(parseLine(line({}, {}))).toEqual([{ type: 'text', text: 'hi' }])
+  // A call that a subagent made is not the conversation's own.
+  expect(parseLine(line({ parent_tool_use_id: 'toolu_1' }))).toEqual([{ type: 'text', text: 'hi' }])
+})
+
+test('a result gives the context window of each model it lists', () => {
+  const result = (modelUsage: unknown) => parseLine(JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 0.1, modelUsage }))
+  expect(result({ 'claude-sonnet-5-5[1m]': { contextWindow: 1000000 }, 'claude-opus-5-5': { contextWindow: 200000, costUSD: 1 } })).toEqual([
+    { type: 'end', ok: true, costUsd: 0.1, windows: { 'claude-sonnet-5-5[1m]': 1000000, 'claude-opus-5-5': 200000 } },
+  ])
+  expect(result({ m: { contextWindow: 'big' } })).toEqual([{ type: 'end', ok: true, costUsd: 0.1 }])
+  expect(result(undefined)).toEqual([{ type: 'end', ok: true, costUsd: 0.1 }])
+  expect(
+    parseLine(
+      JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'x', modelUsage: { m: { contextWindow: 5 } } }),
+    ),
+  ).toEqual([{ type: 'end', ok: false, costUsd: null, windows: { m: 5 }, error: 'x' }])
+})
+
+test('the arguments carry the model, the effort and the advisor, before the resume', () => {
+  const args = claudeArgs({ model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'xhigh', resume: 's1' })
+  expect(args.slice(-8)).toEqual([
+    '--model',
+    'claude-sonnet-5-5[1m]',
+    '--effort',
+    'xhigh',
+    '--settings',
+    '{"advisorModel":"claude-opus-5-5"}',
+    '--resume',
+    's1',
+  ])
+  const plain = claudeArgs({})
+  for (const flag of ['--model', '--effort', '--settings']) expect(plain).not.toContain(flag)
+})

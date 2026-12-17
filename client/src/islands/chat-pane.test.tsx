@@ -442,3 +442,111 @@ test('a click on an offered reply sends it as a button message with the open car
   expect(area(host).value).toBe('half a thought')
   expect(host.querySelector('[data-next-reply]')).toBeNull()
 })
+
+const SONNET = 'claude-sonnet-5-5[1m]'
+const OPUS = 'claude-opus-5-5'
+const settingsOf = (extra: Record<string, unknown> = {}) => ({
+  model: SONNET,
+  advisor: OPUS,
+  effort: 'high',
+  fill: 0,
+  window: 1_000_000,
+  clearFrom: 0,
+  ...extra,
+})
+const control = (host: HTMLElement, name: string) => host.querySelector(`[aria-label="${name}"]`) as HTMLButtonElement
+const option = (host: HTMLElement, text: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((b) => b.textContent === text) as HTMLButtonElement
+
+test('the selectors and the pie show the saved settings of the read before any message', async () => {
+  answers['chat.read'] = () => ({
+    messages: [],
+    turns: [],
+    settings: settingsOf({ model: OPUS, advisor: null, effort: 'low', fill: 150_000, window: 200_000 }),
+  })
+  const host = await mount()
+  expect(control(host, 'Model').textContent).toContain('Opus')
+  expect(control(host, 'Effort').textContent).toContain('low')
+  expect(control(host, 'Context 75% full').dataset.band).toBe('red')
+  expect(control(host, 'Model').disabled).toBe(false)
+})
+
+test('picking Opus asks the server for the Opus pair and shows what it answers', async () => {
+  answers['chat.read'] = () => ({ messages: [], turns: [], settings: settingsOf() })
+  answers['chat.model'] = () => ({ settings: settingsOf({ model: OPUS, advisor: null, effort: 'medium', window: 200_000 }) })
+  const host = await mount()
+  await act(async () => control(host, 'Model').click())
+  await act(async () => option(host, 'Opus').click())
+  expect(calls.find((c) => c.name === 'chat.model')?.body).toEqual({ model: OPUS, advisor: null })
+  expect(calls.find((c) => c.name === 'chat.model')?.token).toBe('tok123')
+  expect(control(host, 'Model').textContent).toContain('Opus')
+  expect(control(host, 'Effort').textContent).toContain('medium')
+})
+
+test('picking an effort asks the server for it', async () => {
+  answers['chat.read'] = () => ({ messages: [], turns: [], settings: settingsOf() })
+  answers['chat.effort'] = () => ({ settings: settingsOf({ effort: 'xhigh' }) })
+  const host = await mount()
+  await act(async () => control(host, 'Effort').click())
+  await act(async () => option(host, 'extra high').click())
+  expect(calls.find((c) => c.name === 'chat.effort')?.body).toEqual({ effort: 'xhigh' })
+  expect(control(host, 'Effort').textContent).toContain('extra high')
+})
+
+test('a refused switch leaves the selector as it was and a toast gives the reason', async () => {
+  answers['chat.read'] = () => ({ messages: [], turns: [], settings: settingsOf() })
+  const host = await mount()
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url) === '/api/chat.model') return Response.json({ ok: false, error: 'a model switch is refused while a turn is open', code: 'busy' })
+    return realFetchFor(String(url))
+  }) as typeof fetch
+  await act(async () => control(host, 'Model').click())
+  await act(async () => option(host, 'Opus').click())
+  expect(control(host, 'Model').textContent).toContain('Sonnet')
+  expect(host.textContent).toContain('refused while a turn is open')
+})
+
+const realFetchFor = (url: string) => {
+  const name = String(url).replace('/api/', '')
+  return Promise.resolve(Response.json({ ok: true, result: answers[name]?.() }))
+}
+
+test('the selectors and the clear are disabled while a turn is open, and free again when it ends', async () => {
+  answers['chat.read'] = () => ({ messages: [], turns: [], settings: settingsOf() })
+  const host = await mount()
+  await live({ type: 'chat.turn_start', turn: 'ta' })
+  expect(control(host, 'Model').disabled).toBe(true)
+  expect(control(host, 'Effort').disabled).toBe(true)
+  await act(async () => control(host, 'Context 0% full').click())
+  expect((host.querySelector('[data-slot="context-popover"] button') as HTMLButtonElement).disabled).toBe(true)
+  await live({ type: 'chat.turn_end', turn: 'ta', ok: true, durationMs: 1, costUsd: 0 })
+  expect(control(host, 'Model').disabled).toBe(false)
+})
+
+test('a settings update on the live channel moves the pie and the selectors of every open page', async () => {
+  answers['chat.read'] = () => ({ messages: [], turns: [], settings: settingsOf() })
+  const host = await mount()
+  await live({ type: 'chat.settings', settings: settingsOf({ model: OPUS, advisor: null, effort: 'max', fill: 80_000, window: 200_000 }) })
+  expect(control(host, 'Model').textContent).toContain('Opus')
+  expect(control(host, 'Effort').textContent).toContain('max')
+  expect(control(host, 'Context 40% full').dataset.band).toBe('yellow')
+})
+
+test('Clear context asks the server and a clear update empties the chat of the page', async () => {
+  answers['chat.read'] = () => ({
+    messages: [line({ speaker: 'person', text: 'hello', turn: 'ta' }), line({ text: 'old answer', turn: 'ta' })],
+    turns: [],
+    settings: settingsOf({ fill: 500_000 }),
+  })
+  answers['chat.clear'] = () => ({ settings: settingsOf({ fill: 0, clearFrom: 2 }) })
+  const host = await mount()
+  expect(host.textContent).toContain('old answer')
+  await act(async () => control(host, 'Context 50% full').click())
+  const clear = [...host.querySelectorAll<HTMLButtonElement>('[data-slot="context-popover"] button')].find((b) => b.textContent === 'Clear context')
+  await act(async () => clear?.click())
+  expect(calls.some((c) => c.name === 'chat.clear')).toBe(true)
+  await live({ type: 'chat.cleared' })
+  expect(host.textContent).not.toContain('old answer')
+  expect(host.querySelector('[data-state="empty"]')).not.toBeNull()
+  expect(control(host, 'Context 0% full')).not.toBeNull()
+})

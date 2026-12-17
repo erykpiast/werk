@@ -9,6 +9,7 @@ import {
   type Thread,
   type ThreadAction,
   type ThreadTurn,
+  turnOpen,
   turnSeconds,
   waitsForReply,
 } from './chat-thread.ts'
@@ -184,4 +185,27 @@ test('the newest finished turn offers the replies of its last message, and a lat
   expect(offeredReplies(later, turnAt(later, 0))).toEqual([])
   const toolsOnly = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 't', 'tool_call', 'Read {}'), end('a')])
   expect(offeredReplies(toolsOnly, turnAt(toolsOnly, 0))).toEqual([])
+})
+
+test('a clear empties the thread of every page, and a turn that waits or runs keeps the thread open for the switch guard', () => {
+  const up = (update: Record<string, unknown>): ThreadAction => ({
+    type: 'update',
+    update: { conversation: 'chat', ...update } as ChatUpdate,
+    now: 1000,
+  })
+  let thread: Thread = emptyThread()
+  thread = reduceThread(thread, {
+    type: 'loaded',
+    messages: [{ speaker: 'person', at: 'x', session: 's', kind: 'spoken', text: 'hi', turn: 'ta' }],
+    open: [],
+    now: 1,
+  })
+  expect(thread.turns).toHaveLength(1)
+  expect(turnOpen(thread)).toBe(false)
+  const cleared = reduceThread(thread, up({ type: 'chat.cleared' }))
+  expect(cleared).toEqual({ loaded: true, turns: [] })
+  const sent = reduceThread(cleared, { type: 'sent', turn: 'tb', text: 'again' })
+  expect(turnOpen(sent)).toBe(true)
+  expect(turnOpen(reduceThread(sent, up({ type: 'chat.turn_end', turn: 'tb', ok: true, durationMs: 1, costUsd: 0 })))).toBe(false)
+  expect(turnOpen(reduceThread(sent, { type: 'refused', turn: 'tb' }))).toBe(false)
 })

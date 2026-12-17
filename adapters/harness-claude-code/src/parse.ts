@@ -68,6 +68,27 @@ function streamEvents(event: unknown, ctx: ParseContext): HarnessEvent[] {
   }
 }
 
+/** The tokens in use after one model call of the conversation: its input, output, cache-read and cache-creation tokens. A call of a subagent is not the conversation's own, and a message with no counts gives none. */
+function contextTokens(data: unknown): number | undefined {
+  if (typeof at(data, 'parent_tool_use_id') === 'string') return undefined
+  const usage = at(data, 'message', 'usage')
+  if (usage === null || typeof usage !== 'object') return undefined
+  const counts = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map((key) => at(usage, key))
+  if (!counts.some((count) => typeof count === 'number')) return undefined
+  return counts.reduce<number>((sum, count) => sum + (typeof count === 'number' ? count : 0), 0)
+}
+
+/** The context window of each model that the result of a turn lists. */
+function windowsOf(usage: unknown): Record<string, number> | undefined {
+  if (usage === null || typeof usage !== 'object') return undefined
+  const windows: Record<string, number> = {}
+  for (const [model, entry] of Object.entries(usage)) {
+    const window = at(entry, 'contextWindow')
+    if (typeof window === 'number' && window > 0) windows[model] = window
+  }
+  return Object.keys(windows).length > 0 ? windows : undefined
+}
+
 /** Turns one line of Claude Code's streaming JSON output into werk events. A line it does not know gives none. */
 export function parseLine(line: string, ctx: ParseContext = newParseContext()): HarnessEvent[] {
   let data: unknown
@@ -98,6 +119,8 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
         } else if (at(block, 'type') === 'tool_use')
           events.push({ type: 'tool_call', id: String(at(block, 'id')), name: String(at(block, 'name')), input: at(block, 'input') ?? {} })
       }
+      const context = contextTokens(data)
+      if (context !== undefined) events.push({ type: 'context', tokens: context })
       return events
     }
     case 'user': {
@@ -135,8 +158,19 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
       const costUsd = typeof cost === 'number' ? cost : null
       const duration = at(data, 'duration_ms')
       const timing = typeof duration === 'number' ? { durationMs: duration } : {}
-      if (ok) return [{ type: 'end', ok, costUsd, ...timing }]
-      return [{ type: 'end', ok, costUsd, ...timing, error: String(at(data, 'result') ?? at(data, 'subtype') ?? 'the agent reported an error') }]
+      const windows = windowsOf(at(data, 'modelUsage'))
+      const reported = windows ? { windows } : {}
+      if (ok) return [{ type: 'end', ok, costUsd, ...timing, ...reported }]
+      return [
+        {
+          type: 'end',
+          ok,
+          costUsd,
+          ...timing,
+          ...reported,
+          error: String(at(data, 'result') ?? at(data, 'subtype') ?? 'the agent reported an error'),
+        },
+      ]
     }
     default:
       return []
@@ -197,7 +231,10 @@ export function answerLine(id: string, allow: boolean, input: unknown, options: 
 
 /** The arguments that put Claude Code on streaming JSON input and output, with permission asks sent to werk. */
 export function claudeArgs(
-  options: Pick<StartOptions, 'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages' | 'addDirs' | 'appendSystemPrompt' | 'agents'>,
+  options: Pick<
+    StartOptions,
+    'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages' | 'addDirs' | 'appendSystemPrompt' | 'agents' | 'model' | 'advisor' | 'effort'
+  >,
 ): string[] {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio']
   if (options.partialMessages) args.push('--include-partial-messages')
@@ -206,6 +243,10 @@ export function claudeArgs(
   if (options.addDirs && options.addDirs.length > 0) args.push('--add-dir', ...options.addDirs)
   if (options.appendSystemPrompt) args.push('--append-system-prompt', options.appendSystemPrompt)
   if (options.agents && Object.keys(options.agents).length > 0) args.push('--agents', JSON.stringify(options.agents))
+  if (options.model) args.push('--model', options.model)
+  if (options.effort) args.push('--effort', options.effort)
+  // The advisor is Claude Code's own setting, so it travels as an inline settings value.
+  if (options.advisor) args.push('--settings', JSON.stringify({ advisorModel: options.advisor }))
   if (options.resume) args.push('--resume', options.resume)
   return args
 }

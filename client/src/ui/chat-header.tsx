@@ -1,7 +1,10 @@
 import { runningTurn, type Thread, turnSeconds } from '@werk/headless'
+import { type ChatSettings, EFFORT_LABELS, EFFORTS, MODEL_CHOICES } from '@werk/wire'
 import { useState } from 'react'
 import { Button } from '../components/ui/button.tsx'
+import { Select } from '../components/ui/select.tsx'
 import { endLine } from './chat-log.tsx'
+import { ContextPie } from './context-pie.tsx'
 
 /** The tokens of a turn, as the header row shows them: 840, then 2.1k. */
 export function tokenText(tokens: number): string {
@@ -26,10 +29,29 @@ export interface ChatHeaderProps {
   dead?: boolean
   /** The count of background tasks that run. Above zero, the conversation reads as running with no turn open (#chat-background-agents). */
   background?: number
+  /** The model, effort and context fill. Without them the two slots stay empty (#chat-model, #chat-effort, #chat-context-pie). */
+  settings?: ChatSettings
+  /** A turn is open: the selectors and the clear are disabled for that span (#chat-model). */
+  locked?: boolean
+  onModel?: (model: string, advisor: string | null) => void
+  onEffort?: (effort: string) => void
+  onClear?: () => void
 }
 
 /** The chat header row: the turn state, then the slots of the context and the model. The pulse is the stop control while a turn runs (#chat-pane-layout, #chat-stop-hover). */
-export function ChatHeader({ thread, now, onStop, waiting = false, dead = false, background = 0 }: ChatHeaderProps) {
+export function ChatHeader({
+  thread,
+  now,
+  onStop,
+  waiting = false,
+  dead = false,
+  background = 0,
+  settings,
+  locked = false,
+  onModel,
+  onEffort,
+  onClear,
+}: ChatHeaderProps) {
   const [over, setOver] = useState(false)
   const [focused, setFocused] = useState(false)
   const running = runningTurn(thread)
@@ -95,8 +117,32 @@ export function ChatHeader({ thread, now, onStop, waiting = false, dead = false,
           </span>
         )}
       </div>
-      <div data-slot="context" className="shrink-0" />
-      <div data-slot="model" className="shrink-0" />
+      <div data-slot="context" className="shrink-0">
+        {settings && <ContextPie fill={settings.fill} window={settings.window} disabled={locked} onClear={() => onClear?.()} />}
+      </div>
+      <div data-slot="model" className="flex shrink-0 items-center">
+        {settings && (
+          <>
+            <Select
+              label="Model"
+              disabled={locked}
+              value={MODEL_CHOICES.find((choice) => choice.model === settings.model && choice.advisor === settings.advisor)?.key ?? ''}
+              options={MODEL_CHOICES.map((choice) => ({ value: choice.key, label: choice.label, short: choice.short }))}
+              onChange={(key) => {
+                const choice = MODEL_CHOICES.find((other) => other.key === key)
+                if (choice) onModel?.(choice.model, choice.advisor)
+              }}
+            />
+            <Select
+              label="Effort"
+              disabled={locked}
+              value={settings.effort}
+              options={EFFORTS.map((effort) => ({ value: effort, label: EFFORT_LABELS[effort] }))}
+              onChange={(effort) => onEffort?.(effort)}
+            />
+          </>
+        )}
+      </div>
     </div>
   )
 }

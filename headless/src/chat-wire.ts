@@ -1,6 +1,7 @@
 import {
   type AskDecision,
   type ChatLine,
+  type ChatSettings,
   type Envelope,
   type OpenAsk,
   type OpenTurn,
@@ -43,6 +44,8 @@ export interface ChatRead {
   /** The whole error of a dead agent. A server that does not say leaves it out. */
   dead?: { error: string } | null
   background?: number
+  /** The model, effort and context fill of the conversation. A server that does not say leaves it out. */
+  settings?: ChatSettings
 }
 
 /** The conversation as the server holds it now (#v0-onechat). */
@@ -61,3 +64,12 @@ export const readAsks = (): Promise<OpenAsk[]> => call<{ asks?: OpenAsk[] }>('ch
 /** Answers one open question. The server refuses a question that is closed already. */
 export const answerAsk = (id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<unknown> =>
   call('chat.answer', { id, decision, ...(answers === undefined ? {} : { answers }) })
+
+/** Switches the model: Sonnet with the Opus advisor, or Opus alone. The server refuses it while a turn is open (#chat-model). */
+export const setChatModel = (model: string, advisor: string | null): Promise<{ settings: ChatSettings }> => call('chat.model', { model, advisor })
+
+/** Changes the effort. The server refuses it while a turn is open (#chat-effort). */
+export const setChatEffort = (effort: string): Promise<{ settings: ChatSettings }> => call('chat.effort', { effort })
+
+/** Clears the context. The server refuses it while a turn is open (#chat-context-pie). */
+export const clearChat = (): Promise<{ settings: ChatSettings }> => call('chat.clear', {})

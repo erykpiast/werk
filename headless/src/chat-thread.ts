@@ -212,12 +212,18 @@ export function reduceThread(thread: Thread, action: ThreadAction): Thread {
               ...(update.error === undefined ? {} : { error: update.error }),
             },
           }))
+        // A clear empties the shown chat on every page (#chat-context-pie). A clear is refused while a turn is open, so no turn is lost with it.
+        case 'chat.cleared':
+          return { loaded: thread.loaded, turns: [] }
         default:
           return thread
       }
     }
   }
 }
+
+/** Whether a turn is open: a message is sent, and its reply has not ended. A switch, an effort change and a clear wait for it (#chat-model). */
+export const turnOpen = (thread: Thread): boolean => thread.turns.some((turn) => turn.end === null)
 
 /** The turn that the agent works on now: started and not over. */
 export const runningTurn = (thread: Thread): ThreadTurn | undefined => thread.turns.find((turn) => turn.started && turn.end === null)
