@@ -17,6 +17,12 @@ test('complete lines come out and the unfinished tail waits for the next chunk',
   expect(splitLines('', '\n\nx\n')).toEqual({ lines: ['x'], rest: '' })
 })
 
+test('an init line that names slash commands gives them without the slash', () => {
+  const line = (commands: unknown) => JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', slash_commands: commands })
+  expect(parseLine(line(['compact', '/review', '', 4]))).toEqual([{ type: 'session', sessionId: 's1', commands: ['compact', 'review'] }])
+  expect(parseLine(line([]))).toEqual([{ type: 'session', sessionId: 's1', commands: [] }])
+})
+
 test('a session init line gives the session id', () => {
   expect(parseLine('{"type":"system","subtype":"init","session_id":"s1"}')).toEqual([{ type: 'session', sessionId: 's1' }])
   expect(parseLine('{"type":"system","subtype":"other"}')).toEqual([])

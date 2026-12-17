@@ -1,4 +1,4 @@
-import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo, turnNameProblem } from '@werk/chat'
+import { DEFAULT_CONVERSATION, findQuote, imageLines, nameProblem, quoteProblem, resolveConvo, turnNameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   headerIndex,
@@ -40,6 +40,7 @@ import {
   waitsOn,
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
+import type { Attachments } from './attachments.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
 import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { type RunAccess, runHandlers } from './run-ops.ts'
@@ -55,6 +56,7 @@ export interface OpContext {
   pipeline: PipelineAccess
   run: RunAccess
   chat: ChatService
+  attachments: Attachments
 }
 
 /** The conversation a request names, refused before any file is read when its name could point outside the chat folder. */
@@ -221,8 +223,13 @@ export const handlers: Handlers = {
       const problem = turnNameProblem(request.turn)
       if (problem) throw new OperationError(problem, 'bad-request')
     }
+    const images = request.images ?? []
+    if (!Array.isArray(images) || images.some((image) => typeof image?.token !== 'string' || typeof image.name !== 'string'))
+      throw new OperationError('the images must each carry a token and a stored name', 'bad-request')
+    // A name that the server never stored is refused before any turn starts (#chat-images).
+    const lines = imageLines(images.map((image) => ({ token: image.token, path: ctx.attachments.pathOf(image.name) })))
     try {
-      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn, request.via) }
+      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn, lines, request.via) }
     } catch (error) {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
@@ -232,6 +239,11 @@ export const handlers: Handlers = {
   async 'chat.interrupt'(ctx, request) {
     const conversation = conversationOf(request)
     return { conversation, stopped: ctx.chat.interrupt(conversation) }
+  },
+
+  async 'chat.commands'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, commands: ctx.chat.commands(conversation) }
   },
 
   async 'chat.convos'(ctx) {

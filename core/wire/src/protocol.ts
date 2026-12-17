@@ -1,5 +1,5 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { AskDecision, ChatLine, ChatSettings, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
+import type { AskDecision, ChatLine, ChatSettings, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer, SentImage } from '@werk/chat'
 import type {
   AddRequest,
   Card,
@@ -211,9 +211,11 @@ export interface Operations {
   }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
   'chat.send': {
-    request: { message: string; card?: string; conversation?: string; turn?: string; via?: 'next-button' }
+    request: { message: string; card?: string; conversation?: string; turn?: string; images?: SentImage[]; via?: 'next-button' }
     response: { conversation: string; turn: string }
   }
+  /** The slash commands that the most recent agent of a conversation named when it started, without the slash. A read, so it needs no token (#chat-command-source). */
+  'chat.commands': { request: { conversation?: string }; response: { conversation: string; commands: string[] } }
   /** A conversation as it is now: its messages in order from the last clear, the turns that have not ended, the death of its agent, and its settings, so a page can draw the thread, the selectors and the pie. */
   'chat.read': {
     request: { conversation?: string }
@@ -269,6 +271,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'run.brief',
   'pipeline.read',
   'chat.read',
+  'chat.commands',
   'chat.convos',
   'chat.recall',
   'chat.asks',
@@ -291,6 +294,9 @@ export function tokenFromPage(html: string): string | undefined {
 }
 
 export const EVENTS_PATH = '/api/events'
+
+/** Where a page uploads an image as raw bytes (a write, so it carries the token), and where it reads a stored one by its plain name (#chat-images). */
+export const ATTACHMENTS_PATH = '/api/attachments'
 
 export const operationPath = (name: string) => `/api/${name}`
 

@@ -1,12 +1,13 @@
 import {
+  ATTACHMENTS_PATH,
   type AskDecision,
   type ChatLine,
   type ChatSettings,
   type Envelope,
   type OpenAsk,
   type OpenTurn,
-  type QuestionAnswer,
   operationPath,
+  type QuestionAnswer,
   TOKEN_HEADER,
   TOKEN_META,
 } from '@werk/wire'
@@ -52,8 +53,49 @@ export interface ChatRead {
 export const readChat = (): Promise<ChatRead> => call<ChatRead>('chat.read', {})
 
 /** Sends the message with the card open in the address and a turn name. It answers once the agent has the message (#chat-open-card, #chat-turns). */
-export const sendChat = (message: string, card: string | undefined, turn: string, via?: 'next-button'): Promise<{ turn: string }> =>
-  call('chat.send', { message, turn, ...(card === undefined ? {} : { card }), ...(via === undefined ? {} : { via }) })
+export const sendChat = (
+  message: string,
+  card: string | undefined,
+  turn: string,
+  images: { token: string; name: string }[] = [],
+  via?: 'next-button',
+): Promise<{ turn: string }> =>
+  call('chat.send', {
+    message,
+    turn,
+    ...(card === undefined ? {} : { card }),
+    ...(images.length === 0 ? {} : { images }),
+    ...(via === undefined ? {} : { via }),
+  })
+
+/** The commands that the agent named when it started, read each time a slash word opens the menu. A read carries no token (#chat-command-source). */
+export const readChatCommands = async (): Promise<string[]> => {
+  const response = await fetch(operationPath('chat.commands'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  const envelope = (await response.json()) as Envelope<{ commands: string[] }>
+  if (!envelope.ok) throw new ChatCallError(envelope.error)
+  return envelope.result.commands
+}
+
+/** The address of a stored image, by the name that the upload answered with. */
+export const imageAddress = (name: string): string => `${ATTACHMENTS_PATH}/${encodeURIComponent(name)}`
+
+/** Uploads an image at once, as its own bytes. It answers the stored name, or fails with the server's reason (#chat-images). */
+export async function uploadImage(file: Blob): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { [TOKEN_HEADER]: pageToken() }, body: file })
+  } catch {
+    throw new ChatCallError('server not reachable')
+  }
+  let envelope: Envelope<{ name: string }>
+  try {
+    envelope = (await response.json()) as Envelope<{ name: string }>
+  } catch {
+    throw new ChatCallError(`the server answered ${response.status}`)
+  }
+  if (!envelope.ok) throw new ChatCallError(envelope.error)
+  return envelope.result.name
+}
 
 /** Stops the turn that runs. */
 export const interruptChat = (): Promise<{ stopped: boolean }> => call('chat.interrupt', {})

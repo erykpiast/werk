@@ -45,3 +45,20 @@ export { type RecoveryEvent, recoveryEvents } from './recover.ts'
 export { type Action, BUILD_CAP, nextAction, sharesModule, startable, unblocked } from './schedule.ts'
 export { createStepRegistry, type PassOutcome, runSteps, type Step, type StepRegistry, type StepResult } from './steps.ts'
 export { storyLines } from './stories.ts'
+export {
+  blocks,
+  changesScreen,
+  changesScreenFile,
+  type Finding,
+  findingText,
+  parseFindings,
+  REVIEW_AREAS,
+  REVIEW_LIMIT,
+  REVIEWER_TOOLS,
+  reviewerPrompt,
+  type ReviewerPromptInput,
+  reviewFailure,
+  screenshotsOf,
+  visualPrompt,
+  type VisualPromptInput,
+} from './review.ts'

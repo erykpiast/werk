@@ -32,6 +32,8 @@ let root: Root | undefined
 const realFetch = globalThis.fetch
 const realSource = (globalThis as { EventSource?: unknown }).EventSource
 let scrollHeight = 0
+/** What the server answers to an upload: a stored name, or a reason. A test may hold the answer back. */
+let upload: (size: number) => Promise<Response>
 
 beforeEach(() => {
   calls = []
@@ -44,7 +46,13 @@ beforeEach(() => {
   document.head.innerHTML = '<meta name="werk-token" content="tok123">'
   ;(globalThis as { EventSource?: unknown }).EventSource = FakeSource
   Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { get: () => scrollHeight, configurable: true })
+  upload = async () => Response.json({ ok: true, result: { name: 'k1-0123456789ab.png' } })
   globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url) === '/api/attachments') {
+      const size = (init.body as Blob).size
+      calls.push({ name: 'upload', body: { size }, token: new Headers(init.headers).get('x-werk-token') })
+      return upload(size)
+    }
     const name = String(url).replace('/api/', '')
     calls.push({ name, body: JSON.parse(String(init.body)), token: new Headers(init.headers).get('x-werk-token') })
     const answer = answers[name]
@@ -267,6 +275,88 @@ test('the log opens at the newest message, and follows new messages only while t
   scrollHeight = 1800
   await live({ type: 'chat.block', turn: 'ta', id: 'n2', kind: 'spoken', text: 'newer' })
   expect(log.scrollTop).toBe(1800)
+})
+
+const pastePng = (host: HTMLElement, name = 'shot.png', type = 'image/png', size = 3) => {
+  const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+  event.clipboardData = { files: [new File([new Uint8Array(size)], name, { type })] }
+  return act(async () => void area(host).dispatchEvent(event))
+}
+const chips = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-chip]')]
+const sentCalls = () => calls.filter((c) => c.name === 'chat.send')
+
+test('a pasted image puts its token in the text, shows a chip, uploads at once with the token, and the send carries the stored name', async () => {
+  const host = await mount()
+  await type(host, 'look ')
+  area(host).setSelectionRange(5, 5)
+  await pastePng(host)
+  expect(area(host).value).toBe('look [Image #1]')
+  expect(calls.filter((c) => c.name === 'upload')).toEqual([{ name: 'upload', body: { size: 3 }, token: 'tok123' }])
+  expect(chips(host).map((c) => c.dataset.chip)).toEqual(['stored'])
+  await enter(host)
+  expect(sentCalls()[0]?.body).toMatchObject({ message: 'look [Image #1]', images: [{ token: '[Image #1]', name: 'k1-0123456789ab.png' }] })
+  expect(chips(host)).toEqual([])
+  expect(host.querySelector('[data-image="[Image #1]"] img')?.getAttribute('src')).toBe('/api/attachments/k1-0123456789ab.png')
+})
+
+test('the send waits for a running upload', async () => {
+  let release: (response: Response) => void = () => {}
+  const host = await mount()
+  upload = () => new Promise<Response>((resolve) => (release = resolve))
+  await type(host, 'see')
+  await pastePng(host)
+  expect(chips(host).map((c) => c.dataset.chip)).toEqual(['uploading'])
+  await enter(host)
+  expect(sentCalls()).toEqual([])
+  await act(async () => release(Response.json({ ok: true, result: { name: 'k2-0123456789ab.png' } })))
+  await act(async () => void (await Bun.sleep(5)))
+  expect(sentCalls()[0]?.body).toMatchObject({ images: [{ token: '[Image #1]', name: 'k2-0123456789ab.png' }] })
+})
+
+test('an image the server refuses shows its reason on its chip and is not sent, and its token leaves the text', async () => {
+  const host = await mount()
+  upload = async () => Response.json({ ok: false, error: 'the file is not a PNG, JPEG, GIF or WebP image', code: 'bad-request' }, { status: 400 })
+  await type(host, 'x')
+  await pastePng(host, 'notes.png')
+  expect(chips(host).map((c) => c.dataset.chip)).toEqual(['refused'])
+  expect(chips(host)[0]?.textContent).toContain('not a PNG, JPEG, GIF or WebP image')
+  await enter(host)
+  expect(sentCalls()[0]?.body.images).toBeUndefined()
+  expect(sentCalls()[0]?.body.message).toBe('x')
+})
+
+test('an image over the limit is refused on its chip before any upload', async () => {
+  const host = await mount()
+  await pastePng(host, 'big.png', 'image/png', 20 * 1024 * 1024 + 1)
+  expect(chips(host)[0]?.textContent).toContain('larger than 20 MB')
+  expect(calls.some((c) => c.name === 'upload')).toBe(false)
+})
+
+test('removing a chip removes its token and renumbers the rest', async () => {
+  const host = await mount()
+  await pastePng(host)
+  await pastePng(host)
+  expect(area(host).value).toBe('[Image #1][Image #2]')
+  await act(async () => void host.querySelector<HTMLElement>('[aria-label="Remove image 1"]')?.click())
+  expect(area(host).value).toBe('[Image #1]')
+  expect(chips(host)).toHaveLength(1)
+})
+
+test('a stored message shows each image under its number', async () => {
+  answers['chat.read'] = () => ({
+    messages: [
+      line({
+        speaker: 'person',
+        kind: 'tooling',
+        text: '[Image #1] is the image at /p/.werk/attachments/k3-0123456789ab.png\nOpen each image',
+        turn: 't1',
+      }),
+      line({ speaker: 'person', text: 'look [Image #1]', turn: 't1' }),
+    ],
+    turns: [],
+  })
+  const host = await mount()
+  expect(host.querySelector('[data-image="[Image #1]"] img')?.getAttribute('src')).toBe('/api/attachments/k3-0123456789ab.png')
 })
 
 const bash = (id: string, extra: Record<string, unknown> = {}) => ({

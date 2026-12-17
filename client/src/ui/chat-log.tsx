@@ -2,6 +2,7 @@ import {
   type Block,
   callInProgress,
   callSeconds,
+  imageAddress,
   offeredReplies,
   runLine,
   type Thread,
@@ -96,6 +97,16 @@ function Turn({
       {turn.message !== null && (
         <div data-role="message" className="ml-6 rounded-md bg-muted px-2.5 py-1.5 break-words">
           <Markdown text={turn.message} ids={ids} />
+          {turn.images.length > 0 && (
+            <div data-slot="message-images" className="mt-1.5 flex flex-wrap gap-2">
+              {turn.images.map((image) => (
+                <figure key={image.token} data-image={image.token} className="m-0 min-w-0">
+                  <img src={imageAddress(image.name)} alt={image.token} className="max-h-32 max-w-full rounded border" />
+                  <figcaption className="font-mono text-xs text-muted-foreground">{image.token}</figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {waitsForReply(thread, turn) && (

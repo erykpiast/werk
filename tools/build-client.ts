@@ -1,6 +1,6 @@
 // The client build task. The checks of one worktree can run side by side, and each of their make targets builds the client first.
 // Vite refuses a second build in one project, and two builds would empty the same output folder, so the builds take turns.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = join(import.meta.dir, '..')
@@ -15,6 +15,23 @@ const alive = (pid: number) => {
   }
 }
 
+const holderPid = () => {
+  try {
+    return Number(readFileSync(join(lock, 'pid'), 'utf8').trim()) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+// A lock folder that is gone reads as old, so the caller takes it over at once.
+const lockAge = () => {
+  try {
+    return statSync(lock).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
 const acquire = async () => {
   for (;;) {
     try {
@@ -22,8 +39,10 @@ const acquire = async () => {
       writeFileSync(join(lock, 'pid'), String(process.pid))
       return
     } catch {
-      const holder = Number(readFileSync(join(lock, 'pid'), 'utf8').trim() || 0)
-      if (!alive(holder)) rmSync(lock, { recursive: true, force: true })
+      // The holder makes the folder first and writes its pid a moment later, so a missing pid file is a holder that is starting.
+      const holder = holderPid()
+      const starting = holder === undefined && Date.now() - lockAge() < 5000
+      if (!starting && !(holder !== undefined && alive(holder))) rmSync(lock, { recursive: true, force: true })
       else await Bun.sleep(200)
     }
   }

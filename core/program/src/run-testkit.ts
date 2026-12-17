@@ -68,6 +68,12 @@ export const PASS_ALL = [verdict('criterion-1', 5), verdict('card:app', 5), verd
 /** A grader that passes every item on each of its first launches. */
 const passing = (): Step[][] => Array.from({ length: 30 }, () => grade(...PASS_ALL))
 
+/** A reviewer or visual judge that finds nothing, on each of its first launches. */
+const quiet = (): Step[][] => Array.from({ length: 30 }, () => [say('Nothing to report.'), result(0.1)])
+/** One finding line of a reviewer or visual judge. */
+export const finding = (severity: string, extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({ area: 'design', severity, file: 'a.txt', line: 1, impact: 'it breaks later work', fix: 'change it', ...extra })
+
 /** One builder reply for one launch: the files it writes, then the end of its turn. */
 export const reply = (files: Record<string, string>, usd = 0.25): Step[] => [
   ...Object.entries(files).map(([path, content]) => edit(path, content)),
@@ -106,6 +112,10 @@ export async function runProject(options: {
   replies: Step[][]
   /** The grader's replies, one for each launch. Omitted means a grader that passes every item. */
   graders?: Step[][]
+  /** The reviewer's replies, one for each launch. Omitted means a reviewer that finds nothing. */
+  reviewers?: Step[][]
+  /** The visual judge's replies, one for each launch. Omitted means a judge that finds nothing. */
+  judges?: Step[][]
   env?: Record<string, string>
 }) {
   const cleanups: (() => void | Promise<void>)[] = []
@@ -115,7 +125,17 @@ export async function runProject(options: {
   cleanups.push(() => rmSync(scratch, { recursive: true, force: true }))
   const scriptPath = join(scratch, 'script.json')
   const play = (replies: Step[][], graders: Step[][] = options.graders ?? passing()) =>
-    writeFileSync(scriptPath, JSON.stringify({ roles: { builder: { replies }, grader: { replies: graders } } } satisfies Script))
+    writeFileSync(
+      scriptPath,
+      JSON.stringify({
+        roles: {
+          builder: { replies },
+          grader: { replies: graders },
+          reviewer: { replies: options.reviewers ?? quiet() },
+          'visual-judge': { replies: options.judges ?? quiet() },
+        },
+      } satisfies Script),
+    )
   play(options.replies)
 
   // The ranges of the trees come from the range this test run owns, and their records sit in the test's own folder (#build-tree-ports).
