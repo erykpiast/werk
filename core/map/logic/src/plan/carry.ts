@@ -40,8 +40,11 @@ export function planAccept(state: MapState, request: { id: string }): Plan {
       : [id]
   const ids = new Set<string>()
   for (const cardId of chain) {
-    ids.add(cardId)
+    // A card decided as a ghost is accepted after its attachments, so its accept sees its options as real.
+    const first = state.cards.get(cardId)?.status === 'decided'
+    if (!first) ids.add(cardId)
     if (node?.kind === 'card') for (const extra of attachments(state, cardId)) ids.add(extra.id)
+    if (first) ids.add(cardId)
   }
   return {
     events: [...ids].map((each) => ({ type: 'map:accepted', id: each })),

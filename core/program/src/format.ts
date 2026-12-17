@@ -1,12 +1,13 @@
 import type { BoardView, Column } from '@werk/board'
-import type { Card, Note, RemovedEntry, SetAside } from '@werk/map'
+import type { Card, KillCriterion, Note, RemovedEntry, SetAside } from '@werk/map'
 import type { ShownLink } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
-export function formatCard(card: Card, links: ShownLink[] = []): string {
+export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = []): string {
   const lines = [`#${card.id} — ${card.title}`]
   if (card.kind !== 'card') lines.push(`kind: ${card.kind}`)
   lines.push(`status: ${card.status}${card.ghost ? ' (proposed)' : ''}`)
+  if (waitsOn.length > 0) lines.push(`waits on: ${waitsOn.map((id) => `#${id}`).join(', ')}`)
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
   if (card.pending) lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
@@ -21,6 +22,10 @@ export function formatCard(card: Card, links: ShownLink[] = []): string {
   }
   if (card.why) lines.push('', card.why)
   if (card.body) lines.push('', card.body)
+  if (card.kills.length > 0) {
+    lines.push('', 'kill criteria:')
+    for (const [index, kill] of card.kills.entries()) lines.push(`  ${index + 1}. ${formatKill(kill)}`)
+  }
   if (links.length > 0) {
     lines.push('', 'links:')
     for (const link of links) {
@@ -30,6 +35,19 @@ export function formatCard(card: Card, links: ShownLink[] = []): string {
     }
   }
   return `${lines.join('\n')}\n`
+}
+
+/** One kill criterion on one line, with its state when one is recorded. */
+function formatKill(kill: KillCriterion): string {
+  const parts: string[] = [kill.form]
+  if (kill.form === 'metric')
+    parts.push(`${kill.metric} from ${kill.source}, threshold ${kill.threshold}, window ${kill.window}, minimum sample ${kill.minSample}`)
+  if (kill.reason) parts.push(kill.reason)
+  if (kill.text) parts.push(kill.text)
+  if (kill.reviewDate) parts.push(`review ${kill.reviewDate}`)
+  if (kill.fallback) parts.push(`fallback #${kill.fallback}`)
+  if (kill.state) parts.push(`[${kill.state}${kill.detail ? `: ${kill.detail}` : ''}]`)
+  return parts.join(' — ')
 }
 
 /** One warning per log line that the fold set aside, printed before the result of a reading verb. */

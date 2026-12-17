@@ -4,6 +4,8 @@ import type {
   AddRequest,
   Card,
   EditRequest,
+  KillRequest,
+  KillStateRequest,
   LinkRequest,
   Link,
   MoveRequest,
@@ -12,6 +14,7 @@ import type {
   RemovedEntry,
   RetitleRequest,
   SetAside,
+  StatusRequest,
   UnlinkRequest,
 } from '@werk/map'
 
@@ -36,13 +39,16 @@ type Write<R> = { request: R & WhoCalls; response: WriteResult }
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
-  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[] } }
+  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[] } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
   'map.move': Write<MoveRequest>
   'map.retitle': Write<RetitleRequest>
   'map.edit': Write<EditRequest>
+  'map.status': Write<StatusRequest>
+  'map.kill': Write<KillRequest>
+  'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
   /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */

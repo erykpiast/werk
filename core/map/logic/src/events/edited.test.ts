@@ -31,5 +31,6 @@ test('an edit of the words of a ghost or a decided card is refused, and so is an
 
 test('an edit with an unknown who, or with a waiver that has no reason, is refused', () => {
   expect(asideOf(...real, edit({ who: 'them' }))[0]).toContain('you, me or prototype')
-  expect(asideOf(...real, edit({ noBasis: ' ' }))).toEqual(['5: a waiver needs its reason as the value'])
+  expect(asideOf(...real, edit({ noBasis: ' ' }))[0]).toContain('5: a waiver needs its reason as the value')
+  expect(asideOf(...real, edit({ unchallenged: '' }))[0]).toContain('werk edit x --unchallenged "<the reason in words>"')
 })
