@@ -6,6 +6,7 @@ import {
   agentProjectEnv,
   branchName,
   builderPrompt,
+  CONFLICT_LIMIT,
   classifyFailure,
   factsOfStep,
   failureText,
@@ -109,8 +110,10 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         // The branch came back from the merge queue: the main line's tip is merged into it, and a conflict is left open for the pass to resolve (#build-conflict).
         worktreeOnBranch(ctx.repo, worktree, branch)
         const merged = mergeIn(worktree, tip, `werk: merge the main line into ${id}`)
-        if (!merged.clean)
+        if (!merged.clean) {
+          ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
           failure = failureText('the merge of the main line into the branch', `conflict in ${merged.files.join(', ')}\n${merged.output}`)
+        }
       } else worktreeFrom(ctx.repo, worktree, branch, tip)
 
       // The first grade of a build starts from the ticket's last grade, and each later grade of the build from the one before it (#build-findings-ledger).
@@ -124,6 +127,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         const now = await client.ticket(id)
         if (now.spent >= now.cap) return await park(`stuck: ${now.cap} failed passes use the retry cap`)
         if (now.repeat >= REPEAT_STOP) return await park('stuck: no progress, the same code and the same failures again after a warning')
+        if ((ctx.conflicts.get(id) ?? 0) >= CONFLICT_LIMIT) return await park(`stuck: the merge conflicted ${CONFLICT_LIMIT} times in a row`)
         if (now.free >= FREE_PASS_CAP) return await park(`stuck: ${FREE_PASS_CAP} passes failed for causes outside the ticket's code`)
         if (ended) break
 
@@ -177,7 +181,19 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
 
         let red: { failure: string; class: string; gate: string; lines?: string[]; ids?: string[]; exhausted?: boolean; name: string } | undefined
         const record: PassContext['record'] = { flaky: [], masked: [] }
-        if (!agent.ok)
+        // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
+        const tipNow = tipOf(ctx.repo, ctx.main)
+        const tipIn =
+          agent.ok && !isAncestor(worktree, tipNow, 'HEAD') ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`) : undefined
+        if (tipIn && !tipIn.clean) {
+          ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
+          red = {
+            failure: failureText('the merge of the main line into the branch', `conflict in ${tipIn.files.join(', ')}\n${tipIn.output}`),
+            class: 'conflict',
+            gate: 'merge',
+            name: 'merge',
+          }
+        } else if (!agent.ok)
           red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check', name: 'agent' }
         else {
           const shots = join(shotsRoot, `p${pass}`)

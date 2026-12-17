@@ -1,10 +1,10 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { failureText, ticketWord, unblocked } from '@werk/build'
+import { CONFLICT_LIMIT, failureText, ticketWord, unblocked } from '@werk/build'
 import { type CheckRun, runCheck } from './checks.ts'
 import type { WorkerContext } from './context.ts'
-import { CONFLICT_LIMIT, LoopStop } from './context.ts'
+import { LoopStop } from './context.ts'
 import { abortMerge, checkedOut, gitIn, mergeIn, removeWorktree, tipOf, worktreeDetached } from './repo.ts'
 
 export type MergeEnd = 'done' | 'building' | 'ready' | 'blocked'

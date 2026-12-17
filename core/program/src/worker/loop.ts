@@ -1,4 +1,4 @@
-import { nextAction, recoveryEvents, unblocked } from '@werk/build'
+import { plan, recoveryEvents, unblocked } from '@werk/build'
 import { buildTicket } from './builder.ts'
 import { CoreGone } from './client.ts'
 import { LoopStop, type WorkerContext } from './context.ts'
@@ -13,12 +13,24 @@ async function settle(ctx: WorkerContext, reason: string): Promise<void> {
   await ctx.client.record({ type: 'board:run-stopped', reason })
 }
 
+/** How often the loop looks at the board while builds run: an archive, a trigger or a merge that a build made ready is seen within this time. */
+const WATCH_MS = 500
+
 /**
- * The merge loop of one run (#build-merge): it takes the placed tickets of the subtree one at a time, builds each in its own worktree, merges the green ones
- * onto the main line, and ends the run when nothing more can build or merge. A loop that stops for any reason puts its tickets back to ready (#build-column-live).
+ * The merge loop of one run (#build-merge): it builds up to three tickets at once, each in its own worktree (#build-parallel), takes the green ones through the
+ * merge queue one at a time onto the main line, and ends the run when nothing more can build or merge. A loop that stops for any reason puts its tickets back
+ * to ready (#build-column-live).
  */
-export async function runLoop(ctx: WorkerContext): Promise<LoopEnd> {
+export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
+  // Builds and merges stop together: with the loop's signal, or when the loop itself breaks.
+  const stop = new AbortController()
+  const onStop = () => stop.abort()
+  if (outer.signal.aborted) onStop()
+  outer.signal.addEventListener('abort', onStop, { once: true })
+  const ctx: WorkerContext = { ...outer, signal: stop.signal }
   const { client } = ctx
+  const running = new Map<string, Promise<void>>()
+  let broken: unknown
   try {
     const stamp = await client.stamp()
     await client.record({
@@ -34,28 +46,50 @@ export async function runLoop(ctx: WorkerContext): Promise<LoopEnd> {
     const left = await client.board()
     for (const event of recoveryEvents(left.tickets, ctx.subtree, 'the loop before it stopped')) await client.record(event)
 
+    const launch = (id: string) => {
+      const job = buildTicket(ctx, id).then(
+        (end) => ctx.log(`${id}: build ended ${end}`),
+        (error) => {
+          broken ??= error
+        },
+      )
+      running.set(
+        id,
+        job.finally(() => running.delete(id)),
+      )
+    }
+
     for (;;) {
+      if (broken) throw broken
       if (ctx.signal.aborted) throw new LoopStop('a person stopped the run')
       const board = await client.board()
-      // A ticket that is building and is not one the merge queue sent back has no loop to build it, as when an archived build was restored.
-      const orphans = board.tickets.filter(
-        (t) => t.id.startsWith(`${ctx.subtree}/`) && t.column === 'building' && !t.archived && !ctx.returned.has(t.id),
-      )
-      for (const ticket of orphans)
-        await client.record({ type: 'board:moved', id: ticket.id, to: 'ready', maker: 'builder-loop', reason: 'no loop builds it' })
       for (const id of unblocked(board.tickets, ctx.subtree)) {
         await client.record({ type: 'board:moved', id, to: 'ready', maker: 'merge-loop', reason: 'every blocker has merged' })
       }
-      const action = nextAction((await client.board()).tickets, ctx.subtree)
-      if (action.kind === 'end') break
-      ctx.log(`${action.kind} ${action.id}`)
-      if (action.kind === 'merge') {
-        const end = await mergeTicket(ctx, action.id)
-        ctx.log(`${action.id}: merge ${end}`)
-      } else {
-        const end = await buildTicket(ctx, action.id)
-        ctx.log(`${action.id}: build ended ${end}`)
+      const front = new Set([...ctx.conflicts].filter(([, count]) => count > 0).map(([id]) => id))
+      const next = plan((await client.board()).tickets, ctx.subtree, new Set(running.keys()), new Set(ctx.returned.keys()), front)
+      if (next.merge !== undefined) {
+        ctx.log(`merge ${next.merge}`)
+        const end = await mergeTicket(ctx, next.merge)
+        ctx.log(`${next.merge}: merge ${end}`)
+        continue
       }
+      // A ticket that a person triggered and the cap or a shared module refuses goes back to ready.
+      for (const id of next.refuse) {
+        await client.record({
+          type: 'board:moved',
+          id,
+          to: 'ready',
+          maker: 'builder-loop',
+          reason: 'the run could not start it: the cap or a module it shares holds it',
+        })
+      }
+      for (const id of next.build) {
+        ctx.log(`build ${id}`)
+        launch(id)
+      }
+      if (next.end && running.size === 0) break
+      await Promise.race([...running.values(), Bun.sleep(WATCH_MS)])
     }
 
     const digest = await client.end()
@@ -65,8 +99,13 @@ export async function runLoop(ctx: WorkerContext): Promise<LoopEnd> {
     if (error instanceof CoreGone) throw error
     const reason = error instanceof LoopStop ? error.message : `the loop broke: ${(error as Error).message}`
     ctx.log(reason)
+    stop.abort()
+    // The builds that run end with the signal, and each puts its own ticket back before the rest is settled.
+    await Promise.allSettled(running.values())
     await settle(ctx, reason)
     ctx.log(`run ${ctx.run} stopped: ${reason}`)
     return 'stopped'
+  } finally {
+    outer.signal.removeEventListener('abort', onStop)
   }
 }
