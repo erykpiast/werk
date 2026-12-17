@@ -3,13 +3,13 @@ import {
   EVENTS_PATH,
   type OperationName,
   operationPath,
+  parseFrames,
   READ_ONLY_OPERATIONS,
   type Request,
   type Response,
   TOKEN_HEADER,
   tokenFromPage,
-} from './protocol.ts'
-import { parseFrames } from './sse.ts'
+} from '@werk/wire'
 
 /** A failed call: the core refused it or could not be reached. */
 export class WireError extends Error {

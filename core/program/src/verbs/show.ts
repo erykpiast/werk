@@ -1,4 +1,4 @@
-import { call } from '@werk/wire'
+import { call } from '../wire-client.ts'
 import { connectCore } from '../connect.ts'
 import { formatCard } from '../format.ts'
 import { EXIT } from '../registry.ts'
