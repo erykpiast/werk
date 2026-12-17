@@ -84,6 +84,8 @@ const RECORDABLE = new Set([
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
+  'board:over-budget',
+  'board:budget-spent',
   'board:obligation-opened',
   'board:moved',
 ])
@@ -210,6 +212,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
       blockedBy: t.blockedBy,
       masked: t.masked,
       ...(t.held ? { held: t.held } : {}),
+      ...(t.overBudget ? { overBudget: true } : {}),
     }))
   const proposed = runDecisions(state, run.id)
     .filter((decision) => run.proposed?.includes(decision.id))
@@ -220,6 +223,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
     tickets,
     proposed,
     mainChecks: run.mainChecks,
+    ...(run.budget !== undefined && run.budgetSpent !== undefined ? { budget: { limit: run.budget, spent: run.budgetSpent } } : {}),
     ...(extra.review ? { review: extra.review } : {}),
   })
 }
@@ -227,7 +231,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
 /** One start at a time, so two calls cannot both find the subtree free. */
 let starting: Promise<unknown> = Promise.resolve()
 
-async function startRun(access: RunAccess, subtreeRef: string): Promise<{ run: string; resumed: boolean; lines: string[] }> {
+async function startRun(access: RunAccess, subtreeRef: string, budget?: number): Promise<{ run: string; resumed: boolean; lines: string[] }> {
   const subtree = normalizeId(subtreeRef)
   const state = await access.board.read()
   if (!state.target) throw refused('no target: run `werk target <path>` to set the repository that builds')
@@ -254,10 +258,15 @@ async function startRun(access: RunAccess, subtreeRef: string): Promise<{ run: s
   const before = open?.pid ?? null
 
   let exited: string | undefined
-  await access.workers.start(id, subtree, (code, output) => {
-    exited = `the worker of run ${id} exited with ${code === null ? 'a signal' : `code ${code}`}${output.trim() ? `: ${output.trim()}` : ''}`
-    void settle(access, id, 'the loop exited').catch(() => {})
-  })
+  await access.workers.start(
+    id,
+    subtree,
+    (code, output) => {
+      exited = `the worker of run ${id} exited with ${code === null ? 'a signal' : `code ${code}`}${output.trim() ? `: ${output.trim()}` : ''}`
+      void settle(access, id, 'the loop exited').catch(() => {})
+    },
+    budget,
+  )
   const deadline = Date.now() + START_WAIT_MS
   for (;;) {
     const run = (await access.board.read()).runs.get(id)
@@ -273,7 +282,10 @@ export const runHandlers: Handlers = {
   async 'run.start'(access, request) {
     need(request?.actor, 'the actor')
     const subtree = need(request.subtree, 'the subtree')
-    const job = starting.then(() => startRun(access, subtree))
+    const budget = request.budget
+    if (budget !== undefined && !(typeof budget === 'number' && Number.isFinite(budget) && budget > 0))
+      throw new OperationError('the budget is dollars above zero', 'bad-request')
+    const job = starting.then(() => startRun(access, subtree, budget))
     starting = job.catch(() => {})
     return job
   },

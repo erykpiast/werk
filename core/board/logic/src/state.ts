@@ -126,6 +126,10 @@ export interface Ticket {
   lastGrade?: Grade
   /** The held-out steps of the ticket, each as its latest pass left it. */
   held?: HeldLine[]
+  /** The run of the latest build, so a pass's cost counts toward that run's budget (#build-run-budget). */
+  run?: string
+  /** Set by the first pass that took the ticket's total past the flag line: the total and the line then (#build-budget-money). */
+  overBudget?: { total: number; line: number }
 }
 
 /** One run of the merge loop over a subtree (#build-run-digest). */
@@ -148,6 +152,12 @@ export interface Run {
   approvedBy?: string
   /** The cards that the decisions of the run became when it ended. Set once (#build-decision-card). */
   proposed?: string[]
+  /** The budget in dollars that the run started with, if it has one (#build-run-budget). */
+  budget?: number
+  /** What the passes of the run's builds cost, in dollars. */
+  cost: number
+  /** Set when the run withheld a new build because its cost was past the budget: the cost then. */
+  budgetSpent?: number
 }
 
 /** A board log line that the fold read and refused, with the reason. */

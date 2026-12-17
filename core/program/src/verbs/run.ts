@@ -9,9 +9,10 @@ const POLL_MS = 250
 
 registerVerb({
   name: 'run',
-  summary: "Start the merge loop over a subtree's placed tickets, or resume it; --wait waits for its end, --stop stops it",
-  usage: 'run <subtree-id> [--wait] [--stop]',
-  flags: { wait: 'boolean', stop: 'boolean' },
+  summary:
+    "Start the merge loop over a subtree's placed tickets, or resume it; --budget caps what the run spends; --wait waits for its end, --stop stops it",
+  usage: 'run <subtree-id> [--budget <dollars>] [--wait] [--stop]',
+  flags: { wait: 'boolean', stop: 'boolean', budget: 'string' },
   minArgs: 1,
   maxArgs: 1,
   async run(ctx) {
@@ -26,7 +27,9 @@ registerVerb({
       return EXIT.ok
     }
 
-    const started = await call(baseUrl, 'run.start', { subtree, actor })
+    const budget = ctx.flags.budget === undefined ? undefined : Number(ctx.flags.budget)
+    if (budget !== undefined && !(Number.isFinite(budget) && budget > 0)) throw new CliError(`${String(ctx.flags.budget)} is not a budget in dollars`)
+    const started = await call(baseUrl, 'run.start', { subtree, actor, ...(budget === undefined ? {} : { budget }) })
     ctx.out(`${started.lines.join('\n')}\n`)
     if (!ctx.flags.wait) return EXIT.ok
 

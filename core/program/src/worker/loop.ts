@@ -1,4 +1,4 @@
-import { plan, recoveryEvents, unblocked } from '@werk/build'
+import { budgetSpent, plan, recoveryEvents, unblocked, usd } from '@werk/build'
 import { buildTicket } from './builder.ts'
 import { CoreGone } from './client.ts'
 import { LoopStop, type WorkerContext } from './context.ts'
@@ -39,6 +39,7 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
       subtree: ctx.subtree,
       pid: process.pid,
       commit: stamp.commit,
+      ...(ctx.budget === undefined ? {} : { budget: ctx.budget }),
       ...(stamp.changes ? { changes: stamp.changes } : {}),
     })
     ctx.log(`run ${ctx.run} over #${ctx.subtree} started in process ${process.pid}`)
@@ -85,11 +86,36 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
           reason: 'the run could not start it: the cap or a module it shares holds it',
         })
       }
-      for (const id of next.build) {
+      // A run past its budget starts no new build. The builds in flight finish and merge, and a ticket that the merge queue sent back is one of them (#build-run-budget).
+      let build = next.build
+      let withheld = 0
+      const run = board.runs.find((r) => r.id === ctx.run)
+      if (run && budgetSpent(run.budget, run.cost)) {
+        const fresh = build.filter((id) => !ctx.returned.has(id))
+        withheld = fresh.length
+        build = build.filter((id) => ctx.returned.has(id))
+        if (withheld > 0 && run.budgetSpent === undefined) {
+          ctx.log(`the run budget of ${usd(run.budget as number)} is spent (${usd(run.cost)}): no new build starts`)
+          await client.record({ type: 'board:budget-spent', spent: run.cost })
+        }
+        for (const id of fresh) {
+          // A ticket that a person triggered is in building with no build, and goes back to ready. A ready ticket stays.
+          const ticket = (await client.board()).tickets.find((t) => t.id === id)
+          if (ticket?.column === 'building')
+            await client.record({
+              type: 'board:moved',
+              id,
+              to: 'ready',
+              maker: 'builder-loop',
+              reason: 'the run budget is spent: no new build starts',
+            })
+        }
+      }
+      for (const id of build) {
         ctx.log(`build ${id}`)
         launch(id)
       }
-      if (next.end && running.size === 0) break
+      if ((next.end || (withheld > 0 && build.length === 0 && next.refuse.length === 0)) && running.size === 0) break
       await Promise.race([...running.values(), Bun.sleep(WATCH_MS)])
     }
 

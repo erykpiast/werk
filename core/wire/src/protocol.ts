@@ -222,9 +222,9 @@ export interface Operations {
   'pipeline.stamp': { request: { run: string; actor: string }; response: Stamp }
   /**
    * Starts the merge loop over the placed tickets of a subtree, or resumes it. The core starts the pipeline worker through a runner and answers once the worker
-   * has written the run's start. A run in progress on the subtree or an ancestor refuses it, and so does a project with no target.
+   * has written the run's start. A run can start with a budget in dollars, which a resume keeps (#build-run-budget). A run in progress on the subtree or an ancestor refuses it, and so does a project with no target.
    */
-  'run.start': { request: { subtree: string; actor: string }; response: { run: string; resumed: boolean; lines: string[] } }
+  'run.start': { request: { subtree: string; actor: string; budget?: number }; response: { run: string; resumed: boolean; lines: string[] } }
   /** Stops the loop of a run: its building and merging tickets move back to ready. The run stays open, and a start resumes it. */
   'run.stop': { request: { run: string; actor: string }; response: { run: string; lines: string[] } }
   /** The worker's one way to write the loop's events to the board: a run start or stop, a build, a pass, a session, or a move that a loop makes. */

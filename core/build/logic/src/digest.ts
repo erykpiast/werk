@@ -1,6 +1,7 @@
 import type { MainCheck, Masked } from '@werk/board'
 
 import type { HeldLine } from '@werk/board'
+import { usd } from './budget.ts'
 import { heldDigestLines } from './heldout.ts'
 import { type ReviewDigest, reviewLines } from './run-review.ts'
 
@@ -18,6 +19,8 @@ export interface DigestTicket {
   masked: Masked[]
   /** The held-out steps of the ticket, each as its latest pass left it (#val-heldout-own). */
   held?: HeldLine[]
+  /** A pass took the ticket's total past the money flag line (#build-budget-money). */
+  overBudget?: boolean
 }
 
 export interface DigestInput {
@@ -30,6 +33,8 @@ export interface DigestInput {
   proposed?: { id: string; rule: string }[]
   /** What the run review did to the proposed cards. Absent when no review ran (#build-run-review). */
   review?: ReviewDigest
+  /** The run's budget in dollars, and what its builds cost when it withheld a new build. Set only for a run that stopped starting builds (#build-run-budget). */
+  budget?: { limit: number; spent: number }
 }
 
 /** One section of the digest. A section that has nothing to say returns no lines and is left out. */
@@ -54,7 +59,6 @@ export function createDigestRegistry(): DigestRegistry {
   }
 }
 
-const dollars = (usd: number) => `$${usd.toFixed(2)}`
 const passes = (n: number) => (n === 1 ? '1 pass' : `${n} passes`)
 
 /** The merged tickets, with their passes and cost (#build-run-digest). */
@@ -62,7 +66,20 @@ export const mergedSection: DigestSection = {
   name: 'merged',
   title: 'Merged tickets',
   rank: 40,
-  lines: ({ tickets }) => tickets.filter((t) => t.column === 'done').map((t) => `- ${t.id} ${t.title}: ${passes(t.passes)}, ${dollars(t.cost)}`),
+  lines: ({ tickets }) => tickets.filter((t) => t.column === 'done').map((t) => `- ${t.id} ${t.title}: ${passes(t.passes)}, ${usd(t.cost)}`),
+}
+
+/** The budget that stopped the run, named as the reason that tickets were not built (#build-run-budget). */
+export const budgetSection: DigestSection = {
+  name: 'budget',
+  title: 'Run budget',
+  rank: 45,
+  lines: ({ budget }) =>
+    budget
+      ? [
+          `- The run budget of ${usd(budget.limit)} was spent (${usd(budget.spent)}): no new build started, and every ticket not built is listed below`,
+        ]
+      : [],
 }
 
 /** The tickets that did not merge, with where each one stopped. */
@@ -124,9 +141,13 @@ export const measuresSection: DigestSection = {
   name: 'measures',
   title: 'Measures',
   rank: 80,
-  lines: ({ mainChecks }) => [
-    `main line red: ${ratio(mainChecks)} checks (base ${ratio(mainChecks, 'base')}, held-out ${ratio(mainChecks, 'held-out')})`,
-  ],
+  lines: ({ mainChecks, tickets }) => {
+    const over = tickets.filter((t) => t.overBudget)
+    return [
+      `main line red: ${ratio(mainChecks)} checks (base ${ratio(mainChecks, 'base')}, held-out ${ratio(mainChecks, 'held-out')})`,
+      `tickets over the money flag line: ${over.length}, ${over.filter((t) => t.column === 'done').length} of them went green`,
+    ]
+  },
 }
 
 /** The held-out steps that ended red, not run, or out of the gate, ticket by ticket. A green step is no line (#val-heldout-own). */
@@ -157,6 +178,7 @@ export const digestSections: DigestRegistry = createDigestRegistry()
 digestSections.register(proposedCardsSection)
 digestSections.register(heldOutSection)
 digestSections.register(mergedSection)
+digestSections.register(budgetSection)
 digestSections.register(notBuiltSection)
 digestSections.register(parkedSection)
 digestSections.register(maskedSection)

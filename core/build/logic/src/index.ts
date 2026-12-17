@@ -1,3 +1,16 @@
+export {
+  budgetSpent,
+  EARLY_FLAG_USD,
+  FLAG_MULTIPLE,
+  MEDIAN_FROM,
+  median,
+  type MoneyLines,
+  type MoneyVerdict,
+  moneyLines,
+  moneyVerdict,
+  STOP_MULTIPLE,
+  usd,
+} from './budget.ts'
 export { mergeAddOnly } from './addonly.ts'
 export { PRODUCTION_CHECKS, ticketChecks } from './checks.ts'
 export {
@@ -36,6 +49,7 @@ export {
   runReviewPrompt,
 } from './run-review.ts'
 export {
+  budgetSection,
   buildDigest,
   createDigestRegistry,
   type DigestInput,
