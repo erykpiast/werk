@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import type { CardView, IndexNode } from '@werk/map'
+import type { CardView, IndexNode, MissingCard } from '@werk/map'
 import { bootScript, builtViews, fillShell, NOT_FOUND, type Page, renderPage, routeOf } from '@werk/web/server'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
@@ -28,6 +28,8 @@ export interface WebReads {
   index(): Promise<IndexNode[]>
   /** The page of one card, or undefined when the map holds no real node with that id. */
   card(id: string): Promise<CardView | undefined>
+  /** What the map knows of an id that has no page: a removed card with its last title and date, or an unknown id with the nearest cards. */
+  missing(id: string): Promise<MissingCard>
 }
 
 /** The address of the read of a view: the page of an address as JSON, drawn on the server. The query names the address. */
@@ -90,7 +92,10 @@ export async function createWeb(options: WebOptions): Promise<Web> {
   async function draw(path: string, reads: WebReads): Promise<Page> {
     const route = routeOf(path)
     if (route.kind === 'bare') return renderPage(path, [], views)
-    return renderPage(path, await reads.index(), views, route.kind === 'card' ? await reads.card(route.id) : undefined)
+    if (route.kind !== 'card') return renderPage(path, await reads.index(), views)
+    const nodes = await reads.index()
+    const card = await reads.card(route.id)
+    return renderPage(path, nodes, views, card, card ? undefined : await reads.missing(route.id))
   }
 
   async function page(path: string, token: string, reads: WebReads): Promise<Response> {

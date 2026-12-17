@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { DRAFT_KEY } from '@werk/headless'
+import { composeInChat, DRAFT_KEY } from '@werk/headless'
 import type { ChatLine } from '@werk/wire'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -35,7 +35,11 @@ let scrollHeight = 0
 
 beforeEach(() => {
   calls = []
-  answers = { 'chat.read': () => ({ messages: [], turns: [] }), 'map.index': () => ({ nodes: [{ id: 'checkout-retry' }] }), 'chat.send': () => ({ turn: 'x' }) }
+  answers = {
+    'chat.read': () => ({ messages: [], turns: [] }),
+    'map.index': () => ({ nodes: [{ id: 'checkout-retry' }] }),
+    'chat.send': () => ({ turn: 'x' }),
+  }
   sessionStorage.clear()
   document.head.innerHTML = '<meta name="werk-token" content="tok123">'
   ;(globalThis as { EventSource?: unknown }).EventSource = FakeSource
@@ -95,6 +99,16 @@ test('a starter fills the composer and sends nothing', async () => {
   expect(host.querySelector('[data-state="empty"]')).not.toBeNull()
 })
 
+test('a message composed from the page fills the empty composer, goes after a typed draft, and sends nothing', async () => {
+  const host = await mount()
+  await act(async () => composeInChat(document, 'Propose the first decisions under this card'))
+  expect(area(host).value).toBe('Propose the first decisions under this card')
+  await type(host, 'My own words')
+  await act(async () => composeInChat(document, 'Propose the first decisions under this card'))
+  expect(area(host).value).toBe('My own words\nPropose the first decisions under this card')
+  expect(calls.some((c) => c.name === 'chat.send')).toBe(false)
+})
+
 test('a message goes out with the open card, a short turn name and the token, shows at once, and the reply streams under it', async () => {
   const host = await mount('checkout-retry')
   await type(host, 'Make it three tries')
@@ -141,7 +155,8 @@ test('a refusal with a reason of the server shows that reason', async () => {
   answers['chat.send'] = () => {
     throw new Error('unused')
   }
-  globalThis.fetch = (async () => Response.json({ ok: false, error: 'the turn name is in use', code: 'bad-request' }, { status: 400 })) as unknown as typeof fetch
+  globalThis.fetch = (async () =>
+    Response.json({ ok: false, error: 'the turn name is in use', code: 'bad-request' }, { status: 400 })) as unknown as typeof fetch
   const host = await mount()
   await type(host, 'hi')
   await enter(host)

@@ -133,6 +133,26 @@
   text-underline-offset: 2px;
 }
 
+/* A block that waits for text shimmers with a light band that crosses it (#ui-card-page-loading). It holds still for a person who asks for less motion. */
+@keyframes werk-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.werk-shimmer {
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200% 100%;
+  animation: werk-shimmer 1.5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .werk-shimmer {
+    animation: none;
+  }
+}
+
 /* A toast shows for four seconds and fades out in the last of them (#chat-pane-refused). */
 @keyframes werk-toast {
   0%,

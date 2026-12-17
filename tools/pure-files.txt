@@ -124,3 +124,7 @@ client/src/ui/chat-header.tsx
 client/src/ui/chat-composer.tsx
 client/src/ui/chat-toast.tsx
 headless/src/search.ts
+core/map/logic/src/missing.ts
+client/src/ui/card-missing.tsx
+client/src/ui/card-loading.tsx
+client/src/loading.tsx

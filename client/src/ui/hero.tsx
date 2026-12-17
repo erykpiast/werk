@@ -13,12 +13,15 @@ const HEADINGS = [
   { Tag: 'h3', size: 'text-lg' },
 ] as const
 
-const TAG = 'inline-flex items-center gap-1 rounded-sm border px-1.5 text-xs whitespace-nowrap'
+export const TAG = 'inline-flex items-center gap-1 rounded-sm border px-1.5 text-xs whitespace-nowrap'
+
+/** The heading tag and size of a card's title. Both the hero and its loading state use it, so the title row does not move when the card arrives. */
+export const headingFor = (depth: number) => HEADINGS[Math.min(depth, HEADINGS.length - 1)] ?? HEADINGS[2]
 
 /** The open card as a hero box: a row of tags that spell every mark as a word, the title, and the full text (#ui-card-hero). */
 export function Hero({ context }: { context: PanelContext }) {
   const { hero } = context.card
-  const { Tag, size } = HEADINGS[Math.min(hero.depth, HEADINGS.length - 1)] ?? HEADINGS[2]
+  const { Tag, size } = headingFor(hero.depth)
   const actions = cardPanels.panels('action').map((panel) => ({ id: panel.id, content: panel.render(context) }))
   return (
     <section data-card={hero.id} data-hero={hero.id} className={cn('relative rounded-md border bg-card p-4', markClasses(hero))}>

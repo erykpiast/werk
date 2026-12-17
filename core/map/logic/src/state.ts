@@ -140,6 +140,8 @@ export interface Removal {
   reparented: string[]
   /** The parent of the named node when it left, and the place the reparented children moved to. */
   parent: string | null
+  /** When the removal was made, as the log's own timestamp. */
+  at: string
 }
 
 /** One note on the thread of an id. */

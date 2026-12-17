@@ -44,6 +44,10 @@ const readsOf = (count: () => void = () => {}): WebReads => ({
     return nodes
   },
   card: cardRead,
+  missing: async (id) =>
+    id === 'gone'
+      ? { kind: 'removed', id, title: 'A removed card', at: '2026-11-03T10:00:00Z' }
+      : { kind: 'unknown', id, nearest: nodes.slice(0, 3) },
 })
 
 /** A web with a folder that holds a built client, or none. */
@@ -102,7 +106,7 @@ test('a view read answers an address with its title, crumbs and view as JSON, an
   expect(home.body).toContain('data-page="home"')
   const missing = await get(`/api/view?path=${encodeURIComponent('/map/nothing')}`)
   expect(missing?.status).toBe(404)
-  expect(((await missing?.json()) as { body: string } | undefined)?.body).toContain('Not found')
+  expect(((await missing?.json()) as { body: string } | undefined)?.body).toContain('No card #nothing')
   expect((await get('/api/view'))?.status).toBe(404)
 })
 
@@ -117,7 +121,18 @@ test('an address under the map that names no card answers the not-found page, no
   const { get } = await open()
   const response = await get('/map/a/b')
   expect(response?.status).toBe(404)
-  expect(await response?.text()).toContain('not in the map')
+  expect(await response?.text()).toContain('not a page of werk')
+})
+
+test('a removed card answers its struck-through title and the removal date, inside the frame with the search box', async () => {
+  const { get } = await open()
+  const response = await get('/map/gone')
+  expect(response?.status).toBe(404)
+  const text = (await response?.text()) ?? ''
+  expect(text).toContain('A removed card')
+  expect(text).toContain('Removed from the map')
+  expect(text).toContain('3 Nov 2026')
+  expect(text).toContain('data-island="search-box"')
 })
 
 test('a client that is not built still serves the token and says what to run', async () => {

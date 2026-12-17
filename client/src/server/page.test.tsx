@@ -99,12 +99,43 @@ test('the crumbs and the view come apart, for a page that moves inside itself', 
   expect(renderPage('/map', nodes, views).body).toContain('data-page="home"')
 })
 
-test('a card that the map does not hold is not found', () => {
-  expect(renderPage('/map/b', nodes, views).status).toBe(404)
+test('a card that the map does not hold answers 404 with a page of its own inside the frame, header and search box kept', () => {
+  const page = renderPage('/map/nothing', nodes, views)
+  expect(page.status).toBe(404)
+  expect(page.title).toBe('No card #nothing · werk')
+  expect(page.app).toContain('data-island="search-box"')
+  expect(page.app).toContain('data-island="view-tabs"')
+  expect(page.app).toContain('No card #nothing')
+  expect(page.app).toContain('data-page="card-missing"')
+  expect(page.body).toContain('data-missing="unknown"')
+  // A card that the map does not hold is never the last place of the view.
+  expect(page.app).not.toContain('data-open-card')
+  expect(page.crumbs).toContain('Breadcrumbs')
 })
 
-test('an address that no built view owns, a missing card and a view that is not built are not found', () => {
-  for (const path of ['/board', '/map/nothing', '/map/a/b', '/map/', '/other']) {
+test('an unknown id lists the three cards with the nearest ids as links, never a proposed one', () => {
+  const near = [...nodes, node('bb', 'Child BB', { parent: 'a' }), node('bbb', 'Child BBB', { parent: 'a' }), node('zzzzzzzz', 'Far away', { parent: 'what' })]
+  const page = renderPage('/map/bx', near, views)
+  expect(page.body.match(/data-nearest=/g)).toHaveLength(3)
+  expect(page.body).toContain('href="/map/b"')
+  expect(page.body).toContain('href="/map/bb"')
+  expect(page.body).not.toContain('href="/map/zzzzzzzz"')
+})
+
+test('a removed card answers 404 with its struck-through last title and the removal date, and the crumbs end at its title', () => {
+  const gone = { kind: 'removed' as const, id: 'old', title: 'Old card', at: '2026-11-03T10:00:00Z' }
+  const page = renderPage('/map/old', nodes, views, undefined, gone)
+  expect(page.status).toBe(404)
+  expect(page.title).toBe('Old card · werk')
+  expect(page.body).toContain('line-through')
+  expect(page.body).toContain('Removed from the map')
+  expect(page.body).toContain('3 Nov 2026')
+  expect(page.crumbs).toContain('Old card')
+  expect(page.app).toContain('data-island="search-box"')
+})
+
+test('an address that no built view owns and a view that is not built are not found', () => {
+  for (const path of ['/board', '/map/a/b', '/map/', '/other']) {
     const page = renderPage(path, nodes, views)
     expect(page.status, path).toBe(404)
     expect(page.app, path).toContain('Not found')

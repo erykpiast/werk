@@ -42,7 +42,7 @@ export function takenBy(state: MapState, id: string, reparent: boolean): { nodes
 }
 
 /** The fold of a removal: the nodes leave the live map, their links wait, and the children move up when the removal says so. */
-export function applyRemoval(state: MapState, id: string, reparent: boolean): void {
+export function applyRemoval(state: MapState, id: string, reparent: boolean, at = ''): void {
   const head = state.cards.get(id)
   if (!head) return
   const { nodes, reparented } = takenBy(state, id, reparent)
@@ -51,7 +51,7 @@ export function applyRemoval(state: MapState, id: string, reparent: boolean): vo
     if (card) card.parent = head.parent
     state.parentLines.set(child, state.line)
   }
-  state.removals.push({ id, nodes, reparented, parent: head.parent })
+  state.removals.push({ id, nodes, reparented, parent: head.parent, at })
   const out = new Set(nodes)
   for (const node of nodes) {
     const card = state.cards.get(node)

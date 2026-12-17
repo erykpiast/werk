@@ -4,7 +4,7 @@ export { type ClickFacts, cardLinkTarget, createNewestOnly, isPlainClick } from 
 export { addressOf, parseAddress, type Route } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'
-export { DRAFT_KEY, type DraftStore, newTurnName, stashDraft, takeDraft } from './chat-draft.ts'
+export { COMPOSE_EVENT, composedDraft, composeInChat, DRAFT_KEY, type DraftStore, newTurnName, stashDraft, takeDraft } from './chat-draft.ts'
 export {
   type Block,
   callInProgress,

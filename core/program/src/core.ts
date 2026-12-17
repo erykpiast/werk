@@ -1,7 +1,7 @@
 import { basename, join } from 'node:path'
 import { type BoardEvent, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
-import { applyChecked, cardView, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, Refusal } from '@werk/map'
+import { applyChecked, cardView, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, missingCard, Refusal } from '@werk/map'
 import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
@@ -258,6 +258,7 @@ function makeFetch(state: CoreState) {
       const answer = await state.web.handle(req, state.token, {
         index: async () => headerIndex(await readMap(state.store)),
         card: async (id) => cardView(await readMap(state.store), id),
+        missing: async (id) => missingCard(await readMap(state.store), id),
       })
       if (answer) return answer
     }

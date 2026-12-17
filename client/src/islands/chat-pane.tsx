@@ -1,5 +1,7 @@
 import {
   type ChatCallError,
+  COMPOSE_EVENT,
+  composedDraft,
   type ChatUpdate,
   type DraftStore,
   emptyThread,
@@ -107,10 +109,24 @@ export function ChatPane({ card }: ChatPaneProps) {
     }
   }, [load])
 
+  // A button in the page puts a starter message in the composer and sends nothing (#ui-card-page-empty).
+  useEffect(() => {
+    const compose = (event: Event) => {
+      setDraft((now) => composedDraft(now, (event as CustomEvent<string>).detail))
+      composer.current?.focus()
+    }
+    document.addEventListener(COMPOSE_EVENT, compose)
+    return () => document.removeEventListener(COMPOSE_EVENT, compose)
+  }, [])
+
   // The ids of the header index let a reference in chat link to a card that opens. They are read again when the map grows.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const read = () => void readHeaderIndex().then((nodes) => setIds(new Set(nodes.map((node) => node.id))), () => undefined)
+    const read = () =>
+      void readHeaderIndex().then(
+        (nodes) => setIds(new Set(nodes.map((node) => node.id))),
+        () => undefined,
+      )
     read()
     const off = subscribeLive('log', () => {
       clearTimeout(timer)

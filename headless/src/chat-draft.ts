@@ -24,3 +24,14 @@ export function takeDraft(store: DraftStore): string {
 export function newTurnName(now: number, count: number): string {
   return `p${now.toString(36)}-${count}`
 }
+
+/** The event that a page part fires to put a message in the composer. The chat pane listens, and nothing is sent (#ui-card-page-empty). */
+export const COMPOSE_EVENT = 'werk:compose'
+
+/** Asks the chat pane to put the text in its composer. */
+export function composeInChat(target: EventTarget, text: string): void {
+  target.dispatchEvent(new CustomEvent<string>(COMPOSE_EVENT, { detail: text }))
+}
+
+/** The composer after a composed message: the message alone in an empty composer, and after what the person already typed otherwise. */
+export const composedDraft = (draft: string, text: string): string => (draft.trim() === '' ? text : `${draft}\n${text}`)

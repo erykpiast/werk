@@ -27,7 +27,7 @@ export function removalRefusal(state: MapState, id: string, reparent: boolean): 
 export function registerRemoved(registry: FoldRegistry): void {
   registry.register<Removed>(
     'map:removed',
-    (state, { id, reparent }) => applyRemoval(state, id, reparent === true),
+    (state, { id, reparent, at }) => applyRemoval(state, id, reparent === true, at),
     (state, { id, reparent }) => removalRefusal(state, id, reparent === true),
   )
 }

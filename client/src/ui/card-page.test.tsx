@@ -246,3 +246,24 @@ test('the notes end the page, with a marker after the notes about earlier words'
   expect(page.indexOf('Old note.')).toBeLessThan(page.indexOf('data-note-marker'))
   expect(page.indexOf('data-note-marker')).toBeLessThan(page.indexOf('New note.'))
 })
+
+test('a top card with no sub-cards shows the empty panel with a button that carries the starter message', () => {
+  const page = html(card({}, { depth: 0 }))
+  expect(page).toContain('data-section="empty"')
+  expect(page).toContain('Nothing under this card yet')
+  expect(page).toContain('data-compose="Propose the first decisions under this card"')
+  expect(page).toContain('>Propose the first decisions under this card</button>')
+  expect(page).not.toContain('data-section="subcards"')
+})
+
+test('a deeper card with no children, a top card with sub-cards and a top option have no empty panel', () => {
+  expect(html(card({}, { depth: 1 }))).not.toContain('data-section="empty"')
+  expect(html(card({ subcards: [tile('kid')] }, { depth: 0 }))).not.toContain('data-section="empty"')
+  expect(html(card({}, { depth: 0, kind: 'option' }))).not.toContain('data-section="empty"')
+})
+
+test('a top card whose only sub-card is a proposed one has sub-cards, so no empty panel', () => {
+  const page = html(card({ subcards: [tile('kid', { ghost: true })] }, { depth: 0 }))
+  expect(page).toContain('data-section="subcards"')
+  expect(page).not.toContain('data-section="empty"')
+})
