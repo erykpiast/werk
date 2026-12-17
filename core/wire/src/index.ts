@@ -1,4 +1,3 @@
-export { call, streamEvents, type StreamedEvent, WireError } from './client.ts'
 export {
   type Envelope,
   EVENTS_PATH,

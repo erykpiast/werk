@@ -20,3 +20,4 @@ core/program/src/args.ts
 core/program/src/format.ts
 core/program/src/net.ts
 core/program/src/registry.ts
+tools/boundaries-lib.ts

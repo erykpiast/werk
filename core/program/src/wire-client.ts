@@ -1,5 +1,4 @@
-import { type Envelope, EVENTS_PATH, type OperationName, operationPath, type Request, type Response } from './protocol.ts'
-import { parseFrames } from './sse.ts'
+import { type Envelope, EVENTS_PATH, type OperationName, operationPath, parseFrames, type Request, type Response } from '@werk/wire'
 
 /** A failed call: the core refused it or could not be reached. */
 export class WireError extends Error {

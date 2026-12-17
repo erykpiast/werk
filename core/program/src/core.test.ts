@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { call, streamEvents, WireError } from '@werk/wire'
+import { call, streamEvents, WireError } from './wire-client.ts'
 import { type Core, CoreLockedError, startCore } from './core.ts'
 import { readLock } from './lock.ts'
 import { createMap, mapPaths } from './mapfolder.ts'

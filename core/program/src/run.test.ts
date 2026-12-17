@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { WireError } from '@werk/wire'
+import { WireError } from './wire-client.ts'
 import { CliError, createVerbRegistry, UsageError, type Verb } from './registry.ts'
 import { runCli } from './run.ts'
 
