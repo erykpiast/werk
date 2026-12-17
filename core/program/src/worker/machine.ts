@@ -2,8 +2,13 @@ import { cpus, loadavg, userInfo } from 'node:os'
 import { HEALTH_CHECK_MS, isHealthy, type MachineFacts } from '@werk/build'
 import type { WorkerContext } from './context.ts'
 
+/** A person's own reading of the one-minute load, which stands in for the machine's. The test run sets it, so that no test waits on the real load of the machine it runs on. */
+export const LOAD_SETTING = 'WERK_MACHINE_LOAD'
+
 /** Reads what #build-machine-healthy asks of the machine: the one-minute load, the processors, and the user's processes against the user's limit. A read that fails counts as no pressure. */
-export function readMachine(): MachineFacts {
+export function readMachine(env: Record<string, string | undefined> = process.env): MachineFacts {
+  const set = env[LOAD_SETTING]
+  const given = set === undefined || set.trim() === '' ? Number.NaN : Number(set)
   const user = userInfo().username
   const table = Bun.spawnSync(['ps', '-U', user, '-o', 'pid='], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
   const processes =
@@ -15,7 +20,7 @@ export function readMachine(): MachineFacts {
       : 0
   const limit = Bun.spawnSync(['sh', '-c', 'ulimit -u'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
   const asked = Number(limit.stdout.toString().trim())
-  return { load1: loadavg()[0] ?? 0, cpus: Math.max(1, cpus().length), processes, processLimit: Number.isFinite(asked) && asked > 0 ? asked : null }
+  return { load1: Number.isFinite(given) ? given : (loadavg()[0] ?? 0), cpus: Math.max(1, cpus().length), processes, processLimit: Number.isFinite(asked) && asked > 0 ? asked : null }
 }
 
 export interface MachineDeps {

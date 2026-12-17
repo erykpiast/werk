@@ -56,3 +56,8 @@ test("the machine read gives a load, the processors and the user's processes aga
   expect(facts.processes).toBeGreaterThan(0)
   expect(facts.load1).toBeGreaterThanOrEqual(0)
 })
+
+test('a load that the setting gives stands in for the machine load', () => {
+  expect(readMachine({ WERK_MACHINE_LOAD: '3.5' }).load1).toBe(3.5)
+  expect(readMachine({ WERK_MACHINE_LOAD: '' }).load1).toBeGreaterThanOrEqual(0)
+})
