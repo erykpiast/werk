@@ -34,6 +34,7 @@ import type { MapState } from '@werk/map'
 import { createLocalRunner } from '@werk/runner-local'
 import type { Runner } from '@werk/runner-port'
 import { OperationError } from '@werk/wire'
+import { agentLaunch, writeLauncher } from './agent-launch.ts'
 import { mapPaths } from './mapfolder.ts'
 
 /** The tools the chat's agent may use with no question: the file tools, werk's own command and a few interpreters (#chat-permissions). */
@@ -224,6 +225,8 @@ export function createChatService(
     const [first = '', ...rest] = start.texts
     // A restarted agent starts with what the person chose with Always allow (#chat-always-allow).
     const chosen = readAllow()[name]
+    // The chat's agent can write the map, so it gets werk's instructions, the build-rule titles and the launcher (#agents-instructions).
+    const launch = agentLaunch(root, await readMap(), writeLauncher(root))
     const session = await harness.start(
       {
         role: 'chat',
@@ -232,6 +235,7 @@ export function createChatService(
         resume: start.resume,
         permissionMode: 'auto',
         partialMessages: true,
+        ...launch,
         allowedTools: [...new Set([...allowedTools, ...(chosen?.rules ?? [])])],
         ...(chosen && chosen.directories.length > 0 ? { addDirs: chosen.directories } : {}),
       },

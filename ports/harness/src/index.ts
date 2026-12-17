@@ -51,6 +51,17 @@ export interface StartOptions {
   partialMessages?: boolean
   /** Folders the agent may use besides its own, when the adapter can. */
   addDirs?: string[]
+  /** Text added after the agent's own system prompt. It never replaces that prompt. */
+  appendSystemPrompt?: string
+  /** Subagents the agent may use, by name, besides the ones its project defines. */
+  agents?: Record<string, SubagentDefinition>
+}
+
+/** A subagent that werk hands to an agent: what it is for, the tools it may use, and its prompt. */
+export interface SubagentDefinition {
+  description: string
+  prompt: string
+  tools?: string[]
 }
 
 /** How an answer goes back to an ask. */

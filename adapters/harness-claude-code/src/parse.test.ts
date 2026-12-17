@@ -84,6 +84,25 @@ test('the arguments name the streaming formats, and add tools and resume only wh
   expect(full.slice(-4)).toEqual(['--allowedTools', 'Bash,Read', '--resume', 's1'])
 })
 
+test('an appended system prompt and handed subagents become their own arguments, before the resume', () => {
+  const args = claudeArgs({
+    appendSystemPrompt: '# rules',
+    agents: { scope: { description: 'd', prompt: 'p', tools: ['Read'] } },
+    resume: 's1',
+  })
+  expect(args.slice(-6)).toEqual([
+    '--append-system-prompt',
+    '# rules',
+    '--agents',
+    '{"scope":{"description":"d","prompt":"p","tools":["Read"]}}',
+    '--resume',
+    's1',
+  ])
+  const none = claudeArgs({ appendSystemPrompt: '', agents: {} })
+  expect(none).not.toContain('--append-system-prompt')
+  expect(none).not.toContain('--agents')
+})
+
 test('a streamed block gives its start and its text pieces under the id its finished block gets', () => {
   const ctx = newParseContext()
   const stream = (event: unknown) => parseLine(JSON.stringify({ type: 'stream_event', event }), ctx)

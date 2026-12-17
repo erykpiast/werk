@@ -102,3 +102,6 @@ core/map/logic/src/plan/propose.ts
 core/map/logic/src/card-view.ts
 headless/src/nav.ts
 client/src/ui/panels.ts
+core/program/src/agent-prompt.ts
+core/program/src/launcher.ts
+tools/subagent-links-lib.ts

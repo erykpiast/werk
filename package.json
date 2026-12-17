@@ -27,7 +27,7 @@
     "test": "bun tools/test.ts",
     "test-coverage": "bun tools/test.ts && bun tools/coverage.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint && bun tools/boundaries.ts",
+    "lint": "biome lint && bun tools/boundaries.ts && bun tools/subagent-links.ts",
     "fix": "biome check --write --no-errors-on-unmatched",
     "check": "bun run lint && bun run typecheck && bun run test-coverage && bun run build:client && bun run e2e",
     "hook": "bun tools/hook.ts",
