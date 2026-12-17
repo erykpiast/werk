@@ -83,6 +83,32 @@ export interface Discarded extends LogEvent {
   id: string
 }
 
+/** An agent proposes the removal of a real card. The card stays until the person accepts. */
+export interface RemovalProposed extends LogEvent {
+  type: 'map:removal-proposed'
+  id: string
+  reparent: boolean
+}
+
+/** A discard drops a pending removal, and the card stays. */
+export interface RemovalDiscarded extends LogEvent {
+  type: 'map:removal-discarded'
+  id: string
+}
+
+/** A removal takes the node out, with what the fold works out that it takes. The event names only the node. */
+export interface Removed extends LogEvent {
+  type: 'map:removed'
+  id: string
+  reparent: boolean
+}
+
+/** A restore undoes the one removal that named the node. */
+export interface Restored extends LogEvent {
+  type: 'map:restored'
+  id: string
+}
+
 /** An event before the core stamps it with the time and the actor. */
 export interface NewEvent {
   type: string

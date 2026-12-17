@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { newNode } from '@werk/map'
-import { formatBoard, formatCard, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
+import { formatBoard, formatCard, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
 
 const card = newNode('what', { title: 'What shop does', status: 'decided' })
 
@@ -98,4 +98,17 @@ test('an empty board prints empty columns and no set-aside section; a set-aside 
 
 test('the ticket operations are listed with their usage', () => {
   expect(formatSubverbList([{ name: 'list', usage: 'list', summary: 'Print' }])).toBe('werk ticket operations:\n  list  Print\n')
+})
+
+test('a pending removal prints as one line, and the list of removals names what each took', () => {
+  const card = newNode('x', { title: 'X', parent: 'what', pending: { kind: 'removal', reparent: true } })
+  expect(formatCard(card)).toContain('pending: removal, its children move up\n')
+  expect(formatCard({ ...card, pending: { kind: 'removal', reparent: false } })).toContain('pending: removal with its subtree\n')
+  expect(formatRemoved([])).toBe('nothing is removed\n')
+  expect(
+    formatRemoved([
+      { id: 'a', title: 'A', nodes: ['a', 'b'], reparented: ['c'] },
+      { id: 'd', title: 'D', nodes: ['d'], reparented: [] },
+    ]),
+  ).toBe('#a — A (with #b), children moved up: #c\n#d — D\n')
 })

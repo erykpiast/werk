@@ -1,7 +1,10 @@
 import type { Accepted } from '../events.ts'
+import { outRefusal } from '../removal.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
 
 const check: WriteCheck<Accepted> = (state, { id }) => {
+  const out = outRefusal(state, id)
+  if (out) return out
   const node = state.cards.get(id)
   if (!node) return `no node #${id} in the map`
   if (!node.ghost) return `#${id} is already real: only a ghost is accepted`

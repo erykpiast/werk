@@ -33,6 +33,15 @@ export interface Card {
   noBasis: string
   /** The written reason for weighing no option, or an empty string. */
   unchallenged: string
+  /** A change that waits for the person on a real card. A card holds at most one. */
+  pending: PendingChange | null
+}
+
+/** A removal that an agent proposed. The card stays in the map until the person accepts it. */
+export interface PendingChange {
+  kind: 'removal'
+  /** The direct children move up to the card's parent instead of leaving with it. */
+  reparent: boolean
 }
 
 export interface Link {
@@ -50,18 +59,51 @@ export interface SetAside {
   rule: string
 }
 
+/** What one removal in force took, kept so that its restore brings back exactly that. */
+export interface Removal {
+  /** The node the removal named. */
+  id: string
+  /** Every node it took, the named one first. */
+  nodes: string[]
+  /** The direct children that it moved up to the named node's parent. */
+  reparented: string[]
+  /** The parent of the named node when it left, and the place the reparented children moved to. */
+  parent: string | null
+}
+
 export interface MapState {
   cards: Map<string, Card>
   links: Link[]
   /** Node ids in the order the log added them. */
   order: string[]
+  /** The position of each node in the log's order of adds, removed nodes included. */
+  rank: Map<string, number>
+  /** The rank the next add takes. */
+  nextRank: number
+  /** Nodes that a removal took out. A read that knows nothing of removals never looks here. */
+  removed: Map<string, Card>
+  /** The removals in force, oldest first. */
+  removals: Removal[]
+  /** Links that have a removed node at an end. They wait here and go live again when both ends are back. */
+  outLinks: Link[]
   /** How many log lines have an event type that no rule folds. The fold passes over them and keeps them in the log. */
   passedOver: number
   setAside: SetAside[]
 }
 
 export function emptyMap(): MapState {
-  return { cards: new Map(), links: [], order: [], passedOver: 0, setAside: [] }
+  return {
+    cards: new Map(),
+    links: [],
+    order: [],
+    rank: new Map(),
+    nextRank: 0,
+    removed: new Map(),
+    removals: [],
+    outLinks: [],
+    passedOver: 0,
+    setAside: [],
+  }
 }
 
 /** A node with every word empty, for the fold rules to fill. */
@@ -81,6 +123,7 @@ export function newNode(id: string, fields: Partial<Card> = {}): Card {
     finding: '',
     noBasis: '',
     unchallenged: '',
+    pending: null,
     ...fields,
   }
 }
@@ -88,3 +131,9 @@ export function newNode(id: string, fields: Partial<Card> = {}): Card {
 /** The two top cards of every map. A card added with no parent goes under the first one. */
 export const ROOT_IDS = ['what', 'how'] as const
 export const isRoot = (id: string) => (ROOT_IDS as readonly string[]).includes(id)
+
+/** Puts a node last in the order of adds, and remembers its position for a restore. */
+export function appendNode(state: MapState, id: string): void {
+  state.rank.set(id, state.nextRank++)
+  state.order.push(id)
+}
