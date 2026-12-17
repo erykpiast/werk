@@ -2,6 +2,7 @@ import { addressOf, DEFAULT_CHAT_WIDTH, parseAddress, type ViewDef } from '@werk
 import { type IndexNode, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
+import { ChatPane } from '../islands/chat-pane.tsx'
 import { PaneHandle } from '../islands/pane-handle.tsx'
 import { ViewTabs } from '../islands/view-tabs.tsx'
 import { CardPage } from '../ui/card-page.tsx'
@@ -60,12 +61,18 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
   }
 
   const tabs = { views, active: route.view }
+  const chat = route.kind === 'card' ? { card: route.id } : {}
   const app = renderToString(
     <Frame
       crumbs={<Crumbs trail={crumbs} />}
       tabs={
         <div data-island="view-tabs" data-props={JSON.stringify(tabs)} style={{ display: 'contents' }}>
           <ViewTabs {...tabs} />
+        </div>
+      }
+      chat={
+        <div data-island="chat-pane" data-props={JSON.stringify(chat)} style={{ display: 'contents' }}>
+          <ChatPane {...chat} />
         </div>
       }
       handle={

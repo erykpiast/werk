@@ -4,11 +4,11 @@ import { Frame } from './frame.tsx'
 
 test('the frame has a left pane with two header rows over a body, and one slot for the chat on the right', () => {
   const html = renderToStaticMarkup(
-    <Frame crumbs={<i>crumbs</i>} tabs={<i>tabs</i>} handle={<i>handle</i>}>
+    <Frame crumbs={<i>crumbs</i>} tabs={<i>tabs</i>} handle={<i>handle</i>} chat={<i>chat</i>}>
       <i>body</i>
     </Frame>,
   )
-  const order = ['crumbs', 'tabs', 'body', 'handle', 'data-pane="right"'].map((part) => html.indexOf(part))
+  const order = ['crumbs', 'tabs', 'body', 'handle', 'data-pane="right"', 'chat</i>'].map((part) => html.indexOf(part))
   expect(order.every((at) => at > -1)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(html).toContain('data-header-row="1"')

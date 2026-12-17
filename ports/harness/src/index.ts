@@ -79,6 +79,8 @@ export interface HarnessSession {
   send(message: string): void
   /** Answers an ask. */
   answer(id: string, allow: boolean, options?: AnswerOptions): void
+  /** Asks the agent to stop the turn it works on. The session stays open, and the turn ends with an `end` event. */
+  interrupt(): void
   stop(): Promise<void>
 }
 

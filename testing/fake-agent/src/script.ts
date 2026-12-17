@@ -13,7 +13,7 @@ export type Step =
   | { crash: number }
   /** Text on the agent's error output, such as the reason of an exit. */
   | { stderr: string }
-  /** A pause in milliseconds, so that a test can send a message while a reply is still streaming. */
+  /** A pause in milliseconds, so that a test can send a message while a reply is still streaming. An interrupt ends the pause and the reply. */
   | { wait: number }
 
 export interface RoleScript {
@@ -94,7 +94,11 @@ export function toolResultEvent(id: string, denied: boolean, message = 'denied')
 }
 
 export type InputLine =
-  { kind: 'message'; text: string } | { kind: 'answer'; id: string; allow: boolean; message?: string; permissions?: unknown } | { kind: 'other' }
+  | { kind: 'message'; text: string }
+  | { kind: 'answer'; id: string; allow: boolean; message?: string; permissions?: unknown }
+  /** The request that stops the turn in progress. */
+  | { kind: 'interrupt' }
+  | { kind: 'other' }
 
 export function parseInputLine(line: string): InputLine {
   let data: unknown
@@ -123,6 +127,7 @@ export function parseInputLine(line: string): InputLine {
         : { permissions: read('response', 'response', 'updatedPermissions') }),
     }
   }
+  if (read('type') === 'control_request' && read('request', 'subtype') === 'interrupt') return { kind: 'interrupt' }
   if (read('type') === 'user') {
     const content = read('message', 'content')
     if (typeof content === 'string') return { kind: 'message', text: content }

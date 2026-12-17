@@ -8,7 +8,7 @@ import {
   type StartOptions,
 } from '@werk/harness-port'
 import type { Runner, RunnerProcess } from '@werk/runner-port'
-import { answerLine, claudeArgs, newParseContext, parseLine, sessionPermissions, splitLines, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, interruptLine, newParseContext, parseLine, sessionPermissions, splitLines, userMessageLine } from './parse.ts'
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = { resume: true, permissionAsks: true, partialMessages: true, cost: true }
 
@@ -37,6 +37,7 @@ function createSession(proc: RunnerProcess): HarnessSession {
   // A turn is open from the moment a message goes in until its result comes out.
   let turnOpen = false
   let stopped = false
+  let interrupts = 0
   const context = newParseContext()
 
   async function* events(): AsyncGenerator<HarnessEvent> {
@@ -83,6 +84,7 @@ function createSession(proc: RunnerProcess): HarnessSession {
       asks.delete(id)
       proc.write(answerLine(id, allow, ask?.input, { ...options, permissions: ask?.permissions }))
     },
+    interrupt: () => proc.write(interruptLine(`interrupt-${++interrupts}`)),
     async stop() {
       stopped = true
       await proc.stop()

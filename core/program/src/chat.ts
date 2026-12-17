@@ -60,6 +60,8 @@ export interface ChatService {
   conversations(): ConvoSummary[]
   /** Answers one open question and closes it. A question that is closed already is refused (#chat-approval, #chat-question-form). */
   answer(id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<void>
+  /** Stops the turn that the agent of a conversation works on. It answers whether a turn was running (#chat-stop-hover). */
+  interrupt(conversation: string): boolean
   /** Whether an agent runs now. */
   busy(): boolean
   /** Stops every agent on purpose. */
@@ -469,6 +471,12 @@ export function createChatService(
       }
       appendFileSync(paths.askLog, askLogLine(ask, decision, new Date().toISOString(), added))
       publish({ type: 'chat.ask_closed', conversation: ask.conversation, id, decision })
+    },
+    interrupt(conversation) {
+      const agent = agents.get(conversation)
+      if (!agent?.turns[0]?.started) return false
+      agent.session.interrupt()
+      return true
     },
     busy: () => agents.size > 0,
     async stop() {
