@@ -4,6 +4,12 @@ export interface StoredEvent {
   [field: string]: unknown
 }
 
+/**
+ * What a read gives for a line that is not an event: a line of the log that is not JSON, or has no event type.
+ * The position of the line is kept, so a reader can name it. The `error` field says what is wrong.
+ */
+export const UNREADABLE_EVENT = 'store:unreadable'
+
 export interface ReadResult {
   events: StoredEvent[]
   /** The position after the last event read. Pass it to the next read to resume. */

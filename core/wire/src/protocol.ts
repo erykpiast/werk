@@ -1,11 +1,37 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
 import type { AskDecision, ChatLine, OpenAsk, QuestionAnswer } from '@werk/chat'
-import type { Card } from '@werk/map'
+import type { AddRequest, Card, EditRequest, LinkRequest, Link, MoveRequest, RetitleRequest, SetAside, UnlinkRequest } from '@werk/map'
+
+/** Who a write says made it: a claim of the actor, and the session tag of the pipeline agent. The core's identity port reads them. */
+export interface WhoCalls {
+  actor?: string
+  session?: string
+}
+
+/** The answer of a write: the lines to print. */
+export interface WriteResult {
+  lines: string[]
+}
+
+/** A link of a card as `show` prints it. A held link has a ghost at one end. */
+export interface ShownLink extends Link {
+  held: boolean
+}
+
+type Write<R> = { request: R & WhoCalls; response: WriteResult }
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
-  'map.show': { request: { id: string }; response: { card: Card } }
+  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[] } }
+  'map.add': Write<AddRequest>
+  'map.link': Write<LinkRequest>
+  'map.unlink': Write<UnlinkRequest>
+  'map.move': Write<MoveRequest>
+  'map.retitle': Write<RetitleRequest>
+  'map.edit': Write<EditRequest>
+  'map.accept': Write<{ id: string }>
+  'map.discard': Write<{ id: string }>
   'board.list': { request: Record<string, never>; response: BoardView }
   /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
   'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }

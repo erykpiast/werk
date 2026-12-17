@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { type BoardEvent, foldBoard } from '@werk/board'
-import { createMapRegistry, foldEvents, type LogEvent, type MapState } from '@werk/map'
+import { createLocalIdentity } from '@werk/identity-local'
+import { applyChecked, createMapRegistry, foldEvents, type LogEvent, type MapState, Refusal } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
@@ -70,6 +71,8 @@ interface CoreState {
   /** The end of the latest board write, so a write starts only after the one before it ended. */
   boardChain: Promise<unknown>
   subscribers: Set<Subscriber>
+  /** Runs one job at a time, so a write plans against the map that the write before it left. */
+  queue<T>(job: () => Promise<T>): Promise<T>
   token: string
   chat: ChatService
   touch(): void
@@ -83,6 +86,7 @@ interface Guard {
 }
 
 const registry = createMapRegistry()
+const identity = createLocalIdentity()
 /** Live cores of this process by folder. It lives on the global object, so a hot reload of this module still sees it. */
 const liveCores = (): Map<string, Guard> => {
   const g = globalThis as { __werkCores?: Map<string, Guard> }
@@ -92,6 +96,33 @@ const liveCores = (): Map<string, Guard> => {
 
 async function readMap(store: LogStore): Promise<MapState> {
   return foldEvents((await store.read()).events as LogEvent[], registry)
+}
+
+/** Appends events and tells every open event stream. */
+async function appendAndNotify(state: CoreState, events: StoredEvent[]): Promise<void> {
+  await state.store.append(events)
+  for (const sub of state.subscribers) sub.send()
+}
+
+/** The one write path: plan against the folded map, check every event in order, then append all of them or none. */
+function writeThrough(state: CoreState): OpContext['write'] {
+  return (who, plan) =>
+    state.queue(async () => {
+      try {
+        const map = await readMap(state.store)
+        const actor = identity.actorFor(who)
+        const { events, lines } = plan(map, actor)
+        const at = new Date().toISOString()
+        const session = who.session ? { session: who.session } : {}
+        const stamped: LogEvent[] = events.map((event) => ({ ...event, at, actor: actor.id, ...session }))
+        applyChecked(map, stamped, registry)
+        await appendAndNotify(state, stamped)
+        return { lines }
+      } catch (error) {
+        if (error instanceof Refusal) throw new OperationError(error.message, 'refused')
+        throw error
+      }
+    })
 }
 
 function eventStream(state: CoreState, from: number): Response {
@@ -155,6 +186,7 @@ function makeFetch(state: CoreState) {
     root: state.root,
     folder: basename(state.root),
     readMap: () => readMap(state.store),
+    write: writeThrough(state),
     board: boardAccess(state),
     chat: state.chat,
   }
@@ -216,6 +248,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   if (!taken.ok) throw new CoreLockedError(taken.holder)
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined
+  let tail: Promise<unknown> = Promise.resolve()
   let finish: () => void = () => {}
   const closed = new Promise<void>((resolve) => (finish = resolve))
   const subscribers = new Set<Subscriber>()
@@ -225,6 +258,11 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     boardStore: createFileStore(mapPaths(options.root).board),
     boardChain: Promise.resolve(),
     subscribers,
+    queue(job) {
+      const run = tail.then(job, job)
+      tail = run.catch(() => undefined)
+      return run
+    },
     token: randomBytes(24).toString('hex'),
     chat: createChatService(
       options.root,
@@ -272,10 +310,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     port,
     token: state.token,
     closed,
-    async append(events) {
-      await state.store.append(events)
-      for (const sub of state.subscribers) sub.send()
-    },
+    append: (events) => state.queue(() => appendAndNotify(state, events)),
     stop() {
       stopped ??= (async () => {
         clearTimeout(idleTimer)

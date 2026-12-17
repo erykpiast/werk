@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { UNREADABLE_EVENT } from '@werk/store-port'
 import { runStoreContract } from '@werk/store-port/contract'
 import { createFileStore } from './index.ts'
 
@@ -36,6 +37,16 @@ describe('file adapter behaviours', () => {
     expect(await store.read()).toEqual({ events: [{ type: 'a:b', n: 1 }], next: 1 })
     expect(await store.append([{ type: 'a:b', n: 2 }])).toBe(2)
     expect(readFileSync(path, 'utf8')).toBe('{"type":"a:b","n":1}\n{"type":"a:b","n":2}\n')
+  })
+
+  test('a line that is not an event reads as an unreadable event at its own position', async () => {
+    const path = tmp()
+    writeFileSync(path, '{"type":"a:b","n":1}\nnot json\n{"n":2}\n[1]\n{"type":"a:b","n":3}\n')
+    const { events, next } = await createFileStore(path).read()
+    expect(next).toBe(5)
+    expect(events.map((e) => e.type)).toEqual(['a:b', UNREADABLE_EVENT, UNREADABLE_EVENT, UNREADABLE_EVENT, 'a:b'])
+    expect(events[1]?.error).toBe('the line is not valid JSON')
+    expect(events[2]?.error).toBe('the line is not a JSON object with an event type')
   })
 
   test('a store over an existing file continues its log', async () => {

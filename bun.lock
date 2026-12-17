@@ -24,6 +24,13 @@
         "@werk/runner-local": "workspace:*",
       },
     },
+    "adapters/identity-local": {
+      "name": "@werk/identity-local",
+      "version": "0.0.1",
+      "dependencies": {
+        "@werk/identity-port": "workspace:*",
+      },
+    },
     "adapters/runner-local": {
       "name": "@werk/runner-local",
       "version": "0.0.1",
@@ -61,6 +68,8 @@
       "name": "@werk/program",
       "version": "0.0.1",
       "dependencies": {
+        "@werk/identity-local": "workspace:*",
+        "@werk/identity-port": "workspace:*",
         "@werk/board": "workspace:*",
         "@werk/chat": "workspace:*",
         "@werk/harness-claude-code": "workspace:*",
@@ -95,6 +104,10 @@
       "dependencies": {
         "@werk/runner-port": "workspace:*",
       },
+    },
+    "ports/identity": {
+      "name": "@werk/identity-port",
+      "version": "0.0.1",
     },
     "ports/runner": {
       "name": "@werk/runner-port",
@@ -198,6 +211,10 @@
     "@werk/harness-claude-code": ["@werk/harness-claude-code@workspace:adapters/harness-claude-code"],
 
     "@werk/harness-port": ["@werk/harness-port@workspace:ports/harness"],
+
+    "@werk/identity-local": ["@werk/identity-local@workspace:adapters/identity-local"],
+
+    "@werk/identity-port": ["@werk/identity-port@workspace:ports/identity"],
 
     "@werk/map": ["@werk/map@workspace:core/map/logic"],
 
