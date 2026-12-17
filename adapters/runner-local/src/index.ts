@@ -60,6 +60,7 @@ export function createLocalRunner(): Runner {
       })
 
       return {
+        pid: proc.pid,
         alive: () => !finished && proc.exitCode === null && proc.signalCode === null,
         output: () => chunks.iterate(),
         write: (text) => {

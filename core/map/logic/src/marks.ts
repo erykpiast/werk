@@ -187,6 +187,15 @@ export function listMarks(state: MapState, scope?: string): MarkEntry[] {
   return entries
 }
 
+/** The cards that the latest amend of a card marked stale, in fix order: the cards a reviewer is given (#map-review-start). */
+export function amendMarked(state: MapState, id: string): string[] {
+  const marks = deriveMarks(state)
+  const newest = Math.max(0, ...state.changes.filter((change) => change.id === id && change.kind === 'amended').map((change) => change.line))
+  if (newest === 0) return []
+  const marked = [...marks.stale].filter((card) => (marks.staleTraces.get(card) ?? []).some((trace) => trace.origin === id && trace.line === newest))
+  return fixOrder(state, marked)
+}
+
 /** The marks of one card, for its page. */
 export function marksOf(state: MapState, id: string): { stale: StaleTrace[]; paused: PausedTrace[]; postponed: boolean } {
   const marks = deriveMarks(state)

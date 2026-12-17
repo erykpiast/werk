@@ -71,6 +71,18 @@ test('each mark is spelled as a word', () => {
   expect(html(card())).not.toContain('data-tag="stale"')
 })
 
+test('a stale card that a reviewer reads shows an under-review tag with a turning ring in the stale colour, and a tile shows none', () => {
+  const page = html(card({ subcards: [tile('s', { stale: true, status: 'decided' })] }, { stale: true, reviewing: true }))
+  const tag = page.slice(page.indexOf('data-tag="under-review"'), page.indexOf('</span></span>', page.indexOf('data-tag="under-review"')))
+  expect(tag).toContain('under review')
+  expect(tag).toContain('data-review-ring')
+  expect(tag).toContain('animate-spin')
+  expect(tag).toContain('text-stale')
+  expect(page.indexOf('data-tag="stale"')).toBeLessThan(page.indexOf('data-tag="under-review"'))
+  expect(page.match(/data-tag="under-review"/g)).toHaveLength(1)
+  expect(html(card({}, { stale: true }))).not.toContain('under-review')
+})
+
 test('the tiles follow the hero with the count of real and proposed sub-cards, the proposed ones last', () => {
   const page = html(
     card({

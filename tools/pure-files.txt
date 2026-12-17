@@ -148,3 +148,4 @@ core/tickets/logic/src/watch.ts
 core/map/logic/src/pending-view.ts
 headless/src/map-offer.ts
 headless/src/board.ts
+core/program/src/review-live.ts

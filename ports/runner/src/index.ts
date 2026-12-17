@@ -14,8 +14,10 @@ export interface OutputChunk {
   text: string
 }
 
-/** A process that a runner placed. The caller never reads a process id or a local path to learn more. */
+/** A process that a runner placed. The caller never reads a local path to learn more. */
 export interface RunnerProcess {
+  /** The id of the process on the machine that runs it. A record that another process reads names it, so that the reader can check the process is alive. */
+  readonly pid: number
   /** Whether the process still runs. */
   alive(): boolean
   /** Output chunks as they arrive. The stream ends when the process and its pipes close. */
