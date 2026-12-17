@@ -3,6 +3,7 @@ import { type PlaceStore, readHeaderIndex, rememberPlace, tabTarget, viewPath } 
 import { hydrateRoot } from 'react-dom/client'
 import { PaneHandle } from './islands/pane-handle.tsx'
 import { ViewTabs, type ViewTabsProps } from './islands/view-tabs.tsx'
+import { startLive } from './live.ts'
 import './styles.css'
 
 const store: PlaceStore = {
@@ -25,10 +26,12 @@ const store: PlaceStore = {
 const propsOf = <T,>(element: HTMLElement): T => JSON.parse(element.dataset.props ?? '{}') as T
 
 /** The server drew each island; each one gets its own React root over its markup. */
-function mountIslands() {
+function mountIslands(): ViewTabsProps['views'] {
+  let views: ViewTabsProps['views'] = []
   for (const element of document.querySelectorAll<HTMLElement>('[data-island]')) {
     if (element.dataset.island === 'view-tabs') {
       const props = propsOf<ViewTabsProps>(element)
+      views = props.views
       hydrateRoot(
         element,
         <ViewTabs
@@ -46,6 +49,7 @@ function mountIslands() {
       hydrateRoot(element, <PaneHandle {...propsOf<{ initialWidth: number }>(element)} />)
     }
   }
+  return views
 }
 
 /** A card that opened is the last place of its view. The server answered the address, so the map holds the card. */
@@ -56,10 +60,8 @@ function rememberOpenCard() {
   if (view && id) rememberPlace(store, view, id, new Set([id]))
 }
 
-mountIslands()
+const views = mountIslands()
 rememberOpenCard()
 
 // In development the server tells the page on the live channel that a client file changed, and the page reloads.
-if (import.meta.env.DEV) {
-  new EventSource('/api/events').addEventListener('reload', () => location.reload())
-}
+startLive({ store, views, onReload: import.meta.env.DEV ? () => location.reload() : undefined })

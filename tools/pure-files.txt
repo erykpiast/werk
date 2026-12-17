@@ -99,3 +99,6 @@ core/map/logic/src/diff.ts
 core/map/logic/src/events/proposed.ts
 core/map/logic/src/events/proposal-discarded.ts
 core/map/logic/src/plan/propose.ts
+core/map/logic/src/card-view.ts
+headless/src/nav.ts
+client/src/ui/panels.ts

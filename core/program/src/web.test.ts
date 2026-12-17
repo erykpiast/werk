@@ -2,8 +2,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { IndexNode } from '@werk/map'
-import { createWeb, type Web } from './web.ts'
+import type { CardView, IndexNode } from '@werk/map'
+import { createWeb, type Web, type WebReads } from './web.ts'
 
 const TEMPLATE =
   '<!doctype html><meta name="werk-token" content="__WERK_TOKEN__"><script id="werk-boot">/*__WERK_BOOT__*/</script><title>__WERK_TITLE__</title><script type="module" src="/assets/app.js"></script><div id="werk-root">__WERK_APP__</div>'
@@ -25,6 +25,26 @@ const card = (id: string, title: string): IndexNode => ({
 })
 const nodes = [card('what', 'What it does'), card('how', 'How it is built')]
 
+/** The page of a card of the fixture, or none for any other id. */
+const cardRead = async (id: string): Promise<CardView | undefined> => {
+  const node = nodes.find((each) => each.id === id)
+  if (!node) return undefined
+  return {
+    hero: { ...node, ghost: false, paused: false, who: null, unchallenged: false, below: 0, evidence: 0, body: '', proposed: false, depth: 1 },
+    trail: [{ id: node.id, title: node.title }],
+    subcards: [],
+    options: [],
+    ids: nodes.map((each) => each.id),
+  }
+}
+const readsOf = (count: () => void = () => {}): WebReads => ({
+  index: async () => {
+    count()
+    return nodes
+  },
+  card: cardRead,
+})
+
 /** A web with a folder that holds a built client, or none. */
 async function open(built = true) {
   const base = mkdtempSync(join(tmpdir(), 'werk-web-'))
@@ -39,10 +59,13 @@ async function open(built = true) {
   cleanups.push(() => web.close())
   let reads = 0
   const get = (path: string, method = 'GET') =>
-    web.handle(new Request(`http://127.0.0.1${path}`, { method }), 'tok123', async () => {
-      reads += 1
-      return nodes
-    })
+    web.handle(
+      new Request(`http://127.0.0.1${path}`, { method }),
+      'tok123',
+      readsOf(() => {
+        reads += 1
+      }),
+    )
   return { web, get, reads: () => reads }
 }
 
@@ -64,6 +87,22 @@ test('a card address answers for a card of the index and is not found for any ot
   const { get } = await open()
   expect((await get('/map/how'))?.status).toBe(200)
   expect((await get('/map/nothing'))?.status).toBe(404)
+})
+
+test('a view read answers an address with its title, crumbs and view as JSON, and the status of the page', async () => {
+  const { get } = await open()
+  const found = await get(`/api/view?path=${encodeURIComponent('/map/how')}`)
+  expect(found?.status).toBe(200)
+  const read = (await found?.json()) as { status: number; title: string; crumbs: string; body: string }
+  expect(read.title).toBe('How it is built · werk')
+  expect(read.crumbs).toContain('Breadcrumbs')
+  expect(read.body).toContain('data-page="card"')
+  const home = (await (await get(`/api/view?path=${encodeURIComponent('/map')}`))?.json()) as { body: string }
+  expect(home.body).toContain('data-page="home"')
+  const missing = await get(`/api/view?path=${encodeURIComponent('/map/nothing')}`)
+  expect(missing?.status).toBe(404)
+  expect(((await missing?.json()) as { body: string } | undefined)?.body).toContain('Not found')
+  expect((await get('/api/view'))?.status).toBe(404)
 })
 
 test('the bare address needs no read of the map, and a page of a view that is not built is not served', async () => {
@@ -107,7 +146,7 @@ test('the page shell is never served as an asset, and a request that is not a re
 test('in dev mode Vite transforms the client on request, and no file outside the client and its packages is read', async () => {
   const web: Web = await createWeb({ dev: true })
   cleanups.push(() => web.close())
-  const get = (path: string) => web.handle(new Request(`http://127.0.0.1${path}`), 'tok123', async () => nodes)
+  const get = (path: string) => web.handle(new Request(`http://127.0.0.1${path}`), 'tok123', readsOf())
 
   const page = await get('/map')
   const text = (await page?.text()) ?? ''

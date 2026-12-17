@@ -1,0 +1,88 @@
+import { renderTitle } from '@werk/markdown'
+import { Button } from '../components/ui/button.tsx'
+import { cn } from '../lib/cn.ts'
+import { KindIcon } from './kind-icon.tsx'
+import { Markdown } from './markdown.tsx'
+import { cardPanels, type PanelContext } from './panels.ts'
+import { markClasses } from './tile.tsx'
+import { WhoLabel } from './who.tsx'
+
+const HEADINGS = [
+  { Tag: 'h1', size: 'text-2xl' },
+  { Tag: 'h2', size: 'text-xl' },
+  { Tag: 'h3', size: 'text-lg' },
+] as const
+
+const TAG = 'inline-flex items-center gap-1 rounded-sm border px-1.5 text-xs whitespace-nowrap'
+
+/** The open card as a hero box: a row of tags that spell every mark as a word, the title, and the full text (#ui-card-hero). */
+export function Hero({ context }: { context: PanelContext }) {
+  const { hero } = context.card
+  const { Tag, size } = HEADINGS[Math.min(hero.depth, HEADINGS.length - 1)] ?? HEADINGS[2]
+  const actions = cardPanels.panels('action').map((panel) => ({ id: panel.id, content: panel.render(context) }))
+  return (
+    <section data-card={hero.id} data-hero={hero.id} className={cn('relative rounded-md border bg-card p-4', markClasses(hero))}>
+      <div data-slot="actions" className="absolute top-3 right-3 flex items-center gap-1.5">
+        {actions.map((action) => (
+          <div key={action.id} data-panel={action.id}>
+            {action.content}
+          </div>
+        ))}
+      </div>
+      <div data-row="tags" className="flex flex-wrap items-center gap-1.5 pr-24">
+        <Button data-copy-id={hero.id} title="Copy the id" className={cn(TAG, 'font-mono hover:bg-muted')}>
+          {hero.id}
+        </Button>
+        <span data-tag="kind" className={TAG}>
+          {hero.kind}
+        </span>
+        <span data-tag="status" className={TAG}>
+          <KindIcon kind="card" status={hero.status} />
+          {hero.status}
+        </span>
+        {hero.stale && (
+          <span data-tag="stale" title="A card it depends on or refines changed after it was decided." className={cn(TAG, 'border-stale text-stale')}>
+            stale
+          </span>
+        )}
+        {(hero.postponed || hero.paused) && (
+          <span
+            data-tag={hero.postponed ? 'postponed' : 'paused'}
+            title="The work waits and the content still holds."
+            className={cn(TAG, 'bg-muted')}
+          >
+            {hero.postponed ? 'postponed' : 'paused'}
+          </span>
+        )}
+        {hero.proposed && (
+          <span data-tag="proposed" title="A change waits for the person." className={cn(TAG, 'border-proposed text-proposed')}>
+            proposed
+          </span>
+        )}
+        {hero.unchallenged && (
+          <span data-tag="unchallenged" title="The author stated that no option was weighed." className={TAG}>
+            no option weighed
+          </span>
+        )}
+        {hero.who && (
+          <span data-tag="who" className={TAG}>
+            <WhoLabel who={hero.who} unchallenged={false} />
+          </span>
+        )}
+      </div>
+      {/* The renderer escapes every character of the title and makes only code spans. */}
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the HTML comes from the shared title renderer, which escapes all text. */}
+      <Tag className={cn('mt-2 font-semibold', size)} dangerouslySetInnerHTML={{ __html: renderTitle(hero.title) }} />
+      {hero.reason && (
+        <div data-text="why" className="mt-2">
+          <Markdown text={hero.reason} ids={context.ids} />
+        </div>
+      )}
+      {hero.body && (
+        <div data-text="body" className="mt-3 border-t pt-3">
+          <Markdown text={hero.body} ids={context.ids} />
+        </div>
+      )}
+    </section>
+  )
+}

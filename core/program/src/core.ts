@@ -1,12 +1,13 @@
 import { basename, join } from 'node:path'
 import { type BoardEvent, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
-import { applyChecked, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, Refusal } from '@werk/map'
+import { applyChecked, cardView, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, Refusal } from '@werk/map'
 import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  encodeChangeFrame,
   encodeChatFrame,
   encodeFrame,
   encodePipelineFrame,
@@ -120,7 +121,11 @@ async function readMap(store: LogStore): Promise<MapState> {
 /** Appends events and tells every open event stream. */
 async function appendAndNotify(state: CoreState, events: StoredEvent[]): Promise<void> {
   await state.store.append(events)
-  for (const sub of state.subscribers) sub.send()
+  for (const sub of state.subscribers) {
+    sub.send()
+    // A bare signal: a page reads the card again, and the signal holds no data.
+    sub.push(encodeChangeFrame())
+  }
 }
 
 /** The one write path: plan against the folded map, check every event in order, then append all of them or none. */
@@ -245,7 +250,10 @@ function makeFetch(state: CoreState) {
     }
 
     if (req.method === 'GET' && url.pathname !== EVENTS_PATH) {
-      const answer = await state.web.handle(req, state.token, async () => headerIndex(await readMap(state.store)))
+      const answer = await state.web.handle(req, state.token, {
+        index: async () => headerIndex(await readMap(state.store)),
+        card: async (id) => cardView(await readMap(state.store), id),
+      })
       if (answer) return answer
     }
 

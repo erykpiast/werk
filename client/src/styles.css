@@ -17,6 +17,8 @@
   --status-open: oklch(0.666 0.179 58.318);
   --status-proto: oklch(0.541 0.281 293.009);
   --status-decided: oklch(0.527 0.154 150.069);
+  --stale: oklch(0.577 0.245 27.325);
+  --proposed: oklch(0.546 0.245 262.881);
 }
 
 /* The system's setting picks the theme, and a change of it applies at once with no reload (#ui-theme). */
@@ -34,6 +36,8 @@
     --status-open: oklch(0.828 0.189 84.429);
     --status-proto: oklch(0.702 0.183 293.541);
     --status-decided: oklch(0.723 0.219 149.579);
+    --stale: oklch(0.704 0.191 22.216);
+    --proposed: oklch(0.707 0.165 254.624);
   }
 }
 
@@ -51,6 +55,8 @@
   --color-status-open: var(--status-open);
   --color-status-proto: var(--status-proto);
   --color-status-decided: var(--status-decided);
+  --color-stale: var(--stale);
+  --color-proposed: var(--proposed);
   /* Linear's density: 13-pixel type and tight spacing (#how-ui-ref). */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.25;
@@ -113,4 +119,13 @@
 .markdown a {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* A postponed card, and every card it pauses: faint grey diagonal stripes over the box, status icon kept (#ui-marks). */
+.mark-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--muted-foreground) 14%, transparent) 0 6px,
+    transparent 6px 12px
+  );
 }

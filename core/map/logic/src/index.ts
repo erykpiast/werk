@@ -28,6 +28,7 @@ export type {
   StatusSet,
   Unlinked,
 } from './events.ts'
+export { type CardView, cardView, type TileView } from './card-view.ts'
 export { headerIndex, type IndexNode } from './header-index.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { inlineDiff, bodyDiff } from './diff.ts'

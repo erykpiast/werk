@@ -17,6 +17,8 @@ const TRAILING = new Set(['.', ':', '_', '-'])
 
 interface Context {
   ids: ReadonlySet<string>
+  /** A reference reads as `#id` in code style and nothing links: the text sits inside a link of its own. */
+  plain?: boolean
 }
 
 const cardHref = (id: string) => `/map/${encodeURIComponent(id)}`
@@ -28,7 +30,8 @@ function safeHref(url: string): boolean {
   return url.startsWith('/') && !/^\/[/\\]/.test(url)
 }
 
-function idLink(id: string): string {
+function idLink(id: string, ctx: Context): string {
+  if (ctx.plain) return `<code>#${escapeHtml(id)}</code>`
   return `<a class="ref" href="${escapeHtml(cardHref(id))}"><code>#${escapeHtml(id)}</code></a>`
 }
 
@@ -96,7 +99,7 @@ function renderInline(raw: string, ctx: Context, refs: boolean, links = true): s
       const content = /^ .*[^ ].* $/s.test(inner) ? inner.slice(1, -1) : inner
       const named = refs ? /^#?([A-Za-z0-9_:.-]+)$/.exec(content) : null
       const id = named?.[1]
-      masked += id && openable(id, content.startsWith('#'), ctx) ? hold(idLink(id)) : hold(`<code>${escapeHtml(content)}</code>`)
+      masked += id && openable(id, content.startsWith('#'), ctx) ? hold(idLink(id, ctx)) : hold(`<code>${escapeHtml(content)}</code>`)
       i += ticks.length + close.index + ticks.length
       continue
     }
@@ -106,6 +109,14 @@ function renderInline(raw: string, ctx: Context, refs: boolean, links = true): s
         const [whole, label = '', url = ''] = link
         masked += safeHref(url) ? hold(`<a href="${escapeHtml(url)}">${renderInline(label, ctx, false, false)}</a>`) : hold(escapeHtml(whole))
         i += whole.length
+        continue
+      }
+    }
+    if (ctx.plain && (ch === '[' || (ch === '!' && text.charAt(i + 1) === '['))) {
+      const shown = /^!?\[([^\]]*)\]\(([^\s)]*)\)/.exec(rest)
+      if (shown) {
+        masked += hold(renderInline(shown[1] ?? '', ctx, false, false))
+        i += shown[0].length
         continue
       }
     }
@@ -121,7 +132,7 @@ function renderInline(raw: string, ctx: Context, refs: boolean, links = true): s
     if (refs && (ch === '#' || ID_START.test(ch))) {
       const ref = referenceAt(text, i, ctx)
       if (ref) {
-        masked += hold(idLink(ref.id))
+        masked += hold(idLink(ref.id, ctx))
         i += ref.length
         continue
       }
@@ -261,4 +272,25 @@ function readList(lines: string[], from: number): { end: number; html: (ctx: Con
  */
 export function renderMarkdown(text: string, ids: ReadonlySet<string>): string {
   return renderBlocks(text.replace(/\r\n?/g, '\n').split('\n'), { ids })
+}
+
+/**
+ * One line of card text as inline HTML for a tile, which is one link itself: a link or an image shows as its text,
+ * a reference reads as #id without linking, and code and emphasis keep their look (#ui-subcards).
+ */
+export function renderInlineMarkdown(text: string, ids: ReadonlySet<string>): string {
+  return renderInline(text.replace(/\s*\n\s*/g, ' ').trim(), { ids, plain: true }, true, false)
+}
+
+/** A card title as inline HTML: a backtick span is code and every other character is text (#ui-card-hero). */
+export function renderTitle(title: string): string {
+  return title
+    .split(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/)
+    .map((part, index) => {
+      // The split yields text, the ticks, the code, then the next text.
+      const position = index % 3
+      if (position === 1) return ''
+      return position === 2 ? `<code>${escapeHtml(part.replace(/^ (.*[^ ].*) $/s, '$1'))}</code>` : escapeHtml(part ?? '')
+    })
+    .join('')
 }
