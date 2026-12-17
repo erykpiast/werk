@@ -130,6 +130,27 @@ export interface Note {
   earlier: boolean
 }
 
+/** A change to a card that marks the next hop: a reopen as invalidated or rejected, or an amend (#map-marks). */
+export interface Change {
+  /** The card that changed. */
+  id: string
+  kind: 'invalidated' | 'rejected' | 'amended'
+  /** The text typed with the change. */
+  why: string
+  at: string
+  /** The position of the change in the log, counting from 1. */
+  line: number
+}
+
+/** A postponement in force on a card, from the reopen that made it. */
+export interface Postponement {
+  why: string
+  at: string
+  line: number
+}
+
+export const linkKey = (link: { from: string; to: string; type: string }) => `${link.type}\u0000${link.from}\u0000${link.to}`
+
 export interface MapState {
   cards: Map<string, Card>
   links: Link[]
@@ -152,6 +173,15 @@ export interface MapState {
   notes: Note[]
   /** The position in the log of the event being folded, counting from 1. */
   line: number
+  /** What the marks are derived from: the changes in log order, the postponements in force, and when each link and each parent was made (#map-marks). */
+  changes: Change[]
+  postponed: Map<string, Postponement>
+  /** The log position of each card's latest review, a confirm of its stale marks. */
+  reviews: Map<string, number>
+  /** The log position at which each live link was made. A link made again with a new reason keeps its position. */
+  linkLines: Map<string, number>
+  /** The log position at which each card got its current parent. */
+  parentLines: Map<string, number>
 }
 
 export function emptyMap(): MapState {
@@ -168,6 +198,11 @@ export function emptyMap(): MapState {
     setAside: [],
     notes: [],
     line: 0,
+    changes: [],
+    postponed: new Map(),
+    reviews: new Map(),
+    linkLines: new Map(),
+    parentLines: new Map(),
   }
 }
 

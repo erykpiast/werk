@@ -9,8 +9,13 @@ import type {
   KillStateRequest,
   LinkRequest,
   Link,
+  MarkEntry,
   MoveRequest,
   Match,
+  PausedTrace,
+  RederiveRequest,
+  ReopenRequest,
+  StaleTrace,
   Note,
   Proof,
   RemoveRequest,
@@ -37,13 +42,23 @@ export interface ShownLink extends Link {
   held: boolean
 }
 
+/** The marks of one card, each with its trace (#map-trace). */
+export interface ShownMarks {
+  stale: StaleTrace[]
+  paused: PausedTrace[]
+  postponed: boolean
+}
+
 type Write<R> = { request: R & WhoCalls; response: WriteResult }
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
   /** One card with its links and proof. With no id, the first real card that refines no other. */
-  'map.show': { request: { id?: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; proof: Proof } }
+  'map.show': {
+    request: { id?: string }
+    response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; marks: ShownMarks; proof: Proof }
+  }
   /** The real cards that hold every term, most hits first. With no term, the decided cards. */
   'map.search': { request: { terms?: string[]; statuses?: CardStatus[]; under?: string }; response: { matches: Match[]; warnings: SetAside[] } }
   'map.add': Write<AddRequest>
@@ -53,6 +68,10 @@ export interface Operations {
   'map.retitle': Write<RetitleRequest>
   'map.edit': Write<EditRequest>
   'map.status': Write<StatusRequest>
+  'map.reopen': Write<ReopenRequest>
+  'map.rederive': Write<RederiveRequest>
+  /** The marked cards in fix order, then each waiting card, for the whole map or for one card and its subtree. */
+  'map.stale': { request: { id?: string }; response: { entries: MarkEntry[] } }
   'map.kill': Write<KillRequest>
   'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
@@ -113,6 +132,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.show',
   'map.search',
   'map.removed',
+  'map.stale',
   'map.inbox',
   'board.list',
   'board.target',

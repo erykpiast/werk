@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { newNode } from '@werk/map'
-import { formatBoard, formatCard, formatMatches, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
+import { newNode, type PausedTrace, type StaleTrace } from '@werk/map'
+import { formatBoard, formatCard, formatMarkList, formatMatches, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
 
 const card = newNode('what', { title: 'What shop does', status: 'decided' })
 
@@ -150,7 +150,7 @@ test('a pending removal prints as one line, and the list of removals names what 
 
 test('a card prints its proof after the links: options with why-not, excerpts, sources, and proposed on a ghost item', () => {
   const pointer = { conversation: 'chat', session: 's', message: 1, start: 0, end: 5, speaker: 'person' as const, time: 't' }
-  const out = formatCard(card, [], [], {
+  const out = formatCard(card, [], [], undefined, {
     options: [
       newNode('c:opt0', { kind: 'option', title: 'Per project', whyNot: 'Too coarse.', ghost: true }),
       newNode('c:opt1', { kind: 'option', title: 'Flat' }),
@@ -177,10 +177,62 @@ test('a card prints its proof after the links: options with why-not, excerpts, s
       '',
     ].join('\n'),
   )
-  expect(formatCard(card, [], [], { options: [], excerpts: [], sources: [] })).toBe('#what — What shop does\nstatus: decided\n')
+  expect(formatCard(card, [], [], undefined, { options: [], excerpts: [], sources: [] })).toBe('#what — What shop does\nstatus: decided\n')
 })
 
 test('a search prints id, status and title per match, or says nothing matches', () => {
   expect(formatMatches([])).toBe('no cards match\n')
   expect(formatMatches([{ card, hits: 2 }])).toBe('#what  decided  What shop does\n')
+})
+
+const stale: StaleTrace = {
+  origin: 'x',
+  kind: 'invalidated',
+  why: 'Charging moves to usage.',
+  at: '2026-10-10T08:00:00Z',
+  line: 9,
+  link: 'depends_on',
+  linkWhy: 'Y takes the price.',
+}
+const paused: PausedTrace = { origin: 'p', why: 'Later.', at: '2026-10-10T08:00:00Z', via: ['q', 'r'], last: 'refines' }
+
+test('a card page prints each mark with its trace', () => {
+  const marks = { stale: [stale], paused: [paused], postponed: true }
+  const text = formatCard({ ...card, id: 'y' }, [], [], marks)
+  expect(text).toContain('postponed: its work waits')
+  expect(text).toContain('STALE from #x, invalidated, 2026-10-10\n  Charging moves to usage.\n  #y -> #x: Y takes the price.\n')
+  expect(text).toContain('PAUSED from #p, postponed, 2026-10-10\n  Later.\n  via #q, #r (nearest to #p first)\n  last hop: refines\n')
+  expect(
+    formatCard({ ...card, id: 'y' }, [], [], {
+      stale: [{ ...stale, why: '', link: 'refines' }],
+      paused: [{ ...paused, why: '', via: [] }],
+      postponed: false,
+    }),
+  ).toContain('STALE from #x, invalidated, 2026-10-10\n  #y -> #x (its parent)\nPAUSED from #p, postponed, 2026-10-10\n  last hop: refines\n')
+})
+
+test('the marks list prints two lines per entry, and says so when nothing is marked', () => {
+  expect(formatMarkList([])).toBe('nothing is marked\n')
+  const text = formatMarkList([
+    { kind: 'stale', id: 'y', title: 'Y', stale, waitsOn: [] },
+    { kind: 'stale', id: 'z', title: 'Z', stale: { ...stale, why: '' }, waitsOn: [] },
+    { kind: 'paused', id: 'q', title: 'Q', paused, waitsOn: [] },
+    { kind: 'paused', id: 'r', title: 'R', paused: { ...paused, via: [] }, waitsOn: [] },
+    { kind: 'waiting', id: 'w', title: 'W', waitsOn: ['y', 'q'] },
+  ])
+  expect(text).toBe(
+    [
+      'stale #y — Y',
+      '  from #x, invalidated, 2026-10-10: Charging moves to usage.',
+      'stale #z — Z',
+      '  from #x, invalidated, 2026-10-10',
+      'paused #q — Q',
+      '  from #p, postponed, 2026-10-10, via #q, #r, last hop refines',
+      'paused #r — R',
+      '  from #p, postponed, 2026-10-10, last hop refines',
+      'waiting #w — W',
+      '  waits on #y, #q',
+      '',
+    ].join('\n'),
+  )
 })

@@ -3,7 +3,10 @@ import type { Actor } from '@werk/identity-port'
 import {
   firstTopCard,
   inboxNotes,
+  deriveMarks,
   isHeld,
+  listMarks,
+  marksOf,
   listRemoved,
   linksOf,
   type MapState,
@@ -18,6 +21,8 @@ import {
   planLink,
   planNote,
   planQuote,
+  planRederive,
+  planReopen,
   planMove,
   planRemove,
   planRestore,
@@ -74,7 +79,14 @@ export const handlers: Handlers = {
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
-    return { card, links, warnings: state.setAside, waitsOn: waitsOn(state, id), proof: proofOf(state, id) }
+    return {
+      card,
+      links,
+      warnings: state.setAside,
+      waitsOn: waitsOn(state, id, deriveMarks(state)),
+      marks: marksOf(state, id),
+      proof: proofOf(state, id),
+    }
   },
 
   async 'map.search'(ctx, request) {
@@ -100,6 +112,14 @@ export const handlers: Handlers = {
   'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
   'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
   'map.status': (ctx, request) => ctx.write(request, () => planStatus(request)),
+  'map.reopen': (ctx, request) => ctx.write(request, (state) => planReopen(state, request)),
+  'map.rederive': (ctx, request) => ctx.write(request, (state) => planRederive(state, request)),
+  async 'map.stale'(ctx, request) {
+    const state = await ctx.readMap()
+    const id = request?.id === undefined ? undefined : normalizeId(request.id)
+    if (id !== undefined && !state.cards.has(id)) throw new OperationError(`no card #${id} in the map`, 'not-found')
+    return { entries: listMarks(state, id) }
+  },
   'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
   'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
   'map.say': (ctx, request) => ctx.write(request, () => planNote(request)),

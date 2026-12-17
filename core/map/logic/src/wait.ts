@@ -5,6 +5,8 @@ import { isHeld } from './tree.ts'
 export interface Marks {
   stale?: ReadonlySet<string>
   paused?: ReadonlySet<string>
+  /** The cards that a postponement holds. A postponed card stays open and waits for nothing. */
+  postponed?: ReadonlySet<string>
 }
 
 export const NO_MARKS: Marks = {}
@@ -34,6 +36,6 @@ export function brokenBasis(state: MapState, id: string, marks: Marks = NO_MARKS
 export function waitsOn(state: MapState, id: string, marks: Marks = NO_MARKS): string[] {
   const card = state.cards.get(id)
   if (!card || card.status === 'decided') return []
-  if (marks.stale?.has(id) || marks.paused?.has(id)) return []
+  if (marks.stale?.has(id) || marks.paused?.has(id) || marks.postponed?.has(id)) return []
   return brokenBasis(state, id, marks)
 }

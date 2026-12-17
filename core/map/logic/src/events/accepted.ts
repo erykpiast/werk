@@ -1,5 +1,6 @@
 import type { Accepted } from '../events.ts'
 import { decideCheck, formatMissing } from '../decide.ts'
+import { deriveMarks } from '../marks.ts'
 import { outRefusal } from '../removal.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
 
@@ -14,7 +15,8 @@ const check: WriteCheck<Accepted> = (state, { id }) => {
   // An excerpt is decided from the start by the quote and holds only words, so the contract of a card does not apply to it (#map-excerpt-frozen).
   if (node.status !== 'decided' || node.kind === 'excerpt') return undefined
   // A card decided as a ghost counted its held links. Once real it counts only live ones, so the check runs again on the real card.
-  const missing = decideCheck({ ...state, cards: new Map(state.cards).set(id, { ...node, ghost: false }) }, id)
+  const real = { ...state, cards: new Map(state.cards).set(id, { ...node, ghost: false }) }
+  const missing = decideCheck(real, id, deriveMarks(real))
   return missing.length > 0 ? `#${id} was decided as a ghost and does not hold once real. ${formatMissing(id, missing)}` : undefined
 }
 

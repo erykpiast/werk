@@ -46,6 +46,8 @@ export function foldEvents(events: Iterable<LogEvent>, registry: FoldRegistry): 
 /** Checks each new event against the state, then applies it, so the next one sees the result. The first broken rule refuses the whole write. */
 export function applyChecked(state: MapState, events: LogEvent[], registry: FoldRegistry): void {
   for (const event of events) {
+    // The event takes the next position of the log, so what it records is ordered after every event before it.
+    state.line++
     const rule = registry.rule(event.type)
     if (!rule) throw new Refusal(`no rule folds the event type ${event.type}`)
     const broken = tryApply(state, event, rule, registry)

@@ -58,6 +58,7 @@ export function registerNodeAdded(registry: FoldRegistry): void {
         }),
       )
       appendNode(state, event.id)
+      state.parentLines.set(event.id, state.line)
       // A proposal of an id that has a thread is the marker: the notes above it were about the earlier words.
       for (const note of state.notes) if (note.id === event.id) note.earlier = true
     },
