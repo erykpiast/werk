@@ -174,7 +174,9 @@ test('unlink removes a link, move places a card, and a move that makes a link li
   await run('link', 'b', 'a', '--type', 'depends_on', '--why', 'b takes the sizes of a')
   expect((await run('show', 'a')).out).toContain('b takes the sizes of a')
   expect((await run('move', 'b', '--parent', 'a')).code).toBe(0)
-  expect((await run('show', 'a')).out).not.toContain('links:')
+  const shown = (await run('show', 'a')).out
+  expect(shown).not.toContain('depends_on')
+  expect(shown).toContain('#b --refines--> #a')
 })
 
 test('a hand-written broken line is set aside, named with its line number on each read, and the rest of the map still shows', async () => {

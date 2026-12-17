@@ -30,7 +30,19 @@ const cardRead = async (id: string): Promise<CardView | undefined> => {
   const node = nodes.find((each) => each.id === id)
   if (!node) return undefined
   return {
-    hero: { ...node, ghost: false, paused: false, who: null, unchallenged: false, below: 0, evidence: 0, body: '', proposed: false, depth: 1 },
+    hero: {
+      ...node,
+      ghost: false,
+      paused: false,
+      who: null,
+      unchallenged: false,
+      below: 0,
+      evidence: 0,
+      body: '',
+      proposed: false,
+      depth: 1,
+      rollup: { cards: 1, open: 1, proto: 0, decided: 0, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 },
+    },
     trail: [{ id: node.id, title: node.title }],
     subcards: [],
     options: [],

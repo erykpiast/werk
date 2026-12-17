@@ -102,3 +102,9 @@ test('a decided card of the person with no option weighed is unchallenged', () =
   )
   expect(cardView(state, 'a')?.hero.unchallenged).toBe(true)
 })
+
+test('a card page carries the rollup of its subtree, and an option page carries an empty one', () => {
+  const state = fold(...base(), add('o', { kind: 'option', parent: null, whyNot: 'It lost.' }), accept('o'), link('o', 'a', 'alternative_to'))
+  expect(cardView(state, 'a')?.hero.rollup).toMatchObject({ cards: 3, open: 3 })
+  expect(cardView(state, 'o')?.hero.rollup.cards).toBe(0)
+})
