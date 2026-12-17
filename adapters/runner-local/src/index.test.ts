@@ -84,3 +84,19 @@ test('a background process runs on its own, with no output kept', async () => {
   await proc.stop(300)
   expect(proc.alive()).toBe(false)
 })
+
+test('a process that asks for reaping has every process left in its group killed when it exits', async () => {
+  const proc = await runner.start({ cmd: ['sh', '-c', 'sleep 60 & echo $!'], cwd: process.cwd(), env, reapOnExit: true })
+  const childPid = Number(String((await proc.output()[Symbol.asyncIterator]().next()).value.text).trim())
+  expect(await proc.exited).toBe(0)
+  await Bun.sleep(100)
+  expect(() => process.kill(childPid, 0)).toThrow()
+})
+
+test('a process that does not ask for reaping leaves its children running', async () => {
+  const proc = await runner.start({ cmd: ['sh', '-c', 'sleep 60 > /dev/null 2>&1 & echo $!'], cwd: process.cwd(), env })
+  const childPid = Number(String((await proc.output()[Symbol.asyncIterator]().next()).value.text).trim())
+  await proc.exited
+  expect(() => process.kill(childPid, 0)).not.toThrow()
+  process.kill(childPid, 'SIGKILL')
+})

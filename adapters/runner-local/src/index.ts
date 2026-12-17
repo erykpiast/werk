@@ -44,12 +44,6 @@ export function createLocalRunner(): Runner {
       const chunks = channel<OutputChunk>()
       const done = Promise.all([pump(proc.stdout, 'stdout', chunks.push), pump(proc.stderr, 'stderr', chunks.push)]).then(chunks.end)
       let finished = false
-      const exited = proc.exited.then(async (code) => {
-        finished = true
-        await done
-        return proc.signalCode ? null : code
-      })
-
       const signalGroup = (signal: NodeJS.Signals) => {
         try {
           process.kill(-proc.pid, signal)
@@ -57,6 +51,13 @@ export function createLocalRunner(): Runner {
           // The group is already gone.
         }
       }
+      const exited = proc.exited.then(async (code) => {
+        finished = true
+        // A process left behind holds the pipes open, so the group is killed before the output is read to its end.
+        if (spec.reapOnExit) signalGroup('SIGKILL')
+        await done
+        return proc.signalCode ? null : code
+      })
 
       return {
         alive: () => !finished && proc.exitCode === null && proc.signalCode === null,

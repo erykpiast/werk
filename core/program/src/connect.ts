@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { createLocalRunner } from '@werk/runner-local'
 import { call, WireError } from './wire-client.ts'
 import { isAlive, readLock } from './lock.ts'
-import { findMapRoot } from './mapfolder.ts'
+import { ProjectSettingsError, resolveMapRoot } from './mapfolder.ts'
 import { CliError } from './registry.ts'
 
 export interface Connection {
@@ -33,7 +33,13 @@ async function liveCore(root: string): Promise<string | undefined> {
  * Every verb but serve goes through here, so none of them creates a map.
  */
 export async function connectCore(cwd: string, env: Record<string, string | undefined>): Promise<Connection> {
-  const root = findMapRoot(cwd)
+  let root: string | undefined
+  try {
+    root = resolveMapRoot(cwd, env)
+  } catch (error) {
+    if (error instanceof ProjectSettingsError) throw new CliError(error.message)
+    throw error
+  }
   if (!root) throw new CliError(`no map at or above ${cwd}. Run \`werk serve\` in the project folder to create one.`)
 
   const running = await liveCore(root)

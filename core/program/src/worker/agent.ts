@@ -16,6 +16,8 @@ export interface AgentInput {
   runner: Runner
   cwd: string
   prompt: string
+  /** The whole environment of the session. The caller composes it: a project's settings all together or none (#pipe-agent-board-env). */
+  env: Record<string, string>
   /** The session tag: every event that the agent's calls append records it (#agents-cli-args). */
   tag: string
   /** The file that holds the agent's stream, one line per event with its time. */
@@ -32,8 +34,7 @@ const NO_ASK = 'no person is here to answer: a builder asks nothing, and a call 
 export async function runAgent(input: AgentInput): Promise<AgentResult> {
   mkdirSync(dirname(input.log), { recursive: true })
   const write = (entry: unknown) => appendFileSync(input.log, `${JSON.stringify({ at: new Date().toISOString(), ...(entry as object) })}\n`)
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
-  env.WERK_SESSION = input.tag
+  const env = { ...input.env, WERK_SESSION: input.tag }
 
   let session: Awaited<ReturnType<Harness['start']>>
   try {

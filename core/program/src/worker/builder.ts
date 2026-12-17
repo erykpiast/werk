@@ -2,12 +2,15 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FREE_PASS_CAP, RETRY_CAP } from '@werk/board'
-import { branchName, builderPrompt, failureText, runSteps, sessionTag, ticketWord } from '@werk/build'
+import { agentProjectEnv, branchName, builderPrompt, failureText, runSteps, sessionTag, ticketWord } from '@werk/build'
+import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
 import { runAgent } from './agent.ts'
 import { CoreGone } from './client.ts'
 import type { WorkerContext } from './context.ts'
 import { passSteps } from './pass-steps.ts'
+import type { HeldRange } from './ports.ts'
+import { createScratch, projectSettings, type Scratch } from './scratch.ts'
 import { branchExists, commitAll, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
 
 /** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
@@ -29,6 +32,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
   const word = ticketWord(id)
   const buildStep = `${word}.b${build}`
   const worktree = mkdtempSync(join(tmpdir(), 'werk-wt-'))
+  // The tree has its own range of ports, and the builder has a map of its own for scratch runs of werk. Both go when the build ends.
+  let held: HeldRange | undefined
+  let scratch: Scratch | undefined
   const started = Date.now()
 
   const abort = new AbortController()
@@ -68,6 +74,10 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
   }
 
   try {
+    const ports = ctx.ports.claim(`build of ${id}`)
+    held = ports
+    const scratchMap = await createScratch()
+    scratch = scratchMap
     // A ticket that came back from the merge queue is in building already.
     if (before.column === 'ready') await move('building', 'trigger', 'the run builds it')
     try {
@@ -107,11 +117,18 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           harness: ctx.harness,
           runner: ctx.runner,
           cwd: worktree,
+          env: agentProjectEnv({
+            base: agentEnv(process.env, scratchMap.bin),
+            project: projectSettings(ctx.root),
+            inProject: true,
+            range: ports,
+          }),
           prompt: builderPrompt({
             ticket: brief.text,
             stories: brief.stories,
             cards: brief.cards,
             checks: brief.checks,
+            ports,
             pass,
             ...(failure === undefined ? {} : { failure }),
           }),
@@ -141,6 +158,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             checks: brief.checks,
             step: passStep,
             signal: abort.signal,
+            range: ports,
           })
           if (ended) break
           red = outcome.red
@@ -185,5 +203,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     clearInterval(watcher)
     ctx.signal.removeEventListener('abort', onStop)
     removeWorktree(ctx.repo, worktree)
+    scratch?.dispose()
+    held?.release()
   }
 }

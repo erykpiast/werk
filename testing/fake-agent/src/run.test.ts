@@ -202,3 +202,13 @@ test('an await step holds the reply until its ask is answered, and the answer is
   expect(result.out[1].message.content[0]).toMatchObject({ tool_use_id: 'q1', content: 'For "Q?": a', is_error: true })
   expect(readRecords(scriptPath).find((r) => r.kind === 'answer')).toMatchObject({ ask: 'q1', allow: false, text: 'For "Q?": a' })
 })
+
+test('a run step runs a command in the work folder with the agent environment and records its exit code and output', async () => {
+  writeScript({
+    roles: { builder: { replies: [[{ run: 'echo "$WERK_ROLE in $(basename "$PWD")"; echo oops 1>&2; exit 4' }, { event: { type: 'result' } }]] } },
+  })
+  await launch({ role: 'builder', input: [user('go')] })
+  const records = readRecords(scriptPath)
+  expect(records.find((r) => r.kind === 'run')).toMatchObject({ code: 4, text: 'builder in work\noops\n' })
+  expect(records.find((r) => r.kind === 'launch')?.env).toEqual({ WERK_ROLE: 'builder', WERK_FAKE_SCRIPT: scriptPath })
+})
