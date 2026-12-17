@@ -1,6 +1,7 @@
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
 import type { Client } from './client.ts'
+import type { PortRegistry } from './ports.ts'
 
 /** What the loop holds for the whole run. */
 export interface WorkerContext {
@@ -14,6 +15,8 @@ export interface WorkerContext {
   client: Client
   harness: Harness
   runner: Runner
+  /** Gives each tree that the loop checks in its own range of ports (#build-tree-ports). */
+  ports: PortRegistry
   /** Aborts when the loop is told to stop. */
   signal: AbortSignal
   log(line: string): void

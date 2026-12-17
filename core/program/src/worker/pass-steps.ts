@@ -1,4 +1,4 @@
-import { createStepRegistry, failureText, type StepResult } from '@werk/build'
+import { createStepRegistry, failureText, type PortRange, type StepResult } from '@werk/build'
 import type { Runner } from '@werk/runner-port'
 import type { Client } from './client.ts'
 import { runCheck } from './checks.ts'
@@ -13,6 +13,8 @@ export interface PassContext {
   /** The id of the pass's step in the pipeline log. */
   step: string
   signal: AbortSignal
+  /** The port range of the pass's tree, which every check takes its ports from. */
+  range: PortRange
 }
 
 /** The steps of a pass, by rank. A later ticket registers the grader and the review here, and each runs only when every step before it is green (#build-ticket). */
@@ -26,7 +28,7 @@ passSteps.register({
     for (const target of context.checks) {
       const step = `${context.step}.check-${target}`
       await context.client.stepStart(step, 'check', `make ${target}`, context.step)
-      const run = await runCheck(context.runner, context.cwd, target, context.signal)
+      const run = await runCheck(context.runner, context.cwd, target, context.signal, context.range)
       const green = run.code === 0
       const cause = run.couldNotRun ? 'infra' : 'code'
       await context.client.stepEnd(step, {

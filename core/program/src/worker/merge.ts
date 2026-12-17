@@ -37,6 +37,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
 
   const tipBefore = tipOf(ctx.repo, ctx.main)
   const tree = mkdtempSync(join(tmpdir(), 'werk-merge-'))
+  const ports = ctx.ports.claim(`merge of ${id}`)
   try {
     worktreeDetached(ctx.repo, tree, tipBefore)
     const merged = mergeIn(tree, branch, `werk: merge ${id}`)
@@ -54,7 +55,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
     for (const target of brief.checks) {
       const checkStep = `${step}.check-${target}`
       await client.stepStart(checkStep, 'check', `make ${target}`, step)
-      const run = await runCheck(ctx.runner, tree, target, ctx.signal)
+      const run = await runCheck(ctx.runner, tree, target, ctx.signal, ports)
       const green = run.code === 0
       await client.stepEnd(checkStep, {
         wallMs: run.wallMs,
@@ -97,6 +98,7 @@ export async function mergeTicket(ctx: WorkerContext, id: string): Promise<Merge
     return 'done'
   } finally {
     removeWorktree(ctx.repo, tree)
+    ports.release()
   }
 }
 

@@ -50,6 +50,24 @@ export function findMapRoot(from: string): string | undefined {
   }
 }
 
+export class ProjectSettingsError extends Error {}
+
+/**
+ * The folder of the map that a call works on. The project's settings name it when they are set, all together (#pipe-agent-board-env);
+ * otherwise it is the nearest map at or above the folder. Returns undefined when neither names a map.
+ */
+export function resolveMapRoot(cwd: string, env: Record<string, string | undefined>): string | undefined {
+  const log = env.WERK_LOG?.trim()
+  const board = env.WERK_BOARD?.trim()
+  if (!log && !board) return findMapRoot(cwd)
+  if (!log || !board) throw new ProjectSettingsError('the project settings WERK_LOG and WERK_BOARD are given together: one of them is missing')
+  const root = dirname(dirname(resolve(log)))
+  const paths = mapPaths(root)
+  if (paths.log !== resolve(log) || paths.board !== resolve(board) || !existsSync(paths.log))
+    throw new ProjectSettingsError(`WERK_LOG and WERK_BOARD do not name the log and the board of one map: ${log} and ${board}`)
+  return root
+}
+
 /** Creates a map in a folder: the ignore file first, then the log with the two decided top cards. */
 export async function createMap(dir: string, actor = 'person', now = new Date()): Promise<void> {
   const root = resolve(dir)

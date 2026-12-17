@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFileStore } from '@werk/store-file'
-import { createMap, findMapRoot, mapPaths } from './mapfolder.ts'
+import { createMap, findMapRoot, mapPaths, ProjectSettingsError, resolveMapRoot } from './mapfolder.ts'
 import { tmpProject } from './testkit.ts'
 
 const disposers: (() => void)[] = []
@@ -53,4 +53,26 @@ test('the ignore file keeps every local file of the map folder out of git but th
   expect(ignored('.gitignore')).toBe(false)
   for (const local of ['core.json', 'chat.jsonl', 'session', 'anything-added-later']) expect(ignored(local)).toBe(true)
   expect(existsSync(join(dir, '.gitignore'))).toBe(false)
+})
+
+test('the project settings name the map, all together, and win over the folder the call runs in', async () => {
+  const real = project('real')
+  const other = project('other')
+  await createMap(real.dir)
+  await createMap(other.dir)
+  const paths = mapPaths(real.dir)
+  expect(resolveMapRoot(other.dir, { WERK_LOG: paths.log, WERK_BOARD: paths.board })).toBe(real.dir)
+  expect(resolveMapRoot(other.dir, {})).toBe(other.dir)
+})
+
+test('a part of the project settings, or settings that name no map, are refused', async () => {
+  const real = project('real')
+  await createMap(real.dir)
+  const paths = mapPaths(real.dir)
+  expect(() => resolveMapRoot(real.dir, { WERK_LOG: paths.log })).toThrow(ProjectSettingsError)
+  expect(() => resolveMapRoot(real.dir, { WERK_BOARD: paths.board })).toThrow('given together')
+  expect(() => resolveMapRoot(real.dir, { WERK_LOG: paths.log, WERK_BOARD: '/elsewhere/board.jsonl' })).toThrow('one map')
+  expect(() => resolveMapRoot(real.dir, { WERK_LOG: '/nowhere/.werk/log.jsonl', WERK_BOARD: '/nowhere/.werk/board.jsonl' })).toThrow(
+    ProjectSettingsError,
+  )
 })
