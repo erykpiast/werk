@@ -3,6 +3,7 @@ import { buildTicket } from './builder.ts'
 import { CoreGone } from './client.ts'
 import { LoopStop, type WorkerContext } from './context.ts'
 import { waitHealthy } from './machine.ts'
+import { finalHeldRun } from './held-final.ts'
 import { mergeTicket } from './merge.ts'
 import { NoMainLine } from './repo.ts'
 import { reviewRun } from './run-review.ts'
@@ -141,6 +142,11 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
       await Promise.race([...running.values(), Bun.sleep(WATCH_MS)])
     }
 
+    // Before G2 opens, the held-out set runs once more on the final tree. Its red and not-run steps go into the digest, and G2 does not wait for them (#val-heldout-g2).
+    await finalHeldRun(ctx).catch((error) => {
+      if (error instanceof CoreGone) throw error
+      ctx.log(`the final held-out run broke: ${(error as Error).message}`)
+    })
     // Before G2 opens, the run's decisions become proposed cards and a review agent reworks them (#build-run-review).
     const report = await reviewRun(ctx)
     const digest = await client.end(report)

@@ -128,6 +128,8 @@ export interface Ticket {
   lastGrade?: Grade
   /** The held-out steps of the ticket, each as its latest pass left it. */
   held?: HeldLine[]
+  /** The held-out steps as the final run of the merged tree left them: green, red or not run (#val-heldout-g2). */
+  heldFinal?: HeldLine[]
   /** The run of the latest build, so a pass's cost counts toward that run's budget (#build-run-budget). */
   run?: string
   /** Set by the first pass that took the ticket's total past the flag line: the total and the line then (#build-budget-money). */

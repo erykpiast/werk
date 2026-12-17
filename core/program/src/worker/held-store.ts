@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { emptyHeldState, HELD_FOLDER, type HeldState, type HeldStep } from '@werk/build'
+import { emptyHeldState, HELD_FOLDER, type HeldState, type HeldStep, type StepVersions } from '@werk/build'
 import { mapPaths } from '../mapfolder.ts'
 
 /** Where a ticket's held-out files are kept: in the map's folder, outside every builder worktree (#val-heldout). */
@@ -13,17 +13,26 @@ const stateFile = (root: string, word: string) => join(heldFolder(root, word), '
 /** The folder that holds the bound tests, the setup script and the run script, kept for the run (#val-heldout-bind-new). */
 export const testsFolder = (root: string, word: string) => join(heldFolder(root, word), 'tests')
 
-export function readSteps(root: string, word: string): HeldStep[] | undefined {
+/** The steps file: the steps, and the version of each source card that each step was written from (#val-heldout-fresh). */
+export interface StepsFile {
+  steps: HeldStep[]
+  versions: StepVersions
+}
+
+export function readStepsFile(root: string, word: string): StepsFile | undefined {
   try {
-    return (JSON.parse(readFileSync(stepsFile(root, word), 'utf8')) as { steps: HeldStep[] }).steps
+    const file = JSON.parse(readFileSync(stepsFile(root, word), 'utf8')) as { steps: HeldStep[]; versions?: StepVersions }
+    return { steps: file.steps, versions: file.versions ?? {} }
   } catch {
     return undefined
   }
 }
 
-export function writeSteps(root: string, word: string, ticket: string, steps: HeldStep[]): void {
+export const readSteps = (root: string, word: string): HeldStep[] | undefined => readStepsFile(root, word)?.steps
+
+export function writeSteps(root: string, word: string, ticket: string, steps: HeldStep[], versions: StepVersions = {}): void {
   mkdirSync(heldFolder(root, word), { recursive: true })
-  writeFileSync(stepsFile(root, word), `${JSON.stringify({ ticket, steps }, null, 2)}\n`)
+  writeFileSync(stepsFile(root, word), `${JSON.stringify({ ticket, steps, versions }, null, 2)}\n`)
 }
 
 export function readState(root: string, word: string): HeldState {
@@ -45,6 +54,14 @@ export function restoreTests(root: string, word: string, checkout: string): void
   if (existsSync(from)) cpSync(from, join(checkout, HELD_FOLDER), { recursive: true })
 }
 
+/** Puts the kept test files of one step back into the held-out folder of a checkout. */
+export function restoreStepTests(root: string, word: string, checkout: string, step: string): void {
+  const from = testsFolder(root, word)
+  if (!existsSync(from)) return
+  for (const name of readdirSync(from))
+    if (name.startsWith(`${step}.`)) cpSync(join(from, name), join(checkout, HELD_FOLDER, name), { recursive: true })
+}
+
 /** Keeps the held-out folder of a checkout as the ticket's tests, in place of the kept ones. */
 export function keepTests(root: string, word: string, checkout: string): void {
   const to = testsFolder(root, word)
@@ -59,4 +76,21 @@ export const hasTest = (checkout: string, step: string): boolean => {
   } catch {
     return false
   }
+}
+
+/** Forgets the kept test and the recorded outcome of steps whose text changed, so the binder binds the new text (#val-heldout-fresh). */
+export function forgetSteps(root: string, word: string, ids: string[]): void {
+  if (ids.length === 0) return
+  const gone = new Set(ids)
+  const state = readState(root, word)
+  writeState(root, word, {
+    bound: state.bound.filter((id) => !gone.has(id)),
+    proven: state.proven.filter((id) => !gone.has(id)),
+    red: state.red.filter((id) => !gone.has(id)),
+    left: Object.fromEntries(Object.entries(state.left).filter(([id]) => !gone.has(id))),
+  })
+  const tests = testsFolder(root, word)
+  if (!existsSync(tests)) return
+  for (const name of readdirSync(tests))
+    if (ids.some((id) => name.startsWith(`${id}.`))) rmSync(join(tests, name), { recursive: true, force: true })
 }
