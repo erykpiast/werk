@@ -16,7 +16,7 @@ import { type PassContext, passSteps } from './pass-steps.ts'
 import { gitIn, tipOf } from './repo.ts'
 
 /** The diff of the branch against the main line's tip, cut to the limit. The grader reads the rest with git. */
-function diffOf(context: PassContext): string {
+export function diffOf(context: PassContext): string {
   const tip = tipOf(context.repo, context.main)
   const diff = gitIn(context.cwd, ['diff', '--no-color', `${tip}...HEAD`]).out
   if (diff.length <= DIFF_LIMIT) return diff

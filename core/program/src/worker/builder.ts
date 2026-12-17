@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FREE_PASS_CAP, type Grade, RETRY_CAP } from '@werk/board'
@@ -9,6 +9,8 @@ import { runAgent } from './agent.ts'
 import { CoreGone } from './client.ts'
 import type { WorkerContext } from './context.ts'
 import './grade-step.ts'
+import './review-step.ts'
+import './visual-step.ts'
 import { passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
@@ -33,6 +35,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
   const word = ticketWord(id)
   const buildStep = `${word}.b${build}`
   const worktree = mkdtempSync(join(tmpdir(), 'werk-wt-'))
+  // Each pass of the build gets an empty folder of its own for the screenshots of its browser tests, outside the worktree (#pipe-visual-shots).
+  const shotsRoot = mkdtempSync(join(tmpdir(), 'werk-shots-'))
   // The tree has its own range of ports, and the builder has a map of its own for scratch runs of werk. Both go when the build ends.
   let held: HeldRange | undefined
   let scratch: Scratch | undefined
@@ -97,6 +101,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
 
       // The first grade of a build starts from the ticket's last grade, and each later grade of the build from the one before it (#build-findings-ledger).
       const ledger: { grade?: Grade } = before.lastGrade ? { grade: before.lastGrade } : {}
+      // A build reviews twice at most (#pipe-review-limit).
+      const reviews = { done: 0, advice: '' }
       await client.record({ type: 'board:build-started', id, branch })
       await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
 
@@ -155,6 +161,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         let red: { failure: string; class: string; gate: string; lines?: string[] } | undefined
         if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check' }
         else {
+          const shots = join(shotsRoot, `p${pass}`)
+          mkdirSync(shots)
           const outcome = await runSteps(passSteps.list(), {
             client,
             runner: ctx.runner,
@@ -172,6 +180,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             env: builderEnv,
             logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
             ledger,
+            reviews,
+            shots,
           })
           if (ended) break
           red = outcome.red && { ...outcome.red, gate: outcome.red.name }
@@ -217,6 +227,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     clearInterval(watcher)
     ctx.signal.removeEventListener('abort', onStop)
     removeWorktree(ctx.repo, worktree)
+    rmSync(shotsRoot, { recursive: true, force: true })
     scratch?.dispose()
     held?.release()
   }
