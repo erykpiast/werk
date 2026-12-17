@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { readRecords } from '@werk/fake-agent'
 import { reply, runProject, ticketText } from './run-testkit.ts'
 
 type Project = Awaited<ReturnType<typeof runProject>>
@@ -19,6 +20,8 @@ test('killing the process of a build makes the server record died and start a fr
 
   const live = await p.until(async () => (await p.board()).tickets.find((t) => t.id === 'app/01' && t.session), 'the builder session')
   const session = live.session as { pid: number }
+  // The session is on the board a moment before its agent starts. The kill waits for the launch, so the first reply is the one that hangs.
+  await p.until(async () => readRecords(p.scriptPath).some((r) => r.kind === 'launch' && r.role === 'builder'), 'the builder launch')
   process.kill(session.pid, 'SIGKILL')
 
   // The server writes the end with died, and a fresh worker builds the ticket again as the same build.
