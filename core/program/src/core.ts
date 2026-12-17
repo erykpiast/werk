@@ -2,9 +2,10 @@ import { basename } from 'node:path'
 import { createMapRegistry, foldEvents, type LogEvent, type MapState } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
-import { encodeFrame, EVENTS_PATH, fail, ok, OperationError, operationOf, resumePosition } from '@werk/wire'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { encodeFrame, EVENTS_PATH, fail, needsToken, ok, OperationError, operationOf, resumePosition, TOKEN_HEADER, TOKEN_META } from '@werk/wire'
 import { isLoopbackHost } from './net.ts'
-import { acquireLock, type CoreLock, releaseLock, setLockPort } from './lock.ts'
+import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 
@@ -12,6 +13,8 @@ export interface CoreOptions {
   root: string
   /** The ports to try, in order. */
   ports: number[]
+  /** How long a start waits for a live holder of the map's lock. */
+  lockWaitMs?: number
   /** The core stops after this long with no request and no open event stream. */
   idleExitMs?: number
 }
@@ -19,6 +22,8 @@ export interface CoreOptions {
 export interface Core {
   readonly url: string
   readonly port: number
+  /** The token that a request which changes state must carry. It lives in this process only. */
+  readonly token: string
   /** Appends events, then tells every open event stream. This is the one write path of the core. */
   append(events: StoredEvent[]): Promise<void>
   /** Resolves when the core has stopped. */
@@ -43,6 +48,7 @@ interface CoreState {
   root: string
   store: LogStore
   subscribers: Set<Subscriber>
+  token: string
   touch(): void
 }
 
@@ -92,6 +98,13 @@ function eventStream(state: CoreState, from: number): Response {
   return new Response(body, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } })
 }
 
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+
+function tokenMatches(given: string | null, token: string): boolean {
+  if (given === null || given.length !== token.length) return false
+  return timingSafeEqual(Buffer.from(given), Buffer.from(token))
+}
+
 function makeFetch(state: CoreState) {
   const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store) }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -100,8 +113,15 @@ function makeFetch(state: CoreState) {
     state.touch()
     if (!isLoopbackHost(req.headers.get('host'))) return new Response('forbidden: the Host name is not this machine', { status: 403 })
     const url = new URL(req.url)
+    // Checked before routing, so a route added later is covered without a check of its own.
+    if (needsToken(req.method, url.pathname) && !tokenMatches(req.headers.get(TOKEN_HEADER), state.token)) {
+      return new Response('forbidden: this request needs the server token', { status: 403 })
+    }
 
-    if (req.method === 'GET' && url.pathname === '/') return new Response(`werk serves ${ctx.folder}\n`)
+    if (req.method === 'GET' && url.pathname === '/') {
+      const page = `<!doctype html>\n<meta name="${TOKEN_META}" content="${state.token}">\n<title>werk</title>\n<p>werk serves ${escapeHtml(ctx.folder)}</p>\n`
+      return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+    }
 
     if (req.method === 'GET' && url.pathname === EVENTS_PATH) {
       server.timeout(req, 0)
@@ -131,12 +151,14 @@ function makeFetch(state: CoreState) {
  */
 export async function startCore(options: CoreOptions): Promise<Core> {
   const live = liveCores().get(options.root)
-  if (live && process.env.WERK_DEV === '1') {
+  // Only a hot reload reuses the live server: a second start in a process that did not reload is a second server, and the lock refuses it.
+  if (live && process.execArgv.includes('--hot')) {
     live.server.reload({ fetch: makeFetch(live.state) })
+    console.log(`werk: reusing the live server at ${live.core.url} (process ${process.pid})`)
     return live.core
   }
 
-  const taken = acquireLock(options.root, process.pid)
+  const taken = await acquireLockWaiting(options.root, process.pid, options.lockWaitMs)
   if (!taken.ok) throw new CoreLockedError(taken.holder)
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined
@@ -146,6 +168,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     root: options.root,
     store: createFileStore(mapPaths(options.root).log),
     subscribers: new Set(),
+    token: randomBytes(24).toString('hex'),
     touch() {
       if (!options.idleExitMs) return
       clearTimeout(idleTimer)
@@ -175,10 +198,14 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const port = listening.port as number
   setLockPort(options.root, process.pid, port)
 
+  const releaseOnExit = () => releaseLock(options.root, process.pid)
+  process.once('exit', releaseOnExit)
+
   let stopped: Promise<void> | undefined
   const core: Core = {
     url: `http://127.0.0.1:${port}`,
     port,
+    token: state.token,
     closed,
     async append(events) {
       await state.store.append(events)
@@ -191,6 +218,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         state.subscribers.clear()
         await listening.stop(true)
         releaseLock(options.root, process.pid)
+        process.off('exit', releaseOnExit)
         liveCores().delete(options.root)
         finish()
       })()

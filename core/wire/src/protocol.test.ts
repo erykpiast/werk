@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { EVENTS_PATH, fail, ok, OperationError, operationOf, operationPath } from './protocol.ts'
+import { EVENTS_PATH, fail, needsToken, ok, OperationError, operationOf, operationPath, TOKEN_META, tokenFromPage } from './protocol.ts'
 
 test('an operation has one path under the api prefix and the path names the operation back', () => {
   expect(operationPath('map.show')).toBe('/api/map.show')
@@ -26,4 +26,20 @@ test('an operation error carries its code, with a default', () => {
   expect(new OperationError('x', 'not-found').code).toBe('not-found')
   expect(new OperationError('x').code).toBe('failed')
   expect(new OperationError('x')).toBeInstanceOf(Error)
+})
+
+test('a read needs no token, and any other call, a call to an unknown operation included, does', () => {
+  expect(needsToken('GET', '/')).toBe(false)
+  expect(needsToken('GET', EVENTS_PATH)).toBe(false)
+  expect(needsToken('POST', operationPath('map.show'))).toBe(false)
+  expect(needsToken('POST', operationPath('core.info'))).toBe(false)
+  expect(needsToken('POST', operationPath('map.write'))).toBe(true)
+  expect(needsToken('POST', '/elsewhere')).toBe(true)
+  expect(needsToken('PUT', operationPath('map.show'))).toBe(true)
+  expect(needsToken('DELETE', '/')).toBe(true)
+})
+
+test('the token is read from the meta tag of the page', () => {
+  expect(tokenFromPage(`<html><head><meta name="${TOKEN_META}" content="abc123"></head></html>`)).toBe('abc123')
+  expect(tokenFromPage('<html></html>')).toBeUndefined()
 })

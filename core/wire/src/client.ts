@@ -1,4 +1,14 @@
-import { type Envelope, EVENTS_PATH, type OperationName, operationPath, type Request, type Response } from './protocol.ts'
+import {
+  type Envelope,
+  EVENTS_PATH,
+  type OperationName,
+  operationPath,
+  READ_ONLY_OPERATIONS,
+  type Request,
+  type Response,
+  TOKEN_HEADER,
+  tokenFromPage,
+} from './protocol.ts'
 import { parseFrames } from './sse.ts'
 
 /** A failed call: the core refused it or could not be reached. */
@@ -11,13 +21,22 @@ export class WireError extends Error {
   }
 }
 
-/** One typed call to the core. */
+/** The token of the server at an address, read from its page the way the page's own script reads it. */
+export async function fetchToken(baseUrl: string): Promise<string> {
+  const token = tokenFromPage(await (await fetch(`${baseUrl}/`)).text())
+  if (!token) throw new WireError(`the core at ${baseUrl} served no token`, 'no-token')
+  return token
+}
+
+/** One typed call to the core. A call that changes state carries the server's token. */
 export async function call<K extends OperationName>(baseUrl: string, name: K, request: Request<K>): Promise<Response<K>> {
   let envelope: Envelope<Response<K>>
   try {
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (!READ_ONLY_OPERATIONS.includes(name)) headers[TOKEN_HEADER] = await fetchToken(baseUrl)
     const response = await fetch(`${baseUrl}${operationPath(name)}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify(request),
     })
     envelope = (await response.json()) as Envelope<Response<K>>
