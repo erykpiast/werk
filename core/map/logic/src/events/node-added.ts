@@ -1,6 +1,7 @@
 import type { NodeAdded } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
-import { NODE_KINDS, newNode, oneOf, WHO } from '../state.ts'
+import { outRefusal, removalHolding } from '../removal.ts'
+import { appendNode, NODE_KINDS, newNode, oneOf, WHO } from '../state.ts'
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9:_-]*$/
 
@@ -8,6 +9,8 @@ const check: WriteCheck<NodeAdded> = (state, event) => {
   const { id, kind, parent } = event
   if (typeof id !== 'string' || !ID.test(id))
     return `an id is letters, digits, colons, underscores and hyphens, and starts with a letter or a digit: ${JSON.stringify(id)} is not one`
+  if (state.removed.has(id))
+    return `#${id} is a removed node and its id stays taken: restore it with werk restore ${removalHolding(state, id)?.id ?? id}`
   const old = state.cards.get(id)
   if (old?.ghost) return `#${id} is already proposed: a ghost's words are frozen, so discard it and propose it again`
   if (old) return `#${id} is already in the map: an id is added once`
@@ -21,6 +24,8 @@ const check: WriteCheck<NodeAdded> = (state, event) => {
   if (kind !== 'card')
     return parent == null ? undefined : `${kind === 'option' ? 'an option' : 'a source'} takes no parent: it belongs to a card through a link`
   if (typeof parent !== 'string') return 'a card sits under a parent'
+  const out = outRefusal(state, parent)
+  if (out) return out
   const above = state.cards.get(parent)
   if (!above) return `no card #${parent} to put the card under`
   if (above.kind !== 'card') return `#${parent} is ${above.kind === 'option' ? 'an option' : 'a source'}, not a card: only a card has children`
@@ -50,7 +55,7 @@ export function registerNodeAdded(registry: FoldRegistry): void {
           unchallenged: event.unchallenged ?? '',
         }),
       )
-      state.order.push(event.id)
+      appendNode(state, event.id)
     },
     check,
   )

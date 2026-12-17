@@ -205,3 +205,55 @@ test('an accept writes one event per node, parents before children', async () =>
       .map((e) => e.id),
   ).toEqual(['p', 'c'])
 })
+
+test('a removal by the person takes the subtree, a restore brings it back, and removed lists what is out', async () => {
+  const { run, log } = await open()
+  for (const id of ['p', 'c']) await run(...add(id, ...(id === 'c' ? ['--parent', 'p'] : [])))
+  await run('accept', 'c', '--actor', 'you')
+  await run('accept', 'p', '--actor', 'you')
+  expect((await run('removed')).out).toBe('nothing is removed\n')
+  const removed = await run('remove', 'p', '--actor', 'you')
+  expect(removed.out).toContain('removed #p, #c')
+  expect((await run('removed')).out).toBe('#p — P (with #c)\n')
+  const shown = await run('show', 'c')
+  expect(shown.code).toBe(1)
+  expect(shown.err).toContain('#c is removed with #p: werk restore p')
+
+  const before = log().length
+  const link = await run('link', 'what', 'p', '--type', 'depends_on', '--why', 'r')
+  expect(link.code).toBe(1)
+  expect(link.err).toContain('werk restore p')
+  const again = await run(...add('p'))
+  expect(again.code).toBe(1)
+  expect(again.err).toContain('werk restore p')
+  expect((await run('restore', 'c')).err).toContain('went out with #p')
+  expect(log()).toHaveLength(before)
+
+  expect((await run('restore', 'p')).out).toContain('restored #p, #c')
+  expect((await run('show', 'c')).out).toContain('parent: #p')
+})
+
+test('an agent proposes a removal that waits on the card until the person accepts it, and a discard drops it', async () => {
+  const { run } = await open()
+  await run(...add('p'))
+  await run('accept', 'p', '--actor', 'you')
+  expect((await run('remove', 'p')).out).toContain('until the person accepts it')
+  expect((await run('show', 'p')).out).toContain('pending: removal with its subtree')
+  expect((await run('remove', 'p')).err).toContain('already has a pending change')
+  expect((await run('discard', 'p')).out).toContain('the card stays')
+  expect((await run('show', 'p')).out).not.toContain('pending')
+  await run('remove', 'p', '--reparent')
+  expect((await run('accept', 'p', '--actor', 'you')).out).toContain('accepted the removal of #p')
+  expect((await run('removed')).out).toBe('#p — P\n')
+  expect((await run('restore', 'p')).code).toBe(0)
+  expect((await run('show', 'p')).out).not.toContain('pending')
+})
+
+test('the top card is never removed, and a ghost is discarded and not removed', async () => {
+  const { run, log } = await open()
+  await run(...add('g'))
+  const before = log().length
+  expect((await run('remove', 'what', '--actor', 'you')).err).toContain('top card')
+  expect((await run('remove', 'g', '--actor', 'you')).err).toContain('discarded, not removed')
+  expect(log()).toHaveLength(before)
+})

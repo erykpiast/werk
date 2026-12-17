@@ -1,9 +1,12 @@
 import type { Moved } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
+import { outRefusal } from '../removal.ts'
 import { isRoot } from '../state.ts'
 import { dropLineageLinks, isAncestor } from '../tree.ts'
 
 const check: WriteCheck<Moved> = (state, { id, parent }) => {
+  const out = outRefusal(state, id, parent)
+  if (out) return out
   const card = state.cards.get(id)
   const above = state.cards.get(parent)
   if (card?.kind !== 'card') return `no card #${id} in the map`
