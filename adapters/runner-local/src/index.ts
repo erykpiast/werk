@@ -1,4 +1,5 @@
-import type { OutputChunk, Runner, RunnerProcess, StartSpec } from '@werk/runner-port'
+import type { OutputChunk, ProcessProbe, Runner, RunnerProcess, StartSpec } from '@werk/runner-port'
+import { descendants, parsePs } from './ps.ts'
 
 /** Turns pushed values into an async iterable that ends when `end` is called. */
 function channel<T>() {
@@ -32,6 +33,16 @@ async function pump(stream: ReadableStream<Uint8Array> | null | undefined, name:
     const text = decoder.decode(bytes, { stream: true })
     if (text) out({ stream: name, text })
   }
+}
+
+/** Reads the whole process table, which is the only way to find the children of a process. */
+async function readTable(): Promise<ReturnType<typeof parsePs>> {
+  const ps = Bun.spawn(['ps', '-A', '-o', 'pid=,ppid=,time='], { stdout: 'pipe', stderr: 'pipe' })
+  const [text, code] = await Promise.all([new Response(ps.stdout).text(), ps.exited])
+  if (code !== 0) throw new Error(`ps exited with code ${code}`)
+  const rows = parsePs(text)
+  if (rows.length === 0) throw new Error('ps printed no process')
+  return rows
 }
 
 /** The local runner starts each process as the leader of a new process group, so a stop reaches its children too. */
@@ -71,6 +82,27 @@ export function createLocalRunner(): Runner {
         closeInput: () => {
           if (typeof proc.stdin === 'number' || !proc.stdin) return
           proc.stdin.end()
+        },
+        async probe(): Promise<ProcessProbe> {
+          try {
+            const tree = descendants(await readTable(), proc.pid)
+            return { ok: true, cpuMs: tree.reduce((sum, row) => sum + row.cpuMs, 0), processes: tree.length }
+          } catch (error) {
+            return { ok: false, error: (error as Error).message }
+          }
+        },
+        async stopChildren() {
+          try {
+            for (const row of descendants(await readTable(), proc.pid)) {
+              try {
+                process.kill(row.pid, 'SIGKILL')
+              } catch {
+                // The process is already gone.
+              }
+            }
+          } catch {
+            // No table to read: nothing is ended.
+          }
         },
         async stop(graceMs = 2000) {
           signalGroup('SIGTERM')

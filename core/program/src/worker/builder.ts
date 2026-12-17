@@ -12,6 +12,7 @@ import {
   factsOfStep,
   failureText,
   fingerprintOf,
+  overseerFailure,
   redIds,
   runSteps,
   sameElsewhere,
@@ -31,11 +32,15 @@ import './held-step.ts'
 import { startAuthor } from './held-author.ts'
 import { type PassContext, passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
+import { overseerFor } from './overseer.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
 import { branchExists, commitAll, gitMust, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
 
 /** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
 export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'archived' | 'stopped'
+
+/** The class of a pass that the overseer ended. A silent or frozen session is free, and a loop or a session that reached its cap counts against the cap (#build-retry-cap). */
+const overseenClass = (why: 'silent' | 'frozen' | 'cap' | 'looping'): string => (why === 'silent' || why === 'frozen' ? 'silent' : 'looping')
 
 /** A ticket whose build broke twice in one run of the loop is parked, so a break that repeats cannot loop for ever. */
 const BREAK_LIMIT = 2
@@ -174,7 +179,17 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           inProject: true,
           range: ports,
         })
+        const transcript = join(mapPaths(ctx.root).folder, 'transcripts', `${tag}`)
+        const overseer = overseerFor({
+          harness: ctx.harness,
+          runner: ctx.runner,
+          cwd: worktree,
+          env: builderEnv,
+          brief: brief.text,
+          logBase: transcript,
+        })
         const agent = await runAgent({
+          overseer,
           harness: ctx.harness,
           runner: ctx.runner,
           cwd: worktree,
@@ -198,11 +213,17 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         })
         await client.record({ type: 'board:session-ended', id, session: tag })
         // A session that ends on a connection error while the status says down is offline, and its pass is free (#build-offline-class).
-        const agentOffline = !agent.ok && !agent.aborted && endedOffline(ctx.connection(), agent.error === undefined ? {} : { error: agent.error })
+        const agentOffline =
+          !agent.ok &&
+          !agent.aborted &&
+          endedOffline(ctx.connection(), {
+            ...(agent.error === undefined ? {} : { error: agent.error }),
+            silent: agent.ended?.why === 'silent' || agent.ended?.why === 'frozen',
+          })
         await client.stepEnd(agentStep, {
           wallMs: Date.now() - agentStarted,
           result: agent.ok ? 'green' : 'red',
-          ...(agent.ok ? {} : { gate: 'agent', cause: agentOffline ? 'offline' : 'infra' }),
+          ...(agent.ok ? {} : { gate: 'agent', cause: agentOffline ? 'offline' : agent.ended ? overseenClass(agent.ended.why) : 'infra' }),
           cost: { usd: agent.costUsd, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
         })
         // An archive commits nothing of the pass. A stop keeps the work on the branch for the next build (#build-ticket).
@@ -217,8 +238,14 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
         const tipNow = tipOf(ctx.repo, ctx.main)
         const tipIn =
-          agent.ok && !isAncestor(worktree, tipNow, 'HEAD') ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`) : undefined
-        if (tipIn && !tipIn.clean) {
+          agent.ok && !agent.ended && !isAncestor(worktree, tipNow, 'HEAD')
+            ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`)
+            : undefined
+        // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
+        // A silent session while the status says down is offline, not silent (#build-offline-class).
+        if (agent.ended && !agentOffline)
+          red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent', name: 'agent' }
+        else if (tipIn && !tipIn.clean) {
           ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
           red = {
             failure: failureText('the merge of the main line into the branch', `conflict in ${tipIn.files.join(', ')}\n${tipIn.output}`),
@@ -252,6 +279,15 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             pass,
             brief,
             env: builderEnv,
+            overseer: overseerFor({
+              harness: ctx.harness,
+              runner: ctx.runner,
+              cwd: worktree,
+              env: builderEnv,
+              brief: brief.text,
+              logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
+              role: 'grader',
+            }),
             logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
             ledger,
             reviews,
@@ -299,6 +335,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           cost: agent.costUsd,
           ...(classed ? { class: classed.class, fingerprint: classed.fingerprint, ids: classed.ids } : {}),
           ...(red?.lines === undefined ? {} : { lines: red.lines }),
+          ...(agent.samples === undefined ? {} : { samples: agent.samples, failedSamples: agent.failedSamples ?? 0 }),
           ...(record.flaky.length > 0 ? { flaky: record.flaky } : {}),
           ...(record.masked.length > 0 ? { masked: record.masked } : {}),
         })

@@ -79,6 +79,7 @@ async function gradeStep(context: PassContext): Promise<StepResult> {
       tag: `${context.logBase.split('/').at(-1)}`,
       log: `${context.logBase}.s${round}.jsonl`,
       signal: context.signal,
+      overseer: context.overseer,
     })
     cost += agent.costUsd
     await client.stepEnd(agentStep, {
