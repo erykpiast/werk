@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path'
-import { type BoardEvent, foldBoard } from '@werk/board'
+import { type BoardEvent, boardView, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
 import { applyChecked, cardView, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, missingCard, Refusal } from '@werk/map'
 import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
@@ -7,6 +7,7 @@ import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  encodeBoardFrame,
   encodeChangeFrame,
   encodeChatFrame,
   encodeFrame,
@@ -24,8 +25,9 @@ import {
 import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from '@werk/chat'
 import { type Attachments, createAttachments } from './attachments.ts'
 import { isLoopbackHost } from './net.ts'
-import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
+import { acquireLockWaiting, type CoreLock, isAlive, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
+import { ticketDetail } from './board-detail.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
@@ -212,7 +214,13 @@ function boardAccess(state: CoreState): BoardAccess {
     readMapEvents: async () => (await state.store.read()).events as LogEvent[],
     readMap: () => readMap(state.store),
     write(fn) {
-      const run = state.boardChain.then(async () => fn(await read(), async (event) => void (await state.boardStore.append([event]))))
+      const run = state.boardChain.then(async () =>
+        fn(await read(), async (event) => {
+          await state.boardStore.append([event])
+          // A bare signal: a board view reads the board again (#ui-board).
+          for (const sub of state.subscribers) sub.push(encodeBoardFrame())
+        }),
+      )
       state.boardChain = run.catch(() => {})
       return run
     },
@@ -302,6 +310,12 @@ function makeFetch(state: CoreState) {
         index: async () => headerIndex(await readMap(state.store)),
         card: async (id) => cardView(await readMap(state.store), id),
         missing: async (id) => missingCard(await readMap(state.store), id),
+        board: async () => boardView(await ctx.board.read(), isAlive),
+        ticket: async (id) => {
+          const board = await ctx.board.read()
+          const ticket = board.tickets.get(id)
+          return ticket && ticketDetail(state.root, board, await readMap(state.store), ticket)
+        },
       })
       if (answer) return answer
     }

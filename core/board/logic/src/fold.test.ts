@@ -223,3 +223,38 @@ describe('a mark from a changed cited card', () => {
     expect(s.setAside).toHaveLength(1)
   })
 })
+
+describe('reordering ready tickets', () => {
+  const three = [planned('w/01'), planned('w/02'), planned('w/03')]
+  const order = (events: BoardEvent[]) => foldBoard(events).order
+
+  test('a ticket goes before another ready ticket, or to the end with none named', () => {
+    expect(order([...three, ev('board:reordered', { id: 'w/03', before: 'w/01' })])).toEqual(['w/03', 'w/01', 'w/02'])
+    expect(order([...three, ev('board:reordered', { id: 'w/01' })])).toEqual(['w/02', 'w/03', 'w/01'])
+  })
+
+  test('the reorder shows in the board view order', () => {
+    const state = foldBoard([...three, ev('board:reordered', { id: 'w/02', before: 'w/01' })])
+    expect(boardView(state).tickets.map((t) => t.id)).toEqual(['w/02', 'w/01', 'w/03'])
+  })
+
+  test('only ready tickets take part, and a refused reorder changes nothing', () => {
+    const blocked = [...three, moved('w/02', 'blocked')]
+    const reasons = [
+      refusal(foldBoard(blocked), ev('board:reordered', { id: 'w/02' })),
+      refusal(foldBoard(blocked), ev('board:reordered', { id: 'w/01', before: 'w/02' })),
+      refusal(foldBoard(three), ev('board:reordered', { id: 'w/01', before: 'w/01' })),
+      refusal(foldBoard(three), ev('board:reordered', { id: 'w/01', before: 'w/09' })),
+      refusal(foldBoard(three), ev('board:reordered', { id: 'w/09' })),
+      refusal(foldBoard(three), ev('board:reordered', { id: 'w/01', before: 4 })),
+    ]
+    expect(reasons.map((r) => r !== undefined)).toEqual([true, true, true, true, true, true])
+    expect(order([...blocked, ev('board:reordered', { id: 'w/01', before: 'w/02' })])).toEqual(['w/01', 'w/02', 'w/03'])
+  })
+
+  test('an archived ticket does not move', () => {
+    const archived = foldBoard([...three, ev('board:archived', { id: 'w/01', reason: 'r' })])
+    expect(refusal(archived, ev('board:reordered', { id: 'w/01' }))).toContain('only a ready ticket')
+    expect(refusal(archived, ev('board:reordered', { id: 'w/02', before: 'w/01' }))).toContain('not a ready ticket')
+  })
+})

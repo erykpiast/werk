@@ -1,5 +1,7 @@
 import { type BoardEvent, boardView, type BoardState, resolveTicket, type Ticket } from '@werk/board'
+import { createLocalIdentity } from '@werk/identity-local'
 import type { LogEvent, MapState } from '@werk/map'
+import { ticketDetail } from './board-detail.ts'
 import { commit, event } from './board-write.ts'
 import { isAlive } from './lock.ts'
 import { placeTickets } from './place.ts'
@@ -20,13 +22,27 @@ export interface BoardAccess {
   write<T>(fn: (state: BoardState, append: (event: BoardEvent) => Promise<void>) => Promise<T>): Promise<T>
 }
 
-type BoardOps = 'board.list' | 'board.place' | 'board.move' | 'board.archive' | 'board.restore' | 'board.target' | 'board.set-target'
+type BoardOps =
+  | 'board.list'
+  | 'board.ticket'
+  | 'board.reorder'
+  | 'board.trigger'
+  | 'board.place'
+  | 'board.move'
+  | 'board.archive'
+  | 'board.restore'
+  | 'board.target'
+  | 'board.set-target'
 type Handlers = { [K in BoardOps]: (board: BoardAccess, request: Request<K>) => Promise<Response<K>> }
 
 const need = (value: unknown, what: string): string => {
   if (typeof value !== 'string' || value.trim() === '') throw new OperationError(`${what} is missing`, 'bad-request')
   return value
 }
+
+const identity = createLocalIdentity()
+/** The actor a board write records: the claim `you` is the person, and any other claim is kept as the caller named it (#how-arch-identity). */
+const actorId = (claim: string): string => (claim === 'you' ? identity.actorFor({ actor: 'you' }).id : claim)
 
 const ticketOf = async (board: BoardAccess, id: string): Promise<Ticket> => (await board.read()).tickets.get(id) as Ticket
 
@@ -39,6 +55,38 @@ function find(state: BoardState, ref: string, byNumber: boolean): string {
 export const boardHandlers: Handlers = {
   async 'board.list'(board) {
     return boardView(await board.read(), isAlive)
+  },
+
+  async 'board.ticket'(board, request) {
+    const state = await board.read()
+    const ticket = state.tickets.get(need(request?.id, 'the ticket'))
+    if (!ticket) throw new OperationError(`no ticket ${request.id} on the board`, 'not-found')
+    return ticketDetail(board.root, state, await board.readMap(), ticket)
+  },
+
+  async 'board.reorder'(board, request) {
+    const actor = actorId(need(request?.actor, 'the actor'))
+    const id = await board.write(async (state, append) => {
+      const id = find(state, request.id, false)
+      await commit(state, append, event('board:reordered', actor, { id, ...(request.before === undefined ? {} : { before: request.before }) }))
+      return id
+    })
+    return { ticket: await ticketOf(board, id) }
+  },
+
+  async 'board.trigger'(board, request) {
+    const actor = actorId(need(request?.actor, 'the actor'))
+    const id = await board.write(async (state, append) => {
+      const id = find(state, request.id, false)
+      const ticket = state.tickets.get(id) as Ticket
+      // Nothing builds before a person starts the run: a run is active while its loop holds a live process (#ui-board-control).
+      const active = [...state.runs.values()].some((run) => !run.endedAt && run.pid !== null && isAlive(run.pid) && id.startsWith(`${run.subtree}/`))
+      if (!active) throw new OperationError(`no run is active on ${id.slice(0, id.lastIndexOf('/'))}: nothing builds outside a run`, 'refused')
+      if (ticket.column !== 'ready') throw new OperationError(`${id} is in ${ticket.column}: only a ready ticket is triggered`, 'refused')
+      await commit(state, append, event('board:moved', actor, { id, to: 'building', maker: 'trigger', reason: 'a person triggered it' }))
+      return id
+    })
+    return { ticket: await ticketOf(board, id) }
   },
 
   async 'board.move'(board, request) {
@@ -55,7 +103,7 @@ export const boardHandlers: Handlers = {
   },
 
   async 'board.archive'(board, request) {
-    const actor = need(request?.actor, 'the actor')
+    const actor = actorId(need(request?.actor, 'the actor'))
     const { id, from } = await board.write(async (state, append) => {
       const id = find(state, request.id, false)
       const from = (state.tickets.get(id) as Ticket).column

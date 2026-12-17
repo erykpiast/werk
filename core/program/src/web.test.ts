@@ -60,6 +60,8 @@ const readsOf = (count: () => void = () => {}): WebReads => ({
     id === 'gone'
       ? { kind: 'removed', id, title: 'A removed card', at: '2026-11-03T10:00:00Z' }
       : { kind: 'unknown', id, nearest: nodes.slice(0, 3) },
+  board: async () => ({ tickets: [], runs: [], obligations: [], decisions: [], pulsing: [], setAside: [], target: null }),
+  ticket: async () => undefined,
 })
 
 /** A web with a folder that holds a built client, or none. */
@@ -126,7 +128,21 @@ test('the bare address needs no read of the map, and a page of a view that is no
   const { get, reads } = await open()
   expect((await get('/'))?.status).toBe(200)
   expect(reads()).toBe(0)
-  expect(await get('/board')).toBeUndefined()
+  expect(await get('/elsewhere')).toBeUndefined()
+})
+
+test('the board answers at /board and at a ticket of it, and a ticket the board does not hold is a 404 page with the board', async () => {
+  const { get } = await open()
+  const board = await get('/board')
+  expect(board?.status).toBe(200)
+  const text = (await board?.text()) ?? ''
+  expect(text).toContain('data-island="board"')
+  expect(text).toContain('data-column-box="building"')
+  expect(text).toContain('<title>Board · werk</title>')
+  const missing = await get('/board/v0/09')
+  expect(missing?.status).toBe(404)
+  expect(await missing?.text()).toContain('The ticket v0/09 is not there.')
+  expect((await get('/board/v0'))?.status).toBe(404)
 })
 
 test('an address under the map that names no card answers the not-found page, not a bare error', async () => {

@@ -24,6 +24,7 @@ const KNOWN = new Set([
   'board:moved',
   'board:archived',
   'board:restored',
+  'board:reordered',
   'board:target-set',
   'board:marked',
   'board:cards-rechecked',
@@ -129,6 +130,18 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
       if (!isText(event.reason)) return 'a restore needs a reason that is not empty'
       return undefined
     }
+    case 'board:reordered': {
+      const ticket = existing(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (ticket.archived || ticket.column !== 'ready')
+        return `${ticket.id} is in ${ticket.archived ? 'the archive' : ticket.column}: only a ready ticket is reordered`
+      if (event.before === undefined) return undefined
+      if (!isText(event.before)) return 'the ticket to go before is a ticket id'
+      if (event.before === ticket.id) return `${ticket.id} cannot go before itself`
+      const other = state.tickets.get(event.before)
+      if (!other) return `no ticket ${event.before} on the board`
+      return other.archived || other.column !== 'ready' ? `${other.id} is not a ready ticket: a ticket goes only among the ready tickets` : undefined
+    }
     case 'board:target-set':
       return isText(event.path) ? undefined : 'a target needs a path'
     default:
@@ -210,6 +223,13 @@ function apply(state: BoardState, event: BoardEvent): void {
     case 'board:restored':
       delete (state.tickets.get(id) as Ticket).archived
       return
+    case 'board:reordered': {
+      state.order.splice(state.order.indexOf(id), 1)
+      const at = typeof event.before === 'string' ? state.order.indexOf(event.before) : -1
+      if (at === -1) state.order.push(id)
+      else state.order.splice(at, 0, id)
+      return
+    }
     case 'board:target-set':
       state.target = event.path as string
       return
