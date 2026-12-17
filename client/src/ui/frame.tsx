@@ -4,28 +4,32 @@ import type { ReactNode } from 'react'
 export function Frame({
   crumbs,
   tabs,
+  search,
   handle,
   children,
 }: {
-  /** Header row 1: the scope. */
+  /** Header row 1: the scope, the breadcrumbs alone. */
   crumbs: ReactNode
   /** The right side of header row 2: the view tabs. */
   tabs: ReactNode
+  /** The right side of header row 2, after the tabs: the search box. */
+  search: ReactNode
   /** The drag handle on the border between the panes. */
   handle: ReactNode
   children: ReactNode
 }) {
   return (
     <div data-frame="" className="flex h-dvh min-w-[800px]">
-      <div data-pane="left" className="flex min-h-0 min-w-[480px] flex-1 flex-col">
+      <div data-pane="left" className="@container flex min-h-0 min-w-[480px] flex-1 flex-col">
         <header className="sticky top-0 z-10 shrink-0 border-b bg-background">
-          <div data-header-row="1" className="flex h-8 items-center px-3">
+          <div data-header-row="1" className="flex h-8 items-stretch px-3">
             {crumbs}
           </div>
           <div data-header-row="2" className="flex h-9 items-center gap-2 border-t px-3">
             <div data-header-side="left" className="min-w-0 flex-1" />
             <div data-header-side="right" className="flex shrink-0 items-center gap-2">
               {tabs}
+              {search}
             </div>
           </div>
         </header>

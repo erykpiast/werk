@@ -3,6 +3,7 @@ import { type IndexNode, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { PaneHandle } from '../islands/pane-handle.tsx'
+import { SearchBox } from '../islands/search-box.tsx'
 import { ViewTabs } from '../islands/view-tabs.tsx'
 import { CardPage } from '../ui/card-page.tsx'
 import { Crumbs, type Crumb } from '../ui/crumbs.tsx'
@@ -15,6 +16,9 @@ export interface Page {
   /** The HTML of the page body. */
   app: string
 }
+
+/** The search opens a node in the map (#ui-search). */
+const SEARCH_VIEW = 'map'
 
 export const NOT_FOUND: Page = {
   status: 404,
@@ -60,12 +64,18 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
   }
 
   const tabs = { views, active: route.view }
+  const search = { view: SEARCH_VIEW }
   const app = renderToString(
     <Frame
       crumbs={<Crumbs trail={crumbs} />}
       tabs={
         <div data-island="view-tabs" data-props={JSON.stringify(tabs)} style={{ display: 'contents' }}>
           <ViewTabs {...tabs} />
+        </div>
+      }
+      search={
+        <div data-island="search-box" data-props={JSON.stringify(search)} style={{ display: 'contents' }}>
+          <SearchBox {...search} />
         </div>
       }
       handle={

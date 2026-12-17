@@ -113,3 +113,4 @@ core/build/logic/src/schedule.ts
 core/build/logic/src/digest.ts
 core/build/logic/src/recover.ts
 core/build/logic/src/followup.ts
+headless/src/search.ts

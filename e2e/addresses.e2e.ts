@@ -20,7 +20,7 @@ test('a card address answers for a real card, and not for a missing card or a ca
   const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
   await expect(crumbs.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/map')
   await expect(crumbs.getByRole('link', { name: 'Checkout retries a failed payment twice' })).toHaveAttribute('href', '/map/checkout-retry')
-  await expect(crumbs.locator('[aria-current="page"]')).toHaveAttribute('title', /^A card whose title is far too long/)
+  await expect(crumbs.locator('[data-crumbs="line"] [aria-current="page"]')).toHaveAttribute('title', /^A card whose title is far too long/)
 })
 
 test('the index of the map is a read with no token, and leaves out a proposed card', async ({ request, werk }) => {
@@ -28,7 +28,7 @@ test('the index of the map is a read with no token, and leaves out a proposed ca
   expect(response.status()).toBe(200)
   const body = (await response.json()) as { ok: boolean; result: { nodes: { id: string; stale: boolean; postponed: boolean; reason: string }[] } }
   const ids = body.result.nodes.map((node) => node.id)
-  expect(ids).toEqual(['what', 'how', 'checkout-retry', 'long-card'])
+  expect(ids).toEqual(['what', 'how', 'checkout-retry', 'long-card', 'deep-card'])
   expect(body.result.nodes[0]).toMatchObject({ stale: false, postponed: false })
 })
 
