@@ -5,6 +5,8 @@ const line = (event: Record<string, unknown>): Step => ({ event })
 const stream = (event: Record<string, unknown>): Step => line({ type: 'stream_event', event })
 
 export const init: Step = line({ type: 'system', subtype: 'init', session_id: 'e2e-session' })
+/** The start of a session that names its slash commands. */
+export const initWith = (commands: string[]): Step => line({ type: 'system', subtype: 'init', session_id: 'e2e-session', slash_commands: commands })
 export const wait = (ms: number): Step => ({ wait: ms })
 export const result = (costUsd = 0.25, durationMs = 1500): Step =>
   line({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: costUsd, duration_ms: durationMs })

@@ -1,6 +1,7 @@
 export type { AgentState, ChatKind, ChatLine, ChatUpdate, OpenTurn } from '@werk/chat'
 export type { IndexNode } from '@werk/map'
 export {
+  ATTACHMENTS_PATH,
   type Envelope,
   EVENTS_PATH,
   fail,

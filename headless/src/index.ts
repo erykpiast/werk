@@ -11,6 +11,7 @@ export {
   emptyThread,
   reduceThread,
   runningTurn,
+  type SentImage,
   type Thread,
   type ThreadAction,
   type ThreadTurn,
@@ -19,7 +20,29 @@ export {
   waitsForReply,
 } from './chat-thread.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
-export { type ChatRead, ChatCallError, interruptChat, pageToken, readChat, sendChat } from './chat-wire.ts'
+export {
+  type ChatRead,
+  ChatCallError,
+  imageAddress,
+  interruptChat,
+  pageToken,
+  readChat,
+  readChatCommands,
+  sendChat,
+  uploadImage,
+} from './chat-wire.ts'
+export { chooseInText, filterCards, filterCommands, type MenuTrigger, menuTrigger } from './composer-menu.ts'
+export {
+  type ComposerImage,
+  imageNumber,
+  imageToken,
+  insertImageToken,
+  MAX_IMAGE_BYTES,
+  type Prepared,
+  prepareSend,
+  removeImage,
+  sizeProblem,
+} from './composer-images.ts'
 export { type LiveKind, subscribeLive } from './live.ts'
 export type { ChatUpdate } from '@werk/wire'
 export { MAX_RESULTS, searchNodes } from './search.ts'

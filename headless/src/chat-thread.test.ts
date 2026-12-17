@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test'
 import type { ChatLine, ChatUpdate } from '@werk/wire'
-import { callInProgress, emptyThread, reduceThread, runningTurn, type Thread, type ThreadAction, type ThreadTurn, turnSeconds, waitsForReply } from './chat-thread.ts'
+import {
+  callInProgress,
+  emptyThread,
+  reduceThread,
+  runningTurn,
+  type Thread,
+  type ThreadAction,
+  type ThreadTurn,
+  turnSeconds,
+  waitsForReply,
+} from './chat-thread.ts'
 
 const turnAt = (thread: Thread, index: number) => thread.turns[index] as ThreadTurn
 const run = (actions: ThreadAction[], from: Thread = emptyThread()) => actions.reduce(reduceThread, from)
@@ -11,9 +21,11 @@ const up = (update: Record<string, unknown>, now = 1000, replay?: boolean): Thre
   ...(replay ? { replay } : {}),
 })
 const start = (turn: string, now = 1000) => up({ type: 'chat.turn_start', turn }, now)
-const block = (turn: string, id: string, kind: string, text: string, now = 1000, replay?: boolean) => up({ type: 'chat.block', turn, id, kind, text }, now, replay)
+const block = (turn: string, id: string, kind: string, text: string, now = 1000, replay?: boolean) =>
+  up({ type: 'chat.block', turn, id, kind, text }, now, replay)
 const token = (turn: string, id: string, text: string) => up({ type: 'chat.token', turn, id, text })
-const end = (turn: string, extra: Record<string, unknown> = {}) => up({ type: 'chat.turn_end', turn, ok: true, durationMs: 12_000, costUsd: 0.04, ...extra })
+const end = (turn: string, extra: Record<string, unknown> = {}) =>
+  up({ type: 'chat.turn_end', turn, ok: true, durationMs: 12_000, costUsd: 0.04, ...extra })
 const line = (extra: Partial<ChatLine>): ChatLine => ({ speaker: 'agent', at: '', session: 's', kind: 'spoken', text: '', ...extra })
 
 test('a thread starts empty and not loaded, and a read marks it loaded', () => {
@@ -131,7 +143,10 @@ test('lines with no turn name group by message, and a turn that is open with no 
 
 test('a read keeps the message that is still sending, and drops the lines that repeat it', () => {
   const sent = run([{ type: 'sent', turn: 'tx', text: 'in flight' }])
-  const thread = run([{ type: 'loaded', messages: [line({ speaker: 'person', text: 'in flight', turn: 'tx' })], open: [{ turn: 'tx', started: false }], now: 0 }], sent)
+  const thread = run(
+    [{ type: 'loaded', messages: [line({ speaker: 'person', text: 'in flight', turn: 'tx' })], open: [{ turn: 'tx', started: false }], now: 0 }],
+    sent,
+  )
   expect(thread.turns).toHaveLength(1)
   expect(thread.turns[0]).toMatchObject({ turn: 'tx', sending: true })
 })
@@ -154,4 +169,35 @@ test('an update that came in while the conversation loaded does not repeat what 
   )
   const blocks = replayed.turns[0]?.blocks ?? []
   expect(blocks.map((b) => (b.type === 'text' ? b.text : b.calls.map((c) => `${c.name}:${c.output}`).join()))).toEqual(['hello', 'Bash:a.txt', 'new'])
+})
+
+test('a stored message shows the images that its tooling lines map to tokens, and the tooling lines start no turn by themselves', () => {
+  const person = (extra: Partial<ChatLine>) => line({ speaker: 'person', ...extra })
+  const thread = run([
+    {
+      type: 'loaded',
+      now: 0,
+      open: [],
+      messages: [
+        person({ kind: 'tooling', text: '[the map is now at #what — x]', turn: 't1' }),
+        person({
+          kind: 'tooling',
+          text: '[Image #1] is the image at /p/.werk/attachments/a-1.png\nOpen each image with your Read tool before you answer.',
+          turn: 't1',
+        }),
+        person({ text: 'look [Image #1]', turn: 't1' }),
+        line({ text: 'ok', turn: 't1' }),
+        person({ kind: 'tooling', text: '[the map is now at #what — x]' }),
+        person({ text: 'old message' }),
+      ],
+    },
+  ])
+  expect(thread.turns).toHaveLength(2)
+  expect(turnAt(thread, 0)).toMatchObject({ turn: 't1', message: 'look [Image #1]', images: [{ token: '[Image #1]', name: 'a-1.png' }] })
+  expect(turnAt(thread, 1)).toMatchObject({ message: 'old message', images: [] })
+})
+
+test('a sent message carries its images', () => {
+  const sent = run([{ type: 'sent', turn: 'ta', text: 'x [Image #1]', images: [{ token: '[Image #1]', name: 'a.png' }] }])
+  expect(turnAt(sent, 0).images).toEqual([{ token: '[Image #1]', name: 'a.png' }])
 })

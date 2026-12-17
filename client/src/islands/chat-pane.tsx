@@ -1,20 +1,26 @@
 import {
   type ChatCallError,
   COMPOSE_EVENT,
+  type ComposerImage,
   composedDraft,
   type ChatUpdate,
   type DraftStore,
   emptyThread,
+  insertImageToken,
   interruptChat,
   newTurnName,
+  prepareSend,
   readChat,
   readHeaderIndex,
   reduceThread,
+  removeImage,
   runningTurn,
   sendChat,
+  sizeProblem,
   stashDraft,
   subscribeLive,
   takeDraft,
+  uploadImage,
 } from '@werk/headless'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { ChatComposer } from '../ui/chat-composer.tsx'
@@ -69,6 +75,20 @@ export function ChatPane({ card }: ChatPaneProps) {
   const sentCount = useRef(0)
   const draftNow = useRef('')
   draftNow.current = draft
+  // The pasted images, in number order, and the uploads that still run (#chat-images).
+  const [images, setImages] = useState<ComposerImage[]>([])
+  const imagesNow = useRef<ComposerImage[]>([])
+  const uploads = useRef(new Map<string, Promise<void>>())
+  const imageCount = useRef(0)
+  const waitingToSend = useRef(false)
+  const putImages = (list: ComposerImage[]) => {
+    imagesNow.current = list
+    setImages(list)
+  }
+  const settle = (id: string, patch: Partial<ComposerImage>) => {
+    putImages(imagesNow.current.map((image) => (image.id === id ? { ...image, ...patch } : image)))
+    uploads.current.delete(id)
+  }
   // While the conversation is read, live updates wait here, and they are applied after it (#chat-render-in-page).
   const loading = useRef(false)
   const waiting = useRef<ChatUpdate[]>([])
@@ -159,20 +179,65 @@ export function ChatPane({ card }: ChatPaneProps) {
     return () => clearTimeout(timer)
   }, [toast])
 
+  // A pasted or dropped image gets its token at the caret and a chip, and uploads at once.
+  const addImages = (files: File[], caret: number) => {
+    let words = draftNow.current
+    let at = Math.min(caret, words.length)
+    let list = imagesNow.current
+    for (const file of files) {
+      const id = `img${++imageCount.current}`
+      const inserted = insertImageToken(words, at, list.length + 1)
+      words = inserted.text
+      at = inserted.caret
+      const tooLarge = sizeProblem(file.size)
+      if (tooLarge !== undefined) {
+        list = [...list, { id, state: 'refused', reason: tooLarge }]
+        continue
+      }
+      list = [...list, { id, state: 'uploading' }]
+      uploads.current.set(
+        id,
+        uploadImage(file).then(
+          (name) => settle(id, { state: 'stored', name }),
+          (error) => settle(id, { state: 'refused', reason: (error as ChatCallError).message }),
+        ),
+      )
+    }
+    putImages(list)
+    setDraft(words)
+  }
+
+  const dropImage = (id: string) => {
+    const next = removeImage(draftNow.current, imagesNow.current, id)
+    putImages(next.images)
+    setDraft(next.text)
+  }
+
   const send = async () => {
-    const text = draft.trim()
+    if (waitingToSend.current || draftNow.current.trim() === '') return
+    // The send waits for the uploads that still run, and carries the stored name of each image (#chat-images).
+    if (imagesNow.current.some((image) => image.state === 'uploading')) {
+      waitingToSend.current = true
+      await Promise.all(uploads.current.values())
+      waitingToSend.current = false
+    }
+    const prepared = prepareSend(draftNow.current, imagesNow.current)
+    const text = prepared.text.trim()
     if (text === '') return
     const turn = newTurnName(Date.now(), ++sentCount.current)
     setDraft('')
+    putImages([])
     follow.current = true
-    dispatch({ type: 'sent', turn, text })
+    dispatch({ type: 'sent', turn, text, images: prepared.images })
     try {
-      await sendChat(text, card, turn)
+      await sendChat(text, card, turn, prepared.images)
       dispatch({ type: 'accepted', turn })
     } catch (error) {
       // The message never entered the log: its words go back to the composer, and a toast gives the reason (#chat-pane-refused).
       dispatch({ type: 'refused', turn })
       setDraft((now) => (now === '' ? text : `${text}\n${now}`))
+      if (imagesNow.current.length === 0)
+        putImages(prepared.images.map((image) => ({ id: `img${++imageCount.current}`, state: 'stored', name: image.name })))
       setToast({ text: `Message not sent: ${(error as ChatCallError).message}`, key: Date.now() })
     }
   }
@@ -202,7 +267,15 @@ export function ChatPane({ card }: ChatPaneProps) {
       </div>
       <div data-slot="status-lines" className="shrink-0" />
       <ChatHeader thread={thread} now={now} onStop={() => void interruptChat().catch(() => undefined)} />
-      <ChatComposer value={draft} onChange={setDraft} onSend={() => void send()} textareaRef={composer} />
+      <ChatComposer
+        value={draft}
+        onChange={setDraft}
+        onSend={() => void send()}
+        textareaRef={composer}
+        images={images}
+        onImages={addImages}
+        onRemoveImage={dropImage}
+      />
       {toast && <ChatToast key={toast.key} text={toast.text} />}
     </div>
   )

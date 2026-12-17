@@ -39,3 +39,14 @@ export {
   resolveConvo,
   summarize,
 } from './recall.ts'
+export {
+  IMAGE_TOO_LARGE,
+  imageLines,
+  imageProblem,
+  type ImageKind,
+  isStoredImageName,
+  MAX_IMAGE_BYTES,
+  type SentImage,
+  sniffImage,
+  storedImageName,
+} from './images.ts'

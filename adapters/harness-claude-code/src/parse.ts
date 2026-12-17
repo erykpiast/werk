@@ -80,7 +80,11 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
   switch (at(data, 'type')) {
     case 'system': {
       const sessionId = at(data, 'session_id')
-      return at(data, 'subtype') === 'init' && typeof sessionId === 'string' ? [{ type: 'session', sessionId }] : []
+      if (at(data, 'subtype') !== 'init' || typeof sessionId !== 'string') return []
+      const named = at(data, 'slash_commands')
+      if (!Array.isArray(named)) return [{ type: 'session', sessionId }]
+      const commands = named.flatMap((name) => (typeof name === 'string' && name.replace(/^\//, '') !== '' ? [name.replace(/^\//, '')] : []))
+      return [{ type: 'session', sessionId, commands }]
     }
     case 'stream_event':
       return streamEvents(at(data, 'event'), ctx)
