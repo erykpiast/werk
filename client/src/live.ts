@@ -21,8 +21,9 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
 
   async function refresh(): Promise<void> {
     const path = location.pathname
-    // An address that is not the home or a card of a built view has no read: the browser loads it.
-    if (parseAddress(path, views).kind === 'bare' || parseAddress(path, views).kind === 'not-found') return location.reload()
+    const route = parseAddress(path, views)
+    // An address that is not the home or a card of a built view has nothing to redraw.
+    if (route.kind === 'bare' || route.kind === 'not-found') return
     const current = newest.begin()
     let read: ViewRead
     try {
@@ -38,7 +39,6 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
     body.innerHTML = read.body
     crumbs.innerHTML = read.crumbs
     document.title = read.title
-    const route = parseAddress(path, views)
     if (read.status === 200 && route.kind === 'card') {
       body.dataset.openCard = route.id
       rememberPlace(store, route.view, route.id, new Set([route.id]))
