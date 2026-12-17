@@ -11,6 +11,7 @@ export {
 } from '@werk/chat'
 export type { AgentState, AskDecision, ChatKind, ChatLine, ChatUpdate, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 export type { IndexNode } from '@werk/map'
+export type { BoardView, Column, Run, Ticket } from '@werk/board'
 export {
   ATTACHMENTS_PATH,
   type Envelope,
@@ -20,6 +21,8 @@ export {
   type LoopEvent,
   type OperationName,
   type ShownLink,
+  type TicketDecision,
+  type TicketDetail,
   type ShownMarks,
   type WhoCalls,
   type WriteResult,
@@ -37,4 +40,13 @@ export {
   TOKEN_META,
   tokenFromPage,
 } from './protocol.ts'
-export { encodeChangeFrame, encodeChatFrame, encodeFrame, encodePipelineFrame, parseFrames, resumePosition, type SseFrame } from './sse.ts'
+export {
+  encodeBoardFrame,
+  encodeChangeFrame,
+  encodeChatFrame,
+  encodeFrame,
+  encodePipelineFrame,
+  parseFrames,
+  resumePosition,
+  type SseFrame,
+} from './sse.ts'

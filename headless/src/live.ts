@@ -1,7 +1,7 @@
 import { EVENTS_PATH } from '@werk/wire'
 
-/** The kinds of frame that the page listens for: the chat updates, the dev reload signal, a grown map log, and the channel opening or breaking. */
-export type LiveKind = 'chat' | 'reload' | 'log' | 'open' | 'error'
+/** The kinds of frame that the page listens for: the chat updates, the dev reload signal, a grown map log, a grown board log, and the channel opening or breaking. */
+export type LiveKind = 'chat' | 'reload' | 'log' | 'board' | 'open' | 'error'
 
 type Listener = (data: string) => void
 
@@ -20,6 +20,7 @@ function connect() {
   source.addEventListener('error', () => emit('error', ''))
   source.addEventListener('chat', (event) => emit('chat', (event as MessageEvent<string>).data))
   source.addEventListener('reload', () => emit('reload', ''))
+  source.addEventListener('board', () => emit('board', ''))
   // A frame with no name is the log of the map growing.
   source.addEventListener('message', () => emit('log', ''))
 }

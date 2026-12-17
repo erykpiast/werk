@@ -235,7 +235,9 @@ test('the core serves the map pages from the header index, with the token in the
   expect(text).toContain('<title>Map · werk</title>')
   expect((await fetchRaw(core, '/map/what')).status).toBe(200)
   expect((await fetchRaw(core, '/map/nothing')).status).toBe(404)
-  expect((await fetchRaw(core, '/board')).status).toBe(404)
+  expect((await fetchRaw(core, '/board')).status).toBe(200)
+  expect((await fetchRaw(core, '/board/what/01')).status).toBe(404)
+  expect((await fetchRaw(core, '/elsewhere')).status).toBe(404)
   expect((await fetchRaw(core, '/map/what/extra')).status).toBe(404)
   // The token is in the page at the bare address too, which is where the command line reads it.
   expect(await (await fetchRaw(core, '/')).text()).toContain(core.token)

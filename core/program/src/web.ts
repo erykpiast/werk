@@ -1,7 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
+import type { BoardView } from '@werk/board'
 import type { CardView, IndexNode, MissingCard } from '@werk/map'
-import { bootScript, builtViews, fillShell, NOT_FOUND, type Page, renderPage, routeOf } from '@werk/web/server'
+import type { TicketDetail } from '@werk/wire'
+import { bootScript, builtViews, fillShell, NOT_FOUND, type Page, ownerOf, renderPage, routeOf } from '@werk/web/server'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
 /** The installed packages, by their real folder: a checkout may link its node_modules to a folder elsewhere. */
@@ -30,6 +32,10 @@ export interface WebReads {
   card(id: string): Promise<CardView | undefined>
   /** What the map knows of an id that has no page: a removed card with its last title and date, or an unknown id with the nearest cards. */
   missing(id: string): Promise<MissingCard>
+  /** The board as it is now, for a page of the board view. */
+  board(): Promise<BoardView>
+  /** The drawer of one ticket, or undefined when the board holds no such ticket. */
+  ticket(id: string): Promise<TicketDetail | undefined>
 }
 
 /** The address of the read of a view: the page of an address as JSON, drawn on the server. The query names the address. */
@@ -92,6 +98,15 @@ export async function createWeb(options: WebOptions): Promise<Web> {
   async function draw(path: string, reads: WebReads): Promise<Page> {
     const route = routeOf(path)
     if (route.kind === 'bare') return renderPage(path, [], views)
+    if (route.kind === 'home' || route.kind === 'ticket') {
+      if (views.find((view) => view.id === route.view)?.island) {
+        const board = await reads.board()
+        return renderPage(path, await reads.index(), views, undefined, undefined, {
+          board,
+          ...(route.kind === 'ticket' ? { ticket: await reads.ticket(route.id) } : {}),
+        })
+      }
+    }
     if (route.kind !== 'card') return renderPage(path, await reads.index(), views)
     const nodes = await reads.index()
     const card = await reads.card(route.id)
@@ -125,7 +140,7 @@ export async function createWeb(options: WebOptions): Promise<Web> {
       const url = new URL(req.url)
       if (url.pathname === VIEW_READ_PATH) return viewRead(url, reads)
       if (url.pathname.startsWith('/api/')) return undefined
-      if (routeOf(url.pathname).kind !== 'not-found' || url.pathname.startsWith('/map/')) return page(url.pathname, token, reads)
+      if (routeOf(url.pathname).kind !== 'not-found' || ownerOf(url.pathname)) return page(url.pathname, token, reads)
       if (dev ? isClientUrl(url.pathname) : url.pathname.startsWith('/assets/')) {
         return (dev ? await dev.file(url.pathname + url.search) : await builtFile(url.pathname)) ?? html(NOT_FOUND.app, 404)
       }

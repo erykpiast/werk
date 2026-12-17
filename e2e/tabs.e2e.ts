@@ -22,8 +22,18 @@ test('the Map tab reopens the card last open, and the home is never kept as a pl
   await expect(page).toHaveURL(`${werk.url}/map/long-card`)
 })
 
-test('the tabs come from the views that are built: the map has one, and the board has none yet', async ({ page, werk }) => {
+test('the tabs come from the views that are built: the map and the board', async ({ page, werk }) => {
   await page.goto(`${werk.url}/map`)
-  await expect(page.getByRole('tab')).toHaveCount(1)
-  await expect(page.getByRole('tab', { name: 'Board' })).toHaveCount(0)
+  await expect(page.getByRole('tab')).toHaveCount(2)
+  await expect(page.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'false')
+})
+
+test('Back from the board returns to the card of the map that was open', async ({ page, werk }) => {
+  await page.goto(`${werk.url}/map/checkout-retry`)
+  await page.getByRole('tab', { name: 'Board' }).click()
+  await expect(page).toHaveURL(`${werk.url}/board`)
+  await page.goBack()
+  await expect(page).toHaveURL(`${werk.url}/map/checkout-retry`)
+  await expect(page.locator('[data-card="checkout-retry"]')).toBeVisible()
 })

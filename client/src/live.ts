@@ -59,6 +59,12 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
     const route = parseAddress(path, views)
     // An address that is not the home or a card of a built view has nothing to redraw.
     if (route.kind === 'bare' || route.kind === 'not-found') return
+    // The page holds one view. A move to an address of another view loads that view's page, so Back and Forward cross views with the right markup.
+    const loaded = document.querySelector<HTMLElement>('[data-open-view]')?.dataset.openView
+    if (loaded !== undefined && loaded !== route.view) return void location.reload()
+    // A view that draws itself in the browser redraws on its own signals (#ui-board).
+    if (views.find((view) => view.id === route.view)?.island) return
+    if (route.kind === 'ticket') return
     const current = newest.begin()
     let answered = false
     if (options.loading && route.kind === 'card') void showLoading(route.id, route.view, current, () => answered)

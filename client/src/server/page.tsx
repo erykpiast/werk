@@ -1,7 +1,9 @@
 import { addressOf, DEFAULT_CHAT_WIDTH, parseAddress, type ViewDef } from '@werk/headless'
+import type { BoardView, TicketDetail } from '@werk/wire'
 import { type CardView, type IndexNode, type MissingCard, nearestCards, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
+import { BoardIsland, type BoardIslandProps } from '../islands/board.tsx'
 import { ChatPane } from '../islands/chat-pane.tsx'
 import { PaneHandle } from '../islands/pane-handle.tsx'
 import { SearchBox } from '../islands/search-box.tsx'
@@ -47,7 +49,14 @@ function trailTo(card: CardView, view: string): Crumb[] {
  * The page that an address answers, drawn from the header index and, for a card, the card read. An address that no built view owns is not found.
  * A card the map does not hold gets a page of its own inside the frame: `missing` says whether it was removed, and without it the id is unknown (#ui-card-page-notfound).
  */
-export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], card?: CardView, missing?: MissingCard): Page {
+export function renderPage(
+  path: string,
+  nodes: IndexNode[],
+  views: ViewDef[],
+  card?: CardView,
+  missing?: MissingCard,
+  boardData?: { board: BoardView; ticket?: TicketDetail },
+): Page {
   const route = parseAddress(path, views)
   // An address under a built view that names no page keeps the header and its search box, as a missing card does.
   const owner = route.kind === 'not-found' ? views.find((view) => path.startsWith(`/${view.id}/`)) : undefined
@@ -63,6 +72,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
   let body: ReactNode
   let title: string
   let rollup: IndexNode['rollup'] = null
+  let notThere = false
   if (route.kind === 'not-found' && owner) {
     crumbs = [{ label: 'Home', href: addressOf(owner.id) }]
     body = (
@@ -72,6 +82,20 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
       </main>
     )
     title = 'Not found · werk'
+  } else if ((route.kind === 'home' || route.kind === 'ticket') && boardData) {
+    const label = views.find((candidate) => candidate.id === route.view)?.label ?? route.view
+    const props: BoardIslandProps = {
+      board: boardData.board,
+      ...(route.kind === 'ticket' ? { openId: route.id, detail: boardData.ticket ?? null } : {}),
+    }
+    crumbs = route.kind === 'ticket' ? [{ label, href: addressOf(route.view) }, { label: route.id }] : [{ label }]
+    body = (
+      <div data-island="board" data-props={JSON.stringify(props)} style={{ display: 'contents' }}>
+        <BoardIsland {...props} />
+      </div>
+    )
+    title = `${route.kind === 'ticket' ? `${route.id} · ` : ''}${label} · werk`
+    notThere = route.kind === 'ticket' && boardData.ticket === undefined
   } else if (route.kind === 'home') {
     crumbs = [{ label: 'Home' }]
     body = <Home what={byId.get(ROOT_IDS[0])} how={byId.get(ROOT_IDS[1])} ids={ids} view={route.view} />
@@ -140,7 +164,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
     </Frame>,
   )
   return {
-    status: route.kind === 'not-found' || (route.kind === 'card' && !card) ? 404 : 200,
+    status: route.kind === 'not-found' || (route.kind === 'card' && !card) || notThere ? 404 : 200,
     title,
     app,
     crumbs: renderToStaticMarkup(<Crumbs trail={crumbs} />),

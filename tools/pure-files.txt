@@ -147,3 +147,4 @@ core/build/logic/src/run-review.ts
 core/tickets/logic/src/watch.ts
 core/map/logic/src/pending-view.ts
 headless/src/map-offer.ts
+headless/src/board.ts

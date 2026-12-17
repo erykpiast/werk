@@ -2,6 +2,10 @@
 export interface ViewDef {
   id: string
   label: string
+  /** The shape of the addresses under the view's own: a card id (the default), or a subtree id and a ticket number (#ui-routes). */
+  addresses?: 'cards' | 'tickets'
+  /** The view draws and redraws itself in the browser, so the page never swaps its markup for the server's drawing. */
+  island?: boolean
 }
 
 /** The views that the app builds. A registry names no view: each view module adds itself (#v0-header). */

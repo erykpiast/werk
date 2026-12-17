@@ -1,7 +1,7 @@
 export { chatWidthAfterDrag, clampChatWidth, DEFAULT_CHAT_WIDTH, MIN_CHAT_WIDTH, MIN_LEFT_WIDTH, MIN_TOTAL_WIDTH, storedChatWidth } from './layout.ts'
 export { CHAT_WIDTH_KEY, type KnownIds, type PlaceStore, placeKey, rememberPlace, tabTarget } from './place.ts'
 export { type ClickFacts, cardLinkTarget, createNewestOnly, isPlainClick } from './nav.ts'
-export { addressOf, parseAddress, type Route } from './route.ts'
+export { addressOf, parseAddress, type Route, ticketAddress, underView } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'
 export { COMPOSE_EVENT, composedDraft, composeInChat, DRAFT_KEY, type DraftStore, newTurnName, stashDraft, takeDraft } from './chat-draft.ts'
@@ -84,3 +84,21 @@ export {
 } from './map-actions.ts'
 export { completeOffer, type MapOffer, mapOffer, type OfferProgress, threadOffer } from './map-offer.ts'
 export { CallError } from './call.ts'
+export {
+  BOARD_COLUMNS,
+  type Chip,
+  cardCounts,
+  columnsOf,
+  type Drop,
+  dropOf,
+  isLive,
+  type LogLine,
+  openBlockers,
+  relations,
+  runHolds,
+  stateLabel,
+  statusLine,
+  summariseLog,
+  summariseLogLine,
+} from './board.ts'
+export { archiveTicket, readBoard, readTicket, reorderTicket, triggerTicket } from './board-wire.ts'

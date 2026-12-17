@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixture.ts'
 
 test('an address of a view that is not built answers not found', async ({ request, werk }) => {
-  for (const path of ['/board', '/board/what', '/flow', '/measure', '/elsewhere']) {
+  for (const path of ['/flow', '/measure', '/elsewhere']) {
     expect((await request.get(`${werk.url}${path}`)).status(), path).toBe(404)
   }
 })
@@ -38,4 +38,11 @@ test('the page shell holds the token before any script, and a page script reads 
   const token = html.indexOf('name="werk-token"')
   expect(token).toBeGreaterThan(-1)
   expect(token).toBeLessThan(html.indexOf('<script'))
+})
+
+test('the board is at /board, and an address under it that is not a subtree and a ticket number is not found', async ({ request, werk }) => {
+  expect((await request.get(`${werk.url}/board`)).status()).toBe(200)
+  for (const path of ['/board/what', '/board/what/x', '/board/what/01/extra', '/board/-bad/01']) {
+    expect((await request.get(`${werk.url}${path}`)).status(), path).toBe(404)
+  }
 })
