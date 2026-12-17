@@ -243,6 +243,16 @@ export function createChatService(
   }
 
   async function pump(name: string, agent: Agent): Promise<void> {
+    try {
+      await drain(name, agent)
+    } catch (error) {
+      // A stream that throws is an exit that werk did not cause: the retry, turn-end and dead paths run on it.
+      agent.exitError = `the agent stream failed: ${(error as Error).message}`
+    }
+    await exited(name, agent)
+  }
+
+  async function drain(name: string, agent: Agent): Promise<void> {
     for await (const event of agent.session.events()) {
       if (event.type === 'session') {
         agent.sessionId = event.sessionId
@@ -293,7 +303,6 @@ export function createChatService(
         beginTurn(name, agent)
       }
     }
-    await exited(name, agent)
   }
 
   /** An agent's stream is over: it is replaced, or its turns end and a death that werk did not cause is marked. */
