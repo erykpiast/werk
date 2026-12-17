@@ -1,0 +1,17 @@
+. "$(dirname "$0")/hbB_lib.sh"
+q show what >/dev/null
+chatline pricing person spoken "hello there"
+chatline pricing agent spoken "we agree"
+chatline pricing person spoken "Seats are the unit"
+chatline pricing agent spoken "fine"
+chatline pricing person spoken "done"
+chatline pricing agent tool_call "seats tool call text"
+chatline pricing agent tooling "seats thinking text"
+out=$(werk recall pricing --grep "seats" 2>/dev/null) || fail "recall failed"
+echo "$out"
+printf '%s\n' "$out" | grep -qE '^\[2\] ' || fail "message 2 not shown"
+has "$out" "Seats are the unit" || fail "message 2 text not shown"
+[ "$(printf '%s\n' "$out" | grep -cE '^\[[0-9]+\] ')" -eq 1 ] || fail "other messages shown"
+has "$out" "tool call text" && fail "tool call printed"
+has "$out" "thinking text" && fail "thinking printed"
+echo PASS

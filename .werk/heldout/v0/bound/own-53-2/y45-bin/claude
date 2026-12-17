@@ -1,0 +1,33 @@
+#!/usr/bin/env bun
+// The held-out fake agent: the product's fake agent, with every line of its input also written to a file.
+import { appendFileSync } from "node:fs";
+import { ROLE_ENV } from "@werk/harness-port";
+import { runFake } from "../../testing/fake-agent/src/run.ts";
+
+const tee = `${process.env.WERK_FAKE_SCRIPT}.stdin.jsonl`;
+const role = process.env[ROLE_ENV] ?? "";
+
+async function* lines(): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const bytes of Bun.stdin.stream()) {
+    rest += decoder.decode(bytes, { stream: true });
+    for (let i = rest.indexOf("\n"); i >= 0; i = rest.indexOf("\n")) {
+      const line = rest.slice(0, i);
+      appendFileSync(tee, `${JSON.stringify({ role, line })}\n`);
+      yield line;
+      rest = rest.slice(i + 1);
+    }
+  }
+  if (rest) yield rest;
+}
+
+const code = await runFake({
+  env: process.env,
+  args: process.argv.slice(2),
+  cwd: process.cwd(),
+  lines: lines(),
+  out: (line) => new Promise<void>((done) => process.stdout.write(`${line}\n`, () => done())),
+  err: (text) => process.stderr.write(text),
+});
+process.exit(code);

@@ -1,0 +1,10 @@
+{
+ "24.1": "sh .werk-heldout/hbC_24_1.sh",
+ "24.2": "sh .werk-heldout/hbC_24_2.sh",
+ "24.3": "sh .werk-heldout/hbC_24_3.sh",
+ "24.4": "sh .werk-heldout/hbC_24_4.sh",
+ "24.5": "sh .werk-heldout/hbC_24_5.sh",
+ "25.1": "sh .werk-heldout/hbC_25_1.sh",
+ "25.2": "sh .werk-heldout/hbC_25_2.sh",
+ "25.3": "sh .werk-heldout/hbC_25_3.sh"
+}

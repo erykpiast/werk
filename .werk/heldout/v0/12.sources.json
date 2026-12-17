@@ -1,22 +1,7 @@
 {
-  "map-contract": "b0f92c3d7db8",
-  "map-kill": "14f572850a3a",
-  "prin-gate": "77c57616cfe0",
-  "prin-logic": "9c8828bfae60",
-  "map-life": "b2b713bb17f7",
-  "map-rollup": "7a02adeddfaf",
-  "map-finished": "b3ade63f5ed7",
-  "agents-cli-review": "1f6ee234d264",
-  "map-log": "aca08c578017",
-  "align-two": "ae6cd09fcf50",
-  "map-review": "c960b61766fd",
-  "map-trace": "a1affe1f4ffa",
-  "map-frozen": "90f75c75af9a",
-  "map-wait": "04caf8ec8f8a",
-  "map-paused": "cdb43d1b14fa",
-  "map-depends": "6f81bea49899",
-  "map-proposal": "8aa38e754497",
-  "map-marks": "2444c5fecf0f",
-  "map-reopen": "0bbc6f97a879",
-  "map-links": "9208b76111d1"
+  "map-ghost-thread": "0eec09c8940e",
+  "agents-cli-convos": "f9efecbeaa10",
+  "map-excerpt": "fd6b95559e25",
+  "chat-log": "571ef83693fa",
+  "map-log": "aca08c578017"
 }

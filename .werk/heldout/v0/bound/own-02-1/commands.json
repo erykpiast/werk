@@ -1,7 +1,7 @@
 {
-"02.1": "sh .werk-heldout/t02_unit.sh t02_1.test.ts '02.1 '",
-"02.2": "sh .werk-heldout/t02_unit.sh t02_1.test.ts '02.2 '",
-"02.3": "sh .werk-heldout/t02_unit.sh t02_1.test.ts '02.3 '",
-"02.4": "sh .werk-heldout/t02_unit.sh t02_1.test.ts '02.4 '",
-"02.5": "sh .werk-heldout/t02_5.sh"
+ "02.1": "bun .werk-heldout/h02.ts 02.1",
+ "02.2": "bun .werk-heldout/h02.ts 02.2",
+ "02.3": "bun .werk-heldout/h02.ts 02.3",
+ "02.4": "bun .werk-heldout/h02.ts 02.4",
+ "02.5": "bun .werk-heldout/h02.ts 02.5"
 }

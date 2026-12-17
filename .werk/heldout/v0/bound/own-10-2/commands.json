@@ -1,0 +1,8 @@
+{
+  "10.1": "sh .werk-heldout/t10_1.sh",
+  "10.2": "sh .werk-heldout/t10_2.sh",
+  "10.3": "sh .werk-heldout/t10_3.sh",
+  "10.4": "sh .werk-heldout/t10_4.sh",
+  "10.5": "sh .werk-heldout/t10_5.sh",
+  "10.6": "sh .werk-heldout/t10_6.sh"
+}

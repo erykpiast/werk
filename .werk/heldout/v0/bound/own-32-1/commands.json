@@ -1,7 +1,7 @@
 {
-  "32.1": "sh .werk-heldout/t32_1.sh",
-  "32.2": "sh .werk-heldout/t32_2.sh",
-  "32.3": "sh .werk-heldout/t32_3.sh",
-  "32.4": "sh .werk-heldout/t32_4.sh",
-  "32.5": "sh .werk-heldout/t32_5.sh"
+  "32.1": "sh .werk-heldout/u32_1.sh",
+  "32.2": "sh .werk-heldout/u32_2.sh",
+  "32.3": "sh .werk-heldout/u32_3.sh",
+  "32.4": "sh .werk-heldout/u32_4.sh",
+  "32.5": "sh .werk-heldout/u32_5.sh"
 }

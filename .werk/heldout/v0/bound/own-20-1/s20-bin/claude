@@ -1,0 +1,33 @@
+#!/usr/bin/env bun
+// A held-out chat agent for the v0/20 steps. It speaks Claude Code's stream JSON, records its launch
+// (arguments and program search list), and runs the shell commands that the test lists for each message.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+const dir = process.env.S20_DIR as string;
+const note = (entry: unknown) => appendFileSync(`${dir}/rec.jsonl`, `${JSON.stringify(entry)}\n`);
+note({ type: "launch", args: process.argv.slice(2), path: process.env.PATH, role: process.env.WERK_ROLE, cwd: process.cwd() });
+const out = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const sid = { session_id: "s20-session" };
+let count = 0;
+let buffer = "";
+for await (const chunk of Bun.stdin.stream()) {
+  buffer += new TextDecoder().decode(chunk, { stream: true });
+  for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+    const line = buffer.slice(0, nl).trim();
+    buffer = buffer.slice(nl + 1);
+    if (line === "") continue;
+    const parsed = JSON.parse(line) as { type?: string; message?: { content?: { text?: string }[] | string } };
+    if (parsed.type !== "user") continue;
+    count += 1;
+    const content = parsed.message?.content;
+    note({ type: "message", text: typeof content === "string" ? content : (content ?? []).map((c) => c.text ?? "").join("") });
+    const file = `${dir}/runs.json`;
+    const runs: string[][] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+    for (const command of runs[count - 1] ?? []) {
+      const r = Bun.spawnSync(["sh", "-c", command], { env: process.env, cwd: process.cwd() });
+      note({ type: "run", command, code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() });
+    }
+    out({ type: "assistant", ...sid, message: { id: `m${count}`, content: [{ type: "text", text: "ok" }] } });
+    out({ type: "result", ...sid, is_error: false, duration_ms: 100, total_cost_usd: 0.01 });
+  }
+}

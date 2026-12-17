@@ -1,5 +1,23 @@
 {
-  "chat-images": "3877a2a2d9e5",
-  "proj-serve-trust": "a7f4088f54ff",
-  "agents-images": "c0d6fc3620ae"
+  "pipe-grader": "76f0939c06ae",
+  "pipe-grader-converge": "fd68492a322d",
+  "pipe-judge-read-only": "1271d8afcf87",
+  "build-judge-reask": "12803c908fff",
+  "build-judge-scope-text": "f3773bc66b64",
+  "build-findings-ledger": "eb53bdfd9ad1",
+  "plan-ticket-set-checks": "031f5e53dca8",
+  "plan-ticket": "c272c33d4b2c",
+  "build-ticket": "d2bab1209b47",
+  "build-overseer-asks": "13923c433e38",
+  "build-retry-cap": "b702e39cfd3b",
+  "plan-ticket-shape": "3da9b345e7cc",
+  "pipe-board-log": "7ea72312bd18",
+  "pipe-iterative": "06a46ec3bc61",
+  "build-stateless": "9b10299714e6",
+  "pipe-check-layers": "fe63d6409a8b",
+  "pipe-review": "4cfe36d069cd",
+  "build-failure-record": "dedddedc07f4",
+  "map-log": "aca08c578017",
+  "map-fold-replay": "037f63986530",
+  "ms-fail-cause": "a39789cc7de5"
 }

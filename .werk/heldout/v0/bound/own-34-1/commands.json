@@ -1,7 +1,4 @@
 {
-  "34.1": "sh .werk-heldout/t34_1.sh",
-  "34.2": "sh .werk-heldout/t34_2.sh",
-  "34.3": "sh .werk-heldout/t34_3.sh",
-  "34.4": "sh .werk-heldout/t34_4.sh",
-  "34.5": "sh .werk-heldout/t34_5.sh"
+  "34.2": "sh .werk-heldout/p34_2.sh",
+  "34.4": "sh .werk-heldout/p34_4.sh"
 }

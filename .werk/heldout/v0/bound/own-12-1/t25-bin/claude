@@ -1,0 +1,94 @@
+#!/usr/bin/env bun
+// The v0/25 held-out chat agent. It speaks Claude Code's stream JSON. A scenario in WERK_T25_SCENARIO
+// picks what it does. A reply that holds waits for a file in WERK_T25_GATE, made by the test.
+import { existsSync } from "node:fs";
+
+const scenario = process.env.WERK_T25_SCENARIO ?? "plain";
+const gate = process.env.WERK_T25_GATE ?? "";
+const sid = { session_id: "t25-session" };
+const out = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const stream = (event: unknown) => out({ type: "stream_event", ...sid, event });
+const result = (ms = 2000) =>
+  out({ type: "result", ...sid, is_error: false, duration_ms: ms, total_cost_usd: 0.04 });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const waitFile = async (name: string) => {
+  while (!existsSync(`${gate}/${name}`)) await sleep(50);
+};
+const start = (id: string, tokens: number) => {
+  stream({ type: "message_start", message: { id, usage: { output_tokens: tokens } } });
+  stream({ type: "content_block_start", index: 0, content_block: { type: "text" } });
+};
+const delta = (text: string) =>
+  stream({ type: "content_block_delta", index: 0, delta: { text } });
+const finish = (id: string, text: string) =>
+  out({ type: "assistant", ...sid, message: { id, content: [{ type: "text", text }] } });
+
+let interrupted: (() => void) | undefined;
+let count = 0;
+let chain: Promise<void> = Promise.resolve();
+
+async function reply(n: number) {
+  const id = `m${n}`;
+  if (scenario === "fence") {
+    const text = "Here is code:\n\n```ts\nconst answer = 42;\n```";
+    start(id, 7);
+    delta(text);
+    await waitFile("end1");
+    finish(id, text);
+    result();
+  } else if (scenario === "queue") {
+    if (n === 1) {
+      start(id, 7);
+      delta("First part.");
+      await waitFile("more1");
+      delta(" Second part.");
+      finish(id, "First part. Second part.");
+      result();
+    } else {
+      start(id, 3);
+      delta("Reply two.");
+      finish(id, "Reply two.");
+      result();
+    }
+  } else if (scenario === "hold") {
+    start(id, 7);
+    delta("Working");
+    await new Promise<void>((r) => {
+      interrupted = r;
+    });
+    result();
+  } else {
+    const text = Array.from({ length: 8 }, (_, i) => `Reply ${n} line ${i + 1}`).join("\n\n");
+    start(id, 5);
+    delta(text);
+    finish(id, text);
+    result();
+  }
+}
+
+const decoder = new TextDecoder();
+let buffer = "";
+for await (const chunk of Bun.stdin.stream()) {
+  buffer += decoder.decode(chunk, { stream: true });
+  let nl = buffer.indexOf("\n");
+  while (nl >= 0) {
+    const line = buffer.slice(0, nl).trim();
+    buffer = buffer.slice(nl + 1);
+    nl = buffer.indexOf("\n");
+    if (line === "") continue;
+    let parsed: { type?: string; request?: { subtype?: string } } = {};
+    try {
+      parsed = JSON.parse(line);
+    } catch {}
+    if (parsed.type === "control_request" && parsed.request?.subtype === "interrupt") {
+      interrupted?.();
+      continue;
+    }
+    if (parsed.type === "user") {
+      count += 1;
+      const n = count;
+      chain = chain.then(() => reply(n));
+    }
+  }
+}
+await chain;

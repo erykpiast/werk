@@ -1,10 +1,18 @@
 {
-  "map-ghost": "d93296dd065e",
-  "map-proposal": "8aa38e754497",
-  "ui-accept-btn": "65adde8dca10",
-  "ui-remove-btn": "1b9a4e4f4172",
-  "ui-page-writes": "730f13688917",
-  "proj-serve-trust": "a7f4088f54ff",
-  "map-remove": "3119cf4391d1",
-  "map-log": "aca08c578017"
+  "chat-pane-dead": "1dd97ac61750",
+  "chat-pane-waiting": "86ca92735640",
+  "chat-background-agents": "25fdbb99a253",
+  "chat-approval": "53216e2b5eb0",
+  "chat-question-form": "0155200f5587",
+  "chat-dead-agent": "80638b3915f4",
+  "v0-onechat": "bc4c5c19360a",
+  "how-ui-states": "c5f18ba386bf",
+  "chat-crash-retry": "a26b68a6b5c4",
+  "chat": "e84a6f4a2477",
+  "how-test-browser": "2f265ac059d0",
+  "ui-layout": "123784f5eec7",
+  "how-test-runner": "246c393640c7",
+  "agents-images": "c0d6fc3620ae",
+  "how-stack-react": "ba5a726d4543",
+  "how-runtime": "df73a696e532"
 }

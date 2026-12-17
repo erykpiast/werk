@@ -1,7 +1,1 @@
-{
-  "21.1": "bun .werk-heldout/t21_1.ts",
-  "21.2": "bun .werk-heldout/t21_2.ts",
-  "21.3": "bun .werk-heldout/t21_3.ts",
-  "21.4": "bun .werk-heldout/t21_4.ts",
-  "21.5": "bun .werk-heldout/t21_5.ts"
-}
+{"21.1":"sh .werk-heldout/s21_1.sh","21.2":"sh .werk-heldout/s21_2.sh","21.3":"sh .werk-heldout/s21_3.sh","21.4":"sh .werk-heldout/s21_4.sh","21.5":"sh .werk-heldout/s21_5.sh"}

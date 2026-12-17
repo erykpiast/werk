@@ -1,7 +1,7 @@
 {
-  "24.1": "sh .werk-heldout/t24_1.sh",
-  "24.2": "sh .werk-heldout/t24_2.sh",
-  "24.3": "sh .werk-heldout/t24_3.sh",
-  "24.4": "sh .werk-heldout/t24_4.sh",
-  "24.5": "sh .werk-heldout/t24_5.sh"
+  "24.1": "bash .werk-heldout/x24_1.sh",
+  "24.2": "bash .werk-heldout/x24_2.sh",
+  "24.3": "bash .werk-heldout/x24_3.sh",
+  "24.4": "bash .werk-heldout/x24_4.sh",
+  "24.5": "bash .werk-heldout/x24_5.sh"
 }

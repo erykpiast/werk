@@ -1,31 +1,31 @@
 {
   "01.1": {
     "print": "4d89f6ab6386eb1bf14eb3ee4b312ab1dfebaa1f",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.1 \""
+    "run": "bun .werk-heldout/01.1.ts"
   },
   "01.2": {
     "print": "30b7d758829f9cb612d51baa55d3abdb9fb0f89e",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.2 \""
+    "run": "bun .werk-heldout/01.2.ts"
   },
   "01.3": {
     "print": "793b2f7a0d207348b448dbb60c6f1d3c5fb36337",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.3 \""
+    "run": "bun .werk-heldout/01.3.ts"
   },
   "01.4": {
     "print": "a235e7bed26c25e16db7073500f43955a719c768",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.4 \""
+    "run": "bun .werk-heldout/01.4.ts"
   },
   "01.5": {
     "print": "b3f16612f7ba3fa429b48214348dd8adaa606ab8",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.5 \""
+    "run": "bun .werk-heldout/01.5.ts"
   },
   "01.6": {
     "print": "5732fa9cd445f7640c9ddec3a42037b11d0e666a",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.6 \""
+    "run": "bun .werk-heldout/01.6.ts"
   },
   "01.7": {
     "print": "ced9857015963f844fab8982519528bcf745d233",
-    "run": "WERK_HELDOUT_BASE=\"$WERK_BASE\" bun test ./.werk-heldout/ticket-cli.test.ts -t \"01.7 \""
+    "run": "bun .werk-heldout/01.7.ts"
   },
   "02.1": {
     "print": "861e87ac0c432e0958b5ac6c15c758f56d60c0d6",
@@ -222,5 +222,105 @@
   "05.5": {
     "print": "432d28e701b27283f1a9d0c2e144db11fbdabdd6",
     "run": "bun .werk-heldout/05.5.ts"
+  },
+  "15.1": {
+    "print": "6a26f0e40deb4e1f410a40aae1eca46e6dbbaaea",
+    "run": "bun .werk-heldout/15.1.ts"
+  },
+  "15.2": {
+    "print": "8396e190cdf9636e2874f0fd47c862fb713a7950",
+    "run": "bun .werk-heldout/15.2.ts"
+  },
+  "15.3": {
+    "print": "e8f055c763314cade8d40b887796ff08c113b5fe",
+    "run": "bun .werk-heldout/15.3.ts"
+  },
+  "15.4": {
+    "print": "c2ed261a45b65664f947ed68348925e47e4e62dc",
+    "run": "bun .werk-heldout/15.4.ts"
+  },
+  "07.1": {
+    "print": "3b57a9f37038e15c27fb31a6083d7e5ae93e0dc4",
+    "run": "bun .werk-heldout/07.1.ts"
+  },
+  "07.2": {
+    "print": "8d60ada7258ee08f6af468826bbe22ac2dd20edc",
+    "run": "bun .werk-heldout/07.2.ts"
+  },
+  "07.3": {
+    "print": "a7536fcdf96d1733b2d4874080531c2c840ccdd2",
+    "run": "bun .werk-heldout/07.3.ts"
+  },
+  "07.4": {
+    "print": "31c9f11301ca97a77c7c4805d4318f0d8a4f067e",
+    "run": "bun .werk-heldout/07.4.ts"
+  },
+  "07.5": {
+    "print": "f281ce6b8ff6fcdaca294815ba9011ec0820d3f1",
+    "run": "bun .werk-heldout/07.5.ts"
+  },
+  "09.1": {
+    "print": "9d727c014df2cae2d1bf52aab0a7c754036e1c9a",
+    "run": "bun .werk-heldout/09.1.ts"
+  },
+  "09.2": {
+    "print": "2285875f9a918f45e99e75b96bcb13704b9f8d66",
+    "run": "bun .werk-heldout/09.2.ts"
+  },
+  "09.3": {
+    "print": "51e3b95f1652e156e505393a1bfbaa6bdbf9202e",
+    "run": "bun .werk-heldout/09.3.ts"
+  },
+  "09.4": {
+    "print": "53868ada11d21beb16ada920b73ab98bdff84cf1",
+    "run": "bun .werk-heldout/09.4.ts"
+  },
+  "09.5": {
+    "print": "a3798abaf63a2d5b206c2afa0cfd7bf56c614917",
+    "run": "bun .werk-heldout/09.5.ts"
+  },
+  "16.1": {
+    "print": "fe23c836be70bb7892bc6aac5c2d62a59dde8f72",
+    "run": "bun .werk-heldout/16.1.ts"
+  },
+  "16.2": {
+    "print": "0564d54859805e89d27b7b5f6c585babb866afee",
+    "run": "bun .werk-heldout/16.2.ts"
+  },
+  "16.3": {
+    "print": "7dc17a7d90e9c3c6e69fbd7bad46c5912630f308",
+    "run": "bun .werk-heldout/16.3.ts"
+  },
+  "16.4": {
+    "print": "0cb12c0d9f5b238d42439345c44adc10b217f94f",
+    "run": "bun .werk-heldout/16.4.ts"
+  },
+  "16.5": {
+    "print": "bdf5c830f627cd533a05d4ddcd41113d8c17019c",
+    "run": "bun .werk-heldout/16.5.ts"
+  },
+  "06.1": {
+    "print": "75112bbfdfbdddfebb2ff07c8fc2ab8a7fd4cf53",
+    "run": "bun .werk-heldout/06.1.ts"
+  },
+  "06.2": {
+    "print": "56b3ae833d849a2e49e907b7d0a880edc147d101",
+    "run": "bun .werk-heldout/06.2.ts"
+  },
+  "06.3": {
+    "print": "243a1653bb21c52c86bebe25945bf831df9163fe",
+    "run": "bun .werk-heldout/06.3.ts"
+  },
+  "06.4": {
+    "print": "9e0544656c52c6a147f0d22b96c35e246f59e31b",
+    "run": "bun .werk-heldout/06.4.ts"
+  },
+  "06.5": {
+    "print": "b28c8bcc3de3d53ccb154db5e7d94616cbd7c808",
+    "run": "bun .werk-heldout/06.5.ts"
+  },
+  "15.5": {
+    "print": "6c198c15f626379ac0e97b1da21f51f9ca30b528",
+    "run": "bun .werk-heldout/15.5.ts"
   }
 }

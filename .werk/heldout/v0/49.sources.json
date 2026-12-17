@@ -1,10 +1,18 @@
 {
-  "chat-next-shapes": "654fc1446f27",
-  "chat-next-button": "6f625d569356",
-  "chat-log": "571ef83693fa",
-  "chat-turns": "91d0edf73c6f",
-  "chat-agent-process": "104fcf645b80",
-  "map-log": "aca08c578017",
-  "chat-stream": "7c2dd1cd3009",
-  "ui-render": "b86620cedae9"
+  "build-died": "90c066d3b634",
+  "build-watchdog": "ddda13698812",
+  "build-machine-healthy": "7b9aaa8ee78c",
+  "build-git-transient": "435ed68f127b",
+  "build-check-load-limit": "c92ef4b2cae0",
+  "build-test-limit-load": "5e793693f61a",
+  "ms-test-runs": "839335ffa8fb",
+  "pipe-builder-running": "99e93f87cb9c",
+  "build-retry-cap": "b702e39cfd3b",
+  "build-overseer": "97bf3126dce6",
+  "build-failure-record": "dedddedc07f4",
+  "how-test-runner": "246c393640c7",
+  "ms-fail-cause": "a39789cc7de5",
+  "how-stack-react": "ba5a726d4543",
+  "build-stateless": "9b10299714e6",
+  "how-runtime": "df73a696e532"
 }

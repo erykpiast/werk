@@ -1,12 +1,6 @@
 {
-  "chat-model": "17316d65fc18",
-  "chat-effort": "a4b354b7fe04",
-  "chat-context-pie": "68813ba33411",
-  "chat-model-persist": "5b161772d056",
-  "chat-turns": "91d0edf73c6f",
-  "chat-log": "571ef83693fa",
-  "chat-resume": "8d08a79b26eb",
-  "chat-stream": "7c2dd1cd3009",
-  "map-log": "aca08c578017",
-  "ui-render": "b86620cedae9"
+  "chat-next-button": "6f625d569356",
+  "chat-next-shapes": "654fc1446f27",
+  "chat-agent-process": "104fcf645b80",
+  "chat-live-agent": "c295998fdd32"
 }

@@ -1,0 +1,92 @@
+[
+ {
+  "id": "34.1",
+  "command": "sh .werk-heldout/s2/34_1.sh",
+  "result": "pass",
+  "detail": "Ran three tickets (A, B, C) with distinct touches; check scripts of A's build, B's build and C's merge wait at a barrier until all three run at once. Output ranges 41200-09, 41210-19, 41220-29 do not overlap, each shows BARRIER=ok, and A's builder prompt names A's range."
+ },
+ {
+  "id": "34.2",
+  "command": "sh .werk-heldout/s2/34_2.sh",
+  "result": "pass",
+  "detail": "A ticket test starts python http.server in the background on a port of its range and exits (red on pass 1, green on pass 2, plus merge check). No check saw a leftover server of an earlier check, and no server pid was alive after the run (4 servers, 4 checks). Port first of range was held by a foreign bun process, so the check takes the first free port."
+ },
+ {
+  "id": "34.3",
+  "command": "sh .werk-heldout/s2/34_3.sh",
+  "result": "pass",
+  "detail": "Started the run from a shell with WERK_LOG and WERK_BOARD set. Pass check, merge check and the bound held-out test (three runs) each dumped their environment: none holds WERK_LOG or WERK_BOARD, all hold the port range; a werk add attempted from inside a check found no map; log line count did not change before/during/after."
+ },
+ {
+  "id": "34.4",
+  "command": "sh .werk-heldout/s2/34_4.sh",
+  "result": "pass",
+  "detail": "A builder ran werk add scratch-card through its launcher: card exists in the scratch map (show exit 0, found in scratch log); WERK_REAL_MAP=1 show fails; real log stayed at 9 lines and holds no scratch-card; the scratch map folder is gone after the run."
+ },
+ {
+  "id": "34.5",
+  "command": "sh .werk-heldout/s2/34_5.sh",
+  "result": "pass",
+  "detail": "With WERK_LOG/WERK_BOARD set in the starting shell: builder launch record holds both, pointing at the real map; binder launch record holds neither, and its bun cli ticket list ends with 'no map at or above'."
+ },
+ {
+  "id": "35.1",
+  "command": "sh .werk-heldout/s2/35_1.sh",
+  "result": "pass",
+  "detail": "Two-criteria ticket; grader scores criterion-1 2 with a gap naming core/x/list.test.ts, others 4. Pass 1 red (gate grader) with no review step and no reviewer launch; pass 2 brief holds criterion-1 and the gap with the test file; ticket lastGrade (pass 1) keeps the failed line and gap."
+ },
+ {
+  "id": "35.2",
+  "command": "sh .werk-heldout/s2/35_2.sh",
+  "result": "pass",
+  "detail": "Grade 1 passes card line 4, fails criterion-1; grade 2 closes it and scores card line 2 without regression flag. Passes red then green, the review ran for pass 2, kept card line is score 2 passed true regression false, ticket done after 2 passes."
+ },
+ {
+  "id": "35.3",
+  "command": "sh .werk-heldout/s2/35_3.sh",
+  "result": "pass",
+  "detail": "Grade 2 scores card line 2 with regression flag: pass 2 red, prompt of pass 3 holds card:app with 'a regression' and its gap, not the closed criterion; pass 3 green."
+ },
+ {
+  "id": "35.4",
+  "command": "sh .werk-heldout/s2/35_4.sh",
+  "result": "pass",
+  "detail": "Criteria C1-C3; grader gives no verdict for criterion-2 in the first answer. Second grader question lists only criterion-2 (not criterion-1, -3, card, scope); answer fail gives pass 1 red; pass 1 has two grader sessions (s1, s2), 3 grader questions overall; pass 2 brief holds C2's gap only."
+ },
+ {
+  "id": "35.5",
+  "command": "sh .werk-heldout/s2/35_5.sh",
+  "result": "pass",
+  "detail": "Build 1: pass 1 failed criterion-1 with a gap, run stopped, ticket back to ready with lastGrade kept. Build 2 first grader prompt holds 'The earlier grade' with that gap and the regression-only rule for passed lines; a low scope score without regression flag did not fail the pass (b2.p1 green, ticket done, 2 builds)."
+ },
+ {
+  "id": "36.1",
+  "command": "sh .werk-heldout/s2/36_1.sh",
+  "result": "pass",
+  "detail": "Reviewer reports HIGH (area tests, file, line 42, impact, fix) after a green grader: pipeline log shows review started after grade ended, pass 1 red, prompt of pass 2 holds '[HIGH] tests, core/x/list.ts:42: ... Fix: ...'."
+ },
+ {
+  "id": "36.2",
+  "command": "sh .werk-heldout/s2/36_2.sh",
+  "result": "pass",
+  "detail": "Reviewer reports a LOW and a SEVERE finding: pass 1 green, ticket done after 1 pass, 1 reviewer session, review record file holds both findings as written."
+ },
+ {
+  "id": "36.3",
+  "command": "sh .werk-heldout/s2/36_3.sh",
+  "result": "pass",
+  "detail": "Reviewer reports HIGH on reviews 1 and 2 (and a CRITICAL it is never asked for): prompt 2 holds finding 1, prompt 3 holds finding 2, ticket done after pass 3, 2 reviewer sessions. Interpretation: the pipeline view has a third review-kind step labelled 'review of pass 3: advice only' that starts no reviewer and carries finding 2 as advice; the test counts review steps that ran (2) and requires that the third step is advice-only."
+ },
+ {
+  "id": "36.4",
+  "command": "sh .werk-heldout/s2/36_4.sh",
+  "result": "pass",
+  "detail": "Diff changes only core/server/list.ts while the e2e check writes a screenshot into WERK_SHOTS_DIR (marker proves it): pipeline log has review but no visual step, no visual-judge launch, pass green, ticket done in 1 pass."
+ },
+ {
+  "id": "36.5",
+  "command": "sh .werk-heldout/s2/36_5.sh",
+  "result": "pass",
+  "detail": "Diff changes client/Chat.tsx; e2e writes chat-390.png into its pass folder; judge reports HIGH. Pipeline log shows visual step after the review step ended, with its own wallMs and cost record (tokens are zero counters in the product); pass 1 red; prompt 2 holds the finding and the screenshot name and folder; e2e of pass 2 started with an empty folder different from pass 1's."
+ }
+]

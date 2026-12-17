@@ -1,7 +1,7 @@
 {
-  "52.1": "sh .werk-heldout/t52_1.sh",
-  "52.2": "sh .werk-heldout/t52_2.sh",
-  "52.3": "sh .werk-heldout/t52_3.sh",
-  "52.4": "sh .werk-heldout/t52_4.sh",
-  "52.5": "sh .werk-heldout/t52_5.sh"
+  "52.1": "sh .werk-heldout/s52_1.sh",
+  "52.2": "sh .werk-heldout/s52_2.sh",
+  "52.3": "sh .werk-heldout/s52_3.sh",
+  "52.4": "sh .werk-heldout/s52_4.sh",
+  "52.5": "sh .werk-heldout/s52_5.sh"
 }

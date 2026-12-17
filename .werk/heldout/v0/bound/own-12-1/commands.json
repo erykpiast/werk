@@ -1,7 +1,7 @@
 {
- "12.1": "sh .werk-heldout/t12_1.sh",
- "12.2": "sh .werk-heldout/t12_2.sh",
- "12.3": "sh .werk-heldout/t12_3.sh",
- "12.4": "sh .werk-heldout/t12_4.sh",
- "12.5": "sh .werk-heldout/t12_5.sh"
+  "12.1": "sh .werk-heldout/h12_1.sh",
+  "12.2": "sh .werk-heldout/h12_2.sh",
+  "12.3": "sh .werk-heldout/h12_3.sh",
+  "12.4": "sh .werk-heldout/h12_4.sh",
+  "12.5": "sh .werk-heldout/h12_5.sh"
 }

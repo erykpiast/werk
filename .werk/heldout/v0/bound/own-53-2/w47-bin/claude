@@ -1,0 +1,26 @@
+#!/usr/bin/env bun
+// The held-out fake agent: the product's scripted fake agent, in place of the real claude on PATH.
+import { runFake } from "../../testing/fake-agent/src/run.ts";
+
+async function* lines(): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const bytes of Bun.stdin.stream()) {
+    rest += decoder.decode(bytes, { stream: true });
+    for (let i = rest.indexOf("\n"); i >= 0; i = rest.indexOf("\n")) {
+      yield rest.slice(0, i);
+      rest = rest.slice(i + 1);
+    }
+  }
+  if (rest) yield rest;
+}
+
+const code = await runFake({
+  env: process.env,
+  args: process.argv.slice(2),
+  cwd: process.cwd(),
+  lines: lines(),
+  out: (line) => new Promise<void>((done) => process.stdout.write(`${line}\n`, () => done())),
+  err: (text) => process.stderr.write(text),
+});
+process.exit(code);

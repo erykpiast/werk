@@ -1,23 +1,23 @@
 {
   "01.1": {
-    "print": "604063426a1318eeadf09ab2b5d473458b86ad80",
-    "run": "sh .werk-heldout/t01_1.sh"
+    "print": "bc7e8f782857138e05fb735319525ffc3b3f88b9",
+    "run": "sh .werk-heldout/s01_1.sh"
   },
   "01.2": {
-    "print": "ab94e0c293fbfab47583714cad59d4d274f0b9db",
-    "run": "sh .werk-heldout/t01_2.sh"
+    "print": "d4ad72f2bf573f7290a8cd29a41bbb570970a936",
+    "run": "sh .werk-heldout/s01_2.sh"
   },
   "01.3": {
-    "print": "35833fd296b48c791f5e838d04f4c9ffa9b2a966",
-    "run": "sh .werk-heldout/t01_3.sh"
+    "print": "50d2c30953742eac2ddbe65435d6667c21779a2d",
+    "run": "sh .werk-heldout/s01_3.sh"
   },
   "01.4": {
-    "print": "f4f4b0642783427f214fb8d363f347e4aa24203a",
-    "run": "sh .werk-heldout/t01_4.sh"
+    "print": "bb3fea6487bb1d16a09bd87ec939595d9b066f98",
+    "run": "sh .werk-heldout/s01_4.sh"
   },
   "01.5": {
-    "print": "ce9779666d64fe75b2eae9a249089c41000710de",
-    "run": "sh .werk-heldout/t01_5.sh"
+    "print": "195dd7a5b7018dfc1af50b92f162e8d865e96ab0",
+    "run": "sh .werk-heldout/s01_5.sh"
   },
   "02.1": {
     "print": "8dcc4aa240ee22eefe93fd220bf4badf2531ce88",
@@ -40,48 +40,48 @@
     "run": "sh .werk-heldout/t02_5.sh"
   },
   "03.1": {
-    "print": "c5fddc2e90bf9d23fe32555b740fe57341fccf1c",
-    "run": "sh .werk-heldout/t03_1.sh"
+    "print": "4712f3d28340813db16c932b852ca5bdde4f8739",
+    "run": "sh .werk-heldout/h03_1.sh"
   },
   "03.2": {
-    "print": "70f11bf6d23160a4342c89823228a66e341c9b1e",
-    "run": "sh .werk-heldout/t03_2.sh"
+    "print": "0f58de9251ae04c9cdbc7c9eab754c73027900d5",
+    "run": "sh .werk-heldout/h03_2.sh"
   },
   "03.3": {
-    "print": "4624f129ad68df4efb436caeee4df146aee69e48",
-    "run": "sh .werk-heldout/t03_3.sh"
+    "print": "88db65207d029483cdddd244c4b800ef2c9f3677",
+    "run": "sh .werk-heldout/h03_3.sh"
   },
   "03.4": {
-    "print": "df9601e901dd970e846c2592128c9dcee4ea58a3",
-    "run": "sh .werk-heldout/t03_4.sh"
+    "print": "7b1261d02976fe862b5c9c4a67b9bd017a5c41b8",
+    "run": "sh .werk-heldout/h03_4.sh"
   },
   "03.5": {
-    "print": "8b2380eae618a03ded997bde947e1e3a39074e07",
-    "run": "sh .werk-heldout/t03_5.sh"
+    "print": "f226265a531a7ea86bb6b7b19ac417bdc6828928",
+    "run": "sh .werk-heldout/h03_5.sh"
   },
   "03.6": {
     "print": "fdf77f22ff1b150692c4eb95e312f015f94c81d4",
     "run": "sh .werk-heldout/t03_6.sh"
   },
   "04.1": {
-    "print": "d79b86b22bcbfcb83fc42c7d30d2b79c26275454",
-    "run": "sh .werk-heldout/t04_1.sh"
+    "print": "d77f974e142ef1c1ea09fa07c124aff43658ee9b",
+    "run": "sh .werk-heldout/w04_1.sh"
   },
   "04.2": {
-    "print": "4d971b6fb7d91ce0b22a0cfb0a69ccfca1951e53",
-    "run": "sh .werk-heldout/t04_2.sh"
+    "print": "2fd159ac9939677f686b26f12ebf1a712a04c31c",
+    "run": "sh .werk-heldout/w04_2.sh"
   },
   "04.3": {
-    "print": "dd88d8200591286c6c1d1941205ed7f9518153ce",
-    "run": "sh .werk-heldout/t04_3.sh"
+    "print": "590c56f8d253b02ad529c5fffc0a95ccdd8f66d1",
+    "run": "sh .werk-heldout/w04_3.sh"
   },
   "04.4": {
-    "print": "64bea155d563d8d8a0b6cab281b66564ff709a54",
-    "run": "sh .werk-heldout/t04_4.sh"
+    "print": "b3e974ff4b5f498d85bac6c33760ee798bac5798",
+    "run": "sh .werk-heldout/w04_4.sh"
   },
   "04.5": {
-    "print": "4df43ca93aa66a267c6e836319081a75f593f293",
-    "run": "sh .werk-heldout/t04_5.sh"
+    "print": "94b9ca6395f4fd8c52f87307d9da06bf61f63299",
+    "run": "sh .werk-heldout/w04_5.sh"
   },
   "08.1": {
     "print": "d6d4ade723ec5f1c58c997a3b48679e016a5dccb",
@@ -123,133 +123,81 @@
     "print": "4be3889c66e91dc205cb9800c18fca244e5a2ee6",
     "run": "sh .werk-heldout/t07_6.sh"
   },
-  "06.1": {
-    "print": "3936532f65a51a33cc18ccd94f30569c694e2218",
-    "run": "sh .werk-heldout/t06_1.sh"
-  },
-  "06.2": {
-    "print": "d2a9e731b629fc2f4cf2c4b387f2e7967cf35885",
-    "run": "sh .werk-heldout/t06_2.sh"
-  },
-  "06.3": {
-    "print": "8f6df35120e326c49cc70a713772356d56e1f62d",
-    "run": "sh .werk-heldout/t06_3.sh"
-  },
-  "14.1": {
-    "print": "07adbc2e119db35516cd113d8132006809580b91",
-    "run": "sh .werk-heldout/t14_1.sh"
-  },
   "14.2": {
-    "print": "38b8acc00d947612a2ba9d578797459559139f4d",
-    "run": "sh .werk-heldout/t14_2.sh"
-  },
-  "14.3": {
-    "print": "b9d6b0eec6445a256b555c8ef0ced8460de3e273",
-    "run": "sh .werk-heldout/t14_3.sh"
-  },
-  "14.4": {
-    "print": "82765becd6d80d93494ea793f1f48b3f1bba441a",
-    "run": "sh .werk-heldout/t14_4.sh"
+    "print": "baf2f226819c77ed70d736fdf985089e1d982957",
+    "run": "bun .werk-heldout/c14.ts 14.2"
   },
   "14.5": {
-    "print": "4e7bcaff8e1b1a96197930ed14045e2e33f10a5f",
-    "run": "sh .werk-heldout/t14_5.sh"
+    "print": "77a0eed75aa845ccbaaa9c67076c1209815e4233",
+    "run": "bun .werk-heldout/c14.ts 14.5"
   },
   "13.1": {
-    "print": "4286689d7fa71c3258b7dea94a34b04809d4a251",
-    "run": "sh .werk-heldout/t13_1.sh"
+    "print": "43bae3c07207f16d7cb0f0adc0c752820cc7a5db",
+    "run": "sh .werk-heldout/q13_1.sh"
   },
   "13.2": {
-    "print": "05ca31d69325c584077bee860f355f7e1ad70a3c",
-    "run": "sh .werk-heldout/t13_2.sh"
+    "print": "f4d0d4e25c4cf68c05a98fffc32c1b225992c804",
+    "run": "sh .werk-heldout/q13_2.sh"
   },
   "13.3": {
-    "print": "e7e94b1fc17241eb46352ade39f14b4cd984251a",
-    "run": "sh .werk-heldout/t13_3.sh"
+    "print": "3ee9153eed5fe2d670dc6aa62afc20c6e656fb7c",
+    "run": "sh .werk-heldout/q13_3.sh"
   },
   "13.4": {
-    "print": "44dee07f3d5f6a42e51ad5505bcf0840a3920e18",
-    "run": "sh .werk-heldout/t13_4.sh"
-  },
-  "11.1": {
-    "print": "73506f13b7fcd9d6b26be2a93ae1b18a7ec258a1",
-    "run": "sh .werk-heldout/t11_1.sh"
+    "print": "687380f94fe343730236652c120350a9d9664a5d",
+    "run": "sh .werk-heldout/q13_4.sh"
   },
   "11.2": {
-    "print": "8bbdd73e7d231e776a963ea7e18818a5b25bdf4e",
-    "run": "sh .werk-heldout/t11_2.sh"
-  },
-  "11.3": {
-    "print": "6dd1a94ed45dfcb63e79ea2fb0e9345cea38948d",
-    "run": "sh .werk-heldout/t11_3.sh"
+    "print": "24f694764e906f3486bac3ea856e5b6b0e87bd2e",
+    "run": "sh .werk-heldout/r11_2.sh"
   },
   "11.5": {
-    "print": "b4ebba8248130af8a121ec7b5c614ff81134e985",
-    "run": "sh .werk-heldout/t11_5.sh"
+    "print": "dacd15ed6138d2c8f79d83f64dc568a5ad493e7d",
+    "run": "sh .werk-heldout/r11_5.sh"
   },
   "14.6": {
-    "print": "8c9a22c5b3fc2a6a063e44ed72f57a8be95bfdcb",
-    "run": "sh .werk-heldout/t14_6.sh"
+    "print": "9c8bff61941149d89d24aa8b04f881c304fd992a",
+    "run": "bun .werk-heldout/c14.ts 14.6"
   },
   "12.1": {
-    "print": "5718b3b4c0e26dbac7d3a68180fe80bcc1bb85a4",
-    "run": "sh .werk-heldout/t12_1.sh"
+    "print": "578f6681d0be32ad517d9d9af3086ad45f084a85",
+    "run": "sh .werk-heldout/h12_1.sh"
   },
   "12.2": {
-    "print": "d97016733abee1a834d9999f52300cd283b8a383",
-    "run": "sh .werk-heldout/t12_2.sh"
+    "print": "3bad80d532004126a293322eed2de6c25ba3bf1a",
+    "run": "sh .werk-heldout/h12_2.sh"
   },
   "12.3": {
-    "print": "8609db69f94b84a1d428af79b5f7942090ef7fcc",
-    "run": "sh .werk-heldout/t12_3.sh"
+    "print": "a3c9b2a7d228ecced52a01ea2b18fcb40d200755",
+    "run": "sh .werk-heldout/h12_3.sh"
   },
   "12.4": {
-    "print": "f6f7eed4c0f716fa0c04f18f2da4c0cf34d04c06",
-    "run": "sh .werk-heldout/t12_4.sh"
+    "print": "6cb65fbf1b47bd714fb89e4a48644dfa6c1b87c6",
+    "run": "sh .werk-heldout/h12_4.sh"
   },
   "12.5": {
-    "print": "2c2ac6d6a0c740386d321d5847cce1591355a551",
-    "run": "sh .werk-heldout/t12_5.sh"
-  },
-  "15.1": {
-    "print": "49949bddb6ced6380f658690642734097d6602c7",
-    "run": "sh .werk-heldout/t15_1.sh"
-  },
-  "15.2": {
-    "print": "0ac7c61eea216016cc6486a750eb883d6959e560",
-    "run": "sh .werk-heldout/t15_2.sh"
-  },
-  "15.3": {
-    "print": "aaa82b3300e2b83dd3bee7be37cc40348fb895ae",
-    "run": "sh .werk-heldout/t15_3.sh"
-  },
-  "15.4": {
-    "print": "b49bdff68e7ebe1cd73f3d7e815a2e92827cca43",
-    "run": "sh .werk-heldout/t15_4.sh"
-  },
-  "15.5": {
-    "print": "d7a166583daf526f1a14a247ba792755d7c1371b",
-    "run": "sh .werk-heldout/t15_5.sh"
+    "print": "4ee6f389d04adc58088b33e570b33f0974469d72",
+    "run": "sh .werk-heldout/h12_5.sh"
   },
   "16.1": {
-    "print": "3928607764e54fd03a0b3e01776a5ac69f9c0ef3",
-    "run": "sh .werk-heldout/t16_1.sh"
+    "print": "ad1ed5893070c52466cec929173d1bff5322a4ac",
+    "run": "sh .werk-heldout/u16_1.sh"
   },
   "16.2": {
-    "print": "d086331427786b4719bbc513ab1c227c1608d86e",
-    "run": "sh .werk-heldout/t16_2.sh"
+    "print": "98f041ed0061525254ce731afe899b88bf2f913c",
+    "run": "sh .werk-heldout/u16_2.sh"
   },
   "16.3": {
-    "print": "de213cd533a38e37ed048a90d7cba3c9f79eda30",
-    "run": "sh .werk-heldout/t16_3.sh"
+    "print": "d6aab6aacb19fe5b92dc2790ee29bd37f3b27107",
+    "run": "sh .werk-heldout/u16_3.sh"
   },
   "16.4": {
-    "print": "0c784ecc9430753d80abd127d128ef78a5e24738",
-    "run": "sh .werk-heldout/t16_4.sh"
+    "print": "037e53245a1d32d52d776df76aa3d5bc957999b2",
+    "run": "sh .werk-heldout/u16_4.sh"
   },
   "16.5": {
-    "print": "1251421ac415c7475d05f9da5107cedb10c3b70a",
-    "run": "sh .werk-heldout/t16_5.sh"
+    "print": "86bada8b3cd3a2ed5b3c543e9f226c59f9fc2957",
+    "run": "sh .werk-heldout/u16_5.sh"
   },
   "17.1": {
     "print": "13971a022c11b23f2370197c5dc494b19b31b733",
@@ -308,44 +256,44 @@
     "run": "sh .werk-heldout/t19_5.sh"
   },
   "22.1": {
-    "print": "0e484471272f309fbcbb7a48663ef8847cb71aa9",
-    "run": "sh .werk-heldout/t22_1.sh"
+    "print": "bdb46e2a47ab6a7e24f5fdf5abd513cc4ccc43d7",
+    "run": "sh .werk-heldout/v22_1.sh"
   },
   "22.2": {
-    "print": "f8a5cb343585d407ef5d5e6b7e7091b49e0502c1",
-    "run": "sh .werk-heldout/t22_2.sh"
+    "print": "d5d12e447817d0951aca13f244596cdfefcb71b9",
+    "run": "sh .werk-heldout/v22_2.sh"
   },
   "22.3": {
-    "print": "1351b3e83fe246c923e4988ee43d283ee980b5e0",
-    "run": "sh .werk-heldout/t22_3.sh"
+    "print": "361bdf8887c7bca83c777900cf5eb765193a2591",
+    "run": "sh .werk-heldout/v22_3.sh"
   },
   "22.4": {
-    "print": "dbfa283dc179ad907eff31b6fedd936b190f8472",
-    "run": "sh .werk-heldout/t22_4.sh"
+    "print": "53699055de3e6c7f9d63c0a2c950d569d93b9779",
+    "run": "sh .werk-heldout/v22_4.sh"
   },
   "22.5": {
-    "print": "050ebcd0da7027ab8de34747e963a648336fd79b",
-    "run": "sh .werk-heldout/t22_5.sh"
+    "print": "4cdf88ef8fa0535922afa033d039dcf81cc2be30",
+    "run": "sh .werk-heldout/v22_5.sh"
   },
   "27.1": {
-    "print": "ca4e604e3058cd6f1dfb7b0cf3bd01642136bfa2",
-    "run": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_1.sh"
+    "print": "fee18a2e30b75b0bf07f82dad84c4c1c253241ab",
+    "run": "sh .werk-heldout/z27_1.sh"
   },
   "27.2": {
-    "print": "7f04d95d51ed52a85eb5718b4a2e8efc2e42775a",
-    "run": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_2.sh"
+    "print": "c5fd51aa3334ba6d1f300f8689a344244f5e6df7",
+    "run": "sh .werk-heldout/z27_2.sh"
   },
   "27.3": {
-    "print": "7b9b5ad5dab439f3cdfd3174b84351292e40cb0f",
-    "run": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_3.sh"
+    "print": "b74e13ca3f0080458c5b10589d1af2bcd8ec62a5",
+    "run": "sh .werk-heldout/z27_3.sh"
   },
   "27.4": {
-    "print": "8c55b12bcd1179ca7c659172e66648a395984be5",
-    "run": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_4.sh"
+    "print": "2cb35d4920c12142df083c091cb53f29a547ae86",
+    "run": "sh .werk-heldout/z27_4.sh"
   },
   "27.5": {
-    "print": "acfa93c394c02ccef32633b191fc64f20e64d131",
-    "run": "export WERK_BASE=$(mktemp -d) && sh .werk-heldout/setup.sh && sh .werk-heldout/t27_5.sh"
+    "print": "910efca4fe33a68fc4237fe226d44aa6369327db",
+    "run": "sh .werk-heldout/z27_5.sh"
   },
   "20.1": {
     "print": "0a319d7d5e238b26d0323460b26b2feee9e8a6fb",
@@ -368,24 +316,24 @@
     "run": "sh .werk-heldout/t20_5.sh"
   },
   "23.1": {
-    "print": "809b84bf93aae825ff6a0135560a760ced2a8522",
-    "run": "sh .werk-heldout/h23_1.sh"
+    "print": "aecf8d73dca5fc1194a492189d52cb4f6a9ef8c2",
+    "run": "sh .werk-heldout/c23_1.sh"
   },
   "23.2": {
-    "print": "d16a37755b68589f1c835a78a0af352d4382a51d",
-    "run": "sh .werk-heldout/t23_2.sh"
+    "print": "acd6821a1867329a5f05af6229af468c8fed44fe",
+    "run": "sh .werk-heldout/c23_2.sh"
   },
   "23.3": {
-    "print": "02d8265d69ae9d5d76dc27be38b6eaef1ebb2a4d",
-    "run": "sh .werk-heldout/t23_3.sh"
+    "print": "ce9f651a5e9fcb39206e010c7359885e636a5954",
+    "run": "sh .werk-heldout/c23_3.sh"
   },
   "23.4": {
-    "print": "747ab4b3b01000fdaabd943046bb5f452d01cd57",
-    "run": "sh .werk-heldout/t23_4.sh"
+    "print": "4c371b6f919c26c9a019af0cf0942f4cfb2a2121",
+    "run": "sh .werk-heldout/c23_4.sh"
   },
   "23.5": {
-    "print": "939ea8d524599882fd895ae04ba1da04c412156a",
-    "run": "sh .werk-heldout/t23_5.sh"
+    "print": "4c64b343ecdbf5eda810ec03b7a28f84cb3c7ffb",
+    "run": "sh .werk-heldout/c23_5.sh"
   },
   "23.6": {
     "print": "c87f673aa9f1738d65f69ad705e473aadccef2ab",
@@ -396,60 +344,60 @@
     "run": "sh .werk-heldout/t23_7.sh"
   },
   "24.1": {
-    "print": "cd83d55135e36855d2c4a1ebc6ee20bf5993697d",
-    "run": "sh .werk-heldout/t24_1.sh"
+    "print": "918d7a8ac0a4f5f4eb07ed127c9f3e6aa02230be",
+    "run": "bash .werk-heldout/x24_1.sh"
   },
   "24.2": {
-    "print": "4aef84f4b2565a9fcc3d4606dd58e128c0bf3910",
-    "run": "sh .werk-heldout/t24_2.sh"
+    "print": "b747429f67e954ca7251cf7dc6fba050db324f94",
+    "run": "bash .werk-heldout/x24_2.sh"
   },
   "24.3": {
-    "print": "b3e5df0c1b47e47145a1f62cc810c59ab8d5826d",
-    "run": "sh .werk-heldout/t24_3.sh"
+    "print": "7e6d5dc81e5302dc6a4a2739ae044d759a918792",
+    "run": "bash .werk-heldout/x24_3.sh"
   },
   "24.4": {
-    "print": "92cc62143eb2c0da7afe18924ff268c7ae7c4b57",
-    "run": "sh .werk-heldout/t24_4.sh"
+    "print": "1fe5d7aa0e6de93a43327a9462b8b799e42ec7ff",
+    "run": "bash .werk-heldout/x24_4.sh"
   },
   "24.5": {
-    "print": "beb22d5cda2a83610e0cbbd10daf54c0be3bc2b0",
-    "run": "sh .werk-heldout/t24_5.sh"
+    "print": "f1ab003bb522d3f21eae5334075c78bd73766e5f",
+    "run": "bash .werk-heldout/x24_5.sh"
   },
   "25.1": {
-    "print": "0dbacccadcaddf7584d12bcdab29ab49c57d72ff",
-    "run": "sh .werk-heldout/t25_1.sh"
+    "print": "45bff3632cc7bf44d66e04a5e9b39f8c9fb226f9",
+    "run": "sh .werk-heldout/m25_1.sh"
   },
   "25.2": {
-    "print": "e25de8d1a4a56eddda78fca01064ea21c31e23a3",
-    "run": "sh .werk-heldout/t25_2.sh"
+    "print": "26e3085dcbe79b2f2f12418a5e3a508323a6a829",
+    "run": "sh .werk-heldout/m25_2.sh"
   },
   "25.3": {
-    "print": "14d93f537e917888e8ccd55eabbe82a312c813db",
-    "run": "sh .werk-heldout/t25_3.sh"
+    "print": "5d94d28cea61cec3fca9b2dcd10017d6ba6b3719",
+    "run": "sh .werk-heldout/m25_3.sh"
   },
   "25.4": {
-    "print": "4356ca8d21d77802989453109a42f3636a2f9a50",
-    "run": "sh .werk-heldout/t25_4.sh"
+    "print": "007312422013d33d9981c8b5fbfbbfbd3f326b81",
+    "run": "sh .werk-heldout/m25_4.sh"
   },
   "25.5": {
-    "print": "f39551d9b838436bd6b920c6bdf216e4cd33f1d3",
-    "run": "sh .werk-heldout/t25_5.sh"
+    "print": "613a9b1fa4843d2fbb0ab3b301572890e52ce532",
+    "run": "sh .werk-heldout/m25_5.sh"
   },
   "28.1": {
-    "print": "fdc72f5a019874c219976821a37c063034fdfa64",
-    "run": "sh .werk-heldout/t28_1.sh"
+    "print": "98bf5819b0bdfe9245b96b84102313d09ac3bb0c",
+    "run": "sh .werk-heldout/w28_1.sh"
   },
   "28.2": {
-    "print": "b81bcda72689663e9842423aa02e79dece5e7093",
-    "run": "sh .werk-heldout/t28_2.sh"
+    "print": "d77f199a832ae8ac55a1eb5abafb53a261d43c68",
+    "run": "sh .werk-heldout/w28_2.sh"
   },
   "28.3": {
-    "print": "f13f075f36be566240476b4385a79b9d11c447cb",
-    "run": "sh .werk-heldout/t28_3.sh"
+    "print": "4508281db2296fed1c3a62b2d1a030abc456447c",
+    "run": "sh .werk-heldout/w28_3.sh"
   },
   "28.4": {
-    "print": "afe0417489fd1c72e8d32c5127233e285daa7b1b",
-    "run": "sh .werk-heldout/h28_4.sh"
+    "print": "e47bd78bb6e79e5e083545716e37ddebb7e5416e",
+    "run": "sh .werk-heldout/w28_4.sh"
   },
   "31.1": {
     "print": "71ab74045b7581c98dfa143d531c95b1e851074a",
@@ -464,40 +412,40 @@
     "run": "sh .werk-heldout/t31_5.sh"
   },
   "29.1": {
-    "print": "2ef45a4d94edbca42ae5d8aa687ec3168322fc97",
-    "run": "sh .werk-heldout/t29_1.sh"
+    "print": "d55ba38778ce5fd5cc15be343a633462e2cf509b",
+    "run": "sh .werk-heldout/p29_1.sh"
   },
   "29.2": {
-    "print": "78a6e913152f833d74997d0ff25603a2557b8a3e",
-    "run": "sh .werk-heldout/t29_2.sh"
+    "print": "d02b7536eb039e7a75fa03a006dde6f8e9300e88",
+    "run": "sh .werk-heldout/p29_2.sh"
   },
   "29.3": {
-    "print": "7ec25fb287ff85fc5eb76a3dc933caeadd2a5ca0",
-    "run": "sh .werk-heldout/t29_3.sh"
+    "print": "27112330328acaa09b58ea2220e43e4d6448bc27",
+    "run": "sh .werk-heldout/p29_3.sh"
   },
   "29.4": {
-    "print": "02fda8e3c4e1a457eb45cee4bae35b4fb5179e53",
-    "run": "sh .werk-heldout/t29_4.sh"
+    "print": "2d9b43f29a1cdd88757091a03fb6fb1b089ff224",
+    "run": "sh .werk-heldout/p29_4.sh"
   },
   "32.1": {
-    "print": "b9741127205c822b5c5f601db0daf2e7914bb7ae",
-    "run": "sh .werk-heldout/t32_1.sh"
+    "print": "3674938140dab2fdc1dc79ff867b9ff817d62c97",
+    "run": "sh .werk-heldout/u32_1.sh"
   },
   "32.2": {
-    "print": "23d3242b1550a054ce121431c0e8df46fbc2a010",
-    "run": "sh .werk-heldout/t32_2.sh"
+    "print": "25c3ba818a82990d20dca400bd2df34825acb2f5",
+    "run": "sh .werk-heldout/u32_2.sh"
   },
   "32.3": {
-    "print": "6dddbd902f423272375f3dab84ab4fd647e3ca6a",
-    "run": "sh .werk-heldout/t32_3.sh"
+    "print": "096849ebb4d49358f62c187ce778847fb5755196",
+    "run": "sh .werk-heldout/u32_3.sh"
   },
   "32.4": {
-    "print": "bdd5283e06c2e0b6a7e98866b87bb56d9dc2b531",
-    "run": "sh .werk-heldout/t32_4.sh"
+    "print": "09151558a7154dd6f17cc16c609b1b16ef3dc9a5",
+    "run": "sh .werk-heldout/u32_4.sh"
   },
   "32.5": {
-    "print": "f0847b662b065760bc66807939b4f0be09bfe0f6",
-    "run": "sh .werk-heldout/t32_5.sh"
+    "print": "40e3248bcd3820b99cb472666c3cf72c6d347a5f",
+    "run": "sh .werk-heldout/u32_5.sh"
   },
   "35.1": {
     "print": "0016d49a4ea4473c8d1d66aa9b65dcc0565d99a4",
@@ -520,20 +468,20 @@
     "run": "sh .werk-heldout/t35_5.sh"
   },
   "33.1": {
-    "print": "e97c1259c6b30520508f4ad7d61aaadbcb21283b",
-    "run": "sh .werk-heldout/t33_1.sh"
+    "print": "81fd476f65fcd992bcda6f71c848fac844bd2c3b",
+    "run": "sh .werk-heldout/n33_1.sh"
   },
   "33.2": {
-    "print": "d02406a4542455f10c63df888383917c008e20c4",
-    "run": "sh .werk-heldout/t33_2.sh"
+    "print": "552af622c8f53e33faa6e5719dce2d59285c710c",
+    "run": "sh .werk-heldout/n33_2.sh"
   },
   "33.3": {
-    "print": "e0e0278cd57e4744dabfc84c7165a6e19ab94731",
-    "run": "sh .werk-heldout/t33_3.sh"
+    "print": "6ea2575d6387da6332f4cbd864396e6bc49bbb1d",
+    "run": "sh .werk-heldout/n33_3.sh"
   },
   "33.4": {
-    "print": "0b97919f6417a458df618a1ad41866fcbc3aa17e",
-    "run": "sh .werk-heldout/t33_4.sh"
+    "print": "e875349d370fc8e7943ea408f6e39b0e3d7247e2",
+    "run": "sh .werk-heldout/n33_4.sh"
   },
   "33.5": {
     "print": "dadf6e4fefd057333560db04126a1b63cc61a9fe",
@@ -584,160 +532,140 @@
     "run": "sh .werk-heldout/t36_6.sh"
   },
   "37.1": {
-    "print": "48bb238deda0fef9bcda9b1eea6e5f4766eb490f",
-    "run": "sh .werk-heldout/t37_1.sh"
+    "print": "96f2c98a5fd9072a19322e2b0b1a8c66ebb2086a",
+    "run": "sh .werk-heldout/x37_1.sh"
   },
   "37.2": {
-    "print": "5d20989e7b72b602485532e25d2fcc1041eaa70a",
-    "run": "sh .werk-heldout/t37_2.sh"
+    "print": "e90c5fceae00cc6215d13679644b703a9682a3e0",
+    "run": "sh .werk-heldout/x37_2.sh"
   },
   "37.3": {
-    "print": "666f76aa76a8add48f0212d0a9148416b6b43635",
-    "run": "sh .werk-heldout/t37_3.sh"
+    "print": "9aed47d31fb4a8ba2531f7922f87f743b6907fae",
+    "run": "sh .werk-heldout/x37_3.sh"
   },
   "37.4": {
-    "print": "7af3350be10493be1bb413c904a9c69b43c17482",
-    "run": "sh .werk-heldout/t37_4.sh"
+    "print": "bca57ac59b637d7d5f767cb5394eeade87e3f707",
+    "run": "sh .werk-heldout/x37_4.sh"
   },
   "37.5": {
-    "print": "8ef1f6c539ccc80d7270c82db79dc8593d6e01ef",
-    "run": "sh .werk-heldout/t37_5.sh"
+    "print": "17874998bec8b48d35bb5d1dec3db0f25a259c4a",
+    "run": "sh .werk-heldout/y37_5.sh"
   },
   "05.1": {
-    "print": "b12093fcc47f8fe229d03c92d4a7e2759b316576",
-    "run": "sh .werk-heldout/b_run.sh b05.ts 05.1"
+    "print": "6721de252281a8b1fa073134b8cc180a9a2ba003",
+    "run": "sh .werk-heldout/t05_1.sh"
   },
   "05.2": {
-    "print": "c30ca80c039c2856ba8cd565f8232dfae7f6b7cb",
-    "run": "sh .werk-heldout/b_run.sh b05.ts 05.2"
+    "print": "856abe778afa267d7601c829cc9f79fb2cecd795",
+    "run": "sh .werk-heldout/t05_2.sh"
   },
   "05.3": {
-    "print": "1db7997570efd674cac0a87bd3272711332adedd",
-    "run": "sh .werk-heldout/b_run.sh b05.ts 05.3"
-  },
-  "05.4": {
-    "print": "916e666a308a536fe34cb3e10ac665a2343a7a53",
-    "run": "sh .werk-heldout/b_run.sh b05.ts 05.4"
+    "print": "ddc16aed08a20d2568c0a8714b4c4300bd670caa",
+    "run": "sh .werk-heldout/t05_3.sh"
   },
   "05.5": {
-    "print": "7ad5194f6b55b4ec55a49ac7c397ce91733d7438",
-    "run": "sh .werk-heldout/b_run.sh b05.ts 05.5"
-  },
-  "06.4": {
-    "print": "6d589fbc91bcfa28bf123762777360029c127a39",
-    "run": "sh .werk-heldout/b_run.sh b_map.ts 06.4"
-  },
-  "06.5": {
-    "print": "4560c20b0c33e63faa9777cd71d94f935e153843",
-    "run": "sh .werk-heldout/b_run.sh b_map.ts 06.5"
+    "print": "9b61ecd6c2a10121513dc8d0004ad18a10410cb0",
+    "run": "sh .werk-heldout/t05_5.sh"
   },
   "09.1": {
-    "print": "e98e24b5ac8422a4aa454e2ee384fba383d852b0",
-    "run": "sh .werk-heldout/b_run.sh b_ui09.ts 09.1"
+    "print": "13903a315f519de324912f1ab0e11669e374329f",
+    "run": "sh .werk-heldout/t09_1.sh"
   },
   "09.2": {
-    "print": "85fcb6a0a7281fb858eabaafeb14cdaeba76bf82",
-    "run": "sh .werk-heldout/b_run.sh b_ui09.ts 09.2"
+    "print": "47c13b347eac4a52e74b8153a98d2d21d61a5a7f",
+    "run": "sh .werk-heldout/t09_2.sh"
   },
   "09.3": {
-    "print": "abcf7b73b3b049eb9dd7f5f6a18b1db633514789",
-    "run": "sh .werk-heldout/b_run.sh b_ui09.ts 09.3"
+    "print": "f01aa3101d6cbfad5b458611b2dad34e2a27262d",
+    "run": "sh .werk-heldout/t09_3.sh"
   },
   "09.4": {
-    "print": "a83fbae3c214ec6c7c75741976045e0f38e8e108",
-    "run": "sh .werk-heldout/b_run.sh b_ui09.ts 09.4"
+    "print": "8eef6e161b41c31d0f5fe0864f43deec4cc60d94",
+    "run": "sh .werk-heldout/t09_4.sh"
   },
   "09.5": {
-    "print": "17438b6f4bc73da24c82cac622d71caec82cc3a0",
-    "run": "sh .werk-heldout/b_run.sh b_ui09.ts 09.5"
+    "print": "cc6b854de8a8411de264066316ce10003c3771d2",
+    "run": "sh .werk-heldout/t09_5.sh"
   },
   "10.1": {
-    "print": "f18a98d6de898c439583412010512eacd964cd2e",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 10.1"
+    "print": "898495c4b26b246650a472d45a13c09dd566d59c",
+    "run": "sh .werk-heldout/t10_1.sh"
   },
   "10.2": {
-    "print": "c4ffa69ac9145b242200191c403235506c1d2fa6",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 10.2"
+    "print": "00d3dd9e4026415f84d50c98fc6d62e081aa3b3a",
+    "run": "sh .werk-heldout/t10_2.sh"
   },
   "10.3": {
-    "print": "33402fee78c7749cfcebe8932e78eeee170a4b1d",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 10.3"
+    "print": "744fd40c546d54859e872940d3f2020bed925f2e",
+    "run": "sh .werk-heldout/t10_3.sh"
   },
   "10.4": {
-    "print": "7c9e05f2641c9ec796430611716827480115cc54",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 10.4"
+    "print": "f0b76b43c14f619042d3d045facac2ac752cb94e",
+    "run": "sh .werk-heldout/t10_4.sh"
   },
   "10.5": {
-    "print": "28911ed440b4ec4d45a7397bf8b1c3c9c93811e8",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 10.5"
+    "print": "3fd16c48fe9861f96299802cf7eee2d5d8e92683",
+    "run": "sh .werk-heldout/t10_5.sh"
   },
   "11.4": {
-    "print": "2df55d8a5306cf7e739f0b090e19f1116ac75dd7",
-    "run": "sh .werk-heldout/b_run.sh b_map.ts 11.4"
+    "print": "eab670c06614dae8238fcdebe78dca26fa1cffd0",
+    "run": "sh .werk-heldout/r11_4.sh"
   },
   "17.3": {
     "print": "af62ecdde2ead8e6774141499d00989c33e6e4e4",
     "run": "sh .werk-heldout/b_run.sh b_map.ts 17.3"
   },
   "21.1": {
-    "print": "88e4d9b255a3f8447d132c7cc5033e9b9fe20e96",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 21.1"
+    "print": "47f44d63dca30db4c647f5e62694d081494469a0",
+    "run": "sh .werk-heldout/s21_1.sh"
   },
   "21.2": {
-    "print": "0de449138a984e1fa4359399ad0ede6836e75cd4",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 21.2"
+    "print": "62c7e9b8d4c95c609340addc10435cc21b7a6c12",
+    "run": "sh .werk-heldout/s21_2.sh"
   },
   "21.3": {
-    "print": "b4a8266d263c77aec53c76cab19ca987c4333095",
-    "run": "sh .werk-heldout/h21_3.sh"
-  },
-  "21.4": {
-    "print": "546427df85048286d7ade332fc6281c74526ad03",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 21.4"
+    "print": "cf7b838d7cb290e547a886d6b4793f95f00adb17",
+    "run": "sh .werk-heldout/s21_3.sh"
   },
   "21.5": {
-    "print": "3b99f46938fc77ba98b44a9e8a431c4a0079c596",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 21.5"
+    "print": "8ef1f6590616ba156f71bbda726f527d0a19a02c",
+    "run": "sh .werk-heldout/s21_5.sh"
   },
   "26.1": {
-    "print": "e7ce7faef1510c37cd42827c7e5347e52d0c264a",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 26.1"
+    "print": "0f0605d60a950de3d3a914f030cf3fa7a0924fb4",
+    "run": "sh .werk-heldout/t56_1.sh"
   },
   "26.2": {
-    "print": "8a7bfc5fc6f37be71746579aa664b9b4d407d88f",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 26.2"
+    "print": "cc3c71c0aa208f4f1ff42568cdf015747dc6103c",
+    "run": "sh .werk-heldout/t56_2.sh"
   },
   "26.3": {
-    "print": "f6edfb578dd367e5f8a71324fb9885fb6278e609",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 26.3"
-  },
-  "26.4": {
-    "print": "8f8ba2e04d52b3c0efbda483e1475f9bfb5368a1",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 26.4"
+    "print": "598eda70de31543544779ce647fed699bc81abd9",
+    "run": "sh .werk-heldout/t56_3.sh"
   },
   "26.5": {
-    "print": "aeea657ece318c1e0132063f84c16579a94fac2d",
-    "run": "sh .werk-heldout/b_run.sh b_chat.ts 26.5"
+    "print": "f1ee4038d6e2b61abb02142c3827b17ab12cb853",
+    "run": "sh .werk-heldout/t56_5.sh"
   },
   "30.1": {
-    "print": "e73964fb4fd7382a5c11cfa4083b23e9de3fbe7b",
-    "run": "sh .werk-heldout/b_run.sh b_ui30.ts 30.1"
+    "print": "9a97eb68eeb3f1cc2112e65a3436920a950c0680",
+    "run": "sh .werk-heldout/k30_run.sh 30.1"
   },
   "30.2": {
-    "print": "ce270a8a1c4935a11c0b599a83d71d54471905fc",
-    "run": "sh .werk-heldout/b_run.sh b_ui30.ts 30.2"
+    "print": "e587d6d0af28ff99ea426e21fb94de072bb6c35b",
+    "run": "sh .werk-heldout/k30_run.sh 30.2"
   },
   "30.3": {
-    "print": "bc9bb288581ef8892a665fedba7b836f16627ced",
-    "run": "sh .werk-heldout/b_run.sh b_ui30.ts 30.3"
+    "print": "0ec7616f6dea0bba73911fe52c57e1af1e08700e",
+    "run": "sh .werk-heldout/k30_run.sh 30.3"
   },
   "30.4": {
-    "print": "e8104cc2e273b1716572beb1a8f4fe91ec6d3f2d",
-    "run": "sh .werk-heldout/b_run.sh b_ui30.ts 30.4"
+    "print": "8a45b0b7797d543c714a354fb1a8f00c8e0e2443",
+    "run": "sh .werk-heldout/k30_run.sh 30.4"
   },
   "30.5": {
-    "print": "05a0edf9d1460ef26638fa3b6269c2a8122c2bc0",
-    "run": "sh .werk-heldout/b_run.sh b_ui30.ts 30.5"
+    "print": "e61239d0d482b7c717fd80086320c912bf9c51ad",
+    "run": "sh .werk-heldout/k30_run.sh 30.5"
   },
   "31.2": {
     "print": "204ab554304aae0e4e5f789a452bdcf86cb6c08d",
@@ -772,76 +700,72 @@
     "run": "sh .werk-heldout/t46_6.sh"
   },
   "43.1": {
-    "print": "3fb8e8cc4867c53b112372fd616d0570843a217e",
-    "run": "sh .werk-heldout/t43_1.sh"
+    "print": "e59f3b492d8bc405c2b0332056268cdbb4a4592b",
+    "run": "sh .werk-heldout/b43_1.sh"
   },
   "43.2": {
-    "print": "1f5a2cf75b500f4fe5ab9498884c0d4094fb4a30",
-    "run": "sh .werk-heldout/t43_2.sh"
+    "print": "cb89c45c0e27859a1d72f7dcc277856b3551c8d2",
+    "run": "sh .werk-heldout/b43_2.sh"
   },
   "43.3": {
-    "print": "4d576895d562789053e92357333771689191305f",
-    "run": "sh .werk-heldout/t43_colour.sh 43.3"
+    "print": "9071b100ed662f672849cd1a994e3012b1c51076",
+    "run": "sh .werk-heldout/b43_3.sh"
   },
   "43.4": {
-    "print": "6ee1ea443b6180ceba6f4f1ddb3fb84e1c59f644",
-    "run": "sh .werk-heldout/t43_colour.sh 43.4"
+    "print": "ae3ba031ab39e77572b6af3fb3281471110db07c",
+    "run": "sh .werk-heldout/b43_4.sh"
   },
   "52.1": {
-    "print": "7804287bbcb929bd4f5b6c5fdb667acd2a6f85b7",
-    "run": "sh .werk-heldout/t52_1.sh"
+    "print": "103fa6d055ae9d49c07bb88df10e67343a0f42f1",
+    "run": "sh .werk-heldout/s52_1.sh"
   },
   "52.2": {
-    "print": "c76b52cc0dc86b323e19b4571c44607f14a5b4d8",
-    "run": "sh .werk-heldout/t52_2.sh"
+    "print": "c4f616ec7cea6f04f3bda24d2908579e15fdb864",
+    "run": "sh .werk-heldout/s52_2.sh"
   },
   "52.3": {
-    "print": "e1f96b747ee0a283fc450f99a68a9ceb88923957",
-    "run": "sh .werk-heldout/t52_3.sh"
+    "print": "c5e4ed8cc43a03f7741267fd1dee536c5e6e19be",
+    "run": "sh .werk-heldout/s52_3.sh"
   },
   "52.4": {
-    "print": "0125806b30d0c9c51d597e4425c750e845ec9a70",
-    "run": "sh .werk-heldout/t52_4.sh"
+    "print": "cd536af7f1ec392cd4d270c60cfd63710295e9ba",
+    "run": "sh .werk-heldout/s52_4.sh"
   },
   "52.5": {
-    "print": "32dd872b04821d055be6ebf20fc3763535f642a7",
-    "run": "sh .werk-heldout/t52_5.sh"
+    "print": "6d68b95cdd2986b8ebf23664ec5c27c21d7e1b86",
+    "run": "sh .werk-heldout/s52_5.sh"
   },
   "47.1": {
-    "print": "ece48087afc11646425a8c013b627806efe079ba",
-    "run": "sh .werk-heldout/t47_1.sh"
+    "print": "d5d38f96763fab704cca715c7155e70f86463280",
+    "run": "sh .werk-heldout/w47_1.sh"
   },
   "47.2": {
-    "print": "fbfd3a1b556e794201e4f6bf8460700650826009",
-    "run": "sh .werk-heldout/t47_2.sh"
+    "print": "8606defaf7eca66d5dc03c65b0b5d81eb6acf6eb",
+    "run": "sh .werk-heldout/w47_2.sh"
   },
   "47.3": {
-    "print": "ff6b555045935d5691b862e78ff89fd7cef0e472",
-    "run": "sh .werk-heldout/t47_3.sh"
+    "print": "ef071f1fb264d859c75c7ea26f8418d5be34fdc5",
+    "run": "sh .werk-heldout/w47_3.sh"
   },
   "47.4": {
-    "print": "128c9bc1a70510ced4d693cefa10889c5754d618",
-    "run": "sh .werk-heldout/t47_4.sh"
+    "print": "2e18c093fd6e61fa583a17b4a0c29aae22a278fb",
+    "run": "sh .werk-heldout/w47_4.sh"
   },
   "47.5": {
     "print": "c947389529cde4c7c39b6ad0192081ebb0dafee9",
     "run": "sh .werk-heldout/t47_5.sh"
   },
-  "48.1": {
-    "print": "3ebcb800e6035451a7dc0c1035021d90633dd2d3",
-    "run": "sh .werk-heldout/b_run.sh t48.ts 48.1"
-  },
   "48.2": {
-    "print": "8a068178bd666d0e21ba4cf2ff097277b3a7caaa",
-    "run": "sh .werk-heldout/b_run.sh t48.ts 48.2"
+    "print": "f81671adff6048481926168cf2e405781a6b2578",
+    "run": "sh .werk-heldout/h48_2.sh"
   },
   "48.4": {
-    "print": "cfac43bf7a8370e15f4eec742da0b194f34bf75c",
-    "run": "sh .werk-heldout/b_run.sh t48.ts 48.4"
+    "print": "7da4000baa2687fc591ef2bb1b480a9be6a58d58",
+    "run": "sh .werk-heldout/h48_4.sh"
   },
   "48.5": {
-    "print": "cb3eada7a345200f4d7d7aa62274a991754ed11f",
-    "run": "sh .werk-heldout/b_run.sh t48.ts 48.5"
+    "print": "de3193d3863de6a130d9c05e5bb4ba76bfe2511d",
+    "run": "sh .werk-heldout/h48_5.sh"
   },
   "44.1": {
     "print": "5a678f3edac78496eec46b04341f0998cdf34a9a",
@@ -860,48 +784,40 @@
     "run": "sh .werk-heldout/t44_4.sh"
   },
   "48.3": {
-    "print": "3de7ee543bd71cb391de6d14a0f50cdc10a1e2c2",
-    "run": "sh .werk-heldout/t48_3.sh"
+    "print": "dde949fac42112d534c60a30c6e199d61a322800",
+    "run": "sh .werk-heldout/h48_3.sh"
   },
   "45.1": {
-    "print": "b6da57e94fb291b56aae53eb1b18be154e910145",
-    "run": "sh .werk-heldout/t45_1.sh"
-  },
-  "45.2": {
-    "print": "e258c55e334c8f1ec349c55de90d284236582fa1",
-    "run": "sh .werk-heldout/t45_2.sh"
+    "print": "98d0d3e459ad6f4223249e7e8176623a2dd5d3ed",
+    "run": "sh .werk-heldout/y45_1.sh"
   },
   "45.3": {
-    "print": "502e70695beaf8e17e56e971f079c3674eddb6b8",
-    "run": "sh .werk-heldout/t45_3.sh"
+    "print": "65142576c67fe6892799f0bf98c8387fd90a1978",
+    "run": "sh .werk-heldout/y45_3.sh"
   },
   "45.4": {
-    "print": "85ea1370944ce997837bba1664de5a3a88a221a9",
-    "run": "sh .werk-heldout/t45_4.sh"
+    "print": "270dc81d5bc14180148c4ffcc646493e193a10ab",
+    "run": "sh .werk-heldout/y45_4.sh"
   },
   "45.5": {
-    "print": "99f7a5cdac46cfe0f27464b5671a6900bc8fb870",
-    "run": "sh .werk-heldout/t45_5.sh"
+    "print": "01e1a0ea19e16aeb772dfb0632f41235a756df40",
+    "run": "sh .werk-heldout/y45_5.sh"
   },
   "50.1": {
-    "print": "e7d4f06852d4fb2a298357ec53902f5f15e29f2c",
-    "run": "sh .werk-heldout/t50_1.sh"
+    "print": "9ad859d453a34738cdc26ef05c413d989677d5ac",
+    "run": "sh .werk-heldout/ho50_1.sh"
   },
   "50.2": {
-    "print": "a2de015dba46dd66042a26876f461918fd86d01c",
-    "run": "sh .werk-heldout/t50_2.sh"
+    "print": "a7b411f46740aa2122dfa5775a372cb6083297df",
+    "run": "sh .werk-heldout/ho50_2.sh"
   },
   "50.3": {
-    "print": "5968a0660d8cbbd93c00f76a669857d848b90a6a",
-    "run": "sh .werk-heldout/t50_3.sh"
-  },
-  "50.4": {
-    "print": "ef7f9001fdb2bfac7716dfd872b5f87d1cec2eab",
-    "run": "sh .werk-heldout/t50_4.sh"
+    "print": "812f7c320c367a3faee5ce1b8af55558829e5e31",
+    "run": "sh .werk-heldout/ho50_3.sh"
   },
   "50.5": {
-    "print": "494a8a573379c1aaed0be0c8dc85d57bb77a23b8",
-    "run": "sh .werk-heldout/t50_5.sh"
+    "print": "f7304b7a4d3844242e8a7f51fca0765b24613390",
+    "run": "sh .werk-heldout/ho50_5.sh"
   },
   "49.1": {
     "print": "65eb122d752dde3758808e14e6d83da7e972be8b",
@@ -920,24 +836,24 @@
     "run": "sh .werk-heldout/h49_4.sh"
   },
   "51.1": {
-    "print": "28bc213ceb332eb9363958907fa74ee353689b3f",
-    "run": "sh .werk-heldout/h51_1.sh"
+    "print": "7d222fc3480f77a46410fbdf8d1cd1ac711bd5b7",
+    "run": "sh .werk-heldout/g51_1.sh"
   },
   "51.2": {
-    "print": "a20a3d2b21cdcff5de363b09cbd50d3a3a9e9f1a",
-    "run": "sh .werk-heldout/h51_2.sh"
+    "print": "d16a746208ee8a3816587dc64defd0d2641f8dfa",
+    "run": "sh .werk-heldout/g51_2.sh"
   },
   "51.3": {
-    "print": "51ddab9f16bed85496a56d05ce1391f2d2c784c3",
-    "run": "sh .werk-heldout/h51_3.sh"
+    "print": "a58479889b94ec097088d424309aad54de965391",
+    "run": "sh .werk-heldout/g51_3.sh"
   },
   "51.4": {
-    "print": "f19f6ed51e69715b4cc121e3eaa29ed05bab646f",
-    "run": "sh .werk-heldout/h51_4.sh"
+    "print": "a9d81f09b12992e94c8038eca45afab3e74db85c",
+    "run": "sh .werk-heldout/g51_4.sh"
   },
   "51.5": {
-    "print": "7f8f8288a31533a9b86193f7f4ff6237a1c8e334",
-    "run": "sh .werk-heldout/h51_5.sh"
+    "print": "16a541012e4f007bc36fc70bfbafea3011f87d7a",
+    "run": "sh .werk-heldout/g51_5.sh"
   },
   "53.1": {
     "print": "0a64818df3bb5b5aa3cb6c1d8f2254a2c56b9506",
@@ -998,5 +914,73 @@
   "54.5": {
     "print": "ae861ecc7f852d8100b5af1469b019e38e187a59",
     "run": "sh .werk-heldout/t54_5.sh"
+  },
+  "01.6": {
+    "print": "c6b57d3abf11d35a42818a18e47ee7d05ee5ecee",
+    "run": "sh .werk-heldout/s01_6.sh"
+  },
+  "10.6": {
+    "print": "c81e806686f8304897373a34c025efca5025a3b4",
+    "run": "sh .werk-heldout/t10_6.sh"
+  },
+  "13.5": {
+    "print": "a243ab8905b4fee72ea9f031be149180b2f117c9",
+    "run": "sh .werk-heldout/q13_5.sh"
+  },
+  "28.5": {
+    "print": "2b722ec31ff09862083d8081773e5809367f4554",
+    "run": "sh .werk-heldout/w28_5.sh"
+  },
+  "29.5": {
+    "print": "4ce8cfe523c5a1221de58810100a3a3760f6e583",
+    "run": "sh .werk-heldout/p29_5.sh"
+  },
+  "39.1": {
+    "print": "afb13b99fb64a2a8e74e2352e12652cbaf2f08ea",
+    "run": "sh .werk-heldout/x39_1.sh"
+  },
+  "39.2": {
+    "print": "29bb525c1e39858661f2ba8a374881c09e93b081",
+    "run": "sh .werk-heldout/x39_2.sh"
+  },
+  "39.3": {
+    "print": "357be4fe25f6d422ce836f6bccc3f43a81dd78d7",
+    "run": "sh .werk-heldout/x39_3.sh"
+  },
+  "39.4": {
+    "print": "8dec9e55eb4634aafb8871c71775b9fd8d1f9046",
+    "run": "sh .werk-heldout/x39_4.sh"
+  },
+  "39.5": {
+    "print": "c86ee4cfbe4edb15fee7e04653712e7d8d371e3a",
+    "run": "sh .werk-heldout/x39_5.sh"
+  },
+  "42.1": {
+    "print": "0b4620ee96f11daccee39abc43860dd73b2407ec",
+    "run": "sh .werk-heldout/u42_1.sh"
+  },
+  "42.2": {
+    "print": "babb77569251bbc89717f94d6307d4d2377db561",
+    "run": "sh .werk-heldout/u42_2.sh"
+  },
+  "42.3": {
+    "print": "0352b163ce46af5fce4b848dd68861f1cfe0272a",
+    "run": "sh .werk-heldout/u42_3.sh"
+  },
+  "42.4": {
+    "print": "585943295e1c35d102beb4d85d5b42e4aacf3293",
+    "run": "sh .werk-heldout/u42_4.sh"
+  },
+  "42.5": {
+    "print": "7d395686da17f92c1f9f4090fdcd17d435f2f9d2",
+    "run": "sh .werk-heldout/u42_5.sh"
+  },
+  "43.5": {
+    "print": "db63529a9ec6f8efdfd400d89e7d1144593acc2f",
+    "run": "sh .werk-heldout/b43_5.sh"
+  },
+  "45.2": {
+    "print": "a4796b280f260f44379a250559538e8e1a6b07b9",
+    "run": "sh .werk-heldout/y45_2.sh"
   }
 }

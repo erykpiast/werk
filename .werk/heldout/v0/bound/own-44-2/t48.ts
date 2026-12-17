@@ -221,6 +221,40 @@ await run(
         async () => /running a tool/.test((await state(page).textContent()) ?? ""),
         "the state to read running a tool",
       );
+      const tips = async (scheme: string, iconsOnly: boolean) => {
+        for (const part of ["effort", "model"]) {
+          const t = page.locator(`[data-part="${part}"]`);
+          const shown = await t.evaluate((el) =>
+            [...el.querySelectorAll("span")]
+              .filter(
+                (sp) =>
+                  sp.textContent !== "▾" &&
+                  getComputedStyle(sp).display !== "none" &&
+                  sp.getBoundingClientRect().width > 0,
+              )
+              .map((sp) => ({ text: sp.textContent, aria: sp.getAttribute("aria-hidden") })),
+          );
+          check(
+            shown.length === 1 && shown[0]?.aria === "true",
+            `${scheme}: the ${part} selector does not show an icon: ${JSON.stringify(shown)}`,
+          );
+          if (iconsOnly) continue;
+          const tb = await t.boundingBox();
+          check(tb !== null, `${scheme}: no box for the ${part} selector`);
+          if (tb) await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
+          await page
+            .getByRole("tooltip")
+            .first()
+            .waitFor({ timeout: 3000 })
+            .catch(async () => {
+              throw new Error(`FAIL: ${scheme}: no tooltip on the ${part} selector (disabled: ${await t.isDisabled()})`);
+            });
+          const tip = (await page.getByRole("tooltip").first().textContent()) ?? "";
+          check(new RegExp(part, "i").test(tip), `${scheme}: tooltip of ${part}: ${tip}`);
+          await page.mouse.move(0, 0);
+          await Bun.sleep(700);
+        }
+      };
       for (const scheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.mouse.move(0, 0);
@@ -281,37 +315,20 @@ await run(
           s.title === s.text && s.text.includes(String(longTokens)),
           `${scheme}: title ${JSON.stringify(s.title)} vs text ${JSON.stringify(s.text)}`,
         );
-        for (const part of ["model", "effort"]) {
-          const t = page.locator(`[data-part="${part}"]`);
-          const shown = await t.evaluate((el) =>
-            [...el.querySelectorAll("span")]
-              .filter(
-                (sp) =>
-                  sp.textContent !== "▾" &&
-                  getComputedStyle(sp).display !== "none" &&
-                  sp.getBoundingClientRect().width > 0,
-              )
-              .map((sp) => ({ text: sp.textContent, aria: sp.getAttribute("aria-hidden") })),
-          );
-          check(
-            shown.length === 1 && shown[0]?.aria === "true",
-            `${scheme}: the ${part} selector does not show an icon: ${JSON.stringify(shown)}`,
-          );
-          const tb = await t.boundingBox();
-          check(tb !== null, `${scheme}: no box for the ${part} selector`);
-          if (tb) await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
-          await page
-            .getByRole("tooltip")
-            .first()
-            .waitFor({ timeout: 3000 })
-            .catch(async () => {
-              throw new Error(`FAIL: ${scheme}: no tooltip on the ${part} selector (disabled: ${await t.isDisabled()})`);
-            });
-          const tip = (await page.getByRole("tooltip").first().textContent()) ?? "";
-          check(new RegExp(part, "i").test(tip), `${scheme}: tooltip of ${part}: ${tip}`);
-          await page.mouse.move(0, 0);
-          await Bun.sleep(150);
-        }
+        await tips(scheme, true);
+      }
+      // An open turn locks both selectors; the person stops the turn with the dot, then hovers.
+      await state(page).hover();
+      await pulse(page).click();
+      await until(
+        async () =>
+          (await page.locator('[data-part="model"]').isDisabled()) === false,
+        "the selectors to unlock after the turn stopped",
+      );
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.mouse.move(0, 0);
+        await tips(scheme, false);
       }
     } else if (scenario === "48.4") {
       const page = await open([

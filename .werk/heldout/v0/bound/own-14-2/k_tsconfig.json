@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@werk/wire": ["../core/wire/src/index.ts"],
+      "@werk/map": ["../core/map/logic/src/index.ts"],
+      "@werk/board": ["../core/board/logic/src/index.ts"],
+      "@werk/chat": ["../core/chat/logic/src/index.ts"],
+      "@werk/tickets": ["../core/tickets/logic/src/index.ts"],
+      "@werk/markdown": ["../core/markdown/src/index.ts"],
+      "@werk/harness-port/contract": ["../ports/harness/src/contract.ts"],
+      "@werk/harness-port": ["../ports/harness/src/index.ts"],
+      "@werk/identity-port": ["../ports/identity/src/index.ts"],
+      "@werk/runner-port": ["../ports/runner/src/index.ts"],
+      "@werk/store-port": ["../ports/store/src/index.ts"],
+      "@werk/harness-claude-code": ["../adapters/harness-claude-code/src/index.ts"],
+      "@werk/identity-local": ["../adapters/identity-local/src/index.ts"],
+      "@werk/runner-local": ["../adapters/runner-local/src/index.ts"],
+      "@werk/store-file": ["../adapters/store-file/src/index.ts"],
+      "@werk/test-env": ["../testing/env/src/index.ts"],
+      "@werk/fake-agent": ["../testing/fake-agent/src/index.ts"]
+    }
+  }
+}

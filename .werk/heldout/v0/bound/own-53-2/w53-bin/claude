@@ -1,0 +1,4 @@
+#!/bin/sh
+# A builder that never ends: its ticket stays in building. It writes its process id where the test says.
+[ -z "$W53_PIDS" ] || echo $$ >> "$W53_PIDS"
+exec sleep 600

@@ -1,0 +1,36 @@
+#!/usr/bin/env bun
+// A held-out chat agent for the v0/21 session step. It speaks Claude Code's stream JSON.
+// An agent started with --resume fails at once with Claude Code's no-such-session text on its error
+// output, before it names a session. Any other agent answers each message with one reply.
+import { appendFileSync } from "node:fs";
+
+const dir = process.env.WERK_B_DIR as string;
+const record = `${dir}/launches.jsonl`;
+const note = (entry: unknown) => appendFileSync(record, `${JSON.stringify(entry)}\n`);
+const args = process.argv.slice(2);
+note({ type: "launch", args });
+const at = args.indexOf("--resume");
+if (at >= 0) {
+  process.stderr.write(`No conversation found with session ID: ${args[at + 1]}\n`, () => process.exit(1));
+  await new Promise(() => {});
+}
+const out = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const sid = { session_id: "fresh-session" };
+let count = 0;
+let buffer = "";
+for await (const chunk of Bun.stdin.stream()) {
+  buffer += new TextDecoder().decode(chunk, { stream: true });
+  let nl = buffer.indexOf("\n");
+  while (nl >= 0) {
+    const line = buffer.slice(0, nl).trim();
+    buffer = buffer.slice(nl + 1);
+    nl = buffer.indexOf("\n");
+    if (line === "") continue;
+    const parsed = JSON.parse(line) as { type?: string; message?: { content?: string } };
+    if (parsed.type !== "user") continue;
+    count += 1;
+    note({ type: "message", text: parsed.message?.content });
+    out({ type: "assistant", ...sid, message: { id: `m${count}`, content: [{ type: "text", text: "Reply on a new session" }] } });
+    out({ type: "result", ...sid, is_error: false, duration_ms: 1000, total_cost_usd: 0.01 });
+  }
+}
