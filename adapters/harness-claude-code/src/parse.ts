@@ -190,12 +190,16 @@ export function answerLine(id: string, allow: boolean, input: unknown, options: 
 }
 
 /** The arguments that put Claude Code on streaming JSON input and output, with permission asks sent to werk. */
-export function claudeArgs(options: Pick<StartOptions, 'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages' | 'addDirs'>): string[] {
+export function claudeArgs(
+  options: Pick<StartOptions, 'allowedTools' | 'resume' | 'permissionMode' | 'partialMessages' | 'addDirs' | 'appendSystemPrompt' | 'agents'>,
+): string[] {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio']
   if (options.partialMessages) args.push('--include-partial-messages')
   if (options.permissionMode) args.push('--permission-mode', options.permissionMode)
   if (options.allowedTools) args.push('--allowedTools', options.allowedTools.join(','))
   if (options.addDirs && options.addDirs.length > 0) args.push('--add-dir', ...options.addDirs)
+  if (options.appendSystemPrompt) args.push('--append-system-prompt', options.appendSystemPrompt)
+  if (options.agents && Object.keys(options.agents).length > 0) args.push('--agents', JSON.stringify(options.agents))
   if (options.resume) args.push('--resume', options.resume)
   return args
 }

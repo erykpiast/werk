@@ -3,11 +3,13 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatUpdate } from '@werk/chat'
+import type { StartOptions } from '@werk/harness-port'
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import { type Script, readRecords, type Step } from '@werk/fake-agent'
+import type { ChatOptions } from './chat.ts'
 import { type Core, startCore } from './core.ts'
 import { createMap, mapPaths } from './mapfolder.ts'
-import { serve, testPorts, tmpProject } from './testkit.ts'
+import { serve, testPorts, tmpProject, werk } from './testkit.ts'
 import { EVENTS_PATH, parseFrames } from '@werk/wire'
 import { call, WireError } from './wire-client.ts'
 
@@ -53,7 +55,7 @@ const richReply = (session = 's1'): Step[] => [
   result(),
 ]
 
-async function open(chat: { fresh?: boolean; allow?: string[] } = {}): Promise<Core> {
+async function open(chat: ChatOptions = {}): Promise<Core> {
   const core = await startCore({ root: dir, ports: testPorts(), chat })
   cleanups.push(() => core.stop())
   return core
@@ -645,4 +647,50 @@ test('an answer without the server token is refused', async () => {
   const core = await open()
   const raw = await fetch(`${core.url}/api/chat.answer`, { method: 'POST', body: JSON.stringify({ id: 'q1', decision: 'allow' }) })
   expect(raw.status).toBe(403)
+})
+
+/** A decided build rule under `how`, made through the command line of the running core. */
+async function decidedRule(id: string, title: string) {
+  for (const args of [
+    ['add', id, '--title', title, '--why', 'A reason.', '--parent', 'how', '--who', 'me'],
+    ['kill', id, '--form', 'revisit'],
+    ['status', id, 'decided'],
+    ['accept', id, '--actor', 'you'],
+  ]) {
+    const result = await werk(dir, args)
+    expect(`${args.join(' ')} => ${result.code}`).toEndWith('=> 0')
+  }
+}
+
+test('the chat agent starts with the instructions after its system prompt, the titles of decided how cards and the subagent', async () => {
+  play([init('s1'), result()])
+  const core = await open()
+  await decidedRule('rule-b', 'Rule b is decided')
+  await werk(dir, ['add', 'rule-d', '--title', 'Rule d is open', '--why', 'A reason.', '--parent', 'how'])
+  await send(core, 'hello', { card: 'what' })
+  await until(() => launches().length === 1, 'the launch')
+
+  const args = launches()[0]?.args as string[]
+  const text = args[args.indexOf('--append-system-prompt') + 1] as string
+  expect(text.startsWith('# werk: working with the decision map')).toBe(true)
+  expect(text).not.toMatch(/prototype|werk plan/i)
+  expect(text.indexOf('# werk: working')).toBeLessThan(text.indexOf('- #rule-b — Rule b is decided'))
+  expect(text).not.toContain('#rule-d')
+  expect(JSON.parse(args[args.indexOf('--agents') + 1] as string)).toHaveProperty('test-scope')
+})
+
+test('the agent is started with the launcher first on its search list, and werk there runs the server checkout', async () => {
+  const started: StartOptions[] = []
+  const harness = createClaudeCodeHarness()
+  const core = await open({
+    harness: { ...harness, start: (options, runner) => (started.push(options), harness.start(options, runner)) },
+  })
+  play([init('s1'), result()])
+  await send(core, 'hello')
+  await until(() => started.length === 1, 'the start')
+  const folder = (started[0]?.env?.PATH ?? '').split(':')[0] as string
+  expect(folder).toBe(join(mapPaths(dir).folder, 'launcher'))
+  const launcher = Bun.spawnSync([join(folder, 'werk'), 'help'], { cwd: dir })
+  expect(launcher.stdout.toString()).toContain('werk verbs')
+  expect(readFileSync(join(folder, 'werk'), 'utf8')).toContain(join(import.meta.dir, 'cli.ts'))
 })
