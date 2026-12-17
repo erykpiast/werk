@@ -13,6 +13,7 @@ export {
   FREE_PASS_CAP,
   type Grade,
   type GradeLine,
+  type HeldLine,
   MAKERS,
   type Maker,
   RETRY_CAP,

@@ -173,3 +173,26 @@ test('a pass end may name the grade lines that failed it, as text ids', () => {
   const bad = foldBoard([...building, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'red', class: 'judge', lines: [1] })])
   expect(bad.setAside.length).toBe(1)
 })
+
+test('the held-out result of a pass is kept for each step, and a later pass replaces only the steps it names', () => {
+  const held = (step: string, result: 'green' | 'red' | 'left' | 'not-run', note = '') => ({
+    step,
+    text: `Given ${step}\nThen it works`,
+    result,
+    note,
+  })
+  const first = ev('board:held-out', { id: 'w/01', pass: 1, lines: [held('s1', 'red', 'saw x'), held('s2', 'green')] })
+  const s = foldBoard([...building, first, ev('board:held-out', { id: 'w/01', pass: 2, lines: [held('s1', 'left', 'red twice')] })])
+  expect(s.setAside).toEqual([])
+  expect(s.tickets.get('w/01')?.held).toEqual([held('s1', 'left', 'red twice'), held('s2', 'green')])
+
+  const bad = foldBoard([
+    ...building,
+    ev('board:held-out', { id: 'w/01', pass: 0, lines: [] }),
+    ev('board:held-out', { id: 'w/01', pass: 1, lines: [held('s1', 'odd' as never)] }),
+    ev('board:held-out', { id: 'w/01', pass: 1, lines: 'none' }),
+    ev('board:held-out', { id: 'w/02', pass: 1, lines: [] }),
+  ])
+  expect(bad.setAside.length).toBe(4)
+  expect(bad.tickets.get('w/01')?.held).toBeUndefined()
+})

@@ -41,6 +41,14 @@ export interface GradeLine {
   passed: boolean
 }
 
+/** One held-out step of a ticket and how it ended in the latest pass that ran it (#val-heldout-own). `left` means the step left the gate. */
+export interface HeldLine {
+  step: string
+  text: string
+  result: 'green' | 'red' | 'left' | 'not-run'
+  note: string
+}
+
 /** A grade of one pass: a line for each item that the grader judged, and the items it left out (#build-judge-reask). */
 export interface Grade {
   pass: number
@@ -74,6 +82,8 @@ export interface Ticket {
   session?: Session
   /** The latest grade of the ticket. A later build starts from it (#build-findings-ledger). */
   lastGrade?: Grade
+  /** The held-out steps of the ticket, each as its latest pass left it. */
+  held?: HeldLine[]
 }
 
 /** One run of the merge loop over a subtree (#build-run-digest). */

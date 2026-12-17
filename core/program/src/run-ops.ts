@@ -40,6 +40,7 @@ const RECORDABLE = new Set([
   'board:build-started',
   'board:pass-ended',
   'board:graded',
+  'board:held-out',
   'board:session-started',
   'board:session-ended',
   'board:moved',
@@ -72,7 +73,15 @@ function digestOf(state: BoardState, run: Run): string {
   const tickets = state.order
     .map((id) => state.tickets.get(id) as Ticket)
     .filter(inSubtree(run.subtree))
-    .map((t) => ({ id: t.id, title: t.title, column: t.column, reason: t.reason, passes: t.passes, cost: t.cost }))
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      column: t.column,
+      reason: t.reason,
+      passes: t.passes,
+      cost: t.cost,
+      ...(t.held ? { held: t.held } : {}),
+    }))
   return buildDigest({ run: run.id, subtree: run.subtree, tickets })
 }
 

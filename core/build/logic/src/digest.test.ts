@@ -39,3 +39,15 @@ test('a section with nothing to say is left out, and a section that another feat
   registry.register({ name: 'empty', title: 'Empty', rank: 50, lines: () => [] })
   expect(buildDigest(input, registry)).toBe('# Run w.r1 over w\n\n## Early\n- first\n\n## Late\n- last\n')
 })
+
+test('the digest lists the held-out steps that are not green before the merged tickets, and a green step is no line', () => {
+  const held = [
+    { step: 's1', text: 'Given a\nThen b', result: 'left' as const, note: 'red on two passes in a row' },
+    { step: 's2', text: 'Given c\nThen d', result: 'green' as const, note: '' },
+  ]
+  const text = buildDigest({ ...input, tickets: [{ ...(input.tickets[0] as DigestInput['tickets'][number]), held }] })
+  expect(text).toContain(
+    '## Held-out steps that are not green\n- w/01 s1 left the gate: Given a Then b (red on two passes in a row)\n\n## Merged tickets',
+  )
+  expect(text).not.toContain('s2')
+})

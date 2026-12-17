@@ -11,6 +11,8 @@ import type { WorkerContext } from './context.ts'
 import './grade-step.ts'
 import './review-step.ts'
 import './visual-step.ts'
+import './held-step.ts'
+import { startAuthor } from './held-author.ts'
 import { passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
 import { overseerFor } from './overseer.ts'
@@ -44,6 +46,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
   // The tree has its own range of ports, and the builder has a map of its own for scratch runs of werk. Both go when the build ends.
   let held: HeldRange | undefined
   let scratch: Scratch | undefined
+  // The step author starts with the builder and writes the ticket's held-out steps while the builder builds (#val-heldout-steps).
+  const authorStop = new AbortController()
+  let steps: ReturnType<typeof startAuthor> | undefined
   const started = Date.now()
 
   const abort = new AbortController()
@@ -53,6 +58,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     abort.abort()
   }
   if (ctx.signal.aborted) onStop()
+  abort.signal.addEventListener('abort', () => authorStop.abort(), { once: true })
   ctx.signal.addEventListener('abort', onStop, { once: true })
   // The loop reads the board about once a second, and an archive of its ticket ends the build (#build-archive-ends).
   const watcher = setInterval(() => {
@@ -111,6 +117,19 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
       const reviews = { done: 0, advice: '' }
       await client.record({ type: 'board:build-started', id, branch })
       await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
+      steps = startAuthor({
+        client,
+        harness: ctx.harness,
+        runner: ctx.runner,
+        root: ctx.root,
+        word,
+        ticket: id,
+        brief,
+        buildStep,
+        range: ports,
+        logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${ctx.run}.${word}.b${build}`),
+        signal: authorStop.signal,
+      })
 
       for (let pass = 1; ; pass++) {
         const now = await client.ticket(id)
@@ -221,6 +240,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             ledger,
             reviews,
             shots,
+            held: { root: ctx.root, word, steps: () => steps ?? Promise.resolve([]) },
           })
           if (ended) break
           red = outcome.red && { ...outcome.red, gate: outcome.red.name }
@@ -265,6 +285,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     }
   } finally {
     clearInterval(watcher)
+    // An author that is still writing is stopped with the build.
+    authorStop.abort()
+    await steps
     ctx.signal.removeEventListener('abort', onStop)
     removeWorktree(ctx.repo, worktree)
     rmSync(shotsRoot, { recursive: true, force: true })
