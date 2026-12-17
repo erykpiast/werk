@@ -48,7 +48,7 @@ test('a feature that imports an adapter fails with both packages and the rule', 
   const [v, ...rest] = checkBoundaries([port, adapter, feature])
   expect(rest).toEqual([])
   expect(formatViolation(v as never)).toBe(
-    '@w/map -> @w/store-file: Features import ports and the public interfaces of other features, never adapters (core/map/logic/src/index.ts)',
+    '@w/map -> @w/store-file: features never import adapters (core/map/logic/src/index.ts)',
   )
 })
 
@@ -87,7 +87,7 @@ test('a package that depends on an experimental package fails, by its declaratio
   const user = pkg('@w/user', 'core/user', "import '@w/exp'", { declared: ['@w/exp'] })
   const result = checkBoundaries([exp, user])
   expect(result.map((v) => v.file).sort()).toEqual(['core/user/package.json', 'core/user/src/index.ts'])
-  expect(result.every((v) => v.rule === 'No package depends on a package marked experimental')).toBe(true)
+  expect(result.every((v) => v.rule === 'no package depends on an experimental package')).toBe(true)
 })
 
 test('a dependency that the package does not declare fails', () => {

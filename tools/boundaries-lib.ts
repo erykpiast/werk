@@ -148,7 +148,7 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
     const layer = layerOf(pkg.dir)
     for (const dep of pkg.declared) {
       if (dep !== pkg.name && byName.get(dep)?.experimental) {
-        add(pkg.name, dep, 'No package depends on a package marked experimental', `${pkg.dir}/package.json`)
+        add(pkg.name, dep, 'no package depends on an experimental package', `${pkg.dir}/package.json`)
       }
     }
     for (const file of pkg.files) {
@@ -163,7 +163,7 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
         }
         if (isRuntimeModule(specifier)) {
           if (isIoFree(pkg.dir) && specifier !== 'bun:test')
-            add(pkg.name, specifier, 'The core uses no filesystem, process, network or runtime interface', file.path)
+            add(pkg.name, specifier, 'the core does no I/O', file.path)
           continue
         }
         const name = packageOf(specifier)
@@ -171,14 +171,14 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
         if (!pkg.declared.includes(name)) add(pkg.name, name, 'A package imports only a package that it declares', file.path)
         const target = byName.get(name)
         if (!target) continue
-        if (target.experimental) add(pkg.name, name, 'No package depends on a package marked experimental', file.path)
+        if (target.experimental) add(pkg.name, name, 'no package depends on an experimental package', file.path)
         const targetLayer = layerOf(target.dir)
         // A test file is the start-up code of its own test, so it may build the unit under test with an adapter.
         const mayUseAdapters = layer === 'startup' || layer === 'testing' || testFile
         if (targetLayer === 'adapter' && !mayUseAdapters) {
           const rule =
             layer === 'feature'
-              ? 'Features import ports and the public interfaces of other features, never adapters'
+              ? 'features never import adapters'
               : 'Only the start-up code imports adapters'
           add(pkg.name, name, rule, file.path)
         } else if (layer === 'adapter' && (targetLayer === 'feature' || targetLayer === 'startup') && !testFile) {
@@ -190,7 +190,7 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
       if (isIoFree(pkg.dir)) {
         const code = codeOnly(file.text)
         for (const [pattern, label] of GLOBALS) {
-          if (pattern.test(code)) add(pkg.name, label, 'The core uses no filesystem, process, network or runtime interface', file.path)
+          if (pattern.test(code)) add(pkg.name, label, 'the core does no I/O', file.path)
         }
       }
     }

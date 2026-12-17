@@ -44,7 +44,7 @@ test('a feature that imports an adapter fails the check with a line that names b
   })
   const result = await run(dir)
   expect(result.code).toBe(1)
-  expect(result.out).toContain('@w/map -> @w/file: Features import ports and the public interfaces of other features, never adapters')
+  expect(result.out).toContain('@w/map -> @w/file: features never import adapters')
   expect(result.err).toContain('boundaries failed: 1 violation')
 })
 
@@ -62,7 +62,7 @@ test('a package that depends on an experimental package fails the check', async 
     }),
   )
   expect(result.code).toBe(1)
-  expect(result.out).toContain('@w/user -> @w/exp: No package depends on a package marked experimental')
+  expect(result.out).toContain('@w/user -> @w/exp: no package depends on an experimental package')
 })
 
 test('a clean workspace passes, and a missing workspace folder is skipped', async () => {
