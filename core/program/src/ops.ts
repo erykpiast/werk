@@ -2,6 +2,7 @@ import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConv
 import type { Actor } from '@werk/identity-port'
 import {
   headerIndex,
+  firstTopCard,
   inboxNotes,
   deriveMarks,
   isHeld,
@@ -29,7 +30,10 @@ import {
   planRetitle,
   planStatus,
   planUnlink,
+  proofOf,
   Refusal,
+  searchCards,
+  termProblem,
   waitsOn,
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
@@ -67,9 +71,11 @@ export const handlers: Handlers = {
   },
 
   async 'map.show'(ctx, request) {
-    if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('map.show needs the id of a card', 'bad-request')
+    if (request?.id !== undefined && (typeof request.id !== 'string' || request.id === ''))
+      throw new OperationError('map.show needs the id of a card', 'bad-request')
     const state = await ctx.readMap()
-    const id = normalizeId(request.id)
+    const id = request?.id === undefined ? firstTopCard(state)?.id : normalizeId(request.id)
+    if (id === undefined) throw new OperationError('the map holds no card', 'not-found')
     const out = state.removals.find((removal) => removal.nodes.includes(id))
     if (out) {
       const via = out.id === id ? '' : ` with #${out.id}`
@@ -78,7 +84,30 @@ export const handlers: Handlers = {
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
-    return { card, links, warnings: state.setAside, waitsOn: waitsOn(state, id, deriveMarks(state)), marks: marksOf(state, id) }
+    return {
+      card,
+      links,
+      warnings: state.setAside,
+      waitsOn: waitsOn(state, id, deriveMarks(state)),
+      marks: marksOf(state, id),
+      proof: proofOf(state, id),
+    }
+  },
+
+  async 'map.search'(ctx, request) {
+    const terms = request?.terms ?? []
+    for (const term of terms) {
+      const problem = typeof term === 'string' ? termProblem(term) : 'a term is text'
+      if (problem) throw new OperationError(problem, 'bad-request')
+    }
+    const statuses = request?.statuses ?? []
+    for (const status of statuses)
+      if (!['open', 'proto', 'decided'].includes(status))
+        throw new OperationError(`${JSON.stringify(status)} is not a status: open, proto or decided`, 'bad-request')
+    const state = await ctx.readMap()
+    const under = request?.under === undefined ? undefined : normalizeId(request.under)
+    if (under !== undefined && !state.cards.has(under)) throw new OperationError(`no card #${under} in the map`, 'not-found')
+    return { matches: searchCards(state, { terms, statuses, under }), warnings: state.setAside }
   },
 
   'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
