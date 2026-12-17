@@ -71,6 +71,10 @@
         "@werk/fake-agent": "workspace:*",
       },
     },
+    "core/tickets/logic": {
+      "name": "@werk/tickets",
+      "version": "0.0.1",
+    },
     "core/wire": {
       "name": "@werk/wire",
       "version": "0.0.1",
@@ -202,6 +206,8 @@
     "@werk/store-port": ["@werk/store-port@workspace:ports/store"],
 
     "@werk/test-env": ["@werk/test-env@workspace:testing/env"],
+
+    "@werk/tickets": ["@werk/tickets@workspace:core/tickets/logic"],
 
     "@werk/wire": ["@werk/wire@workspace:core/wire"],
 
