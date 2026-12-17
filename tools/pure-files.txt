@@ -27,3 +27,6 @@ tools/hook-lib.ts
 core/board/logic/src/fold.ts
 core/board/logic/src/moves.ts
 core/board/logic/src/resolve.ts
+core/chat/logic/src/lines.ts
+core/chat/logic/src/name.ts
+core/chat/logic/src/reduce.ts

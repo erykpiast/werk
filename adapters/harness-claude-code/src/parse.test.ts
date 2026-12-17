@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { answerLine, claudeArgs, parseLine, splitLines, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, newParseContext, parseLine, splitLines, userMessageLine } from './parse.ts'
 
 test('complete lines come out and the unfinished tail waits for the next chunk', () => {
   expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })
@@ -82,4 +82,42 @@ test('the arguments name the streaming formats, and add tools and resume only wh
   expect(base).not.toContain('--allowedTools')
   const full = claudeArgs({ allowedTools: ['Bash', 'Read'], resume: 's1' })
   expect(full.slice(-4)).toEqual(['--allowedTools', 'Bash,Read', '--resume', 's1'])
+})
+
+test('a streamed block gives its start and its text pieces under the id its finished block gets', () => {
+  const ctx = newParseContext()
+  const stream = (event: unknown) => parseLine(JSON.stringify({ type: 'stream_event', event }), ctx)
+  expect(stream({ type: 'message_start', message: { id: 'm1' } })).toEqual([])
+  expect(stream({ type: 'content_block_start', index: 0, content_block: { type: 'thinking' } })).toEqual([
+    { type: 'block_start', id: 'm1:0', block: 'thinking' },
+  ])
+  expect(stream({ type: 'content_block_start', index: 1, content_block: { type: 'text' } })).toEqual([
+    { type: 'block_start', id: 'm1:1', block: 'text' },
+  ])
+  expect(stream({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'hel' } })).toEqual([
+    { type: 'delta', id: 'm1:1', text: 'hel' },
+  ])
+  expect(stream({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{' } })).toEqual([])
+  expect(stream({ type: 'message_delta', usage: { output_tokens: 12 } })).toEqual([{ type: 'usage', outputTokens: 12 }])
+  expect(stream({ type: 'message_delta' })).toEqual([])
+  expect(stream({ type: 'content_block_start', index: 2, content_block: { type: 'image' } })).toEqual([])
+  expect(stream({ type: 'message_stop' })).toEqual([])
+  const finished = (content: unknown) => parseLine(JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [content] } }), ctx)
+  expect(finished({ type: 'thinking', thinking: 'hm' })).toEqual([])
+  expect(finished({ type: 'text', text: 'hello' })).toEqual([{ type: 'text', text: 'hello', id: 'm1:1' }])
+})
+
+test('a result carries the duration of the turn', () => {
+  expect(parseLine(JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 0.5, duration_ms: 1200 }))).toEqual([
+    { type: 'end', ok: true, costUsd: 0.5, durationMs: 1200 },
+  ])
+  expect(parseLine(JSON.stringify({ type: 'result', subtype: 'error_x', is_error: true, duration_ms: 5, result: 'bad' }))).toEqual([
+    { type: 'end', ok: false, costUsd: null, durationMs: 5, error: 'bad' },
+  ])
+})
+
+test('the arguments turn on partial messages and the permission mode when asked', () => {
+  const args = claudeArgs({ partialMessages: true, permissionMode: 'auto' })
+  expect(args).toContain('--include-partial-messages')
+  expect(args.join(' ')).toContain('--permission-mode auto')
 })

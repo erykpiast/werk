@@ -8,6 +8,8 @@ export interface MapPaths {
   log: string
   pipelineLog: string
   board: string
+  /** The folder of the chat logs and stored sessions. The map's ignore file keeps it out of version control. */
+  chat: string
   ignore: string
   lock: string
 }
@@ -19,6 +21,7 @@ export function mapPaths(root: string): MapPaths {
     log: join(folder, LOG_FILE),
     pipelineLog: join(folder, PIPELINE_LOG_FILE),
     board: join(folder, BOARD_LOG_FILE),
+    chat: join(folder, 'chat'),
     ignore: join(folder, IGNORE_FILE),
     lock: join(folder, 'core.json'),
   }

@@ -1,4 +1,5 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
+import type { ChatLine } from '@werk/chat'
 import type { Card } from '@werk/map'
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
@@ -13,6 +14,10 @@ export interface Operations {
   'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
+  /** Sends the person's message, with the card they have open, to the agent of a conversation. It returns once the agent has it. */
+  'chat.send': { request: { message: string; card?: string; conversation?: string }; response: { conversation: string } }
+  /** The messages of a conversation, in order, so a page can draw the thread. */
+  'chat.read': { request: { conversation?: string }; response: { conversation: string; messages: ChatLine[] } }
 }
 
 export type OperationName = keyof Operations
@@ -23,7 +28,7 @@ export type Response<K extends OperationName> = Operations[K]['response']
 export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; code: string }
 
 /** The operations that only read. Every other operation changes state or starts an agent, so it needs the server's token. */
-export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show', 'board.list', 'board.target']
+export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show', 'board.list', 'board.target', 'chat.read']
 
 /** The request header that carries the server's token, and the name of the meta tag that the served page holds it in. */
 export const TOKEN_HEADER = 'x-werk-token'

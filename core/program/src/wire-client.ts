@@ -1,3 +1,4 @@
+import type { ChatUpdate } from '@werk/chat'
 import {
   type Envelope,
   EVENTS_PATH,
@@ -53,8 +54,11 @@ export interface StreamedEvent {
   event: unknown
 }
 
-/** The event stream of the core, from a position. The stream ends when the connection closes or the signal aborts. */
-export async function* streamEvents(baseUrl: string, from = 0, signal?: AbortSignal): AsyncGenerator<StreamedEvent> {
+/** One item of the event stream: a log event with its position, or a live update of the chat. */
+export type StreamItem = ({ kind: 'log' } & StreamedEvent) | { kind: 'chat'; update: ChatUpdate }
+
+/** The whole event stream of the core, from a position. The stream ends when the connection closes or the signal aborts. */
+export async function* streamItems(baseUrl: string, from = 0, signal?: AbortSignal): AsyncGenerator<StreamItem> {
   const response = await fetch(`${baseUrl}${EVENTS_PATH}?from=${from}`, { signal, headers: { accept: 'text/event-stream' } })
   if (!response.ok || !response.body) throw new WireError(`the event stream answered ${response.status}`, 'stream')
   const decoder = new TextDecoder()
@@ -62,6 +66,14 @@ export async function* streamEvents(baseUrl: string, from = 0, signal?: AbortSig
   for await (const bytes of response.body) {
     const parsed = parseFrames(pending, decoder.decode(bytes, { stream: true }))
     pending = parsed.rest
-    for (const frame of parsed.frames) yield { position: frame.id, event: JSON.parse(frame.data) }
+    for (const frame of parsed.frames) {
+      if (frame.id !== null) yield { kind: 'log', position: frame.id, event: JSON.parse(frame.data) }
+      else if (frame.event === 'chat') yield { kind: 'chat', update: JSON.parse(frame.data) as ChatUpdate }
+    }
   }
+}
+
+/** The log events of the core's stream, from a position. */
+export async function* streamEvents(baseUrl: string, from = 0, signal?: AbortSignal): AsyncGenerator<StreamedEvent> {
+  for await (const item of streamItems(baseUrl, from, signal)) if (item.kind === 'log') yield { position: item.position, event: item.event }
 }
