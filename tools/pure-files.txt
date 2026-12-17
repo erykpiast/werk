@@ -142,3 +142,4 @@ core/build/logic/src/decisions.ts
 core/build/logic/src/decision-card.ts
 core/build/logic/src/run-review.ts
 core/tickets/logic/src/watch.ts
+headless/src/board.ts

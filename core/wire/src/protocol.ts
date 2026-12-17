@@ -84,6 +84,24 @@ export interface WriteResult {
   lines: string[]
 }
 
+/** One card made from a decision that a build of a ticket recorded, and where it stands in the map (#ui-board-drawer). `recorded` means the run has not ended, so no card exists yet. */
+export interface TicketDecision {
+  id: string
+  rule: string
+  state: 'recorded' | 'proposal' | 'accepted' | 'gone'
+}
+
+/** What the drawer of a ticket shows beyond the board: the brief read from the ticket file, the tail of the live session log, and the cards its builds made or followed. */
+export interface TicketDetail {
+  id: string
+  /** The ticket file's brief, or null when the subtree's ticket folder holds no file for it. */
+  brief: { whatToBuild: string; criteria: string[]; cites: string[]; touches: string[]; checks: string[] } | null
+  /** The last lines of the open session's log, oldest first. Empty unless a session of the ticket is open. */
+  log: string[]
+  /** The decisions its builds recorded, and the cards that a record of no new decision named. A ticket no build started has no section. */
+  decisions: { started: boolean; cards: TicketDecision[]; followed: string[] }
+}
+
 /** A link of a card as `show` prints it. A held link has a ghost at one end. */
 export interface ShownLink extends Link {
   held: boolean
@@ -164,6 +182,12 @@ export interface Operations {
     request: { subtree: string; ticket?: string; actor: string }
     response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
   }
+  /** The person's reorder of a ready ticket: it goes before another ready ticket, or to the end of the order. The actor `you` names the person. */
+  'board.reorder': { request: { id: string; before?: string; actor: string }; response: { ticket: Ticket } }
+  /** The person's trigger of a ready ticket inside an active run: the ticket moves to building and the run's loop starts it through its queue. Outside a run it is refused. */
+  'board.trigger': { request: { id: string; actor: string }; response: { ticket: Ticket } }
+  /** The drawer of one ticket: its brief, its live log and its decisions. */
+  'board.ticket': { request: { id: string }; response: TicketDetail }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
   /** The pipeline log folded: each step with its start, end and measures, the stamps, and the lines set aside. */
@@ -310,6 +334,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.stale',
   'map.inbox',
   'board.list',
+  'board.ticket',
   'board.target',
   'run.brief',
   'run.review-accepted',

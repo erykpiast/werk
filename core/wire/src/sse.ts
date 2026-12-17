@@ -16,6 +16,11 @@ export function encodePipelineFrame(): string {
   return 'event: pipeline\ndata: {}\n\n'
 }
 
+/** The bare signal that the board log grew. It carries no event: a board view reads the board again. */
+export function encodeBoardFrame(): string {
+  return 'event: board\ndata: {}\n\n'
+}
+
 /** The bare signal that the map's log grew. It carries no event: a page reads the open card again. */
 export function encodeChangeFrame(): string {
   return 'event: change\ndata: {}\n\n'

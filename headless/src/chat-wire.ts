@@ -18,7 +18,7 @@ export const pageToken = (): string => document.querySelector<HTMLMetaElement>(`
 /** A call that the server did not take. Its message is the reason that the page shows. */
 export class ChatCallError extends Error {}
 
-async function call<R>(name: string, body: unknown): Promise<R> {
+export async function call<R>(name: string, body: unknown): Promise<R> {
   let response: Response
   try {
     response = await fetch(operationPath(name), {
