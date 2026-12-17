@@ -2,9 +2,9 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { authorSteps, BINDER_MS_PER_STEP, binderTimeoutMs, dropSetup, ensureDependencies, runHeldout, stepsFile } from './heldout.ts'
+import { authorSteps, BINDER_MS_PER_STEP, binderTimeoutMs, dropSetup, runHeldout, stepsFile } from './heldout.ts'
 import type { Step } from './heldout.ts'
-import { stepPrint } from './heldout-text.ts'
+import { keptDir, stepPrint } from './heldout-text.ts'
 import { fakeClaude, git, makeRepo } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 import type { ParsedTicket } from './ticket.ts'
@@ -28,7 +28,19 @@ beforeEach(() => {
   sessionDir = mkdtempSync(join(tmpdir(), 'werk-heldout-sessions-'))
 })
 
-const TICKET: ParsedTicket = { file: '01.md', num: 1, title: 'List', cites: ['kid'], blockedBy: [], stories: [1], touches: ['list'], whatToBuild: 'List, end to end.', acceptance: ['It works'], checks: [], namesFiles: false }
+const TICKET: ParsedTicket = {
+  file: '01.md',
+  num: 1,
+  title: 'List',
+  cites: ['kid'],
+  blockedBy: [],
+  stories: [1],
+  touches: ['list'],
+  whatToBuild: 'List, end to end.',
+  acceptance: ['It works'],
+  checks: [],
+  namesFiles: false,
+}
 const LIMITS = { timeoutMs: 20_000, silenceMs: 5000 }
 const STEPS: Step[] = [
   { id: '01.1', ticket: 'r1/01', text: 'Scenario: one\nGiven a\nWhen b\nThen c' },
@@ -44,7 +56,13 @@ describe('the step author (#lp-heldout-author)', () => {
   test('an answer with no scenario writes no file and reports an error', async () => {
     const repo = makeRepo()
     const fake = use([{ match: 'You are the step author', result: 'I would test that the list works.' }])
-    const out = await authorSteps(repo, { ...LIMITS, run: 'r1', ticketId: 'r1/01', sessionDir, brief: { ticket: TICKET, stories: [], cards: [] } })
+    const out = await authorSteps(repo, {
+      ...LIMITS,
+      run: 'r1',
+      ticketId: 'r1/01',
+      sessionDir,
+      brief: { ticket: TICKET, stories: [], cards: [] },
+    })
     expect(out).toEqual({ count: 0, error: 'the step author wrote no Given/When/Then scenario', costUsd: 0.01 })
     expect(existsSync(stepsFile(repo, 'r1', 'r1/01'))).toBe(false)
     expect(fake.calls()).toHaveLength(1)
@@ -78,16 +96,45 @@ describe('the binder (#lp-heldout-binder)', () => {
 
   test('test output under the test directory with a name git quotes is not a change to the product', async () => {
     const repo = runRepo()
-    use([{ match: 'You are the binder', files: { '.werk-heldout/test-results/69-72 a person ✓/trace.zip': 'zip\n' }, result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]' }])
+    use([
+      {
+        match: 'You are the binder',
+        files: { '.werk-heldout/test-results/69-72 a person ✓/trace.zip': 'zip\n' },
+        result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]',
+      },
+    ])
     const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-01' })
     expect(out.verdicts.map((v) => v.result)).toEqual(['pass', 'pass'])
   })
 
+  test('the report file wins over a last reply that a later turn turned into prose (#val-heldout-binder-report-file)', async () => {
+    const repo = runRepo()
+    const report = '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "fail", "detail": "no list"}]'
+    use([
+      {
+        match: 'You are the binder',
+        files: { '.werk-heldout/verdicts.json': report },
+        result: 'Same typecheck error again. My earlier report is unchanged.',
+      },
+    ])
+    const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-01' })
+    expect(out.verdicts.map((v) => v.result)).toEqual(['pass', 'fail'])
+    expect(existsSync(join(keptDir(repo, 'r1'), 'verdicts.json'))).toBe(false)
+  })
+
   test('a binder that changes a product file voids its whole report', async () => {
     const repo = runRepo()
-    use([{ match: 'You are the binder', files: { 'app.txt': 'fitted\n' }, result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]' }])
+    use([
+      {
+        match: 'You are the binder',
+        files: { 'app.txt': 'fitted\n' },
+        result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]',
+      },
+    ])
     const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-01' })
-    expect(out.verdicts.every((v) => v.result === 'binder-error' && v.detail === 'the binder changed files outside .werk-heldout/: app.txt')).toBe(true)
+    expect(
+      out.verdicts.every((v) => v.result === 'binder-error' && v.detail === 'the binder changed files outside .werk-heldout/: app.txt'),
+    ).toBe(true)
   })
 
   test('a binder that wrote no test leaves no copy', async () => {
@@ -126,7 +173,13 @@ describe('the binder (#lp-heldout-binder)', () => {
     // The map's own repository has no main line: a bind there would be a binder error.
     git(map, 'branch', '-m', 'main', 'trunk')
     const target = runRepo()
-    use([{ match: 'You are the binder', files: { '.werk-heldout/t.test.ts': 'test\n' }, result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]' }])
+    use([
+      {
+        match: 'You are the binder',
+        files: { '.werk-heldout/t.test.ts': 'test\n' },
+        result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]',
+      },
+    ])
     const out = await runHeldout(map, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-01', repo: target })
     expect(out.verdicts.map((v) => v.result)).toEqual(['pass', 'pass'])
     expect(out.bound).toBe(join(map, '.werk', 'heldout', 'r1', 'bound', 'after-01'))
@@ -147,7 +200,10 @@ describe('the binder (#lp-heldout-binder)', () => {
 
     const second = use([rule({ '01.2': 'sh .werk-heldout/two.sh' }, { '.werk-heldout/two.sh': 'echo two broke; exit 1\n' })])
     const b = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-02' })
-    expect(b.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'pass'], ['01.2', 'pass']])
+    expect(b.verdicts.map((v) => [v.id, v.result])).toEqual([
+      ['01.1', 'pass'],
+      ['01.2', 'pass'],
+    ])
     expect(second.calls()).toHaveLength(1)
     expect(second.calls()[0].prompt).not.toContain('### 01.1')
 
@@ -162,7 +218,17 @@ describe('the binder (#lp-heldout-binder)', () => {
   describe('a kept test that goes red is bound once more before the step counts red (#val-heldout-rebind-red)', () => {
     /** Step 01.1 bound once, its kept test now red; `rebind` answers the second binding. */
     async function redKept(repo: string, rebind: FakeRule) {
-      use([{ match: 'You are the binder', files: { '.werk-heldout/one.sh': 'exit 0\n', '.werk-heldout/lib.sh': ': helper\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/one.sh' }) }, result: '[{"id": "01.1", "result": "pass", "detail": "ok"}]' }])
+      use([
+        {
+          match: 'You are the binder',
+          files: {
+            '.werk-heldout/one.sh': 'exit 0\n',
+            '.werk-heldout/lib.sh': ': helper\n',
+            '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/one.sh' }),
+          },
+          result: '[{"id": "01.1", "result": "pass", "detail": "ok"}]',
+        },
+      ])
       await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-01' })
       writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'one.sh'), 'echo old address gone; exit 1\n')
       return use([rebind])
@@ -188,7 +254,15 @@ describe('the binder (#lp-heldout-binder)', () => {
     test('a new test that fails too makes the step red, with the output of both tests, and the kept store keeps the old test', async () => {
       const repo = runRepo()
       // The failed new test is written over the old test's path: the kept store must not take it.
-      await redKept(repo, { match: 'You are the binder', files: { '.werk-heldout/one.sh': 'exit 3\n', '.werk-heldout/two.sh': 'exit 4\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) }, result: '[{"id": "01.1", "result": "fail", "detail": "the list is empty"}]' })
+      await redKept(repo, {
+        match: 'You are the binder',
+        files: {
+          '.werk-heldout/one.sh': 'exit 3\n',
+          '.werk-heldout/two.sh': 'exit 4\n',
+          '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }),
+        },
+        result: '[{"id": "01.1", "result": "fail", "detail": "the list is empty"}]',
+      })
       const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
       expect(out.verdicts[0].result).toBe('fail')
       expect(out.verdicts[0].detail).toContain('old address gone')
@@ -214,7 +288,16 @@ describe('the binder (#lp-heldout-binder)', () => {
       expect(probe.calls()).toHaveLength(0)
       expect(existsSync(join(repo, '.werk', 'heldout', 'r1', 'rebound.json'))).toBe(false)
       // The rebind of the build is still there.
-      const fake = use([{ match: 'You are the binder', files: { '.werk-heldout/two.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) }, result: '[{"id": "01.1", "result": "pass", "detail": "new"}]' }])
+      const fake = use([
+        {
+          match: 'You are the binder',
+          files: {
+            '.werk-heldout/two.sh': 'exit 0\n',
+            '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }),
+          },
+          result: '[{"id": "01.1", "result": "pass", "detail": "new"}]',
+        },
+      ])
       const built = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
       expect(built.verdicts).toMatchObject([{ id: '01.1', result: 'pass' }])
       expect(fake.calls()).toHaveLength(1)
@@ -222,7 +305,10 @@ describe('the binder (#lp-heldout-binder)', () => {
 
     test('a step is bound again at most once per run: its next red stays red with no binder', async () => {
       const repo = runRepo()
-      await redKept(repo, { match: 'You are the binder', result: '[{"id": "01.1", "result": "binder-error", "detail": "could not start"}]' })
+      await redKept(repo, {
+        match: 'You are the binder',
+        result: '[{"id": "01.1", "result": "binder-error", "detail": "could not start"}]',
+      })
       const second = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-02' })
       // A second binding that could not run leaves the step not run, and keeps the old test.
       expect(second.verdicts).toMatchObject([{ id: '01.1', result: 'binder-error' }])
@@ -240,12 +326,24 @@ describe('the binder (#lp-heldout-binder)', () => {
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'setup.sh'), 'echo built >> "$WERK_BASE/log"; echo one > "$WERK_BASE/card"\n')
     // Each test edits its copy of the base. The second still sees one card, not the first's edit.
-    writeFileSync(join(kept, 'a.sh'), 'd=$(mktemp -d); cp -R "$WERK_BASE/." "$d"; echo changed > "$d/card"; test "$(cat "$d/log" | wc -l)" -eq 1\n')
+    writeFileSync(
+      join(kept, 'a.sh'),
+      'd=$(mktemp -d); cp -R "$WERK_BASE/." "$d"; echo changed > "$d/card"; test "$(cat "$d/log" | wc -l)" -eq 1\n',
+    )
     writeFileSync(join(kept, 'b.sh'), 'd=$(mktemp -d); cp -R "$WERK_BASE/." "$d"; test "$(cat "$d/card")" = one\n')
-    writeFileSync(join(kept, 'kept.json'), JSON.stringify({ '01.1': { print: stepPrint(STEPS[0]), run: 'sh .werk-heldout/a.sh' }, '01.2': { print: stepPrint(STEPS[1]), run: 'sh .werk-heldout/b.sh' } }))
+    writeFileSync(
+      join(kept, 'kept.json'),
+      JSON.stringify({
+        '01.1': { print: stepPrint(STEPS[0]), run: 'sh .werk-heldout/a.sh' },
+        '01.2': { print: stepPrint(STEPS[1]), run: 'sh .werk-heldout/b.sh' },
+      }),
+    )
     const fake = use([{ match: 'You are the binder', result: '[]' }])
     const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-03' })
-    expect(out.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'pass'], ['01.2', 'pass']])
+    expect(out.verdicts.map((v) => [v.id, v.result])).toEqual([
+      ['01.1', 'pass'],
+      ['01.2', 'pass'],
+    ])
     expect(fake.calls()).toHaveLength(0)
   })
 
@@ -255,7 +353,10 @@ describe('the binder (#lp-heldout-binder)', () => {
       {
         match: 'You are the binder',
         // Two separate shell lines, as two tool calls: the second has no export from the first.
-        sh: ['echo one > "$WERK_BASE/card"', 'mkdir .werk-heldout && cp -R "$WERK_BASE/." .werk-heldout/copy && echo "$WERK_BASE" > .werk-heldout/base-path'],
+        sh: [
+          'echo one > "$WERK_BASE/card"',
+          'mkdir .werk-heldout && cp -R "$WERK_BASE/." .werk-heldout/copy && echo "$WERK_BASE" > .werk-heldout/base-path',
+        ],
         result: '[{"id": "01.1", "result": "pass"}]',
       },
     ])
@@ -294,16 +395,29 @@ describe('the binder (#lp-heldout-binder)', () => {
     writeFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', '01.1.sh'), 'sleep 1\ntest -f app.txt\n')
     use([bind('01.2', 'exit 0\n')])
     const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-02' })
-    expect(out.verdicts.map((v) => [v.id, v.result])).toEqual([['01.1', 'pass'], ['01.2', 'pass']])
+    expect(out.verdicts.map((v) => [v.id, v.result])).toEqual([
+      ['01.1', 'pass'],
+      ['01.2', 'pass'],
+    ])
   })
 
   test('a step whose text changed has its old bound test dropped and is bound again', async () => {
     const repo = runRepo()
-    const bind = (id: string) => ({ match: 'You are the binder', files: { '.werk-heldout/x.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ [id]: 'sh .werk-heldout/x.sh' }) }, result: JSON.stringify([{ id, result: 'pass', detail: 'ok' }]) })
+    const bind = (id: string) => ({
+      match: 'You are the binder',
+      files: { '.werk-heldout/x.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ [id]: 'sh .werk-heldout/x.sh' }) },
+      result: JSON.stringify([{ id, result: 'pass', detail: 'ok' }]),
+    })
     use([bind('01.1')])
     await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [STEPS[0]], sessionDir, label: 'after-01' })
     const fake = use([bind('01.1')])
-    await runHeldout(repo, { ...LIMITS, run: 'r1', steps: [{ ...STEPS[0], text: 'Scenario: reworded\nGiven a\nWhen b\nThen c' }], sessionDir, label: 'after-02' })
+    await runHeldout(repo, {
+      ...LIMITS,
+      run: 'r1',
+      steps: [{ ...STEPS[0], text: 'Scenario: reworded\nGiven a\nWhen b\nThen c' }],
+      sessionDir,
+      label: 'after-02',
+    })
     expect(fake.calls()).toHaveLength(1)
   })
 
@@ -340,20 +454,17 @@ describe('the target repository dependencies', () => {
   const PKG = JSON.stringify({ name: 'target', dependencies: { dep: 'file:./dep' } })
   const DEP = JSON.stringify({ name: 'dep', version: '1.0.0' })
 
-  test('a target with a lockfile and no node_modules gets its dependencies installed, once', async () => {
+  test('the worktree installs its own dependencies from the lockfile, and the checkout stays as it was', async () => {
     const repo = makeRepo({ 'package.json': PKG, 'dep/package.json': DEP })
     Bun.spawnSync(['bun', 'install'], { cwd: repo })
     rmSync(join(repo, 'node_modules'), { recursive: true, force: true })
-    expect(existsSync(join(repo, 'bun.lock'))).toBe(true)
-    const [a, b] = await Promise.all([ensureDependencies(repo), ensureDependencies(repo)])
-    expect([a, b]).toEqual([undefined, undefined])
-    expect(existsSync(join(repo, 'node_modules', 'dep'))).toBe(true)
-  })
-
-  test('a target that already has node_modules is left alone', async () => {
-    const repo = makeRepo({ 'package.json': JSON.stringify({ name: 'target', dependencies: { gone: 'file:./gone' } }) })
-    mkdirSync(join(repo, 'node_modules'))
-    expect(await ensureDependencies(repo)).toBeUndefined()
+    git(repo, 'add', 'bun.lock')
+    git(repo, 'commit', '-q', '-m', 'lock')
+    const fake = use([{ match: 'You are the binder', result: '[{"id": "01.1", "result": "pass"}, {"id": "01.2", "result": "pass"}]' }])
+    const out = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'after-01' })
+    expect(out.verdicts.map((v) => v.result)).toEqual(['pass', 'pass'])
+    expect(fake.calls()).toHaveLength(1)
+    expect(existsSync(join(repo, 'node_modules'))).toBe(false)
   })
 
   test('a failed install marks every step a binder error, never a pass', async () => {

@@ -41,6 +41,10 @@ export const KEPT_FILE = 'kept.json'
  *  step's test and exits 0 when the step passes. */
 export const COMMANDS_FILE = 'commands.json'
 
+/** The file the binder writes in `BOUND_DIR`: its report, one verdict per step. The run reads
+ *  it instead of the last reply, which a later turn replaces (#val-heldout-binder-report-file). */
+export const VERDICTS_FILE = 'verdicts.json'
+
 /** #val-heldout-binder-base: the setup script the binder keeps beside the bound tests. After a
  *  merge the run executes it once, from the checkout root, with `BASE_VAR` set to an empty
  *  folder; it builds the base project there. Each bound test copies the base and works in its
@@ -71,7 +75,9 @@ export function parseKept(text: string | undefined): Kept {
 export function parseCommands(text: string | undefined): Record<string, string> {
   try {
     const raw = JSON.parse(text ?? '{}')
-    return Object.fromEntries(Object.entries(raw ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''))
+    return Object.fromEntries(
+      Object.entries(raw ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''),
+    )
   } catch {
     return {}
   }
@@ -217,7 +223,13 @@ ${renderCards(p.cards)}`
 }
 
 /** #st-heldout-step-fresh: the step author again, after a card its steps came from changed. */
-export function rewritePrompt(p: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[]; steps: string[]; changed: string[] }): string {
+export function rewritePrompt(p: {
+  ticket: ParsedTicket
+  stories: string[]
+  cards: GraphNode[]
+  steps: string[]
+  changed: string[]
+}): string {
   return `${authorPrompt(p)}
 
 ## Your earlier scenarios
@@ -314,7 +326,14 @@ export type Diagnosis = { cause: Cause; why: string }
 
 /** #st-followup-diagnose: a step follow-up used its whole cap and its steps are still red. A
  *  separate agent names, per step, the part that is wrong. */
-export function diagnosisPrompt(p: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[]; red: RedStep[]; stopped: string; commands: Record<string, string> }): string {
+export function diagnosisPrompt(p: {
+  ticket: ParsedTicket
+  stories: string[]
+  cards: GraphNode[]
+  red: RedStep[]
+  stopped: string
+  commands: Record<string, string>
+}): string {
   return `${authorPrompt(p)}
 
 ## Steps that stay red
@@ -357,7 +376,13 @@ export type Hold = { decision: string; steps: string[]; cards: string[] }
 
 /** The decision follow-up's ticket text: judge the step against the card, propose a card, and
  *  build the code the proposal asks for when it changed a decided card. */
-export function decisionStepText(o: { of: string; steps: Array<{ step: Step; card: string; why: string }>; cites: string[]; checks: string[]; touches?: string[] }): string {
+export function decisionStepText(o: {
+  of: string
+  steps: Array<{ step: Step; card: string; why: string }>
+  cites: string[]
+  checks: string[]
+  touches?: string[]
+}): string {
   return `title: Judge ${o.steps.length === 1 ? 'a held-out step' : `${o.steps.length} held-out steps`} against a decided card
 cites: ${[...new Set([...o.cites, ...o.steps.map((s) => s.card).filter(Boolean)])].join(', ')}
 blocked_by:
@@ -397,12 +422,16 @@ Two rules you must keep:
 Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. In this session \`$${BASE_VAR}\` is already set to an empty folder, in every shell command you run: build the base there once with \`sh ${BOUND_DIR}/${SETUP_FILE}\`, and copy from it. Never set, export or change \`${BASE_VAR}\` yourself. ${PORTS_LINE} A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
 
 "Not found" can be your error or a missing feature. Say which one you think it is.
-${unmerged.length ? `
+${
+  unmerged.length
+    ? `
 A step can fail because the product lacks a capability it reaches the product through: an operation of the command line, a screen or route, a field or kind of event in the log, a behaviour of an agent. When that capability is the job of one of these tickets, which are not merged yet, answer "unbuilt" and put the ticket's id in "owner". When it is the job of the step's own ticket, or of none of them, answer "fail".
 
 ${unmerged.map((t) => `- ${t.id}: ${t.title}`).join('\n')}
-` : ''}
-Answer with only a JSON array, one object per step, every step below included:
+`
+    : ''
+}
+Write your report to \`${BOUND_DIR}/${VERDICTS_FILE}\` as one JSON array, one object per step, every step below included. The run reads that file, not your reply, so write the whole file again whenever a verdict changes:
 
 [{"id": "<step id>", "result": "pass" | "fail" | "binder-error"${unmerged.length ? ' | "unbuilt"' : ''}, "detail": "<what the test did and what it saw>"${unmerged.length ? ', "owner": "<ticket id, for unbuilt only>"' : ''}}]
 
