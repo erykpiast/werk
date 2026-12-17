@@ -364,3 +364,68 @@ test('a note on an id that is not in the map is refused and appends nothing', as
   expect(log()).toHaveLength(before)
   expect((await run('inbox')).out).toBe('no notes\n')
 })
+
+/** A real decided card: added, linked to each target, decided and accepted. */
+async function settle(run: (...args: string[]) => Promise<{ out: string; err: string; code: number }>, id: string, ...targets: string[]) {
+  await run(...add(id, '--who', 'me'))
+  for (const target of targets) await run('link', id, target, '--type', 'depends_on', '--why', `${id} takes ${target}.`)
+  await run('kill', id, '--form', 'revisit')
+  expect((await run('status', id, 'decided')).code).toBe(0)
+  expect((await run('accept', id, '--actor', 'you')).code).toBe(0)
+}
+
+test('a reopen marks the next hop stale, stale lists it with its trace, and a confirm with every link clears it', async () => {
+  const { run, log } = await open()
+  await settle(run, 'a')
+  await settle(run, 'd')
+  await settle(run, 'b', 'a', 'd')
+  await settle(run, 'c', 'b')
+  const reopened = await run('reopen', 'a', '--why', 'Charging moves to usage.')
+  expect(reopened.out).toContain('#a is reopened as invalidated')
+  expect(reopened.out).toContain('marked stale: #b')
+  const list = (await run('stale')).out
+  expect(list).toContain('stale #b — B\n  from #a, invalidated, ')
+  expect(list).toContain('Charging moves to usage.')
+  expect(list).not.toContain('#c —')
+  expect((await run('show', 'b')).out).toContain('  #b -> #a: b takes a.')
+  expect((await run('rederive', 'b', '--confirm', 'a')).err).toContain('werk rederive b --confirm a,d')
+  expect((await run('rederive', 'b', '--confirm', 'a,d')).err).toContain('does not hold')
+  await run('status', 'a', 'decided')
+  const before = log().length
+  expect((await run('rederive', 'c')).out).toContain('no stale mark')
+  expect(log()).toHaveLength(before)
+  const confirmed = await run('rederive', 'b', '--confirm', 'a,d', '--status', 'decided')
+  expect(confirmed.code).toBe(0)
+  expect((await run('stale')).out).toBe('nothing is marked\n')
+})
+
+test('a card linked after the reopen carries no mark and waits, and the list names its basis', async () => {
+  const { run } = await open()
+  await settle(run, 'a')
+  await run('reopen', 'a')
+  await run(...add('n'))
+  await run('link', 'n', 'a', '--type', 'depends_on', '--why', 'N takes A.')
+  await run('accept', 'n', '--actor', 'you')
+  const list = (await run('stale')).out
+  expect(list).toBe('waiting #n — N\n  waits on #a\n')
+  expect((await run('stale', '--kind', 'stale')).out).toBe('nothing is marked\n')
+  expect((await run('stale', '--kind', 'other')).code).toBe(2)
+  expect((await run('show', 'n')).out).toContain('waits on: #a')
+})
+
+test('a postponement pauses a card two hops away, and deciding the card again clears the pause', async () => {
+  const { run } = await open()
+  await settle(run, 'p')
+  await settle(run, 'm', 'p')
+  await settle(run, 'q', 'm')
+  const postponed = await run('reopen', 'p', '--reason', 'postponed', '--why', 'Not now.')
+  expect(postponed.out).toContain('paused: #m, #q')
+  const list = (await run('stale', '--kind', 'paused')).out
+  expect(list).toContain('paused #q — Q\n  from #p, postponed, ')
+  expect(list).toContain('via #m')
+  expect((await run('show', 'p')).out).toContain('postponed: its work waits')
+  expect((await run('show', 'q')).out).toContain('PAUSED from #p, postponed')
+  expect((await run('status', 'p', 'decided')).code).toBe(0)
+  expect((await run('stale')).out).toBe('nothing is marked\n')
+  expect((await run('reopen', 'what')).code).toBe(1)
+})

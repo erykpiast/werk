@@ -1,7 +1,7 @@
 import type { Linked } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
 import { outRefusal } from '../removal.ts'
-import { isRoot, LINK_TYPES, oneOf } from '../state.ts'
+import { isRoot, LINK_TYPES, linkKey, oneOf } from '../state.ts'
 import { dropLineageLinks, findLink, inLineage, isAncestor } from '../tree.ts'
 
 const check: WriteCheck<Linked> = (state, event) => {
@@ -52,12 +52,16 @@ export function registerLinked(registry: FoldRegistry): void {
       if (link === 'refines') {
         const child = state.cards.get(from)
         if (child) child.parent = to
+        state.parentLines.set(from, state.line)
         dropLineageLinks(state)
         return
       }
       const old = findLink(state, from, to, link)
       if (old) old.why = why ?? ''
-      else state.links.push({ from, to, type: link, why: why ?? '' })
+      else {
+        state.links.push({ from, to, type: link, why: why ?? '' })
+        state.linkLines.set(linkKey({ from, to, type: link }), state.line)
+      }
     },
     check,
   )

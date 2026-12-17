@@ -90,6 +90,24 @@ export interface StatusSet extends LogEvent {
   status: CardStatus
 }
 
+export const REOPEN_REASONS = ['postponed', 'invalidated', 'rejected'] as const
+export type ReopenReason = (typeof REOPEN_REASONS)[number]
+
+/** A decided or postponed card is open again, for a reason (#map-reopen). */
+export interface Reopened extends LogEvent {
+  type: 'map:reopened'
+  id: string
+  reason: ReopenReason
+  why: string
+}
+
+/** A review of a stale card ends in a confirm that names every link it read (#map-review-confirm). */
+export interface Rederived extends LogEvent {
+  type: 'map:rederived'
+  id: string
+  confirm: string[]
+}
+
 /** One kill criterion, added to the end of the card's list. A field the form does not use is empty. */
 export interface KillAdded extends LogEvent {
   type: 'map:kill-added'

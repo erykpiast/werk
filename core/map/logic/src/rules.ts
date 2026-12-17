@@ -9,9 +9,11 @@ import { registerLinked } from './events/linked.ts'
 import { registerMoved } from './events/moved.ts'
 import { registerNoted } from './events/noted.ts'
 import { registerNodeAdded } from './events/node-added.ts'
+import { registerRederived } from './events/rederived.ts'
 import { registerRemovalDiscarded } from './events/removal-discarded.ts'
 import { registerRemovalProposed } from './events/removal-proposed.ts'
 import { registerRemoved } from './events/removed.ts'
+import { registerReopened } from './events/reopened.ts'
 import { registerRestored } from './events/restored.ts'
 import { registerRetitled } from './events/retitled.ts'
 import { registerRootAdded } from './events/root-added.ts'
@@ -34,6 +36,8 @@ export function registerMapRules(registry: FoldRegistry): FoldRegistry {
     registerAccepted,
     registerDiscarded,
     registerStatusSet,
+    registerReopened,
+    registerRederived,
     registerKillAdded,
     registerKillCleared,
     registerKillStateSet,

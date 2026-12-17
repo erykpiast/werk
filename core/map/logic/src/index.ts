@@ -17,6 +17,8 @@ export type {
   Plan,
   RemovalDiscarded,
   RemovalProposed,
+  Rederived,
+  Reopened,
   Removed,
   Restored,
   Retitled,
@@ -32,6 +34,8 @@ export { type QuoteRequest, planQuote } from './plan/quote.ts'
 export { planAccept, planDiscard } from './plan/carry.ts'
 export { type EditRequest, type MoveRequest, planEdit, planMove, planRetitle, type RetitleRequest } from './plan/edits.ts'
 export { type KillRequest, type KillStateRequest, planKill, planKillState } from './plan/kill.ts'
+export { planReopen, type ReopenRequest } from './plan/reopen.ts'
+export { planRederive, type RederiveRequest } from './plan/rederive.ts'
 export { planStatus, type StatusRequest } from './plan/status.ts'
 export { type LinkRequest, planLink, planUnlink, type UnlinkRequest } from './plan/links.ts'
 export { listRemoved, planRemove, planRestore, type RemoveRequest, type RemovedEntry } from './plan/remove.ts'
@@ -58,6 +62,8 @@ export {
   type Note,
   type Pointer,
   type PendingChange,
+  type Change,
+  type Postponement,
   type Removal,
   NODE_KINDS,
   type NodeKind,
@@ -67,4 +73,16 @@ export {
   WHO,
 } from './state.ts'
 export { isHeld, linksOf } from './tree.ts'
+export { REOPEN_REASONS, type ReopenReason } from './events.ts'
+export {
+  confirmProblem,
+  deriveMarks,
+  fixOrder,
+  listMarks,
+  type MarkEntry,
+  type MarkSet,
+  marksOf,
+  type PausedTrace,
+  type StaleTrace,
+} from './marks.ts'
 export { basisOf, brokenBasis, type Marks, NO_MARKS, waitsOn } from './wait.ts'
