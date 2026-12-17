@@ -17,8 +17,8 @@ export type HarnessEvent =
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; text: string; error: boolean }
   | { type: 'ask'; id: string; tool: string; input: unknown }
-  /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false. */
-  | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string }
+  /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false and `exited` true. */
+  | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string; exited?: boolean }
 
 /** What an adapter can do beyond the required part. A feature works without the ones it lacks. */
 export interface HarnessCapabilities {

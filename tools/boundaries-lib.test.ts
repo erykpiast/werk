@@ -47,9 +47,7 @@ test('a feature that imports an adapter fails with both packages and the rule', 
   const feature = pkg('@w/map', 'core/map/logic', "import { x } from '@w/store-file'", { declared: ['@w/store-file'] })
   const [v, ...rest] = checkBoundaries([port, adapter, feature])
   expect(rest).toEqual([])
-  expect(formatViolation(v as never)).toBe(
-    '@w/map -> @w/store-file: features never import adapters (core/map/logic/src/index.ts)',
-  )
+  expect(formatViolation(v as never)).toBe('@w/map -> @w/store-file: features never import adapters (core/map/logic/src/index.ts)')
 })
 
 test('the start-up code and a test file may import adapters, and nothing else may', () => {

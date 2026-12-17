@@ -162,8 +162,7 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
           continue
         }
         if (isRuntimeModule(specifier)) {
-          if (isIoFree(pkg.dir) && specifier !== 'bun:test')
-            add(pkg.name, specifier, 'the core does no I/O', file.path)
+          if (isIoFree(pkg.dir) && specifier !== 'bun:test') add(pkg.name, specifier, 'the core does no I/O', file.path)
           continue
         }
         const name = packageOf(specifier)
@@ -176,10 +175,7 @@ export function checkBoundaries(packages: Pkg[]): Violation[] {
         // A test file is the start-up code of its own test, so it may build the unit under test with an adapter.
         const mayUseAdapters = layer === 'startup' || layer === 'testing' || testFile
         if (targetLayer === 'adapter' && !mayUseAdapters) {
-          const rule =
-            layer === 'feature'
-              ? 'features never import adapters'
-              : 'Only the start-up code imports adapters'
+          const rule = layer === 'feature' ? 'features never import adapters' : 'Only the start-up code imports adapters'
           add(pkg.name, name, rule, file.path)
         } else if (layer === 'adapter' && (targetLayer === 'feature' || targetLayer === 'startup') && !testFile) {
           add(pkg.name, name, 'Adapters import ports, never features', file.path)

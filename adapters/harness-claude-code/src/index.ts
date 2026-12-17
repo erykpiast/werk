@@ -53,7 +53,13 @@ function createSession(proc: RunnerProcess): HarnessSession {
     // The agent died with its turn open: the stream still says how the turn ended.
     if (turnOpen) {
       const how = stopped ? 'was stopped' : `exited with ${code === null ? 'a signal' : `code ${code}`}`
-      yield { type: 'end', ok: false, costUsd: null, error: `the agent ${how} before it ended its turn${stderr ? `: ${stderr.trim()}` : ''}` }
+      yield {
+        type: 'end',
+        ok: false,
+        costUsd: null,
+        exited: true,
+        error: `the agent ${how} before it ended its turn${stderr ? `: ${stderr.trim()}` : ''}`,
+      }
     }
   }
 

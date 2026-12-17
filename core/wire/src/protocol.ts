@@ -1,5 +1,5 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { ChatLine } from '@werk/chat'
+import type { ChatLine, OpenTurn } from '@werk/chat'
 import type { Card } from '@werk/map'
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
@@ -14,10 +14,13 @@ export interface Operations {
   'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
-  /** Sends the person's message, with the card they have open, to the agent of a conversation. It returns once the agent has it. */
-  'chat.send': { request: { message: string; card?: string; conversation?: string }; response: { conversation: string } }
-  /** The messages of a conversation, in order, so a page can draw the thread. */
-  'chat.read': { request: { conversation?: string }; response: { conversation: string; messages: ChatLine[] } }
+  /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
+  'chat.send': { request: { message: string; card?: string; conversation?: string; turn?: string }; response: { conversation: string; turn: string } }
+  /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
+  'chat.read': {
+    request: { conversation?: string }
+    response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
+  }
 }
 
 export type OperationName = keyof Operations

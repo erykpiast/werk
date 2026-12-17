@@ -27,13 +27,13 @@ export interface Reduction {
 const BLOCK_STATE = { thinking: 'thinking', tool_use: 'running a tool', text: 'writing' } as const
 
 /** Turns one event of the agent into the live updates and the chat log lines it gives. Only finished blocks make lines. */
-export function reduce(state: TurnState, event: HarnessEvent, conversation: string, now: number, at: string): Reduction {
+export function reduce(state: TurnState, event: HarnessEvent, conversation: string, turn: string, now: number, at: string): Reduction {
   const seconds = state.startedAt === null ? 0 : Math.round((now - state.startedAt) / 1000)
-  const status = (next: TurnState): ChatUpdate => ({ type: 'chat.status', conversation, state: next.state, seconds, tokens: next.tokens })
+  const status = (next: TurnState): ChatUpdate => ({ type: 'chat.status', conversation, turn, state: next.state, seconds, tokens: next.tokens })
   const block = (id: string, kind: Exclude<ChatKind, 'unreadable' | 'tooling'>, text: string, next: TurnState): Reduction => ({
     state: next,
-    updates: [{ type: 'chat.block', conversation, id, kind, text }],
-    lines: [{ speaker: 'agent', at, kind, text }],
+    updates: [{ type: 'chat.block', conversation, turn, id, kind, text }],
+    lines: [{ speaker: 'agent', at, kind, text, turn }],
   })
 
   switch (event.type) {
@@ -42,7 +42,7 @@ export function reduce(state: TurnState, event: HarnessEvent, conversation: stri
       return { state: next, updates: [status(next)], lines: [] }
     }
     case 'delta':
-      return { state, updates: [{ type: 'chat.token', conversation, id: event.id, text: event.text }], lines: [] }
+      return { state, updates: [{ type: 'chat.token', conversation, turn, id: event.id, text: event.text }], lines: [] }
     case 'usage': {
       // The count restarts with each message, so a lower count starts a new one.
       const added = event.outputTokens >= state.lastUsage ? event.outputTokens - state.lastUsage : event.outputTokens
@@ -62,7 +62,7 @@ export function reduce(state: TurnState, event: HarnessEvent, conversation: stri
       return block(`${event.id}:result`, 'tool_result', event.text, state)
     case 'end': {
       const durationMs = event.durationMs ?? (state.startedAt === null ? 0 : now - state.startedAt)
-      const update: ChatUpdate = { type: 'chat.turn_end', conversation, ok: event.ok, durationMs, costUsd: event.costUsd }
+      const update: ChatUpdate = { type: 'chat.turn_end', conversation, turn, ok: event.ok, durationMs, costUsd: event.costUsd }
       if (event.error !== undefined) update.error = event.error
       return { state: idleTurn(), updates: [update], lines: [] }
     }

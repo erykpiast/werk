@@ -89,7 +89,8 @@ function watch(core: Core, done: (update: ChatUpdate) => boolean) {
   return { updates, finished, ready }
 }
 
-const send = (core: Core, message: string, extra: { card?: string; conversation?: string } = {}) => call(core.url, 'chat.send', { message, ...extra })
+const send = (core: Core, message: string, extra: { card?: string; conversation?: string; turn?: string } = {}) =>
+  call(core.url, 'chat.send', { message, ...extra })
 const chatFile = () => join(mapPaths(dir).chat, 'chat.jsonl')
 const readLog = () =>
   readFileSync(chatFile(), 'utf8')
@@ -117,7 +118,7 @@ test('a message starts the agent with the role chat, and its reply streams as to
 
   expect(launches()).toHaveLength(1)
   expect(launches()[0]).toMatchObject({ role: 'chat' })
-  expect(readRecords(scriptPath).find((r) => r.kind === 'message')?.text).toBe('The person has the card #what open.\n\nhello')
+  expect(readRecords(scriptPath).find((r) => r.kind === 'message')?.text).toMatch(/^\[the map is now at #what — [^\n]*\]\n[\s\S]*\n\nhello$/)
   const types = updates.map((u) => u.type)
   expect(types.indexOf('chat.token')).toBeLessThan(types.indexOf('chat.block'))
   expect(types.at(-1)).toBe('chat.turn_end')
@@ -128,7 +129,7 @@ test('a message starts the agent with the role chat, and its reply streams as to
   expect(tokens[0]).toMatchObject({ id: 'm1:0' })
   expect(updates.find((u) => u.type === 'chat.status' && u.state === 'writing')).toMatchObject({ conversation: 'chat', tokens: 0 })
   expect(updates.find((u) => u.type === 'chat.status' && u.tokens === 7)).toMatchObject({ conversation: 'chat', state: 'writing' })
-  expect(updates.at(-1)).toEqual({ type: 'chat.turn_end', conversation: 'chat', ok: true, durationMs: 1500, costUsd: 0.25 })
+  expect(updates.at(-1)).toEqual({ type: 'chat.turn_end', conversation: 'chat', turn: 'agent-1', ok: true, durationMs: 1500, costUsd: 0.25 })
 })
 
 test('the chat log holds the words, the finished block, each tool call and result, and no streamed token', async () => {
@@ -140,8 +141,9 @@ test('the chat log holds the words, the finished block, each tool call and resul
   await watching.finished
 
   const log = readLog()
-  expect(log.map((l) => [l.speaker, l.kind, l.text])).toEqual([
-    ['person', 'tooling', 'The person has the card #what open.'],
+  expect(log[0]?.text).toStartWith('[the map is now at #what — ')
+  expect(log.map((l) => [l.speaker, l.kind, l.kind === 'tooling' ? '' : l.text])).toEqual([
+    ['person', 'tooling', ''],
     ['person', 'spoken', 'hello'],
     ['agent', 'spoken', 'hello'],
     ['agent', 'tool_call', 'Bash {"command":"ls"}'],
@@ -161,7 +163,10 @@ test('the lines of an agent that exits before it names a session are kept with a
   const core = await open()
   await send(core, 'hello')
   await until(() => existsSync(chatFile()), 'the chat log')
-  expect(readLog().map((l) => [l.kind, l.text, l.session])).toEqual([['spoken', 'hello', '']])
+  expect(readLog().map((l) => [l.kind, l.kind === 'tooling' ? '' : l.text, l.session])).toEqual([
+    ['tooling', '', ''],
+    ['spoken', 'hello', ''],
+  ])
 })
 
 test('a restart resumes the stored session, and the fresh flag starts a new one', async () => {
@@ -208,14 +213,17 @@ test('the waiting message is sent again to a fresh session when the stored one d
   expect(launches()[0]?.args?.join(' ')).toContain('--resume stale')
   expect(launches()[1]?.args).not.toContain('--resume')
   const messages = readRecords(scriptPath).filter((r) => r.kind === 'message')
-  expect(messages.map((m) => m.text)).toEqual(['the waiting message', 'the waiting message'])
+  expect(messages.map((m) => m.text?.endsWith('\n\nthe waiting message'))).toEqual([true, true])
   await until(
     () => existsSync(join(paths.chat, 'chat.session')) && readFileSync(join(paths.chat, 'chat.session'), 'utf8') === 's9',
     'the new session id',
   )
   // The person's words were written once, under the session of the fresh agent.
   await until(() => existsSync(chatFile()), 'the chat log')
-  expect(readLog().map((l) => [l.text, l.session])).toEqual([['the waiting message', 's9']])
+  expect(readLog().map((l) => [l.kind === 'tooling' ? '' : l.text, l.session])).toEqual([
+    ['', 's9'],
+    ['the waiting message', 's9'],
+  ])
 })
 
 test('any other early exit keeps the stored id and sends nothing again', async () => {
@@ -243,12 +251,16 @@ test('a second message goes to the same live agent', async () => {
   const watching = watch(core, (u) => u.type === 'chat.turn_end' && ++ends === 2)
   await watching.ready
   await send(core, 'first')
-  await until(() => existsSync(chatFile()) && readLog().length === 2, 'the first reply')
+  await until(() => existsSync(chatFile()) && readLog().length === 3, 'the first reply')
   await send(core, 'second')
   await watching.finished
   expect(launches()).toHaveLength(1)
-  await until(() => readLog().length === 4, 'four lines')
-  expect(readLog().map((l) => l.text)).toEqual(['first', 'one', 'second', 'two'])
+  await until(() => readLog().length === 6, 'six lines')
+  expect(
+    readLog()
+      .filter((l) => l.kind !== 'tooling')
+      .map((l) => l.text),
+  ).toEqual(['first', 'one', 'second', 'two'])
 })
 
 test('a name with a slash, two dots or a leading dot is refused before any file is read', async () => {
@@ -295,4 +307,185 @@ test('the serve verb takes the fresh and allow flags', async () => {
   const served = await serve(dir, ['--fresh', '--allow', 'Read,Grep'])
   cleanups.push(() => served.stop())
   expect((await call(served.url, 'chat.read', {})).messages).toEqual([])
+})
+
+const wait = (ms: number): Step => ({ wait: ms })
+const text = (id: string, words: string): Step => assistant(id, { type: 'text', text: words })
+const messages = () => readRecords(scriptPath).filter((r) => r.kind === 'message')
+
+test('two messages sent while the first reply streams: every part of the first reply belongs to the first turn', async () => {
+  play([init('s1'), text('a1', 'part one'), wait(300), text('a2', 'part two'), result()], [text('b1', 'for the second'), result()])
+  const core = await open()
+  let ends = 0
+  const watching = watch(core, (u) => u.type === 'chat.turn_end' && ++ends === 2)
+  await watching.ready
+  await send(core, 'first', { turn: 'ta' })
+  const second = await send(core, 'second', { turn: 'tb' })
+  const updates = await watching.finished
+
+  expect(second.turn).toBe('tb')
+  const blocks = updates.filter((u) => u.type === 'chat.block').map((u) => [u.turn, u.text])
+  expect(blocks).toEqual([
+    ['ta', 'part one'],
+    ['ta', 'part two'],
+    ['tb', 'for the second'],
+  ])
+  const marks = updates.filter((u) => u.type === 'chat.turn_start' || u.type === 'chat.turn_end').map((u) => `${u.type}:${u.turn}`)
+  expect(marks).toEqual(['chat.turn_start:ta', 'chat.turn_end:ta', 'chat.turn_start:tb', 'chat.turn_end:tb'])
+  expect(updates.every((u) => 'turn' in u)).toBe(true)
+  await until(() => readLog().length === 7, 'the log')
+  // The log is in the order of writing, and each line names the turn it belongs to.
+  const own = readLog()
+    .filter((l) => l.kind !== 'tooling')
+    .map((l) => `${l.turn}:${l.text}`)
+  expect(own).toEqual(['ta:first', 'tb:second', 'ta:part one', 'ta:part two', 'tb:for the second'])
+})
+
+test('a part that arrives with no open turn opens a turn that the server names', async () => {
+  play([init('s1'), result()], [text('x1', 'on my own'), result()])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.block')
+  await watching.ready
+  await send(core, 'hello', { turn: 'ta' })
+  // The first reply ended its turn; the next message is then taken by the same agent.
+  await until(() => messages().length === 1, 'the first message')
+  await Bun.sleep(100)
+  // A reply with no message behind it is played by sending a message whose turn the agent has already ended.
+  await send(core, 'again', { turn: 'tb' })
+  const updates = await watching.finished
+  expect(updates.find((u) => u.type === 'chat.block')).toMatchObject({ turn: 'tb' })
+})
+
+test('a turn name that is not short and plain, or that an open turn holds, is refused', async () => {
+  play([init('s1'), wait(400), result()])
+  const core = await open()
+  for (const turn of ['a b', '', 'x'.repeat(41), '<i>']) {
+    const refused = await send(core, 'x', { turn }).catch((e) => e)
+    expect(refused.code).toBe('bad-request')
+  }
+  expect(launches()).toHaveLength(0)
+  await send(core, 'one', { turn: 'same' })
+  const twice = await send(core, 'two', { turn: 'same' }).catch((e) => e)
+  expect(twice.code).toBe('bad-request')
+  const named = await send(core, 'three')
+  expect(named.turn).toMatch(/^agent-\d+$/)
+})
+
+test('a new agent hears the whole card, the next turn on the same card a reminder, and a new agent after an exit the whole card again', async () => {
+  play([init('s1'), result()], [result()], [{ crash: 1 }], [init('s2'), result()])
+  const core = await open()
+  let ends = 0
+  const watching = watch(core, (u) => (u.type === 'chat.turn_end' && ++ends === 3) || u.type === 'chat.dead')
+  await watching.ready
+  await send(core, 'one', { card: 'what', turn: 't1' })
+  await until(() => messages().length === 1, 'message 1')
+  await send(core, 'two', { card: 'what', turn: 't2' })
+  await until(() => messages().length === 2, 'message 2')
+  await Bun.sleep(100)
+  await send(core, 'three', { card: 'what', turn: 't3' })
+  await watching.finished
+  await until(() => launches().length === 1 && messages().length === 3, 'message 3')
+  await Bun.sleep(100)
+  await send(core, 'four', { card: 'what', turn: 't4' })
+  await until(() => messages().length === 4, 'message 4')
+  const sent = messages().map((m) => m.text ?? '')
+  expect(sent[0]).toMatch(/^\[the map is now at #what — [^\n]*\]\nkind: card\nstatus: decided\n\none$/)
+  expect(sent[1]).toMatch(/^\[still on #what — [^\n]*\]\n\ntwo$/)
+  expect(sent[2]).toMatch(/^\[still on #what — /)
+  expect(launches()).toHaveLength(2)
+  expect(sent[3]).toMatch(/^\[the map is now at #what — /)
+})
+
+test('a message with no card names the requirements top card, and an id the map does not hold still goes out', async () => {
+  play([init('s1'), result()], [result()], [result()])
+  const core = await open()
+  await send(core, 'home')
+  await until(() => messages().length === 1, 'message 1')
+  expect(messages()[0]?.text).toMatch(/^\[the map is now at #what — /)
+  await send(core, 'lost', { card: 'nope' })
+  await until(() => messages().length === 2, 'message 2')
+  expect(messages()[1]?.text).toBe('[the map is now at #nope — the map holds no card with this id]\n\nlost')
+})
+
+test('an exit before any output with an unknown error is retried once on the same session', async () => {
+  play([{ stderr: 'boom' }, { crash: 1 }], [init('s1'), result()])
+  const paths = mapPaths(dir)
+  const { mkdirSync } = await import('node:fs')
+  mkdirSync(paths.chat, { recursive: true })
+  writeFileSync(join(paths.chat, 'chat.session'), 'keep')
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'hello', { turn: 't1' })
+  const updates = await watching.finished
+  expect(launches()).toHaveLength(2)
+  expect(launches()[0]?.args?.join(' ')).toContain('--resume keep')
+  expect(launches()[1]?.args?.join(' ')).toContain('--resume keep')
+  // The retry carries the same message.
+  expect(messages()).toHaveLength(2)
+  expect(messages()[1]?.text).toBe(messages()[0]?.text)
+  expect(updates.some((u) => u.type === 'chat.dead')).toBe(false)
+  expect(updates.at(-1)).toMatchObject({ type: 'chat.turn_end', turn: 't1', ok: true })
+  expect((await call(core.url, 'chat.read', {})).dead).toBeNull()
+})
+
+test('a second early exit is not retried again, and it marks the conversation dead', async () => {
+  play([{ stderr: 'boom' }, { crash: 1 }], [{ stderr: 'boom again' }, { crash: 1 }])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.dead')
+  await watching.ready
+  await send(core, 'hello', { turn: 't1' })
+  const updates = await watching.finished
+  await Bun.sleep(200)
+  expect(launches()).toHaveLength(2)
+  expect(updates.at(-1)).toMatchObject({ type: 'chat.dead' })
+  expect((updates.at(-1) as { error: string }).error).toContain('boom again')
+})
+
+test('an exit with a login error is not retried, ends the turn and marks the conversation dead', async () => {
+  play([{ stderr: 'Not logged in. Please run /login' }, { crash: 1 }], [init('s1'), result()])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.dead')
+  await watching.ready
+  await send(core, 'hello', { turn: 't1' })
+  const updates = await watching.finished
+  await Bun.sleep(200)
+  expect(launches()).toHaveLength(1)
+  const end = updates.find((u) => u.type === 'chat.turn_end')
+  expect(end).toMatchObject({ turn: 't1', ok: false })
+  expect((end as { error: string }).error).toContain('before the reply ended')
+  expect((await call(core.url, 'chat.read', {})).dead?.error).toContain('Not logged in')
+})
+
+test('an exit after a reply part is not retried, ends every open turn, and a new message starts a new agent that clears the dead state', async () => {
+  play([init('s1'), text('a1', 'half'), wait(300), { crash: 3 }], [init('s2'), result()])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.dead')
+  await watching.ready
+  await send(core, 'first', { turn: 'ta' })
+  await send(core, 'second', { turn: 'tb' })
+  const updates = await watching.finished
+  await Bun.sleep(200)
+  expect(launches()).toHaveLength(1)
+  const ends = updates.filter((u) => u.type === 'chat.turn_end')
+  expect(ends.map((u) => u.turn)).toEqual(['ta', 'tb'])
+  expect((ends[0] as { error: string }).error).toContain('the agent exited before the reply ended')
+  expect((ends[1] as { error: string }).error).toBe('the agent exited before this message got an answer')
+  const read = await call(core.url, 'chat.read', {})
+  expect(read.dead?.error).toContain('code 3')
+  expect(read.turns).toEqual([])
+  // The waiting message is not kept for the next agent.
+  expect(readFileSync(join(mapPaths(dir).chat, 'chat.session'), 'utf8')).toBe('s1')
+
+  const after = watch(core, (u) => u.type === 'chat.turn_end')
+  await after.ready
+  await send(core, 'third', { turn: 'tc' })
+  await after.finished
+  expect(launches()).toHaveLength(2)
+  expect(
+    messages()
+      .filter((m) => m.launch === 2)
+      .map((m) => m.text?.endsWith('third')),
+  ).toEqual([true])
+  expect((await call(core.url, 'chat.read', {})).dead).toBeNull()
 })

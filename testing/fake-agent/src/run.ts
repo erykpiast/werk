@@ -142,6 +142,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
         open.add(step.ask.id)
         await io.out(JSON.stringify(askEvent(step.ask)))
       } else if ('stderr' in step) io.err(`${step.stderr}\n`)
+      else if ('wait' in step) await Bun.sleep(step.wait)
       else return step.crash
     }
     return undefined

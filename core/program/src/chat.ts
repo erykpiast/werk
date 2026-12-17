@@ -1,8 +1,25 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type ChatLine, type ChatUpdate, isNoSuchSession, readMessages, reduce, serializeLine, startTurn, turnText, type TurnState } from '@werk/chat'
+import {
+  cardBlock,
+  cardReminder,
+  type ChatLine,
+  type ChatUpdate,
+  HOME_CARD,
+  isNoSuchSession,
+  isUnretryable,
+  type OpenCard,
+  type OpenTurn,
+  readMessages,
+  reduce,
+  serializeLine,
+  startTurn,
+  turnText,
+  type TurnState,
+} from '@werk/chat'
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import type { Harness, HarnessSession } from '@werk/harness-port'
+import type { MapState } from '@werk/map'
 import { createLocalRunner } from '@werk/runner-local'
 import type { Runner } from '@werk/runner-port'
 import { mapPaths } from './mapfolder.ts'
@@ -20,10 +37,10 @@ export interface ChatOptions {
 }
 
 export interface ChatService {
-  /** Gives a message to the agent of a conversation, starting the agent when none runs. The name must already be checked. */
-  send(conversation: string, message: string, card: string | undefined): Promise<void>
-  /** The messages of a conversation: the file's lines, then the lines that wait for a session. */
-  read(conversation: string): ChatLine[]
+  /** Gives a message to the agent of a conversation, starting the agent when none runs. The names must already be checked. Returns the turn's name, which the server picks when none is given. */
+  send(conversation: string, message: string, card: string | undefined, turn?: string): Promise<string>
+  /** A conversation as it is now: its messages (the file's lines, then the lines that wait for a session), its open turns, and its death. */
+  read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
   /** Whether an agent runs now. */
   busy(): boolean
   /** Stops every agent on purpose. */
@@ -32,28 +49,69 @@ export interface ChatService {
 
 type Waiting = Omit<ChatLine, 'session'>
 
+/** A refused turn name: another open turn already holds it. */
+export class TurnRefused extends Error {}
+
+interface Turn {
+  turn: string
+  started: boolean
+  /** When the turn started, in milliseconds. */
+  startedAt: number
+}
+
 interface Agent {
   session: HarnessSession
   /** The session id once the agent has named it. */
   sessionId: string | undefined
   /** The lines that wait until the agent names its session. */
   waiting: Waiting[]
+  /** The sent turns that have not ended, oldest first. Each part of the reply belongs to the first (#chat-turns). */
+  turns: Turn[]
   turn: TurnState
-  /** The message that the agent has not yet taken in: sent again when its session turns out not to exist. */
-  unsent: string | undefined
+  /** The messages that the agent has not yet taken in: sent again when its start must be repeated. */
+  unsent: string[]
+  /** The session this agent continued when it started. */
+  resumeId: string | undefined
+  /** The card block that this agent heard last, so that a turn names the whole card only when it changed (#chat-open-card). */
+  heard: string | undefined
+  /** Whether the agent has written anything yet: a session id or any part of a reply (#chat-crash-retry). */
+  wrote: boolean
+  /** Whether this agent is the one retry of an early exit. */
+  retried: boolean
+  /** The error of the exit that werk did not cause. */
+  exitError: string | undefined
   resumed: boolean
   stopped: boolean
   /** Set when the stored session is gone: a fresh agent takes over once this one has exited. */
   restart: boolean
 }
 
+/** The card that the agent is told about, made from the folded map. */
+function openCardOf(map: MapState, id: string): OpenCard | undefined {
+  const card = map.cards.get(id)
+  if (!card) return undefined
+  const children = map.order.flatMap((other) => {
+    const child = map.cards.get(other)
+    return child && child.parent === id ? [{ id: child.id, title: child.title }] : []
+  })
+  return { id: card.id, title: card.title, kind: card.kind, status: card.status, why: card.why, children, dependsOn: [] }
+}
+
 /** Runs the live agent of each conversation, writes its chat log, and keeps its session id (#chat-live-agent, #chat-log, #chat-resume). */
-export function createChatService(root: string, publish: (update: ChatUpdate) => void, options: ChatOptions = {}): ChatService {
+export function createChatService(
+  root: string,
+  publish: (update: ChatUpdate) => void,
+  readMap: () => Promise<MapState>,
+  options: ChatOptions = {},
+): ChatService {
   const folder = mapPaths(root).chat
   const harness = options.harness ?? createClaudeCodeHarness()
   const runner = options.runner ?? createLocalRunner()
   const allowedTools = options.allow ?? DEFAULT_ALLOWED_TOOLS
   const agents = new Map<string, Agent>()
+  /** The conversations whose agent died, with its whole error output (#chat-dead-agent). */
+  const dead = new Map<string, string>()
+  const autoTurns = new Map<string, number>()
   // One send at a time for each conversation, so two quick messages never start two agents.
   const queues = new Map<string, Promise<unknown>>()
 
@@ -84,102 +142,191 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
     for (const line of agent.waiting.splice(0)) store(name, { ...line, session })
   }
 
-  async function startAgent(name: string, text: string, waiting: Waiting[], resume: string | undefined): Promise<Agent> {
+  /** The oldest open turn starts: its message is the one the agent works on. */
+  function beginTurn(name: string, agent: Agent) {
+    const first = agent.turns[0]
+    if (!first) return
+    first.started = true
+    first.startedAt = Date.now()
+    agent.turn = startTurn(first.startedAt)
+    publish({ type: 'chat.turn_start', conversation: name, turn: first.turn })
+    publish({ type: 'chat.status', conversation: name, turn: first.turn, state: 'thinking', seconds: 0, tokens: 0 })
+  }
+
+  /** Names a turn for a part that arrives when no turn is open. */
+  function openOwnTurn(name: string, agent: Agent) {
+    const taken = (turn: string) => agent.turns.some((t) => t.turn === turn)
+    let count = autoTurns.get(name) ?? 0
+    while (taken(`agent-${count + 1}`)) count++
+    autoTurns.set(name, count + 1)
+    agent.turns.push({ turn: `agent-${count + 1}`, started: false, startedAt: 0 })
+    beginTurn(name, agent)
+  }
+
+  /** Ends every open turn of an agent that exited: the oldest says so with the error, the others say their message got no answer (#chat-exit-ends-turns). */
+  function endOpenTurns(name: string, agent: Agent, error: string) {
+    const now = Date.now()
+    for (const [index, open] of agent.turns.entries()) {
+      publish({
+        type: 'chat.turn_end',
+        conversation: name,
+        turn: open.turn,
+        ok: false,
+        durationMs: index === 0 && open.started ? now - open.startedAt : 0,
+        costUsd: null,
+        error: open.started ? `the agent exited before the reply ended: ${error}` : 'the agent exited before this message got an answer',
+      })
+    }
+    agent.turns = []
+  }
+
+  async function startAgent(
+    name: string,
+    start: { texts: string[]; turns: Turn[]; waiting: Waiting[]; resume: string | undefined; heard: string | undefined; retried: boolean },
+  ): Promise<Agent> {
+    const [first = '', ...rest] = start.texts
     const session = await harness.start(
-      { role: 'chat', cwd: root, prompt: text, resume, permissionMode: 'auto', partialMessages: true, allowedTools },
+      { role: 'chat', cwd: root, prompt: first, resume: start.resume, permissionMode: 'auto', partialMessages: true, allowedTools },
       runner,
     )
+    for (const text of rest) session.send(text)
     const agent: Agent = {
       session,
       sessionId: undefined,
-      waiting,
+      waiting: start.waiting,
+      turns: start.turns,
       turn: startTurn(Date.now()),
-      unsent: text,
-      resumed: resume !== undefined,
+      unsent: start.texts,
+      resumeId: start.resume,
+      heard: start.heard,
+      wrote: false,
+      retried: start.retried,
+      exitError: undefined,
+      resumed: start.resume !== undefined,
       stopped: false,
       restart: false,
     }
     agents.set(name, agent)
+    if (agent.turns[0] && !agent.turns[0].started) beginTurn(name, agent)
     void pump(name, agent)
     return agent
   }
 
   async function pump(name: string, agent: Agent): Promise<void> {
-    try {
-      for await (const event of agent.session.events()) {
-        if (event.type === 'session') {
-          agent.sessionId = event.sessionId
-          agent.unsent = undefined
-          mkdirSync(folder, { recursive: true })
-          writeFileSync(sessionPath(name), event.sessionId)
-          flush(name, agent, event.sessionId)
-          continue
-        }
-        // Claude Code says the stored session is gone and exits before it names one: this is no finished turn (#chat-resume).
-        if (event.type === 'end' && !event.ok && agent.sessionId === undefined && agent.resumed && isNoSuchSession(event.error)) {
-          rmSync(sessionPath(name), { force: true })
-          agent.restart = true
-          continue
-        }
-        // No ask has a place to be answered yet, so an ask is refused at once and the turn goes on.
-        if (event.type === 'ask') {
-          agent.session.answer(event.id, false)
-          continue
-        }
-        const reduced = reduce(agent.turn, event, name, Date.now(), new Date().toISOString())
-        agent.turn = reduced.state
-        for (const line of reduced.lines) record(name, agent, line)
-        for (const update of reduced.updates) publish(update)
+    for await (const event of agent.session.events()) {
+      if (event.type === 'session') {
+        agent.sessionId = event.sessionId
+        agent.wrote = true
+        agent.unsent = []
+        mkdirSync(folder, { recursive: true })
+        writeFileSync(sessionPath(name), event.sessionId)
+        flush(name, agent, event.sessionId)
+        continue
       }
-    } finally {
-      // An agent that exits before it names a session leaves its lines with an empty session, so no message is lost.
-      if (!agent.restart) flush(name, agent, agent.sessionId ?? '')
-      if (agents.get(name) === agent && !(agent.restart && !agent.stopped)) agents.delete(name)
+      // Claude Code says the stored session is gone and exits before it names one: this is no finished turn (#chat-resume).
+      if (event.type === 'end' && !event.ok && agent.sessionId === undefined && agent.resumed && isNoSuchSession(event.error)) {
+        rmSync(sessionPath(name), { force: true })
+        agent.restart = true
+        continue
+      }
+      // The agent exited with its turn open. What follows is decided once the stream is over.
+      if (event.type === 'end' && event.exited) {
+        agent.exitError = event.error
+        continue
+      }
+      // No ask has a place to be answered yet, so an ask is refused at once and the turn goes on.
+      if (event.type === 'ask') {
+        agent.session.answer(event.id, false)
+        continue
+      }
+      // An end with no open turn belongs to no message.
+      if (event.type === 'end' && agent.turns.length === 0) continue
+      agent.wrote = true
+      if (agent.turns.length === 0) openOwnTurn(name, agent)
+      const open = agent.turns[0] as Turn
+      const reduced = reduce(agent.turn, event, name, open.turn, Date.now(), new Date().toISOString())
+      agent.turn = reduced.state
+      for (const line of reduced.lines) record(name, agent, line)
+      for (const update of reduced.updates) publish(update)
+      if (event.type === 'end') {
+        agent.turns.shift()
+        beginTurn(name, agent)
+      }
     }
-    if (!agent.restart || agent.stopped || agent.unsent === undefined) return
-    try {
-      await startAgent(name, agent.unsent, agent.waiting, undefined)
-    } catch (error) {
-      agents.delete(name)
-      publish({
-        type: 'chat.turn_end',
-        conversation: name,
-        ok: false,
-        durationMs: 0,
-        costUsd: null,
-        error: `the agent could not start: ${(error as Error).message}`,
-      })
-    }
+    await exited(name, agent)
   }
 
-  async function sendNow(name: string, message: string, card: string | undefined): Promise<void> {
-    const text = turnText(message, card)
-    const lines: Waiting[] = []
-    const at = new Date().toISOString()
-    if (card) lines.push({ speaker: 'person', at, kind: 'tooling', text: turnText('', card).trim() })
-    lines.push({ speaker: 'person', at, kind: 'spoken', text: message })
+  /** An agent's stream is over: it is replaced, or its turns end and a death that werk did not cause is marked. */
+  async function exited(name: string, agent: Agent): Promise<void> {
+    const retry = !agent.stopped && !agent.restart && !agent.wrote && !agent.retried && agent.unsent.length > 0 && !isUnretryable(agent.exitError)
+    const replace = !agent.stopped && (agent.restart || retry)
+    // An agent that exits before it names a session leaves its lines with an empty session, so no message is lost.
+    if (!replace) flush(name, agent, agent.sessionId ?? '')
+    if (agents.get(name) === agent && !replace) agents.delete(name)
+    if (replace) {
+      try {
+        await startAgent(name, {
+          texts: agent.unsent,
+          turns: agent.turns,
+          waiting: agent.waiting,
+          resume: agent.restart ? undefined : agent.resumeId,
+          heard: agent.heard,
+          retried: agent.retried || retry,
+        })
+        return
+      } catch (error) {
+        agents.delete(name)
+        flush(name, agent, '')
+        agent.exitError = `the agent could not start: ${(error as Error).message}`
+      }
+    }
+    const error = agent.exitError ?? 'the agent exited'
+    endOpenTurns(name, agent, error)
+    if (agent.stopped) return
+    dead.set(name, error)
+    publish({ type: 'chat.dead', conversation: name, error })
+  }
 
+  async function sendNow(name: string, message: string, card: string | undefined, turn: string): Promise<void> {
+    const id = (card ?? '').replace(/^#/, '') || HOME_CARD
     const live = agents.get(name)
-    if (live?.restart && live.unsent !== undefined) {
-      // The fresh agent has not started yet: it takes this message with the one that waits.
-      live.waiting.push(...lines)
-      live.unsent = `${live.unsent}\n\n${text}`
-      return
-    }
+    const view = openCardOf(await readMap(), id)
+    const block = cardBlock(id, view)
+    const open = live?.heard === block ? cardReminder(id, view) : block
+    const text = turnText(message, open)
+    const at = new Date().toISOString()
+    const lines: Waiting[] = [
+      { speaker: 'person', at, kind: 'tooling', text: open, turn },
+      { speaker: 'person', at, kind: 'spoken', text: message, turn },
+    ]
+    const entry: Turn = { turn, started: false, startedAt: 0 }
+
     if (live) {
+      if (live.turns.some((t) => t.turn === turn)) throw new TurnRefused(`the turn name "${turn}" is in use by a turn that has not ended`)
+      live.heard = block
+      live.turns.push(entry)
+      if (live.sessionId === undefined) live.unsent.push(text)
+      if (live.restart && live.sessionId === undefined) {
+        // The fresh agent has not started yet: it takes this message with the ones that wait.
+        live.waiting.push(...lines)
+        return
+      }
       for (const line of lines) record(name, live, line)
-      live.turn = startTurn(Date.now())
+      if (live.turns.length === 1) beginTurn(name, live)
       live.session.send(text)
-      publish({ type: 'chat.status', conversation: name, state: 'thinking', seconds: 0, tokens: 0 })
       return
     }
-    await startAgent(name, text, lines, storedSession(name))
-    publish({ type: 'chat.status', conversation: name, state: 'thinking', seconds: 0, tokens: 0 })
+    await startAgent(name, { texts: [text], turns: [entry], waiting: lines, resume: storedSession(name), heard: block, retried: false })
+    if (dead.delete(name)) publish({ type: 'chat.dead', conversation: name, error: null })
   }
 
   return {
-    send(conversation, message, card) {
-      const run = (queues.get(conversation) ?? Promise.resolve()).then(() => sendNow(conversation, message, card))
+    send(conversation, message, card, turn) {
+      const run = (queues.get(conversation) ?? Promise.resolve()).then(async () => {
+        const named = turn ?? serverTurn(conversation)
+        await sendNow(conversation, message, card, named)
+        return named
+      })
       queues.set(
         conversation,
         run.catch(() => undefined),
@@ -188,8 +335,14 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
     },
     read(conversation) {
       const stored = existsSync(logPath(conversation)) ? readMessages(readFileSync(logPath(conversation), 'utf8')) : []
-      const waiting = agents.get(conversation)?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
-      return [...stored, ...waiting]
+      const agent = agents.get(conversation)
+      const waiting = agent?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
+      const error = dead.get(conversation)
+      return {
+        messages: [...stored, ...waiting],
+        turns: agent?.turns.map((t): OpenTurn => ({ turn: t.turn, started: t.started })) ?? [],
+        dead: error === undefined ? null : { error },
+      }
     },
     busy: () => agents.size > 0,
     async stop() {
@@ -197,5 +350,14 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
       for (const agent of running) agent.stopped = true
       await Promise.all(running.map((agent) => agent.session.stop()))
     },
+  }
+
+  /** A turn name for a message that came with none. */
+  function serverTurn(conversation: string): string {
+    const open = agents.get(conversation)?.turns ?? []
+    let count = autoTurns.get(conversation) ?? 0
+    while (open.some((t) => t.turn === `agent-${count + 1}`)) count++
+    autoTurns.set(conversation, count + 1)
+    return `agent-${count + 1}`
   }
 }

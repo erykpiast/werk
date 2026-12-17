@@ -1,7 +1,7 @@
-import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
+import { DEFAULT_CONVERSATION, nameProblem, turnNameProblem } from '@werk/chat'
 import type { Card, MapState } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
-import type { ChatService } from './chat.ts'
+import { type ChatService, TurnRefused } from './chat.ts'
 import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
 
 export interface OpContext {
@@ -40,17 +40,21 @@ export const handlers: Handlers = {
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
+    if (request.turn !== undefined) {
+      const problem = turnNameProblem(request.turn)
+      if (problem) throw new OperationError(problem, 'bad-request')
+    }
     try {
-      await ctx.chat.send(conversation, request.message, request.card)
+      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn) }
     } catch (error) {
+      if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
-    return { conversation }
   },
 
   async 'chat.read'(ctx, request) {
     const conversation = conversationOf(request)
-    return { conversation, messages: ctx.chat.read(conversation) }
+    return { conversation, ...ctx.chat.read(conversation) }
   },
 }
 

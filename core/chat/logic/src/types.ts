@@ -12,15 +12,28 @@ export interface ChatLine {
   session: string
   kind: ChatKind
   text: string
+  /** The turn the line belongs to. Lines written before turns had names carry none. */
+  turn?: string
 }
 
 export type AgentState = 'thinking' | 'running a tool' | 'writing'
 
-/** The three kinds of live update, and the end of a turn (#chat-stream). Each names its conversation. */
+/** The kinds of live update. Each names its conversation, and each part of a reply names its turn (#chat-turns, #chat-stream). */
 export type ChatUpdate =
+  /** A turn starts: its message goes to the agent now. */
+  | { type: 'chat.turn_start'; conversation: string; turn: string }
   /** A finished block. The chat log keeps it. */
-  | { type: 'chat.block'; conversation: string; id: string; kind: Exclude<ChatKind, 'unreadable'>; text: string }
+  | { type: 'chat.block'; conversation: string; turn: string; id: string; kind: Exclude<ChatKind, 'unreadable'>; text: string }
   /** A streamed token. It shares the id of the finished block it belongs to, and it is never kept. */
-  | { type: 'chat.token'; conversation: string; id: string; text: string }
-  | { type: 'chat.status'; conversation: string; state: AgentState; seconds: number; tokens: number }
-  | { type: 'chat.turn_end'; conversation: string; ok: boolean; durationMs: number; costUsd: number | null; error?: string }
+  | { type: 'chat.token'; conversation: string; turn: string; id: string; text: string }
+  | { type: 'chat.status'; conversation: string; turn: string; state: AgentState; seconds: number; tokens: number }
+  | { type: 'chat.turn_end'; conversation: string; turn: string; ok: boolean; durationMs: number; costUsd: number | null; error?: string }
+  /** The conversation is dead with the whole error output of its agent, or alive again when the error is null (#chat-dead-agent). */
+  | { type: 'chat.dead'; conversation: string; error: string | null }
+
+/** A turn the server holds: sent, and not yet ended. */
+export interface OpenTurn {
+  turn: string
+  /** Whether the agent works on it now. Only the oldest open turn has started. */
+  started: boolean
+}
