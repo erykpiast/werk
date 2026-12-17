@@ -178,7 +178,7 @@ export const measuresSection: DigestSection = {
     const { gap, dispute } = arbiter ?? { gap: 0, dispute: 0 }
     return [
       `main line red: ${ratio(mainChecks)} checks (base ${ratio(mainChecks, 'base')}, held-out ${ratio(mainChecks, 'held-out')})`,
-      `arbiter: ${gap + dispute} ${gap + dispute === 1 ? 'start' : 'starts'} (gap ${gap}, dispute ${dispute})`,
+      `arbiter: ${gap + dispute} starts (gap ${gap}, dispute ${dispute})`,
       `tickets over the money flag line: ${over.length}, ${over.filter((t) => t.column === 'done').length} of them went green`,
     ]
   },

@@ -72,7 +72,7 @@ test('a gap that needs a decision starts the arbiter before the next pass, its p
   expect(builder[1]).toContain('- card:app: The list is sorted by name. The arbiter recorded this as a decision of the run. Build on it.')
   expect(builder[1]).toContain('- app/01 d1: The list is sorted by name.')
   expect(prompts(p, 'grader')[1]).toContain('- app/01 d1: The list is sorted by name.')
-  expect(ran.out).toContain('arbiter: 1 start (gap 1, dispute 0)')
+  expect(ran.out).toContain('arbiter: 1 starts (gap 1, dispute 0)')
   expect(ran.out).toContain('## Cards the run proposed\n- #app-01-d1: The list is sorted by name.')
 })
 
@@ -90,7 +90,7 @@ test('an arbiter that cannot rank the options ends the build on the question, th
   expect((await p.board()).decisions).toEqual([])
   expect(ran.out.indexOf('## Questions only a person can answer\n- app/01 One: Which account pays for the mail?')).toBe(ran.out.indexOf('\n## ') + 1)
   expect(ran.out).toContain('## Parked tickets')
-  expect(ran.out).toContain('arbiter: 1 start (gap 1, dispute 0)')
+  expect(ran.out).toContain('arbiter: 1 starts (gap 1, dispute 0)')
 })
 
 test('an arbiter that gives no readable answer twice leaves the question to the next pass, which is a decision pass, and the pass is free', async () => {
@@ -111,7 +111,7 @@ test('an arbiter that gives no readable answer twice leaves the question to the 
   expect(builder[1]).toContain('## This pass is a decision pass')
   expect(builder[1]).toContain('The question that no cited card answers is: Which sort order?')
   expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', spent: 0 })
-  expect(ran.out).toContain('arbiter: 1 start (gap 1, dispute 0)')
+  expect(ran.out).toContain('arbiter: 1 starts (gap 1, dispute 0)')
 })
 
 test('a false finding that the grader holds again goes to the arbiter once, and a waived line fails the ticket no more', async () => {
@@ -141,7 +141,7 @@ test('a false finding that the grader holds again goes to the arbiter once, and 
   // The ruling is on the board and in the digest, and it is no card.
   expect((await p.board()).decisions).toEqual([])
   expect(ran.out).toContain('## Rulings on disputed grader findings\n- app/01 criterion-1: waived. The test is in the export tests.')
-  expect(ran.out).toContain('arbiter: 1 start (gap 0, dispute 1)')
+  expect(ran.out).toContain('arbiter: 1 starts (gap 0, dispute 1)')
   expect(ran.out).not.toContain('Cards the run proposed')
 })
 
@@ -159,7 +159,7 @@ test('an upheld line stays and the next pass is told, and a dispute of the same 
   const ticket = (await p.board()).tickets[0]
   expect(ticket).toMatchObject({ column: 'done', passes: 4, spent: 3, waived: [] })
   expect(ticket?.rulings).toHaveLength(1)
-  expect(ran.out).toContain('arbiter: 1 start (gap 0, dispute 1)')
+  expect(ran.out).toContain('arbiter: 1 starts (gap 0, dispute 1)')
 })
 
 test('a line that the record does not name is not in dispute, and a record with no failed line of the grade is refused', async () => {

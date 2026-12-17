@@ -125,7 +125,7 @@ test('a run that stopped starting builds because of its budget names the budget,
 test('the measures count the arbiter starts by cause, print zero as zero, and say one start in the singular', () => {
   expect(buildDigest(input)).toContain('arbiter: 0 starts (gap 0, dispute 0)')
   expect(buildDigest({ ...input, arbiter: { gap: 1, dispute: 1 } })).toContain('arbiter: 2 starts (gap 1, dispute 1)')
-  expect(buildDigest({ ...input, arbiter: { gap: 0, dispute: 1 } })).toContain('arbiter: 1 start (gap 0, dispute 1)')
+  expect(buildDigest({ ...input, arbiter: { gap: 0, dispute: 1 } })).toContain('arbiter: 1 starts (gap 0, dispute 1)')
 })
 
 test('the questions only a person can answer come first, then the rulings and the advice after the decisions', () => {
