@@ -2,10 +2,12 @@ import { addressOf, DEFAULT_CHAT_WIDTH, parseAddress, type ViewDef } from '@werk
 import { type CardView, type IndexNode, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
+import { ChatPane } from '../islands/chat-pane.tsx'
 import { PaneHandle } from '../islands/pane-handle.tsx'
 import { SearchBox } from '../islands/search-box.tsx'
 import { ViewTabs } from '../islands/view-tabs.tsx'
 import { CardPage } from '../ui/card-page.tsx'
+import { HeaderCounts } from '../ui/counts.tsx'
 import { Crumbs, type Crumb } from '../ui/crumbs.tsx'
 import { Frame } from '../ui/frame.tsx'
 import { Home } from '../ui/home.tsx'
@@ -17,6 +19,8 @@ export interface Page {
   app: string
   /** The HTML of the crumbs and of the view alone: what a page redraws when it moves to this address without a load. */
   crumbs: string
+  /** The HTML of the counts strip in header row 2. */
+  counts: string
   body: string
 }
 
@@ -25,7 +29,7 @@ const SEARCH_VIEW = 'map'
 
 const notFoundPage = (message: string): Page => {
   const html = `<main style="padding:1rem"><h1>Not found</h1><p>${message}</p></main>`
-  return { status: 404, title: 'Not found · werk', app: html, crumbs: '', body: html }
+  return { status: 404, title: 'Not found · werk', app: html, crumbs: '', counts: '', body: html }
 }
 
 export const NOT_FOUND: Page = notFoundPage('This address is not a page of werk.')
@@ -47,7 +51,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
   if (route.kind === 'not-found') return path.startsWith('/map/') ? CARD_NOT_FOUND : NOT_FOUND
   if (route.kind === 'bare') {
     const app = '<p style="padding:1rem"><a href="/map">Open the map</a></p>'
-    return { status: 200, title: 'werk', app, crumbs: '', body: app }
+    return { status: 200, title: 'werk', app, crumbs: '', counts: '', body: app }
   }
 
   const byId = new Map(nodes.map((node) => [node.id, node]))
@@ -55,6 +59,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
   let crumbs: Crumb[]
   let body: ReactNode
   let title: string
+  let rollup: IndexNode['rollup'] = null
   if (route.kind === 'home') {
     crumbs = [{ label: 'Home' }]
     body = <Home what={byId.get(ROOT_IDS[0])} how={byId.get(ROOT_IDS[1])} ids={ids} view={route.view} />
@@ -63,10 +68,12 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
     if (!card) return CARD_NOT_FOUND
     crumbs = trailTo(card, route.view)
     body = <CardPage card={card} view={route.view} />
+    rollup = byId.get(card.hero.id)?.rollup ?? null
     title = `${card.hero.title} · werk`
   }
 
   const tabs = { views, active: route.view }
+  const chat = route.kind === 'card' ? { card: route.id } : {}
   const search = { view: SEARCH_VIEW }
   const app = renderToString(
     <Frame
@@ -75,9 +82,19 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
           <Crumbs trail={crumbs} />
         </div>
       }
+      counts={
+        <div data-live="counts" style={{ display: 'contents' }}>
+          <HeaderCounts rollup={rollup} />
+        </div>
+      }
       tabs={
         <div data-island="view-tabs" data-props={JSON.stringify(tabs)} style={{ display: 'contents' }}>
           <ViewTabs {...tabs} />
+        </div>
+      }
+      chat={
+        <div data-island="chat-pane" data-props={JSON.stringify(chat)} style={{ display: 'contents' }}>
+          <ChatPane {...chat} />
         </div>
       }
       search={
@@ -96,5 +113,12 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
       </div>
     </Frame>,
   )
-  return { status: 200, title, app, crumbs: renderToStaticMarkup(<Crumbs trail={crumbs} />), body: renderToStaticMarkup(body) }
+  return {
+    status: 200,
+    title,
+    app,
+    crumbs: renderToStaticMarkup(<Crumbs trail={crumbs} />),
+    counts: renderToStaticMarkup(<HeaderCounts rollup={rollup} />),
+    body: renderToStaticMarkup(body),
+  }
 }

@@ -93,6 +93,45 @@ function lstatSafe(path: string) {
   }
 }
 
+
+/** The agent's input with a buffer, so that a pause can watch for an interrupt without losing a message that arrives meanwhile. */
+function bufferedInput(source: AsyncIterator<string>) {
+  const queue: IteratorResult<string>[] = []
+  let reading: Promise<void> | undefined
+  const fill = () => {
+    reading ??= source.next().then((result) => {
+      queue.push(result)
+      reading = undefined
+    })
+    return reading
+  }
+  return {
+    async next(): Promise<IteratorResult<string>> {
+      if (queue.length === 0) await fill()
+      return queue.shift() as IteratorResult<string>
+    },
+    /** Pauses for a time. It answers true when an interrupt came before the time was up, and the interrupt is used up. */
+    async pause(ms: number): Promise<boolean> {
+      const end = Date.now() + ms
+      for (;;) {
+        const index = queue.findIndex((item) => !item.done && parseInputLine(item.value).kind === 'interrupt')
+        if (index >= 0) {
+          queue.splice(index, 1)
+          return true
+        }
+        const left = end - Date.now()
+        if (left <= 0) return false
+        // A closed input has nothing more to say: the rest of the pause is plain sleep.
+        if (queue.some((item) => item.done)) {
+          await Bun.sleep(left)
+          return false
+        }
+        await Promise.race([Bun.sleep(left), fill()])
+      }
+    },
+  }
+}
+
 /** Plays the agent for one launch. Returns the exit code. */
 export async function runFake(io: FakeIo): Promise<number> {
   const role = io.env[ROLE_ENV] ?? ''
@@ -120,6 +159,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
   } catch (error) {
     throw new Fail(`fake agent: cannot read the script ${scriptPath}: ${(error as Error).message}`, 2)
   }
+  const input = bufferedInput(io.lines)
   const record = (entry: Omit<LaunchRecord, 'at'>) =>
     appendFileSync(recordPathFor(scriptPath), `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`)
 
@@ -169,7 +209,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
         await io.out(JSON.stringify(askEvent(step.ask)))
       } else if ('await' in step) {
         while (open.has(step.await)) {
-          const next = await io.lines.next()
+          const next = await input.next()
           if (next.done) break
           const line = parseInputLine(next.value)
           if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
@@ -184,7 +224,13 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
         })
         record({ kind: 'run', role, launch, code: done.exitCode, text: `${done.stdout.toString()}${done.stderr.toString()}` })
       } else if ('stderr' in step) io.err(`${step.stderr}\n`)
-      else if ('wait' in step) await Bun.sleep(step.wait)
+      else if ('wait' in step) {
+        // An interrupt ends the reply: the turn closes with an error result, as the agent program's own does.
+        if (await input.pause(step.wait)) {
+          await io.out(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'the turn was interrupted' }))
+          return undefined
+        }
+      }
       else return step.crash
     }
     return undefined
@@ -193,7 +239,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
   // Reads input until a message arrives. Answers that come before it settle their asks.
   const nextMessage = async (): Promise<string | undefined> => {
     for (;;) {
-      const next = await io.lines.next()
+      const next = await input.next()
       if (next.done) return undefined
       const line = parseInputLine(next.value)
       if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
@@ -223,7 +269,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
   if (crashed !== undefined) return crashed
   // An ask still open settles from the input; a closed input denies it.
   while (open.size > 0) {
-    const next = await io.lines.next()
+    const next = await input.next()
     if (next.done) break
     const line = parseInputLine(next.value)
     if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)

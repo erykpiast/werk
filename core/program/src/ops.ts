@@ -2,6 +2,7 @@ import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConv
 import type { Actor } from '@werk/identity-port'
 import {
   headerIndex,
+  findWork,
   firstTopCard,
   inboxNotes,
   deriveMarks,
@@ -33,6 +34,7 @@ import {
   planUnlink,
   proofOf,
   Refusal,
+  rollups,
   searchCards,
   termProblem,
   waitsOn,
@@ -41,7 +43,7 @@ import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
 import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { type RunAccess, runHandlers } from './run-ops.ts'
-import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
+import { OperationError, type OperationName, type Request, type Response, type ShownLink, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
   root: string
@@ -93,14 +95,24 @@ export const handlers: Handlers = {
     }
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
-    const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
+    const marks = deriveMarks(state)
+    const counts = rollups(state, marks)
+    const links: ShownLink[] = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
+    // A child refines its parent through the parent field, not a stored link. Each child is an incoming refines row, with its rollup when it is real.
+    for (const each of state.order) {
+      const child = state.cards.get(each)
+      if (child?.parent !== id || child.kind !== 'card') continue
+      const rollup = counts.get(each)
+      links.push({ from: each, to: id, type: 'refines', why: '', held: child.ghost, ...(rollup ? { rollup } : {}) })
+    }
     return {
       card,
       links,
       warnings: state.setAside,
-      waitsOn: waitsOn(state, id, deriveMarks(state)),
+      waitsOn: waitsOn(state, id, marks),
       marks: marksOf(state, id),
       proof: proofOf(state, id),
+      rollup: counts.get(id) ?? null,
     }
   },
 
@@ -120,6 +132,15 @@ export const handlers: Handlers = {
     return { matches: searchCards(state, { terms, statuses, under }), warnings: state.setAside }
   },
 
+  async 'map.find'(ctx, request) {
+    if (request?.id !== undefined && (typeof request.id !== 'string' || request.id === ''))
+      throw new OperationError('map.find needs the id of a card', 'bad-request')
+    const state = await ctx.readMap()
+    const id = request?.id === undefined ? undefined : normalizeId(request.id)
+    if (id !== undefined && !state.cards.has(id)) throw new OperationError(`no card #${id} in the map`, 'not-found')
+    const cards = findWork(state, id).map(({ id, title, status }) => ({ id, title, status }))
+    return { cards, warnings: state.setAside }
+  },
   'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
   'map.link': (ctx, request) => ctx.write(request, (state) => planLink(state, request)),
   'map.unlink': (ctx, request) => ctx.write(request, () => planUnlink(request)),
@@ -204,6 +225,11 @@ export const handlers: Handlers = {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
+  },
+
+  async 'chat.interrupt'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, stopped: ctx.chat.interrupt(conversation) }
   },
 
   async 'chat.convos'(ctx) {

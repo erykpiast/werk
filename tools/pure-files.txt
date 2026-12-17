@@ -116,5 +116,15 @@ core/build/logic/src/schedule.ts
 core/build/logic/src/digest.ts
 core/build/logic/src/recover.ts
 core/build/logic/src/followup.ts
+headless/src/chat-draft.ts
+headless/src/chat-thread.ts
+headless/src/chat-tools.ts
+client/src/ui/chat-log.tsx
+client/src/ui/chat-header.tsx
+client/src/ui/chat-composer.tsx
+client/src/ui/chat-toast.tsx
 headless/src/search.ts
 core/build/logic/src/grade.ts
+core/map/logic/src/rollup.ts
+core/map/logic/src/find.ts
+client/src/ui/counts.tsx

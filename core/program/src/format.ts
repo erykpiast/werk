@@ -1,16 +1,39 @@
 import type { BoardView, Column } from '@werk/board'
 import type { ConvoSummary } from '@werk/chat'
-import type { Card, KillCriterion, MarkEntry, Match, Note, PausedTrace, PendingWords, Proof, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
-import { bodyDiff, checkOps, inlineDiff } from '@werk/map'
+import type {
+  Card,
+  CardStatus,
+  KillCriterion,
+  MarkEntry,
+  Match,
+  Note,
+  PausedTrace,
+  PendingWords,
+  Proof,
+  RemovedEntry,
+  Rollup,
+  SetAside,
+  StaleTrace,
+} from '@werk/map'
+import { bodyDiff, checkOps, inlineDiff, rollupLine } from '@werk/map'
 import type { ShownLink, ShownMarks } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
-export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = [], marks?: ShownMarks, proof?: Proof): string {
+export function formatCard(
+  card: Card,
+  links: ShownLink[] = [],
+  waitsOn: string[] = [],
+  marks?: ShownMarks,
+  proof?: Proof,
+  rollup?: Rollup | null,
+): string {
   const lines = [`#${card.id} — ${card.title}`]
   if (card.kind !== 'card') lines.push(`kind: ${card.kind}`)
   lines.push(`status: ${card.status}${card.ghost ? ' (proposed)' : ''}`)
   if (waitsOn.length > 0) lines.push(`waits on: ${waitsOn.map((id) => `#${id}`).join(', ')}`)
   if (marks) lines.push(...formatMarks(card.id, marks))
+  const counts = rollup && rollupLine(rollup)
+  if (counts) lines.push(`rollup: ${counts}`)
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
   if (card.pending?.kind === 'removal') lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
@@ -45,6 +68,8 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
       const [from, to] = [`#${link.from}`, `#${link.to}`]
       lines.push(`  ${from} --${link.type}--> ${to}${link.held ? ' (held)' : ''}`)
       if (link.why) lines.push(`    ${link.why}`)
+      const child = link.rollup && rollupLine(link.rollup)
+      if (child) lines.push(`    rollup: ${child}`)
     }
   }
   if (proof) lines.push(...formatProof(proof))
@@ -98,6 +123,12 @@ function formatProof({ options, excerpts, sources }: Proof): string[] {
     }
   }
   return lines
+}
+
+/** The cards that find lists: id, status and title, one line each. */
+export function formatWork(cards: { id: string; title: string; status: CardStatus }[]): string {
+  if (cards.length === 0) return 'no work to do now\n'
+  return `${cards.map((card) => `#${card.id}  ${card.status}  ${card.title}`).join('\n')}\n`
 }
 
 /** The matches of a search: id, status and title, one line each. */

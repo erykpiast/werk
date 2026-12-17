@@ -63,6 +63,7 @@ const view = (id: string, title: string, trail: { id: string; title: string }[])
     body: '',
     proposed: false,
     depth: trail.length - 1,
+    rollup: { cards: 1, open: 1, proto: 0, decided: 0, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 },
   },
   trail,
   subcards: [],
@@ -115,4 +116,28 @@ test('the bare address is a page that links to the map', () => {
   const page = renderPage('/', [], views)
   expect(page.status).toBe(200)
   expect(page.app).toContain('href="/map"')
+})
+
+test('header row 2 shows the counts of the open card on the left, and the home shows none', () => {
+  const counted = nodes.map((node) =>
+    node.id === 'what'
+      ? { ...node, rollup: { cards: 4, open: 1, proto: 0, decided: 3, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 } }
+      : node,
+  )
+  const page = renderPage('/map/what', counted, views, view('what', 'Requirements', [{ id: 'what', title: 'Requirements' }]))
+  expect(page.counts).toContain('data-count="cards"')
+  expect(page.counts).toContain('data-count="decided"')
+  expect(page.app.indexOf('data-live="counts"')).toBeLessThan(page.app.indexOf('role="tablist"'))
+  expect(renderPage('/map', counted, views).counts).toBe('')
+})
+
+test('the right pane holds the chat island, with the open card as its prop and none on the home', () => {
+  const card = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB)).app
+  expect(card).toContain('data-island="chat-pane"')
+  expect(card).toContain('data-props="{&quot;card&quot;:&quot;b&quot;}"')
+  expect(card).toContain('data-slot="chat-log"')
+  expect(card).toContain('data-state="loading"')
+  const home = renderPage('/map', nodes, views).app
+  expect(home).toContain('data-island="chat-pane"')
+  expect(home).not.toContain('&quot;card&quot;')
 })

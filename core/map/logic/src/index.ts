@@ -31,6 +31,8 @@ export type {
 export type { KillRow, LinkList, LinkListName, LinkRow, LinkSections, NoteView, TargetNote } from './card-links.ts'
 export { type CardView, cardView, type TileView } from './card-view.ts'
 export { headerIndex, type IndexNode } from './header-index.ts'
+export { findWork } from './find.ts'
+export { type Rollup, rollupLine, rollupOf, rollups } from './rollup.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { inlineDiff, bodyDiff } from './diff.ts'
 export { checkOps, formatAtRisk, type Op, type OpRow, type OpsCheck, parseOps, splitBlocks } from './ops.ts'

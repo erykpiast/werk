@@ -1,6 +1,7 @@
 import { type LinkSections, linkSections } from './card-links.ts'
 import { deriveMarks } from './marks.ts'
 import { proofOf } from './read.ts'
+import { NO_ROLLUP, type Rollup, rollups } from './rollup.ts'
 import type { Card, CardStatus, MapState, NodeKind, Who } from './state.ts'
 import { ancestors, childrenOf } from './tree.ts'
 
@@ -34,6 +35,8 @@ export interface CardView {
     proposed: boolean
     /** How many cards sit above it, so a title can shrink with depth. */
     depth: number
+    /** The counts over this card and everything below it. */
+    rollup: Rollup
   }
   /** From the top card down to the open card, each with its title. */
   trail: { id: string; title: string }[]
@@ -73,6 +76,7 @@ export function cardView(state: MapState, id: string): CardView | undefined {
   const open = state.cards.get(id)
   if (!open || open.ghost) return undefined
   const marks = deriveMarks(state)
+  const counts = rollups(state, marks)
   const tile = (card: Card): TileView => {
     const proof = proofOf(state, card.id)
     return {
@@ -95,7 +99,7 @@ export function cardView(state: MapState, id: string): CardView | undefined {
   const trail = [...up].reverse().map((each) => ({ id: each, title: state.cards.get(each)?.title ?? each }))
   trail.push({ id, title: open.title })
   return {
-    hero: { ...tile(open), body: open.body, proposed: open.pending !== null, depth: up.length },
+    hero: { ...tile(open), body: open.body, proposed: open.pending !== null, depth: up.length, rollup: counts.get(id) ?? NO_ROLLUP },
     trail,
     subcards: realFirst(
       state.order

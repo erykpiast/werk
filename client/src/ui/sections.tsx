@@ -1,5 +1,6 @@
 import type { TileView } from '@werk/map'
 import type { ReactNode } from 'react'
+import { RollupPanel } from './counts.tsx'
 import { cardPanels } from './panels.ts'
 import { Tile } from './tile.tsx'
 
@@ -38,6 +39,9 @@ const countOf = (tiles: TileView[]) => {
     </>
   )
 }
+
+// The rollup bar and its labelled line sit under the body, before the sub-cards (#ui-counts).
+cardPanels.register({ id: 'rollup', slot: 'section', order: 10, render: ({ card }) => <RollupPanel rollup={card.hero.rollup} /> })
 
 // The sub-cards follow the hero, and the options of the card come after them (#ui-subcards).
 cardPanels.register({

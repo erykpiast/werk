@@ -16,6 +16,7 @@ import type {
   PausedTrace,
   ProposeRequest,
   RederiveRequest,
+  Rollup,
   ReopenRequest,
   StaleTrace,
   Note,
@@ -76,6 +77,8 @@ export interface WriteResult {
 /** A link of a card as `show` prints it. A held link has a ghost at one end. */
 export interface ShownLink extends Link {
   held: boolean
+  /** The rollup of the child on an incoming refines link from a real card. */
+  rollup?: Rollup
 }
 
 /** The marks of one card, each with its trace (#map-trace). */
@@ -95,10 +98,21 @@ export interface Operations {
   /** One card with its links and proof. With no id, the first real card that refines no other. */
   'map.show': {
     request: { id?: string }
-    response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; marks: ShownMarks; proof: Proof }
+    response: {
+      card: Card
+      links: ShownLink[]
+      warnings: SetAside[]
+      waitsOn: string[]
+      marks: ShownMarks
+      proof: Proof
+      /** The counts over the card's refines subtree. A ghost has none. */
+      rollup: Rollup | null
+    }
   }
   /** The real cards that hold every term, most hits first. With no term, the decided cards. */
   'map.search': { request: { terms?: string[]; statuses?: CardStatus[]; under?: string }; response: { matches: Match[]; warnings: SetAside[] } }
+  /** The real cards an agent can work on now, in the subtree of one card or of every tree: open or proto, carrying no mark. */
+  'map.find': { request: { id?: string }; response: { cards: { id: string; title: string; status: CardStatus }[]; warnings: SetAside[] } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
@@ -206,6 +220,8 @@ export interface Operations {
   'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
   /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */
   'chat.recall': { request: { reference: string }; response: { convo: ConvoSummary; messages: ChatLine[] } }
+  /** Stops the turn that the agent of a conversation works on. The turn ends with its own end line. `stopped` is false when no turn was running. */
+  'chat.interrupt': { request: { conversation?: string }; response: { conversation: string; stopped: boolean } }
   /** Every question that waits for the person, so a page that opens later shows them. */
   'chat.asks': { request: Record<string, never>; response: { asks: OpenAsk[] } }
   /** Answers one open question. A question that is closed already is refused. Answers go with the decision answer only. */
@@ -225,6 +241,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.index',
   'map.show',
   'map.search',
+  'map.find',
   'map.removed',
   'map.stale',
   'map.inbox',
