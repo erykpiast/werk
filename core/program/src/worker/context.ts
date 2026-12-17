@@ -1,3 +1,4 @@
+import type { ConnectionState } from '@werk/build'
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
 import type { Baseline } from './baseline.ts'
@@ -20,6 +21,8 @@ export interface WorkerContext {
   runner: Runner
   /** Gives each tree that the loop checks in its own range of ports (#build-tree-ports). */
   ports: PortRegistry
+  /** The shared connection status as it reads now (#build-offline-status). */
+  connection(): ConnectionState
   /** Aborts when the loop is told to stop. */
   signal: AbortSignal
   log(line: string): void

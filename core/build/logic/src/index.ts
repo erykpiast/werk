@@ -21,6 +21,17 @@ export {
   factsOfStep,
   showsExhaustion,
 } from './classify.ts'
+export {
+  CONNECTION_STALE_MS,
+  type ConnectionState,
+  type ConnectionStatus,
+  connectionState,
+  connectionStatusText,
+  endedOffline,
+  parseConnectionStatus,
+  type SessionEnding,
+  showsConnectionError,
+} from './connection.ts'
 export { fingerprintOf, REPEAT_WARNING, redIds, withRepeatWarning } from './fingerprint.ts'
 export { BASE_TTL_MS, baseFresh, ELSEWHERE_MS, maskedByBase, redTests, sameElsewhere, testId } from './red-tests.ts'
 export {

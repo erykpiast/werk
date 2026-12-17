@@ -1,4 +1,4 @@
-import { failureText, type Finding, parseFindings, REVIEWER_TOOLS, reviewFailure, type StepResult } from '@werk/build'
+import { endedOffline, failureText, type Finding, parseFindings, REVIEWER_TOOLS, reviewFailure, type StepResult } from '@werk/build'
 import { runAgent } from './agent.ts'
 import type { PassContext } from './pass-steps.ts'
 
@@ -48,7 +48,14 @@ export async function judgeSession(context: PassContext, session: JudgeSession, 
   })
   const cost = { usd: agent.costUsd, tokens: NO_TOKENS }
   if (!agent.ok) {
-    await client.stepEnd(session.id, { wallMs: Date.now() - started, result: 'red', gate: session.kind, cause: 'judge-defect', cost })
+    const offline = endedOffline(context.connection(), agent.error === undefined ? {} : { error: agent.error })
+    await client.stepEnd(session.id, {
+      wallMs: Date.now() - started,
+      result: 'red',
+      gate: session.kind,
+      cause: offline ? 'offline' : 'judge-defect',
+      cost,
+    })
     return {
       red: {
         result: 'red',
@@ -57,6 +64,7 @@ export async function judgeSession(context: PassContext, session: JudgeSession, 
           `its session ended without an answer: ${agent.error ?? 'no result'}. The pass is judged again from its first step.`,
         ),
         class: 'judge-defect',
+        ...(offline ? { offline: true } : {}),
       },
     }
   }

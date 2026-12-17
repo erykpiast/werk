@@ -1,6 +1,7 @@
 import type { Decision, Grade } from '@werk/board'
 import {
   createStepRegistry,
+  type ConnectionState,
   failureText,
   type HeldStep,
   maskedByBase,
@@ -58,6 +59,8 @@ export interface PassContext {
   overseer: OverseerInput
   /** The folder of this pass's screenshots, outside the worktree and empty when the pass starts (#pipe-visual-shots). */
   shots: string
+  /** The connection status as it reads now: a model session that ends while it says down is offline (#build-offline-class). */
+  connection(): ConnectionState
   /** The checks on the base commit (#build-baseline). */
   baseline: Baseline
   /** What the checks of the pass leave on its record: the checks that were red and then green, and the red tests that the base commit masked. */
