@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { LogEvent } from './events.ts'
 import { add, decided, event, fold, link, reopen } from './events/testkit.ts'
-import { confirmProblem, deriveMarks, fixOrder, listMarks, marksOf } from './marks.ts'
+import { amendMarked, confirmProblem, deriveMarks, fixOrder, listMarks, marksOf } from './marks.ts'
 
 const rederive = (id: string, confirm: string[]) => event('map:rederived', { id, confirm })
 const unlink = (from: string, to: string) => event('map:unlinked', { from, to, link: 'depends_on' })
@@ -142,4 +142,15 @@ test('a confirm is refused while the basis does not hold', () => {
 test('a link made after the newest mark needs no entry in the confirm', () => {
   const state = fold(...decided('a'), ...decided('b', ['a']), reopen('a'), event('map:status-set', { id: 'a', status: 'decided' }), ...decided('d'))
   expect(confirmProblem(state, 'b', ['a'])).toBeUndefined()
+})
+
+test('the cards an amend marked are those the latest amend of the card marked, and a reopen or an earlier amend gives none', () => {
+  const amend = (id: string) => [event('map:proposed', { id, why: 'New.' }), event('map:accepted', { id })]
+  expect(amendMarked(fold(...chain(), reopen('a')), 'a')).toEqual([])
+  expect(amendMarked(fold(...chain(), ...amend('b')), 'b')).toEqual(['c', 'k'])
+  expect(amendMarked(fold(...chain(), ...amend('b')), 'a')).toEqual([])
+  // A review of c clears its mark, so the amend gives only the card that is still stale.
+  expect(amendMarked(fold(...chain(), ...amend('b'), rederive('c', ['b'])), 'b')).toEqual(['k'])
+  // A second amend of the same card is the one that counts.
+  expect(amendMarked(fold(...chain(), ...amend('b'), rederive('c', ['b']), ...amend('b')), 'b')).toEqual(['c', 'k'])
 })

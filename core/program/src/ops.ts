@@ -5,6 +5,7 @@ import {
   findWork,
   firstTopCard,
   inboxNotes,
+  amendMarked,
   deriveMarks,
   isHeld,
   listMarks,
@@ -43,6 +44,7 @@ import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import type { Attachments } from './attachments.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
 import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
+import type { ReviewStarter } from './review.ts'
 import { type RunAccess, runHandlers } from './run-ops.ts'
 import { OperationError, type OperationName, type Request, type Response, type ShownLink, type WhoCalls } from '@werk/wire'
 
@@ -56,6 +58,7 @@ export interface OpContext {
   pipeline: PipelineAccess
   run: RunAccess
   chat: ChatService
+  review: ReviewStarter
   attachments: Attachments
 }
 
@@ -205,12 +208,23 @@ export const handlers: Handlers = {
   },
 
   // Only the person accepts. The call is a claim that the person asked for it.
-  'map.accept': (ctx, request) =>
-    ctx.write(request, (state, actor) => {
+  // The accept of an amend starts a reviewer for the cards it marked, and returns without waiting for it (#map-review-start).
+  async 'map.accept'(ctx, request) {
+    let amend = false
+    const answer = await ctx.write(request, (state, actor) => {
       if (actor.kind !== 'person')
         throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
+      const card = state.cards.get(normalizeId(request.id))
+      amend = card !== undefined && !card.ghost && card.status === 'decided' && card.pending?.kind === 'words'
       return planAccept(state, request)
-    }),
+    })
+    if (amend) {
+      const id = normalizeId(request.id)
+      const cards = amendMarked(await ctx.readMap(), id)
+      if (cards.length > 0) await ctx.review.start(id, cards)
+    }
+    return answer
+  },
 
   async 'chat.send'(ctx, request) {
     const conversation = conversationOf(request)

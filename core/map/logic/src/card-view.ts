@@ -33,6 +33,8 @@ export interface CardView {
     body: string
     /** A change waits for the person on this card. */
     proposed: boolean
+    /** A reviewer reads this stale card now (#map-review-live). Only the server knows it, since it checks a process. */
+    reviewing?: boolean
     /** How many cards sit above it, so a title can shrink with depth. */
     depth: number
     /** The counts over this card and everything below it. */

@@ -90,6 +90,7 @@ export { firstTopCard, type Match, type Proof, proofOf, type SearchQuery, search
 export { dependencyClosure, isHeld, linksOf } from './tree.ts'
 export { REOPEN_REASONS, type ReopenReason } from './events.ts'
 export {
+  amendMarked,
   confirmProblem,
   deriveMarks,
   fixOrder,
