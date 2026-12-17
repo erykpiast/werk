@@ -79,6 +79,7 @@
         "@werk/runner-port": "workspace:*",
         "@werk/store-file": "workspace:*",
         "@werk/store-port": "workspace:*",
+        "@werk/tickets": "workspace:*",
         "@werk/wire": "workspace:*",
       },
       "devDependencies": {

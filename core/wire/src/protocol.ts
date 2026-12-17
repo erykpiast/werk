@@ -65,6 +65,14 @@ export interface Operations {
   'board.archive': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket; from: Column } }
   /** The ticket is a full id, or the number after the slash when exactly one archived ticket ends in it. */
   'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
+  /**
+   * Puts the ticket folder of a subtree on the board, or with `ticket` only that one ticket file. The answer holds the lines to print,
+   * and whether a check failed, which the command line turns into its exit code.
+   */
+  'board.place': {
+    request: { subtree: string; ticket?: string; actor: string }
+    response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
+  }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */

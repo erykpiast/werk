@@ -14,6 +14,10 @@ export interface Ticket {
   id: string
   title: string
   blockedBy: string[]
+  /** The modules the ticket changes, as its file names them. */
+  touches: string[]
+  /** The version of each card the ticket cites, as the plan recorded it: the decision log position of the card's latest change that counts, or 0 (#plan-ticket-watch). */
+  cites: Record<string, number>
   column: Column
   reason: string
   /** The actor and reason of the latest archive. It is set only while the ticket is archived. */

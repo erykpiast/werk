@@ -66,3 +66,5 @@ core/map/logic/src/events/removal-proposed.ts
 core/map/logic/src/events/removal-discarded.ts
 core/map/logic/src/events/restored.ts
 core/map/logic/src/plan/remove.ts
+core/tickets/logic/src/versions.ts
+core/tickets/logic/src/spec.ts

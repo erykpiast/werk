@@ -173,6 +173,8 @@ function boardAccess(state: CoreState): BoardAccess {
   return {
     root: state.root,
     read,
+    readMapEvents: async () => (await state.store.read()).events as LogEvent[],
+    readMap: () => readMap(state.store),
     write(fn) {
       const run = state.boardChain.then(async () => fn(await read(), async (event) => void (await state.boardStore.append([event]))))
       state.boardChain = run.catch(() => {})

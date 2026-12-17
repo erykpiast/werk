@@ -1,3 +1,5 @@
-export { checkTickets, formatFailure, inputProblem } from './check.ts'
-export { parseTicket, ticketNumber } from './parse.ts'
+export { checkOwnTicket, checkTickets, formatFailure, inputProblem } from './check.ts'
+export { parseTicket, ticketFields, ticketNumber } from './parse.ts'
+export { specStories } from './spec.ts'
+export { cardVersions, type VersionEvent } from './versions.ts'
 export { type CheckInput, type CheckResult, type Failure, SET_LABEL, type Ticket, type TicketFile } from './types.ts'

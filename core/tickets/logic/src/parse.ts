@@ -81,3 +81,14 @@ export function ticketNumber(fileName: string): number | undefined {
   const match = /^\d+/.exec(fileName)
   return match ? Number(match[0]) : undefined
 }
+
+/** The fields of a ticket that a place records on the board. Call it on a ticket that passed its own checks. */
+export function ticketFields(text: string): { title: string; cites: string[]; blockedBy: number[]; touches: string[] } {
+  const { header } = parseTicket(text)
+  return {
+    title: header.title ?? '',
+    cites: parseList(header.cites ?? ''),
+    blockedBy: parseNumbers(header.blocked_by ?? '') ?? [],
+    touches: parseList(header.touches ?? ''),
+  }
+}

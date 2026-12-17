@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseList, parseNumbers, parseTicket, ticketNumber } from './parse.ts'
+import { parseList, parseNumbers, parseTicket, ticketFields, ticketNumber } from './parse.ts'
 
 const GOOD = `title: A title
 cites: a, b
@@ -67,4 +67,9 @@ test('ticketNumber is the leading digits', () => {
   expect(ticketNumber('02-reopen.md')).toBe(2)
   expect(ticketNumber('12')).toBe(12)
   expect(ticketNumber('reopen.md')).toBeUndefined()
+})
+
+test('the fields a place records come from the header lines', () => {
+  const text = 'title: A title\ncites: a, b\nblocked_by: 1, 2\nstories: 3\ntouches: map view, board\n\n## What to build\n'
+  expect(ticketFields(text)).toEqual({ title: 'A title', cites: ['a', 'b'], blockedBy: [1, 2], touches: ['map view', 'board'] })
 })
