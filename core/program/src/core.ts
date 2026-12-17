@@ -44,7 +44,7 @@ import { ticketDetail } from './board-detail.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
-import { isRunOperation, type RunAccess, runHandlers } from './run-ops.ts'
+import { isRunOperation, type RunAccess, recoverDeadBuilds, runHandlers } from './run-ops.ts'
 import { createTicketWatch, type TicketWatch } from './ticket-watch.ts'
 import { createWorkerHost, type WorkerHost } from './worker-host.ts'
 import { isAlive as processAlive } from './lock.ts'
@@ -159,6 +159,8 @@ async function appendAndNotify(state: CoreState, events: StoredEvent[]): Promise
     sub.push(encodeChangeFrame())
   }
   await state.watch.run()
+  // A build whose process died while no server watched is ended and started again from its branch (#build-died).
+  void recoverDeadBuilds({ board: boardAccess(state), workers: state.workers, write: writeThrough(state) }).catch(() => {})
 }
 
 /** The one write path: plan against the folded map, check every event in order, then append all of them or none. */

@@ -4,6 +4,7 @@ import { type BoardState, decisionFields, latestObligation, type Run, runDecisio
 import {
   buildDigest,
   type CardStep,
+  deadBuilds,
   decisionCardSteps,
   followUpTicket,
   gapFollowUpTicket,
@@ -77,6 +78,7 @@ const need = (value: unknown, what: string): string => {
 const RECORDABLE = new Set([
   'board:run-started',
   'board:run-stopped',
+  'board:run-waiting',
   'board:build-started',
   'board:pass-ended',
   'board:graded',
@@ -143,6 +145,47 @@ async function settle(access: RunAccess, runId: string, reason: string): Promise
   if (events.length === 0 && !open) return false
   await appendAll(access.board, 'loop', [...events, ...(open ? [{ type: 'board:run-stopped', run: runId, reason }] : [])])
   return true
+}
+
+/** The runs that a person is stopping: a worker that exits because of the stop is no dead build (#build-died). */
+const stopping = new Set<string>()
+
+/**
+ * Looks for dead builds: a building ticket whose session has a start, no end, and a process that is gone (#build-died). Each gets its end with died, and its
+ * dead pass is recorded red with no cost and no wall time. Returns the runs whose loop held a dead build, which the caller starts again. `only` limits the look
+ * to the tickets of one run.
+ */
+export async function reapDead(access: RunAccess, only?: string): Promise<string[]> {
+  const state = await access.board.read()
+  const dead = deadBuilds(
+    [...state.tickets.values()],
+    isAlive,
+    (ticket) => latestObligation(state, ticket)?.id,
+    (ticket) =>
+      (only !== undefined && !ticket.session?.id.startsWith(`${only}.`)) || [...stopping].some((run) => ticket.session?.id.startsWith(`${run}.`)),
+  )
+  const runs = new Set<string>()
+  for (const build of dead) {
+    await appendAll(access.board, 'loop', build.events)
+    const run = build.run && state.runs.get(build.run)
+    if (run && !run.endedAt) runs.add(run.id)
+  }
+  return [...runs]
+}
+
+/** What follows the exit of a worker, and the start of the core: the dead builds are ended, the tickets are put back, and the run of a dead build starts again as its own process group (#build-died). */
+export async function recoverRun(access: RunAccess, run: string, reason: string): Promise<void> {
+  const mine = stopping.has(run) ? [] : await reapDead(access, run)
+  await settle(access, run, reason)
+  if (mine.includes(run)) {
+    const subtree = (await access.board.read()).runs.get(run)?.subtree
+    if (subtree) await startRun(access, subtree, { outlive: true })
+  }
+}
+
+/** Looks at every run that is not ended as the core starts: the loop of a dead build starts again, and the loop of a live one is left alone. */
+export async function recoverDeadBuilds(access: RunAccess): Promise<void> {
+  for (const run of await reapDead(access)) await recoverRun(access, run, 'the loop died').catch(() => {})
 }
 
 /** Why a card cannot be named by a decision or by a record of the cards a pass followed: it must be a real, decided card that is still in the map. */
@@ -227,7 +270,11 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
 /** One start at a time, so two calls cannot both find the subtree free. */
 let starting: Promise<unknown> = Promise.resolve()
 
-async function startRun(access: RunAccess, subtreeRef: string): Promise<{ run: string; resumed: boolean; lines: string[] }> {
+async function startRun(
+  access: RunAccess,
+  subtreeRef: string,
+  options: { outlive?: boolean } = {},
+): Promise<{ run: string; resumed: boolean; lines: string[] }> {
   const subtree = normalizeId(subtreeRef)
   const state = await access.board.read()
   if (!state.target) throw refused('no target: run `werk target <path>` to set the repository that builds')
@@ -254,10 +301,15 @@ async function startRun(access: RunAccess, subtreeRef: string): Promise<{ run: s
   const before = open?.pid ?? null
 
   let exited: string | undefined
-  await access.workers.start(id, subtree, (code, output) => {
-    exited = `the worker of run ${id} exited with ${code === null ? 'a signal' : `code ${code}`}${output.trim() ? `: ${output.trim()}` : ''}`
-    void settle(access, id, 'the loop exited').catch(() => {})
-  })
+  await access.workers.start(
+    id,
+    subtree,
+    (code, output) => {
+      exited = `the worker of run ${id} exited with ${code === null ? 'a signal' : `code ${code}`}${output.trim() ? `: ${output.trim()}` : ''}`
+      void recoverRun(access, id, 'the loop exited').catch(() => {})
+    },
+    options,
+  )
   const deadline = Date.now() + START_WAIT_MS
   for (;;) {
     const run = (await access.board.read()).runs.get(id)
@@ -283,9 +335,11 @@ export const runHandlers: Handlers = {
     const run = (await access.board.read()).runs.get(need(request.run, 'the run'))
     if (!run) throw refused(`no run ${request.run} on the board`)
     if (run.endedAt) throw refused(`run ${run.id} ended already`)
+    stopping.add(run.id)
     if (run.pid !== null && isAlive(run.pid)) await access.workers.stop(run.id, run.pid)
     // The worker moves its own tickets back on its way out. Whatever it left is settled here.
     await settle(access, run.id, 'a person stopped the run')
+    stopping.delete(run.id)
     return { run: run.id, lines: [`run ${run.id} stopped`] }
   },
 

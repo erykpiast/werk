@@ -11,6 +11,7 @@ import {
   factsOfStep,
   failureText,
   fingerprintOf,
+  OUTSIDE_LIMIT,
   overseerFailure,
   redIds,
   runSteps,
@@ -33,10 +34,25 @@ import { type PassContext, passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
 import { overseerFor } from './overseer.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
-import { branchExists, commitAll, gitMust, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
+import {
+  branchExists,
+  commitAll,
+  freeBranch,
+  GitFailure,
+  gitMust,
+  isAncestor,
+  mergeIn,
+  removeWorktree,
+  tipOf,
+  worktreeFrom,
+  worktreeOnBranch,
+} from './repo.ts'
 
-/** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
-export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'archived' | 'stopped'
+/**
+ * How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is.
+ * A build that ended outside its code, on free passes at their ceiling or on git under load, leaves the ticket in ready and makes the run wait for a healthy machine (#build-watchdog).
+ */
+export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'outside' | 'archived' | 'stopped'
 
 /** The class of a pass that the overseer ended. A silent or frozen session is free, and a loop or a session that reached its cap counts against the cap (#build-retry-cap). */
 const overseenClass = (why: 'silent' | 'frozen' | 'cap' | 'looping'): string => (why === 'silent' || why === 'frozen' ? 'silent' : 'looping')
@@ -53,7 +69,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
   const before = await client.ticket(id)
   const brief = await client.brief(id)
   const branch = branchName(id)
-  const build = before.builds + 1
+  // A build whose process died continues: the same build, with its obligation and its cap, from the pass after the dead one (#build-died).
+  const died = before.died
+  const build = died ? before.builds : before.builds + 1
   const word = ticketWord(id)
   const buildStep = `${word}.b${build}`
   const worktree = mkdtempSync(join(tmpdir(), 'werk-wt-'))
@@ -103,6 +121,15 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     await move('blocked', 'builder-loop', reason)
     return finish('blocked', 'red', 'code')
   }
+  // A build that ends outside its code goes back to ready and the run waits for a healthy machine. The third such end parks the ticket (#build-watchdog).
+  const outside = async (reason: string): Promise<BuildEnd> => {
+    const count = (ctx.outside.get(id) ?? 0) + 1
+    ctx.outside.set(id, count)
+    if (count >= OUTSIDE_LIMIT) return park(`stuck: ${count} builds ended outside the ticket's code, the last on ${reason}`)
+    await move('ready', 'builder-loop', `ended outside its code: ${reason}`)
+    await finish('outside', 'red', 'env')
+    return 'outside'
+  }
 
   try {
     const ports = ctx.ports.claim(`build of ${id}`)
@@ -114,8 +141,10 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
     try {
       const tip = tipOf(ctx.repo, ctx.main)
       const hasBranch = branchExists(ctx.repo, branch)
-      let failure = ctx.returned.get(id)
+      let failure = ctx.returned.get(id) ?? died?.failure
       ctx.returned.delete(id)
+      // The worktree of the dead process still holds the branch: it goes, and what it did not commit with it.
+      if (died && hasBranch) freeBranch(ctx.repo, branch)
       if (hasBranch && isAncestor(ctx.repo, tip, branch)) worktreeOnBranch(ctx.repo, worktree, branch)
       else if (hasBranch && failure !== undefined) {
         // The branch came back from the merge queue: the main line's tip is merged into it, and a conflict is left open for the pass to resolve (#build-conflict).
@@ -131,11 +160,20 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
       const ledger: { grade?: Grade } = before.lastGrade ? { grade: before.lastGrade } : {}
       // A build reviews twice at most (#pipe-review-limit).
       const reviews = { done: 0, advice: '' }
-      await client.record({ type: 'board:build-started', id, branch, cap: RETRY_CAP })
-      // The start of a build opens its card obligation, before any code is written. Each build opens its own (#build-card-obligation).
-      const obligation = `build-${word}-${Date.now()}`
-      await client.record({ type: 'board:obligation-opened', id, obligation, cards: brief.cards.map((card) => card.id) })
-      await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
+      // The start of a build opens its card obligation, before any code is written. Each build opens its own (#build-card-obligation). A build that continues after a death keeps both.
+      let obligation = `build-${word}-${Date.now()}`
+      if (died) {
+        obligation = died.obligation ?? obligation
+        // The steps that the dead process left open end red, with no time and no cost (#build-died).
+        for (const open of [`${buildStep}.p${died.pass}.agent`, `${buildStep}.p${died.pass}`])
+          await client.stepEnd(open, { wallMs: 0, result: 'red', gate: 'agent', cause: 'died' }).catch((error) => {
+            if (error instanceof CoreGone) throw error
+          })
+      } else {
+        await client.record({ type: 'board:build-started', id, branch, cap: RETRY_CAP })
+        await client.record({ type: 'board:obligation-opened', id, obligation, cards: brief.cards.map((card) => card.id) })
+        await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
+      }
       steps = startAuthor({
         client,
         harness: ctx.harness,
@@ -150,12 +188,12 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         signal: authorStop.signal,
       })
 
-      for (let pass = 1; ; pass++) {
+      for (let pass = died ? died.pass + 1 : 1; ; pass++) {
         const now = await client.ticket(id)
         if (now.spent >= now.cap) return await park(`stuck: ${now.cap} failed passes use the retry cap`)
         if (now.repeat >= REPEAT_STOP) return await park('stuck: no progress, the same code and the same failures again after a warning')
         if ((ctx.conflicts.get(id) ?? 0) >= CONFLICT_LIMIT) return await park(`stuck: the merge conflicted ${CONFLICT_LIMIT} times in a row`)
-        if (now.free >= FREE_PASS_CAP) return await park(`stuck: ${FREE_PASS_CAP} passes failed for causes outside the ticket's code`)
+        if (now.free >= FREE_PASS_CAP) return await outside(`${FREE_PASS_CAP} passes that failed for causes outside the ticket's code`)
         if (ended) break
 
         const tag = sessionTag(ctx.run, id, build, pass)
@@ -231,7 +269,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`)
             : undefined
         // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
-        if (agent.ended) red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent', name: 'agent' }
+        if (agent.ended)
+          red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent', name: 'agent' }
         else if (tipIn && !tipIn.clean) {
           ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
           red = {
@@ -345,6 +384,12 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
       return await finish(ended as BuildEnd, 'stopped')
     } catch (error) {
       if (error instanceof CoreGone) throw error
+      if (error instanceof GitFailure) {
+        const now = await client.ticket(id)
+        if (now.session) await client.record({ type: 'board:session-ended', id, session: now.session.id })
+        if (now.column !== 'building') throw error
+        return await outside(`git under load: ${error.message}`)
+      }
       const reason = `the build broke: ${(error as Error).message}`
       const count = (ctx.breaks.get(id) ?? 0) + 1
       ctx.breaks.set(id, count)

@@ -275,3 +275,47 @@ test('the held-out result of a pass is kept for each step, and a later pass repl
   expect(bad.setAside.length).toBe(4)
   expect(bad.tickets.get('w/01')?.held).toBeUndefined()
 })
+
+test('a build that died keeps its identity: the death is recorded on the ticket, and the next pass of the build clears it', () => {
+  const died = [
+    ...building,
+    ev('board:build-started', { id: 'w/01', run: 'w-r1', branch: 'b', cap: 4 }),
+    ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'red', class: 'died', cost: 0, wallMs: 0 }),
+    ev('board:build-died', { id: 'w/01', pass: 1, failure: 'the process died', obligation: 'build-w-01-1' }),
+  ]
+  const s = foldBoard(died)
+  expect(s.setAside).toEqual([])
+  // A death is a free pass: it does not count against the cap.
+  expect(s.tickets.get('w/01')).toMatchObject({
+    builds: 1,
+    cap: 4,
+    spent: 0,
+    free: 1,
+    died: { pass: 1, failure: 'the process died', obligation: 'build-w-01-1' },
+  })
+  const next = foldBoard([...died, ev('board:pass-ended', { id: 'w/01', pass: 2, result: 'red', class: 'code' })])
+  expect(next.tickets.get('w/01')?.died).toBeUndefined()
+  expect(next.tickets.get('w/01')).toMatchObject({ builds: 1, spent: 1, free: 1 })
+  const again = foldBoard([...died, ev('board:build-started', { id: 'w/01', run: 'w-r1' })])
+  expect(again.tickets.get('w/01')?.died).toBeUndefined()
+})
+
+test('a death names the pass and its failure, and only a building ticket has one', () => {
+  const s = foldBoard(building)
+  expect(refusal(s, ev('board:build-died', { id: 'w/01', failure: 'f' }))).toContain('pass')
+  expect(refusal(s, ev('board:build-died', { id: 'w/01', pass: 1, failure: ' ' }))).toContain('failure')
+  expect(refusal(foldBoard([planned('w/01')]), ev('board:build-died', { id: 'w/01', pass: 1, failure: 'f' }))).toContain('only a building ticket')
+})
+
+test('a run shows that it waits for a healthy machine until the wait ends', () => {
+  const waiting = foldBoard([runStarted(), ev('board:run-waiting', { run: 'w-r1', waiting: true })])
+  expect(waiting.runs.get('w-r1')?.waiting).toBe(true)
+  const done = foldBoard([
+    runStarted(),
+    ev('board:run-waiting', { run: 'w-r1', waiting: true }),
+    ev('board:run-waiting', { run: 'w-r1', waiting: false }),
+  ])
+  expect(done.runs.get('w-r1')?.waiting).toBeUndefined()
+  expect(refusal(foldBoard([runStarted()]), ev('board:run-waiting', { run: 'w-r1', waiting: 'yes' }))).toContain('healthy machine')
+  expect(refusal(foldBoard([runStarted()]), ev('board:run-waiting', { run: 'nope', waiting: true }))).toContain('no run nope')
+})

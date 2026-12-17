@@ -151,3 +151,7 @@ core/map/logic/src/pending-view.ts
 headless/src/map-offer.ts
 headless/src/board.ts
 core/program/src/review-live.ts
+tools/test-record-lib.ts
+core/build/logic/src/load.ts
+core/build/logic/src/died.ts
+core/build/logic/src/git-transient.ts

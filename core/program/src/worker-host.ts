@@ -10,8 +10,11 @@ export const STOP_GRACE_MS = 15000
 
 /** Where the pipeline worker of a run lives: the core starts it through a runner and stops it again (#how-arch-pipeline-worker). */
 export interface WorkerHost {
-  /** Starts the worker of a run over a subtree. `onExit` runs when its process is gone, with the exit code. */
-  start(run: string, subtree: string, onExit: (code: number | null, output: string) => void): Promise<void>
+  /**
+   * Starts the worker of a run over a subtree. `onExit` runs when its process is gone, with the exit code. A worker that `outlive`s the core is started with no
+   * pipes and is not stopped with the core: the fresh worker of a dead build goes on when the server that started it goes (#build-died).
+   */
+  start(run: string, subtree: string, onExit: (code: number | null, output: string) => void, options?: { outlive?: boolean }): Promise<void>
   /**
    * Asks the worker of a run to stop and waits until it is gone. A worker this host started stops through its runner handle; any other, such as one
    * that an earlier core started, stops by its process id. A process that does not stop in the grace period is killed.
@@ -26,10 +29,15 @@ export interface WorkerHost {
 export function createWorkerHost(root: string, runner: Runner = createLocalRunner()): WorkerHost {
   const live = new Map<string, RunnerProcess>()
   return {
-    async start(run, subtree, onExit) {
+    async start(run, subtree, onExit, options = {}) {
       const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
-      const proc = await runner.start({ cmd: [process.execPath, CLI_PATH, 'worker', run, subtree], cwd: root, env })
-      live.set(run, proc)
+      const proc = await runner.start({
+        cmd: [process.execPath, CLI_PATH, 'worker', run, subtree],
+        cwd: root,
+        env,
+        ...(options.outlive ? { background: true } : {}),
+      })
+      if (!options.outlive) live.set(run, proc)
       // The pipes must be read, or a worker that prints a lot would stop on a full pipe.
       let output = ''
       void (async () => {
