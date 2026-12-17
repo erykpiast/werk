@@ -138,3 +138,18 @@ export {
   settleSteps,
   stepAuthorPrompt,
 } from './heldout.ts'
+export { DIED_CLASS, type DeadBuild, type DeathEvent, deadBuilds, diedFailure, readSession } from './died.ts'
+export { GIT_PAUSES_MS, GIT_TRIES, isTransientSpawn, isTransientText } from './git-transient.ts'
+export {
+  anotherRound,
+  BUSY_LOAD,
+  CHECK_ROUNDS,
+  HEALTH_CHECK_MS,
+  isBusy,
+  isHealthy,
+  MAX_TEST_LIMIT_MS,
+  type MachineFacts,
+  OUTSIDE_LIMIT,
+  QUIET_TEST_LIMIT_MS,
+  testLimitMs,
+} from './load.ts'

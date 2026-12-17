@@ -1,8 +1,9 @@
-/** Runs git in a folder with none of the caller's git settings, so a repository variable cannot point it elsewhere. Its text is not trimmed. */
+import { gitEnv, runGit } from './git-run.ts'
+
+/** Runs git in a folder with none of the caller's git settings, so a repository variable cannot point it elsewhere. Its text is not trimmed. A call that fails under load is tried again (#build-git-transient). */
 export function gitRun(cwd: string, args: string[]): { code: number; text: string } {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
-  const result = Bun.spawnSync(['git', ...args], { cwd, env: env as Record<string, string>, stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
-  return { code: result.exitCode, text: result.stdout.toString() }
+  const result = runGit(cwd, args, undefined, gitEnv())
+  return { code: result.code, text: new TextDecoder().decode(result.bytes) }
 }
 
 export function git(cwd: string, args: string[]): { ok: boolean; out: string } {

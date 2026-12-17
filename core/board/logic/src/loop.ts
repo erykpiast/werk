@@ -10,6 +10,8 @@ export const LOOP_TYPES = [
   'board:gate-approved',
   'board:cards-proposed',
   'board:build-started',
+  'board:build-died',
+  'board:run-waiting',
   'board:pass-ended',
   'board:graded',
   'board:held-out',
@@ -119,6 +121,17 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (typeof ticket === 'string') return ticket
       if (event.cap !== undefined && !isCount(event.cap)) return 'the retry cap of a build is a whole number of passes'
       return isText(event.run) ? undefined : 'a build names its run'
+    }
+    case 'board:build-died': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isCount(event.pass)) return 'a build that died names the pass that died'
+      return isText(event.failure) ? undefined : 'a build that died has the failure that the fresh pass reads'
+    }
+    case 'board:run-waiting': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      return typeof event.waiting === 'boolean' ? undefined : 'a run waits for a healthy machine or does not'
     }
     case 'board:pass-ended': {
       const ticket = buildingTicket(state, event)
@@ -243,14 +256,32 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.builds++
       ticket.free = 0
+      delete ticket.died
       if (isCount(event.cap)) ticket.cap = event.cap
       if (isText(event.branch)) ticket.branch = event.branch
       ticket.run = event.run as string
       return
     }
+    case 'board:build-died': {
+      const ticket = state.tickets.get(event.id as string) as Ticket
+      ticket.died = {
+        pass: event.pass as number,
+        failure: event.failure as string,
+        ...(isText(event.obligation) ? { obligation: event.obligation } : {}),
+      }
+      return
+    }
+    case 'board:run-waiting': {
+      const run = state.runs.get(event.run as string) as Run
+      if (event.waiting) run.waiting = true
+      else delete run.waiting
+      return
+    }
     case 'board:pass-ended': {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.passes++
+      // The next pass of a build that died is the fresh one: the death is no longer the news (#build-died).
+      if (event.class !== 'died') delete ticket.died
       if (typeof event.cost === 'number') {
         ticket.cost += event.cost
         const run = ticket.run === undefined ? undefined : state.runs.get(ticket.run)

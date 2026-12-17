@@ -53,6 +53,8 @@ export async function runWorker(options: {
       returned: new Map(),
       breaks: new Map(),
       conflicts: new Map(),
+      outside: new Map(),
+      waiters: { count: 0 },
       baseline: createBaseline({ repo: target, main, runner, ports: registry, client, signal: abort.signal }),
     }
     return (await runLoop(ctx)) === 'ended' ? 0 : 1

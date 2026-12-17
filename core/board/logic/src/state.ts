@@ -122,6 +122,8 @@ export interface Ticket {
   lastRed?: { at: string; ids: string[] }
   /** The session that has a start and no end. Whether its process lives is a fact of the machine, not of the log. */
   session?: Session
+  /** Set when the process of the ticket's build died: the pass that died and the failure that the fresh pass reads. The next pass of the same build clears it (#build-died). */
+  died?: { pass: number; failure: string; obligation?: string }
   /** The latest grade of the ticket. A later build starts from it (#build-findings-ledger). */
   lastGrade?: Grade
   /** The held-out steps of the ticket, each as its latest pass left it. */
@@ -144,6 +146,8 @@ export interface Run {
   /** Why the loop stopped without ending the run. */
   stopped?: string
   endedAt?: string
+  /** True while the run waits for a healthy machine before it builds a ticket again (#build-machine-healthy). */
+  waiting?: boolean
   digest?: string
   /** The checks that ran on the main line in this run, one entry per commit, check and place (#build-main-red). */
   mainChecks: MainCheck[]

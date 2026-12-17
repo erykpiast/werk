@@ -2,7 +2,9 @@ import { budgetSpent, plan, recoveryEvents, unblocked, usd } from '@werk/build'
 import { buildTicket } from './builder.ts'
 import { CoreGone } from './client.ts'
 import { LoopStop, type WorkerContext } from './context.ts'
+import { waitHealthy } from './machine.ts'
 import { mergeTicket } from './merge.ts'
+import { NoMainLine } from './repo.ts'
 import { reviewRun } from './run-review.ts'
 
 export type LoopEnd = 'ended' | 'stopped'
@@ -48,11 +50,30 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
     const left = await client.board()
     for (const event of recoveryEvents(left.tickets, ctx.subtree, 'the loop before it stopped')) await client.record(event)
 
+    // A build error of its own parks its ticket. Only a missing core or a missing main line stops the run (#build-watchdog).
+    const park = async (id: string, error: unknown) => {
+      const reason = `stuck: the build broke: ${(error as Error).message}`
+      ctx.log(`${id}: ${reason}`)
+      const ticket = await client.ticket(id)
+      if (ticket.session) await client.record({ type: 'board:session-ended', id, session: ticket.session.id })
+      if (ticket.column === 'building' || ticket.column === 'ready')
+        await client.record({ type: 'board:moved', id, to: 'blocked', maker: 'builder-loop', reason })
+    }
     const launch = (id: string) => {
       const job = buildTicket(ctx, id).then(
-        (end) => ctx.log(`${id}: build ended ${end}`),
-        (error) => {
-          broken ??= error
+        async (end) => {
+          ctx.log(`${id}: build ended ${end}`)
+          // A build that ended outside its code makes the run wait for a healthy machine before the ticket builds again (#build-machine-healthy).
+          if (end === 'outside') await waitHealthy(ctx)
+        },
+        async (error) => {
+          if (error instanceof CoreGone || error instanceof NoMainLine) {
+            broken ??= error
+            return
+          }
+          await park(id, error).catch((again) => {
+            broken ??= again
+          })
         },
       )
       running.set(
@@ -111,7 +132,8 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
             })
         }
       }
-      for (const id of build) {
+      // No build starts while the run waits for a healthy machine (#build-machine-healthy).
+      for (const id of ctx.waiters.count > 0 ? [] : build) {
         ctx.log(`build ${id}`)
         launch(id)
       }
