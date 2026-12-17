@@ -9,6 +9,9 @@ import { targetRefusal } from './target-check.ts'
 /** What the board operations need from the core: the folded board, and an append that no other write interleaves with. */
 export interface BoardAccess {
   root: string
+  /** The decision log and the board log of the project, as paths: the ticket watch ties a change to a ticket only when they sit in one folder (#plan-ticket-watch-folder). */
+  logPath: string
+  boardPath: string
   read(): Promise<BoardState>
   /** The decision log as it is now, and its fold: a place reads the subtree's cards and their versions from them. */
   readMapEvents(): Promise<LogEvent[]>

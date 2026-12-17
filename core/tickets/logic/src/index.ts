@@ -2,5 +2,6 @@ export { checkOwnTicket, checkTickets, formatFailure, inputProblem } from './che
 export { looksLikePath } from './paths.ts'
 export { acceptanceCriteria, parseNumbers, parseTicket, ticketFields, ticketNumber, whatToBuild } from './parse.ts'
 export { specStories } from './spec.ts'
-export { cardVersions, type VersionEvent } from './versions.ts'
+export { type CardChange, cardChanges, cardVersions, type VersionEvent } from './versions.ts'
+export { type LogSource, type Mark, MARK_PREFIX, subtreeOf, uncitedCards, type WatchInput, type WatchTicket, watchTickets } from './watch.ts'
 export { type CheckInput, type CheckResult, type Failure, SET_LABEL, type Ticket, type TicketFile } from './types.ts'
