@@ -1,0 +1,169 @@
+import type { BoardEvent } from './events.ts'
+import { COUNTED_CLASSES, type BoardState, type Run, type Ticket } from './state.ts'
+
+/** The events that the merge loop and its builder loops write: a run, a build, a pass, a builder session and the gate of a run (#pipe-board-log). */
+export const LOOP_TYPES = [
+  'board:run-started',
+  'board:run-stopped',
+  'board:run-ended',
+  'board:gate-approved',
+  'board:build-started',
+  'board:pass-ended',
+  'board:session-started',
+  'board:session-ended',
+] as const
+
+export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0
+
+/** The person's actor id, as the identity port names it. A gate is passed by the person only (#agents-cli-gate). */
+export const isPersonActor = (actor: string) => actor.startsWith('person:')
+
+function runOf(state: BoardState, event: BoardEvent): Run | string {
+  if (!isText(event.run)) return 'the event names no run'
+  return state.runs.get(event.run) ?? `no run ${event.run} on the board`
+}
+
+function buildingTicket(state: BoardState, event: BoardEvent): Ticket | string {
+  if (!isText(event.id)) return 'the event names no ticket'
+  const ticket = state.tickets.get(event.id)
+  if (!ticket) return `no ticket ${event.id} on the board`
+  return ticket.column === 'building' ? ticket : `${ticket.id} is in ${ticket.column}: only a building ticket has a build`
+}
+
+/** The reason a loop event is refused, or undefined when the board can take it. */
+export function loopRefusal(state: BoardState, event: BoardEvent): string | undefined {
+  switch (event.type) {
+    case 'board:run-started': {
+      if (!isText(event.run)) return 'a run needs an id'
+      if (!isText(event.subtree)) return 'a run needs the subtree it builds'
+      if (!isCount(event.pid)) return 'a run names the process of its loop'
+      if (!isText(event.commit)) return 'a run names the commit of the pipeline code that runs it'
+      if (event.changes !== undefined && !isText(event.changes)) return 'the hash of the changes is text'
+      const old = state.runs.get(event.run)
+      if (old && old.subtree !== event.subtree) return `run ${event.run} builds ${old.subtree}, not ${event.subtree}`
+      if (old?.endedAt) return `run ${event.run} ended already`
+      return undefined
+    }
+    case 'board:run-stopped': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (run.endedAt) return `run ${run.id} ended already`
+      return isText(event.reason) ? undefined : 'a stop needs its reason'
+    }
+    case 'board:run-ended': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (run.endedAt) return `run ${run.id} ended already`
+      return isText(event.digest) ? undefined : 'the end of a run holds its digest'
+    }
+    case 'board:gate-approved': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (!isPersonActor(event.actor)) return 'only the person approves a gate: the call must name the person as the actor'
+      if (run.gate !== 'open')
+        return run.gate === 'approved' ? `G2 of run ${run.id} is approved already` : `G2 of run ${run.id} is not open: the run has not ended`
+      return undefined
+    }
+    case 'board:build-started': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      return isText(event.run) ? undefined : 'a build names its run'
+    }
+    case 'board:pass-ended': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isCount(event.pass)) return 'a pass has a number'
+      if (event.result !== 'green' && event.result !== 'red') return 'a pass ends green or red'
+      if (event.result === 'red' && !isText(event.class)) return 'a red pass has the class of its failure'
+      if (event.cost !== undefined && !(typeof event.cost === 'number' && Number.isFinite(event.cost) && event.cost >= 0))
+        return 'the cost is dollars of zero or more'
+      return undefined
+    }
+    case 'board:session-started': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isText(event.session)) return 'a session has an id'
+      if (!isCount(event.pid)) return 'a session names its process'
+      if (!isText(event.log)) return 'a session names its session log'
+      return ticket.session ? `${ticket.id} has an open session ${ticket.session.id}` : undefined
+    }
+    case 'board:session-ended': {
+      if (!isText(event.id)) return 'the event names no ticket'
+      const ticket = state.tickets.get(event.id)
+      if (!ticket) return `no ticket ${event.id} on the board`
+      return ticket.session && ticket.session.id === event.session ? undefined : `${ticket.id} has no open session ${String(event.session)}`
+    }
+    default:
+      return `no rule for ${event.type}`
+  }
+}
+
+/** Applies a loop event that `loopRefusal` accepted. */
+export function applyLoop(state: BoardState, event: BoardEvent): void {
+  switch (event.type) {
+    case 'board:run-started': {
+      const old = state.runs.get(event.run as string)
+      const stamp = { commit: event.commit as string, ...(typeof event.changes === 'string' ? { changes: event.changes } : {}) }
+      if (old) {
+        old.pid = event.pid as number
+        old.stamp = stamp
+        delete old.stopped
+        return
+      }
+      state.runs.set(event.run as string, {
+        id: event.run as string,
+        subtree: event.subtree as string,
+        pid: event.pid as number,
+        stamp,
+        startedAt: event.at,
+      })
+      return
+    }
+    case 'board:run-stopped': {
+      const run = state.runs.get(event.run as string) as Run
+      run.pid = null
+      run.stopped = event.reason as string
+      return
+    }
+    case 'board:run-ended': {
+      const run = state.runs.get(event.run as string) as Run
+      run.pid = null
+      delete run.stopped
+      run.endedAt = event.at
+      run.digest = event.digest as string
+      run.gate = 'open'
+      return
+    }
+    case 'board:gate-approved': {
+      const run = state.runs.get(event.run as string) as Run
+      run.gate = 'approved'
+      run.approvedBy = event.actor
+      return
+    }
+    case 'board:build-started': {
+      const ticket = state.tickets.get(event.id as string) as Ticket
+      ticket.builds++
+      ticket.free = 0
+      if (isText(event.branch)) ticket.branch = event.branch
+      return
+    }
+    case 'board:pass-ended': {
+      const ticket = state.tickets.get(event.id as string) as Ticket
+      ticket.passes++
+      if (typeof event.cost === 'number') ticket.cost += event.cost
+      if (event.result === 'red') {
+        if ((COUNTED_CLASSES as readonly unknown[]).includes(event.class)) ticket.spent++
+        else ticket.free++
+      }
+      return
+    }
+    case 'board:session-started':
+      ;(state.tickets.get(event.id as string) as Ticket).session = { id: event.session as string, pid: event.pid as number, log: event.log as string }
+      return
+    case 'board:session-ended':
+      delete (state.tickets.get(event.id as string) as Ticket).session
+  }
+}

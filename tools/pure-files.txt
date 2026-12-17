@@ -105,3 +105,14 @@ client/src/ui/panels.ts
 core/program/src/agent-prompt.ts
 core/program/src/launcher.ts
 tools/subagent-links-lib.ts
+core/board/logic/src/loop.ts
+core/build/logic/src/naming.ts
+core/build/logic/src/checks.ts
+core/build/logic/src/failure.ts
+core/build/logic/src/stories.ts
+core/build/logic/src/prompt.ts
+core/build/logic/src/steps.ts
+core/build/logic/src/schedule.ts
+core/build/logic/src/digest.ts
+core/build/logic/src/recover.ts
+core/build/logic/src/followup.ts

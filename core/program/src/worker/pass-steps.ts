@@ -1,0 +1,43 @@
+import { createStepRegistry, failureText, type StepResult } from '@werk/build'
+import type { Runner } from '@werk/runner-port'
+import type { Client } from './client.ts'
+import { runCheck } from './checks.ts'
+
+/** What a step of a pass is given: the folder of the ticket's worktree, its checks, and the pipeline step that holds the pass. */
+export interface PassContext {
+  client: Client
+  runner: Runner
+  cwd: string
+  /** The make targets that decide the ticket. */
+  checks: string[]
+  /** The id of the pass's step in the pipeline log. */
+  step: string
+  signal: AbortSignal
+}
+
+/** The steps of a pass, by rank. A later ticket registers the grader and the review here, and each runs only when every step before it is green (#build-ticket). */
+export const passSteps = createStepRegistry<PassContext>()
+
+/** The checks: each make target the ticket lists, run by the loop. The exit codes are the verdict, and the first red check fails the pass. */
+passSteps.register({
+  name: 'check',
+  rank: 10,
+  async run(context): Promise<StepResult> {
+    for (const target of context.checks) {
+      const step = `${context.step}.check-${target}`
+      await context.client.stepStart(step, 'check', `make ${target}`, context.step)
+      const run = await runCheck(context.runner, context.cwd, target, context.signal)
+      const green = run.code === 0
+      const cause = run.couldNotRun ? 'infra' : 'code'
+      await context.client.stepEnd(step, {
+        wallMs: run.wallMs,
+        result: green ? 'green' : 'red',
+        ...(green ? {} : { gate: 'check', cause }),
+        ...(run.code === null ? {} : { exitCode: run.code }),
+        detail: { kind: 'check', text: run.output },
+      })
+      if (!green) return { result: 'red', failure: failureText(`make ${target}`, run.output), class: cause }
+    }
+    return { result: 'green' }
+  },
+})

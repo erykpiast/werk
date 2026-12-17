@@ -1,0 +1,189 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FREE_PASS_CAP, RETRY_CAP } from '@werk/board'
+import { branchName, builderPrompt, failureText, runSteps, sessionTag, ticketWord } from '@werk/build'
+import { mapPaths } from '../mapfolder.ts'
+import { runAgent } from './agent.ts'
+import { CoreGone } from './client.ts'
+import type { WorkerContext } from './context.ts'
+import { passSteps } from './pass-steps.ts'
+import { branchExists, commitAll, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
+
+/** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
+export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'archived' | 'stopped'
+
+/** A ticket whose build broke twice in one run of the loop is parked, so a break that repeats cannot loop for ever. */
+const BREAK_LIMIT = 2
+
+/**
+ * The builder loop for one ticket (#build-ticket): one worktree, then fresh passes until the checks are green, the cap is spent or the build ends another way.
+ * Each pass starts a fresh agent, commits what it left, and runs the steps in rank order (#build-stateless).
+ */
+export async function buildTicket(ctx: WorkerContext, id: string): Promise<BuildEnd> {
+  const { client } = ctx
+  const before = await client.ticket(id)
+  const brief = await client.brief(id)
+  const branch = branchName(id)
+  const build = before.builds + 1
+  const word = ticketWord(id)
+  const buildStep = `${word}.b${build}`
+  const worktree = mkdtempSync(join(tmpdir(), 'werk-wt-'))
+  const started = Date.now()
+
+  const abort = new AbortController()
+  let ended: 'archived' | 'stopped' | undefined
+  const onStop = () => {
+    ended ??= 'stopped'
+    abort.abort()
+  }
+  if (ctx.signal.aborted) onStop()
+  ctx.signal.addEventListener('abort', onStop, { once: true })
+  // The loop reads the board about once a second, and an archive of its ticket ends the build (#build-archive-ends).
+  const watcher = setInterval(() => {
+    client
+      .ticket(id)
+      .then((ticket) => {
+        if (ticket.archived && ended === undefined) {
+          ended = 'archived'
+          abort.abort()
+        }
+      })
+      .catch(() => {})
+  }, 1000)
+
+  const move = (to: string, maker: string, reason: string, extra: Record<string, unknown> = {}) =>
+    client.record({ type: 'board:moved', id, to, maker, reason, ...extra })
+  const finish = async (end: BuildEnd, result: string, cause?: string) => {
+    await client.stepEnd(buildStep, {
+      wallMs: Date.now() - started,
+      result,
+      ...(result === 'red' ? { gate: 'build', cause: cause ?? 'code' } : {}),
+    })
+    return end
+  }
+  const park = async (reason: string) => {
+    await move('blocked', 'builder-loop', reason)
+    return finish('blocked', 'red', 'code')
+  }
+
+  try {
+    // A ticket that came back from the merge queue is in building already.
+    if (before.column === 'ready') await move('building', 'trigger', 'the run builds it')
+    try {
+      const tip = tipOf(ctx.repo, ctx.main)
+      const hasBranch = branchExists(ctx.repo, branch)
+      let failure = ctx.returned.get(id)
+      ctx.returned.delete(id)
+      if (hasBranch && isAncestor(ctx.repo, tip, branch)) worktreeOnBranch(ctx.repo, worktree, branch)
+      else if (hasBranch && failure !== undefined) {
+        // The branch came back from the merge queue: the main line's tip is merged into it, and a conflict is left open for the pass to resolve (#build-conflict).
+        worktreeOnBranch(ctx.repo, worktree, branch)
+        const merged = mergeIn(worktree, tip, `werk: merge the main line into ${id}`)
+        if (!merged.clean)
+          failure = failureText('the merge of the main line into the branch', `conflict in ${merged.files.join(', ')}\n${merged.output}`)
+      } else worktreeFrom(ctx.repo, worktree, branch, tip)
+
+      await client.record({ type: 'board:build-started', id, branch })
+      await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
+
+      for (let pass = 1; ; pass++) {
+        const now = await client.ticket(id)
+        if (now.spent >= RETRY_CAP) return await park(`stuck: ${RETRY_CAP} failed passes use the retry cap`)
+        if (now.free >= FREE_PASS_CAP) return await park(`stuck: ${FREE_PASS_CAP} passes failed for causes outside the ticket's code`)
+        if (ended) break
+
+        const tag = sessionTag(ctx.run, id, build, pass)
+        const passStep = `${buildStep}.p${pass}`
+        const passStarted = Date.now()
+        await client.stepStart(passStep, 'pass', `pass ${pass}`, buildStep)
+
+        const log = join('transcripts', `${tag}.jsonl`)
+        await client.record({ type: 'board:session-started', id, session: tag, pid: process.pid, log })
+        const agentStep = `${passStep}.agent`
+        await client.stepStart(agentStep, 'agent', `builder pass ${pass}`, passStep)
+        const agentStarted = Date.now()
+        const agent = await runAgent({
+          harness: ctx.harness,
+          runner: ctx.runner,
+          cwd: worktree,
+          prompt: builderPrompt({
+            ticket: brief.text,
+            stories: brief.stories,
+            cards: brief.cards,
+            checks: brief.checks,
+            pass,
+            ...(failure === undefined ? {} : { failure }),
+          }),
+          tag,
+          log: join(mapPaths(ctx.root).folder, log),
+          signal: abort.signal,
+        })
+        await client.record({ type: 'board:session-ended', id, session: tag })
+        await client.stepEnd(agentStep, {
+          wallMs: Date.now() - agentStarted,
+          result: agent.ok ? 'green' : 'red',
+          ...(agent.ok ? {} : { gate: 'agent', cause: 'infra' }),
+          cost: { usd: agent.costUsd, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+        })
+        // An archive commits nothing of the pass. A stop keeps the work on the branch for the next build (#build-ticket).
+        if (ended === 'archived') break
+        commitAll(worktree, `werk build ${id}: pass ${pass}`)
+        if (ended) break
+
+        let red: { failure: string; class: string } | undefined
+        if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra' }
+        else {
+          const outcome = await runSteps(passSteps.list(), {
+            client,
+            runner: ctx.runner,
+            cwd: worktree,
+            checks: brief.checks,
+            step: passStep,
+            signal: abort.signal,
+          })
+          if (ended) break
+          red = outcome.red
+        }
+
+        await client.record({
+          type: 'board:pass-ended',
+          id,
+          pass,
+          result: red ? 'red' : 'green',
+          cost: agent.costUsd,
+          ...(red ? { class: red.class } : {}),
+        })
+        await client.stepEnd(passStep, {
+          wallMs: Date.now() - passStarted,
+          result: red ? 'red' : 'green',
+          ...(red ? { gate: 'check', cause: red.class } : {}),
+        })
+        if (!red) {
+          await move('merging', 'builder-loop', 'the checks are green', { branch })
+          return await finish('merging', 'green')
+        }
+        failure = red.failure
+      }
+      return await finish(ended as BuildEnd, 'stopped')
+    } catch (error) {
+      if (error instanceof CoreGone) throw error
+      const reason = `the build broke: ${(error as Error).message}`
+      const count = (ctx.breaks.get(id) ?? 0) + 1
+      ctx.breaks.set(id, count)
+      const now = await client.ticket(id)
+      if (now.session) await client.record({ type: 'board:session-ended', id, session: now.session.id })
+      if (now.column !== 'building') throw error
+      if (count >= BREAK_LIMIT) {
+        await move('blocked', 'builder-loop', `stuck: ${reason}`)
+        return 'blocked'
+      }
+      await move('ready', 'builder-loop', reason)
+      return 'ready'
+    }
+  } finally {
+    clearInterval(watcher)
+    ctx.signal.removeEventListener('abort', onStop)
+    removeWorktree(ctx.repo, worktree)
+  }
+}

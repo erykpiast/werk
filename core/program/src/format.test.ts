@@ -59,7 +59,20 @@ test('the verb list aligns each usage with its summary', () => {
   expect(formatVerbList([])).toBe('werk verbs:\n')
 })
 
-const at = { id: 'w/01', title: 'One', blockedBy: [], touches: [], cites: {}, column: 'ready' as const, reason: '' }
+const at = {
+  id: 'w/01',
+  title: 'One',
+  blockedBy: [],
+  touches: [],
+  cites: {},
+  column: 'ready' as const,
+  reason: '',
+  builds: 0,
+  passes: 0,
+  cost: 0,
+  spent: 0,
+  free: 0,
+}
 
 test('the board prints each column with its tickets, then the archived line with actor and reason, then each set-aside line', () => {
   const text = formatBoard({
@@ -70,6 +83,8 @@ test('the board prints each column with its tickets, then the archived line with
     ],
     setAside: [{ line: 7, type: 'board:planned', id: 'w/09', why: 'w/09 is in done' }],
     target: null,
+    runs: [],
+    pulsing: [],
   })
   expect(text).toBe(
     [
@@ -90,10 +105,16 @@ test('the board prints each column with its tickets, then the archived line with
 })
 
 test('an empty board prints empty columns and no set-aside section; a set-aside line with no ticket omits the id', () => {
-  expect(formatBoard({ tickets: [], setAside: [], target: null })).not.toContain('set aside')
-  expect(formatBoard({ tickets: [], setAside: [{ line: 1, type: 'board:target-set', why: 'x' }], target: null })).toContain(
+  expect(formatBoard({ tickets: [], setAside: [], target: null, runs: [], pulsing: [] })).not.toContain('set aside')
+  expect(formatBoard({ tickets: [], setAside: [{ line: 1, type: 'board:target-set', why: 'x' }], target: null, runs: [], pulsing: [] })).toContain(
     '  line 1: board:target-set: x',
   )
+})
+
+test('a building ticket whose session runs is marked running, and a building ticket whose session does not run is not', () => {
+  const building = { ...at, column: 'building' as const }
+  const view = { tickets: [building, { ...building, id: 'w/02', title: 'Two' }], setAside: [], target: null, runs: [], pulsing: ['w/01'] }
+  expect(formatBoard(view)).toContain('building (2)\n  w/01  One  [running]\n  w/02  Two\n')
 })
 
 test('the ticket operations are listed with their usage', () => {

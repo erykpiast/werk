@@ -22,6 +22,7 @@
     "@werk/web": "workspace:*",
     "@werk/pipeline": "workspace:*",
     "@werk/tickets": "workspace:*",
+    "@werk/build": "workspace:*",
     "vite": "^8.3.0"
   },
   "devDependencies": {
