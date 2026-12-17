@@ -41,9 +41,9 @@ async function runUnderHotReload(env: Record<string, string | undefined>): Promi
 registerVerb({
   name: 'serve',
   summary: 'Serve the map, and create it in this folder when no map exists at or above it',
-  usage: 'serve [--port <n>] [--allow <tools>] [--quiet] [--idle-exit-ms <n>]',
-  // The allow flag narrows the tools of the chat's agent, which a later ticket builds. No flag sets the permission mode.
-  flags: { port: 'string', allow: 'string', quiet: 'boolean', 'idle-exit-ms': 'string' },
+  usage: 'serve [--port <n>] [--allow <tools>] [--fresh] [--quiet] [--idle-exit-ms <n>]',
+  // The allow flag narrows the tools of the chat's agent. The fresh flag starts the conversation on a new session. No flag sets the permission mode.
+  flags: { port: 'string', allow: 'string', fresh: 'boolean', quiet: 'boolean', 'idle-exit-ms': 'string' },
   maxArgs: 0,
   async run(ctx) {
     const parent = wholeNumber(ctx.env[PARENT_MARKER])
@@ -78,7 +78,20 @@ registerVerb({
     })
     let core: Awaited<ReturnType<typeof startCore>>
     try {
-      core = await startCore({ root, ports, idleExitMs, lockWaitMs: wholeNumber(ctx.env.WERK_LOCK_WAIT_MS) })
+      const allow =
+        typeof ctx.flags.allow === 'string'
+          ? ctx.flags.allow
+              .split(',')
+              .map((tool) => tool.trim())
+              .filter(Boolean)
+          : undefined
+      core = await startCore({
+        root,
+        ports,
+        idleExitMs,
+        lockWaitMs: wholeNumber(ctx.env.WERK_LOCK_WAIT_MS),
+        chat: { allow, fresh: ctx.flags.fresh === true },
+      })
     } catch (error) {
       if (error instanceof CoreLockedError) throw new CliError(error.message)
       throw error

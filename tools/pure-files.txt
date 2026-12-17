@@ -22,3 +22,6 @@ core/program/src/net.ts
 core/program/src/registry.ts
 tools/boundaries-lib.ts
 tools/hook-lib.ts
+core/chat/logic/src/lines.ts
+core/chat/logic/src/name.ts
+core/chat/logic/src/reduce.ts

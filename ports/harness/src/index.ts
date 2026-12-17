@@ -6,12 +6,19 @@ export const ROLE_ENV = 'WERK_ROLE'
 /** One stream of werk events, whatever agent program runs the session. */
 export type HarnessEvent =
   | { type: 'session'; sessionId: string }
-  | { type: 'text'; text: string }
+  /** A finished text block. Its id is the one its streamed tokens carry, when the agent names one. */
+  | { type: 'text'; text: string; id?: string }
+  /** A block starts to stream: thinking, a tool call or text. */
+  | { type: 'block_start'; id: string; block: 'thinking' | 'tool_use' | 'text' }
+  /** One streamed piece of a text block. It is an early form of the finished block with the same id. */
+  | { type: 'delta'; id: string; text: string }
+  /** The tokens the agent has written so far in the turn. */
+  | { type: 'usage'; outputTokens: number }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; text: string; error: boolean }
   | { type: 'ask'; id: string; tool: string; input: unknown }
   /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false. */
-  | { type: 'end'; ok: boolean; costUsd: number | null; error?: string }
+  | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string }
 
 /** What an adapter can do beyond the required part. A feature works without the ones it lacks. */
 export interface HarnessCapabilities {
@@ -37,6 +44,10 @@ export interface StartOptions {
   allowedTools?: string[]
   /** A session id to continue, when the adapter can resume. */
   resume?: string
+  /** The agent's own permission mode, such as auto. Omitted means the agent's default. */
+  permissionMode?: string
+  /** Text streams while the agent writes it, when the adapter can. */
+  partialMessages?: boolean
 }
 
 export interface HarnessSession {

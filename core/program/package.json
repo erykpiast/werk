@@ -7,11 +7,17 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@werk/chat": "workspace:*",
+    "@werk/harness-port": "workspace:*",
+    "@werk/harness-claude-code": "workspace:*",
     "@werk/map": "workspace:*",
     "@werk/wire": "workspace:*",
     "@werk/store-port": "workspace:*",
     "@werk/store-file": "workspace:*",
     "@werk/runner-port": "workspace:*",
     "@werk/runner-local": "workspace:*"
+  },
+  "devDependencies": {
+    "@werk/fake-agent": "workspace:*"
   }
 }

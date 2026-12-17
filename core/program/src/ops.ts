@@ -1,10 +1,21 @@
+import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
 import type { Card, MapState } from '@werk/map'
+import type { ChatService } from './chat.ts'
 import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
 
 export interface OpContext {
   root: string
   folder: string
   readMap(): Promise<MapState>
+  chat: ChatService
+}
+
+/** The conversation a request names, refused before any file is read when its name could point outside the chat folder. */
+function conversationOf(request: { conversation?: string } | undefined): string {
+  const name = request?.conversation ?? DEFAULT_CONVERSATION
+  const problem = nameProblem(name)
+  if (problem) throw new OperationError(problem, 'bad-request')
+  return name
 }
 
 type Handlers = { [K in OperationName]: (ctx: OpContext, request: Request<K>) => Promise<Response<K>> }
@@ -20,6 +31,24 @@ export const handlers: Handlers = {
     const card: Card | undefined = (await ctx.readMap()).cards.get(request.id.replace(/^#/, ''))
     if (!card) throw new OperationError(`no card #${request.id.replace(/^#/, '')} in the map`, 'not-found')
     return { card }
+  },
+
+  async 'chat.send'(ctx, request) {
+    const conversation = conversationOf(request)
+    if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
+    if (request.card !== undefined && typeof request.card !== 'string')
+      throw new OperationError('the open card must be the id of a card', 'bad-request')
+    try {
+      await ctx.chat.send(conversation, request.message, request.card)
+    } catch (error) {
+      throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
+    }
+    return { conversation }
+  },
+
+  async 'chat.read'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, messages: ctx.chat.read(conversation) }
   },
 }
 

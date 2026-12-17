@@ -16,4 +16,4 @@ export {
   TOKEN_META,
   tokenFromPage,
 } from './protocol.ts'
-export { encodeFrame, parseFrames, resumePosition, type SseFrame } from './sse.ts'
+export { encodeChatFrame, encodeFrame, parseFrames, resumePosition, type SseFrame } from './sse.ts'

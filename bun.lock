@@ -38,6 +38,13 @@
         "@werk/store-port": "workspace:*",
       },
     },
+    "core/chat/logic": {
+      "name": "@werk/chat",
+      "version": "0.0.1",
+      "dependencies": {
+        "@werk/harness-port": "workspace:*",
+      },
+    },
     "core/map/logic": {
       "name": "@werk/map",
       "version": "0.0.1",
@@ -46,6 +53,9 @@
       "name": "@werk/program",
       "version": "0.0.1",
       "dependencies": {
+        "@werk/chat": "workspace:*",
+        "@werk/harness-claude-code": "workspace:*",
+        "@werk/harness-port": "workspace:*",
         "@werk/map": "workspace:*",
         "@werk/runner-local": "workspace:*",
         "@werk/runner-port": "workspace:*",
@@ -53,11 +63,15 @@
         "@werk/store-port": "workspace:*",
         "@werk/wire": "workspace:*",
       },
+      "devDependencies": {
+        "@werk/fake-agent": "workspace:*",
+      },
     },
     "core/wire": {
       "name": "@werk/wire",
       "version": "0.0.1",
       "dependencies": {
+        "@werk/chat": "workspace:*",
         "@werk/map": "workspace:*",
       },
     },
@@ -160,6 +174,8 @@
     "@typescript/typescript-win32-arm64": ["@typescript/typescript-win32-arm64@7.0.2", "", { "os": "win32", "cpu": "arm64" }, "sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ=="],
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
+
+    "@werk/chat": ["@werk/chat@workspace:core/chat/logic"],
 
     "@werk/fake-agent": ["@werk/fake-agent@workspace:testing/fake-agent"],
 

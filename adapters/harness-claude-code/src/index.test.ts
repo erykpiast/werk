@@ -67,7 +67,7 @@ afterEach(() => {
 
 test('the adapter declares which optional capabilities it has', () => {
   expect(createClaudeCodeHarness().capabilities).toEqual(CLAUDE_CODE_CAPABILITIES)
-  expect(CLAUDE_CODE_CAPABILITIES).toEqual({ resume: true, permissionAsks: true, partialMessages: false, cost: true })
+  expect(CLAUDE_CODE_CAPABILITIES).toEqual({ resume: true, permissionAsks: true, partialMessages: true, cost: true })
 })
 
 test('every launch carries its role in its environment and the first prompt as its first message', async () => {

@@ -1,7 +1,14 @@
 export interface SseFrame {
-  /** The position after the event, which a client passes back to resume. */
-  id: number
+  /** The position after the event, which a client passes back to resume. A live frame has no position. */
+  id: number | null
+  /** The kind of a live frame, such as chat. A log frame has none. */
+  event?: string
   data: string
+}
+
+/** One live update of the chat. It has no position: it is sent to the streams open now and never replayed. */
+export function encodeChatFrame(update: unknown): string {
+  return `event: chat\ndata: ${JSON.stringify(update)}\n\n`
 }
 
 /** One server-sent event: its id is the position after the event in the log. */
@@ -16,12 +23,16 @@ export function parseFrames(pending: string, chunk: string): { frames: SseFrame[
   const frames: SseFrame[] = []
   for (const block of blocks) {
     let id: number | undefined
+    let event: string | undefined
     const data: string[] = []
     for (const line of block.split('\n')) {
       if (line.startsWith('id:')) id = Number(line.slice(3).trim())
+      else if (line.startsWith('event:')) event = line.slice(6).trim()
       else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
     }
-    if (id !== undefined && Number.isFinite(id) && data.length > 0) frames.push({ id, data: data.join('\n') })
+    if (data.length === 0) continue
+    if (id !== undefined && Number.isFinite(id)) frames.push({ id, data: data.join('\n') })
+    else if (id === undefined && event !== undefined) frames.push({ id: null, event, data: data.join('\n') })
   }
   return { frames, rest }
 }

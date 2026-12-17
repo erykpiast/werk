@@ -141,7 +141,8 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
       } else if ('ask' in step) {
         open.add(step.ask.id)
         await io.out(JSON.stringify(askEvent(step.ask)))
-      } else return step.crash
+      } else if ('stderr' in step) io.err(`${step.stderr}\n`)
+      else return step.crash
     }
     return undefined
   }
@@ -157,13 +158,12 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
     }
   }
 
-  let count = 0
   let exit = 0
   if (isChat) {
     for (let text = await nextMessage(); text !== undefined; text = await nextMessage()) {
-      count++
       record({ kind: 'message', role, launch, text })
-      const choice = chatReplyFor(script, role, count)
+      // A chat reply is counted by message across launches, so a restarted agent plays the next reply.
+      const choice = chatReplyFor(script, role, readRecords(scriptPath).filter((r) => r.kind === 'message' && r.role === role).length)
       if ('reply' in choice) exit = choice.exit
       const crashed = await playReply(choice)
       if (crashed !== undefined) return crashed
