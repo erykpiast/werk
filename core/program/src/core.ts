@@ -1,7 +1,7 @@
 import { basename, join } from 'node:path'
 import { type BoardEvent, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
-import { applyChecked, createMapRegistry, foldEvents, type LogEvent, type MapState, Refusal } from '@werk/map'
+import { applyChecked, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, Refusal } from '@werk/map'
 import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
@@ -18,7 +18,6 @@ import {
   operationOf,
   resumePosition,
   TOKEN_HEADER,
-  TOKEN_META,
 } from '@werk/wire'
 import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
@@ -28,6 +27,7 @@ import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
+import { createWeb, type Web } from './web.ts'
 
 export interface CoreOptions {
   root: string
@@ -39,6 +39,10 @@ export interface CoreOptions {
   idleExitMs?: number
   /** How the chat's agent runs. */
   chat?: ChatOptions
+  /** Dev mode: the core runs Vite for the client. A built werk serves the built client (#how-dev-loop). */
+  dev?: boolean
+  /** The folder of the built client. */
+  dist?: string
   /** The repository of the pipeline code that runs, for the stamp. It is werk's own repository unless a test names another. */
   codeRepo?: string
 }
@@ -86,6 +90,7 @@ interface CoreState {
   queue<T>(job: () => Promise<T>): Promise<T>
   token: string
   chat: ChatService
+  web: Web
   touch(): void
 }
 
@@ -175,8 +180,6 @@ function eventStream(state: CoreState, from: number): Response {
   return new Response(body, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } })
 }
 
-const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-
 function tokenMatches(given: string | null, token: string): boolean {
   if (given === null || given.length !== token.length) return false
   return timingSafeEqual(Buffer.from(given), Buffer.from(token))
@@ -241,9 +244,9 @@ function makeFetch(state: CoreState) {
       return new Response('forbidden: this request needs the server token', { status: 403 })
     }
 
-    if (req.method === 'GET' && url.pathname === '/') {
-      const page = `<!doctype html>\n<meta name="${TOKEN_META}" content="${state.token}">\n<title>werk</title>\n<p>werk serves ${escapeHtml(ctx.folder)}</p>\n`
-      return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+    if (req.method === 'GET' && url.pathname !== EVENTS_PATH) {
+      const answer = await state.web.handle(req, state.token, async () => headerIndex(await readMap(state.store)))
+      if (answer) return answer
     }
 
     if (req.method === 'GET' && url.pathname === EVENTS_PATH) {
@@ -295,6 +298,16 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const closed = new Promise<void>((resolve) => (finish = resolve))
   const subscribers = new Set<Subscriber>()
   const store = createFileStore(mapPaths(options.root).log)
+  const web = await createWeb({
+    dev: options.dev ?? false,
+    dist: options.dist,
+    onClientChange() {
+      for (const sub of subscribers) sub.push('event: reload\ndata: \n\n')
+    },
+  }).catch((error) => {
+    releaseLock(options.root, process.pid)
+    throw error
+  })
   const state: CoreState = {
     root: options.root,
     store,
@@ -310,6 +323,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return run
     },
     token: randomBytes(24).toString('hex'),
+    web,
     chat: createChatService(
       options.root,
       (update) => {
@@ -341,6 +355,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     }
   }
   if (!server) {
+    await web.close()
     releaseLock(options.root, process.pid)
     throw new Error(`cannot listen on a port of this machine: ${(lastError as Error)?.message ?? 'no port to try'}`)
   }
@@ -362,6 +377,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       stopped ??= (async () => {
         clearTimeout(idleTimer)
         await state.chat.stop()
+        await state.web.close()
         for (const sub of state.subscribers) sub.close()
         state.subscribers.clear()
         await listening.stop(true)

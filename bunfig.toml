@@ -1,3 +1,3 @@
 [test]
 # Refuses a run that did not start from the cleaned environment (see tools/test.ts).
-preload = ["./testing/env/src/preload.ts"]
+preload = ["./testing/env/src/preload.ts", "./testing/dom/src/preload.ts"]

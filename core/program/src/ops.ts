@@ -1,6 +1,7 @@
 import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo, turnNameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
+  headerIndex,
   firstTopCard,
   inboxNotes,
   deriveMarks,
@@ -71,6 +72,10 @@ type Handlers = {
 export const handlers: Handlers = {
   async 'core.info'(ctx) {
     return { folder: ctx.folder, root: ctx.root, pid: process.pid }
+  },
+
+  async 'map.index'(ctx) {
+    return { nodes: headerIndex(await ctx.readMap()) }
   },
 
   async 'map.show'(ctx, request) {

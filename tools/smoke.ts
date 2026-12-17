@@ -25,8 +25,14 @@ try {
   }
   if (!url) failure = `werk printed no address:\n${text}`
   else {
-    const body = await (await fetch(url)).text()
-    if (!body.includes('werk serves ')) failure = `werk answered an unexpected body: ${body}`
+    const page = await (await fetch(url)).text()
+    const index = (await (await fetch(`${url}/api/map.index`, { method: 'POST', body: '{}' })).json()) as {
+      ok: boolean
+      result: { nodes: { id: string }[] }
+    }
+    const ids = index.ok ? index.result.nodes.map((node) => node.id) : []
+    if (!page.includes('name="werk-token"')) failure = `werk served a page with no token: ${page}`
+    else if (!ids.includes('what') || !ids.includes('how')) failure = `werk answered an index without its two top cards: ${JSON.stringify(index)}`
     else console.log(`werk serves its map at ${url}`)
   }
 } finally {

@@ -3,3 +3,8 @@ coverage/
 .DS_Store
 .werk/
 .claude/settings.local.json
+dist/
+e2e-shots/
+test-results/
+playwright-report/
+*.lock-e

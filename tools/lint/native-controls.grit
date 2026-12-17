@@ -1,0 +1,26 @@
+language js(typescript, jsx)
+
+// A native control that the component set provides (#how-stack-ui-lint, #how-lint-plugins). The component set's own files are not linted by this rule.
+or {
+  JsxOpeningElement(),
+  JsxSelfClosingElement()
+} as $element where {
+  or {
+    and {
+      $element <: r"<button[\s/>].*",
+      register_diagnostic(span=$element, message="A native button. Use the Button component of shadcn/ui from the client's components folder.", severity="error")
+    },
+    and {
+      $element <: r"<input[\s/>].*",
+      register_diagnostic(span=$element, message="A native input. Use the Input component of shadcn/ui from the client's components folder.", severity="error")
+    },
+    and {
+      $element <: r"<select[\s/>].*",
+      register_diagnostic(span=$element, message="A native select. Use the Select component of shadcn/ui from the client's components folder.", severity="error")
+    },
+    and {
+      $element <: r"<textarea[\s/>].*",
+      register_diagnostic(span=$element, message="A native textarea. Use the Textarea component of shadcn/ui from the client's components folder.", severity="error")
+    }
+  }
+}
