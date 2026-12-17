@@ -88,12 +88,14 @@ describe('the merge queue step (#st-build-run)', () => {
     commitOn(repo, 'werk-build/B1', 'main', { 'a.txt': 'from the ticket\n', 'ticket.txt': 'ticket\n' })
     // The main line moved on after the ticket was cut, so the merge is a real merge commit.
     commitHere(repo, { 'main.txt': 'main\n' })
-    const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['true'] })
+    const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', title: 'The list shows its count', checks: ['true'] })
     expect(m).toMatchObject({ green: true })
     if (!m.green) return
     expect(git(repo, 'rev-parse', 'main')).toBe(m.commit)
     expect(git(repo, 'rev-parse', 'HEAD')).toBe(m.commit)
-    expect(git(repo, 'log', '-1', '--format=%s', 'main')).toBe('werk: merge r1/01')
+    // #build-commits-loop: git's merge form, with the ticket, its title and its trailer.
+    expect(git(repo, 'log', '-1', '--format=%s', 'main')).toBe('Merge ticket r1/01: The list shows its count')
+    expect(git(repo, 'log', '-1', '--format=%(trailers:key=Werk-Ticket,valueonly)', 'main')).toBe('r1/01')
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('from the ticket\n')
     expect(readFileSync(join(repo, 'ticket.txt'), 'utf8')).toBe('ticket\n')
     expect(git(repo, 'status', '--porcelain')).toBe('')

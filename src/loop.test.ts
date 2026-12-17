@@ -15,7 +15,10 @@ describe('werk loop', () => {
     const out = JSON.parse(r.stdout)
     expect(out.green).toBe(true)
     expect(out.passes).toBe(2)
-    expect(git(repo, 'log', '--format=%s', 'werk-loop/L1').split('\n').slice(0, 2)).toEqual(['werk loop L1: pass 2', 'werk loop L1: pass 1'])
+    expect(git(repo, 'log', '--format=%s', 'werk-loop/L1').split('\n').slice(0, 2)).toEqual([
+      'werk loop L1: pass 2',
+      'werk loop L1: pass 1',
+    ])
     expect(git(repo, 'show', 'werk-loop/L1:done.txt')).toBe('ok')
     const records = readJsonl(join(repo, '.werk', 'runs', 'L1.jsonl'))
     expect(records.map((x) => x.green)).toEqual([false, true])
@@ -42,6 +45,9 @@ describe('werk loop', () => {
 
 // #ms-fail-cause: a check that could not judge the code says so itself, with no judgement.
 describe('runCheck', () => {
+  const quiet = () => 0
+  const busy = () => 1
+
   test('a check that exits leaves no process of its group behind, an orphaned grandchild included (#build-check-reap)', async () => {
     const { runCheck } = await import('./loop.ts')
     const cwd = makeRepo()
@@ -52,6 +58,28 @@ describe('runCheck', () => {
     await new Promise((res) => setTimeout(res, 200))
     const left = Bun.spawnSync(['pgrep', '-f', 'sleep 41.37']).stdout.toString().trim()
     expect(left).toBe('')
+  })
+
+  test('a check that reaches its limit on a busy machine runs another round, and on a quiet one it ends (#build-check-load-limit)', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const cwd = makeRepo()
+    // Takes 250 ms against a limit of 100 ms: two rounds are not enough, a third is.
+    const slow = await runCheck(cwd, 'sleep 0.25', 100, undefined, {}, busy)
+    expect([slow.ok, slow.infra]).toEqual([true, undefined])
+    expect((await runCheck(cwd, 'sleep 0.25', 100, undefined, {}, quiet)).infra).toBe('killed after 100ms')
+  })
+
+  test('a stuck check on a busy machine ends after three rounds of its limit (#build-check-load-limit)', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const r = await runCheck(makeRepo(), 'sleep 5', 100, undefined, {}, busy)
+    expect(r.infra).toBe('killed after 300ms')
+  })
+
+  test('the unit tests get a longer per-test limit while the machine is busy, unless the person sets one (#build-check-load-limit)', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const cwd = makeRepo()
+    expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, quiet)).output?.trim()).toBe('15000')
+    expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, busy)).output?.trim()).toBe('30000')
   })
 
   test('a check never sees the map or the board of the project that runs it', async () => {
@@ -65,7 +93,7 @@ describe('runCheck', () => {
     const cwd = makeRepo()
     expect((await runCheck(cwd, 'no-such-command-werk')).infra).toBe('command not found')
     expect((await runCheck(cwd, 'touch x.sh && ./x.sh')).infra).toBe('command not executable')
-    expect((await runCheck(cwd, 'sleep 5', 100)).infra).toBe('killed after 100ms')
+    expect((await runCheck(cwd, 'sleep 5', 100, undefined, {}, quiet)).infra).toBe('killed after 100ms')
     const red = await runCheck(cwd, 'exit 1')
     expect([red.ok, red.infra]).toEqual([false, undefined])
     const stop = new AbortController()

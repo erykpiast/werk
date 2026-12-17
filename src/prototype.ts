@@ -44,6 +44,8 @@ export type PrototypeResult = {
 }
 
 const TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
+/** Claude Code's setting that streams a tool call's input in pieces (#build-overseer-silence-tool-stream). */
+export const TOOL_STREAM_ENV = 'CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING'
 /** #al-sample-proto-agent's own default in its CLI sketch. */
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -198,6 +200,13 @@ export type InflightWatch = {
  *  more after the first, so a session ends at four times the cap at most (#build-overseer-loop). */
 export const MAX_STRETCHES = 4
 
+/** A user message that Claude Code writes when a Stop hook sends the agent back to work. */
+export function isHookFeedback(content: unknown): boolean {
+  const texts =
+    typeof content === 'string' ? [content] : Array.isArray(content) ? content.map((c) => (c?.type === 'text' ? String(c.text) : '')) : []
+  return texts.some((t) => t.startsWith('Stop hook feedback:'))
+}
+
 /** One headless `claude -p` run, shared with the build loop (src/loop.ts) and the planner.
  *
  * It runs with `--output-format stream-json --verbose`. Every line of the stream is appended
@@ -244,6 +253,9 @@ export async function runHeadless(
     silenceMs?: number
     signal?: AbortSignal
     env?: Record<string, string>
+    /** The session's own `werk` command: its folder, first on PATH, and the map it names
+     *  (#build-session-werk). */
+    werk?: { bin: string; log: string }
     inflight?: InflightWatch
     /** Asked when the wall-clock cap is reached: the reason to run another stretch, or nothing
      *  to end the session (#lp-overseer-cap-extend). */
@@ -301,7 +313,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     // go nowhere else: not to the log, not to onEvent.
     // #st-build-howto-titles: a stage agent gets the project's build-rule titles, with the
     // instructions or alone. The map is the one the agent's own werk command writes to.
-    const rules = buildRulesFor(opts.role, opts.env?.WERK_LOG)
+    const rules = buildRulesFor(opts.role, opts.werk?.log ?? opts.env?.WERK_LOG)
     const system = opts.instructions ? instructionArgs(cwd, '', rules) : rules ? ['--append-system-prompt', rules] : []
     const args = [
       '--print',
@@ -318,10 +330,16 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     const proc = spawn('claude', args, {
       cwd,
       stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-      env: agentEnv(opts.role, opts.env),
+      // #build-overseer-silence-tool-stream: a tool call's input streams as the model writes it,
+      // so a long file write keeps the silence clock armed.
+      env: agentEnv(opts.role, { [TOOL_STREAM_ENV]: '1', ...opts.env }, opts.werk?.bin),
     })
     const out: HeadlessResult = { stdout: '' }
     let partial = ''
+    /** #pipe-agent-answer-before-hook: the agent's last text, and that text frozen at the first
+     *  hook feedback. What the agent writes after the feedback answers the hook, not the prompt. */
+    let lastText: string | undefined
+    let answer: string | undefined
     let err = ''
     let ended: 'timeout' | 'silence' | 'stopped' | undefined
     let silenceWhy: string | undefined
@@ -491,17 +509,24 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       if (event?.type === 'assistant') {
         for (const c of content)
           if (c?.type === 'tool_use') running.set(String(c.id), { name: String(c.name), input: c.input, at: Date.now() })
+        const text = content
+          .filter((c: any) => c?.type === 'text')
+          .map((c: any) => String(c.text))
+          .join('\n')
+        if (text.trim()) lastText = text
       }
       if (event?.type === 'user') {
         for (const c of content) if (c?.type === 'tool_result') running.delete(String(c.tool_use_id))
+        if (answer === undefined && isHookFeedback(event.message?.content)) answer = lastText
       }
       if (event?.type === 'result') {
-        out.result = typeof event.result === 'string' ? event.result : undefined
+        const reply = typeof event.result === 'string' ? event.result : undefined
+        out.result = answer ?? reply
         out.costUsd = event.total_cost_usd
         if (event.usage) out.tokens = tokensOf(event.usage)
         out.turns = event.num_turns
         if (typeof event.session_id === 'string') out.sessionId = event.session_id
-        if (event.is_error) out.error = out.result || event.subtype || 'the agent reported an error'
+        if (event.is_error) out.error = reply || event.subtype || 'the agent reported an error'
         // With input on stdin the CLI waits for the next turn; there is none.
         proc.stdin?.end()
       }

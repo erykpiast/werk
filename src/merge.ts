@@ -22,7 +22,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CHECK_TIMEOUT_MS, runCheck, tail } from './loop.ts'
+import { ticketMergeMessage } from './commit-message.ts'
+import { CHECK_TIMEOUT_MS, installDependencies, runCheck, tail } from './loop.ts'
 import type { CheckResult } from './loop.ts'
 import { runGit } from './prototype.ts'
 import { commitIfAddOnly } from './union-merge.ts'
@@ -76,6 +77,8 @@ export async function mergeTicket(
   o: {
     branch: string
     ticket: string
+    /** The ticket's title, for the merge commit's message (#build-commits-loop). */
+    title?: string
     checks: string[]
     mainLine?: string
     checkTimeoutMs?: number
@@ -93,9 +96,20 @@ export async function mergeTicket(
   try {
     const add = await runGit(cwd, ['worktree', 'add', '--detach', tree, before])
     if (add.code !== 0) return { green: false, cmd: 'git worktree add', code: add.code, tail: tail(add.stderr), checks }
-    const merge = await runGit(tree, ['merge', '--no-edit', '-m', `werk: merge ${o.ticket}`, o.branch])
+    const merge = await runGit(tree, ['merge', '--no-edit', '-m', ticketMergeMessage(o.ticket, o.title), o.branch])
     // #build-conflict-add-only: a clash where both sides only added lines merges in code.
-    if (merge.code !== 0 && !(await commitIfAddOnly(tree))) return { green: false, cmd: `git merge ${o.branch}`, code: merge.code, tail: tail(`${merge.stdout}\n${merge.stderr}`), checks, conflict: true }
+    if (merge.code !== 0 && !(await commitIfAddOnly(tree)))
+      return {
+        green: false,
+        cmd: `git merge ${o.branch}`,
+        code: merge.code,
+        tail: tail(`${merge.stdout}\n${merge.stderr}`),
+        checks,
+        conflict: true,
+      }
+    // #build-tree-install: the checks run on the merged tree's own dependencies.
+    const install = await installDependencies(tree, o.signal)
+    if (install) return { green: false, cmd: 'bun install --frozen-lockfile', code: 1, tail: tail(install), checks }
     const check = o.check ?? ((tree, cmd, _i, timeoutMs, signal) => runCheck(tree, cmd, timeoutMs, signal))
     for (const [i, cmd] of o.checks.entries()) {
       // #ms-merge-red-follow-up: every check runs once, and a red one does not stop the merge.
@@ -117,7 +131,14 @@ export async function mergeTicket(
     }
     // The fast-forward has no compare-and-swap of its own: compare first.
     const now = (await runGit(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainLine}`])).stdout.trim()
-    if (now !== before) return { green: false, cmd: `git rev-parse ${mainLine}`, code: 1, tail: `${mainLine} moved during the checks: ${before.slice(0, 8)} is now ${now.slice(0, 8) || 'gone'}`, checks }
+    if (now !== before)
+      return {
+        green: false,
+        cmd: `git rev-parse ${mainLine}`,
+        code: 1,
+        tail: `${mainLine} moved during the checks: ${before.slice(0, 8)} is now ${now.slice(0, 8) || 'gone'}`,
+        checks,
+      }
     const ff = await runGit(checkout, ['merge', '--ff-only', commit])
     if (ff.code !== 0) {
       const detail = `${ff.stderr}\n${ff.stdout}`.trim() || `git merge --ff-only exited ${ff.code}`

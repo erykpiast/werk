@@ -26,7 +26,7 @@
  * The main line, the worktree and the branch belong to the target repository; the ticket
  * text, the board and the logs to the map's (#st-build-target).
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
@@ -36,17 +36,19 @@ import { paths } from './project.ts'
 import { decisionTrigger, firstDecision, personGaps, proposalsOf } from './decision-pass.ts'
 import { fold } from './fold.ts'
 import { citePrints } from './ticket-watch.ts'
-import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, storyLines } from './build-prompt.ts'
+import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, REPORT_ENV, REPORT_FILE, storyLines } from './build-prompt.ts'
+import { leftoverMessage, porcelainPaths, tipInMessage, type PassEnd } from './commit-message.ts'
 import type { Failure, GateDetail, NamedCause } from './build-prompt.ts'
 import { appendPipeline, foldPasses, NO_USAGE, readPipeline } from './pipeline.ts'
 import type { BuildStepEnded, StepKind, StepRef } from './pipeline.ts'
-import { addAll, CHECK_TIMEOUT_MS, decidedClosure, runCheck, tail } from './loop.ts'
+import { addAll, CHECK_TIMEOUT_MS, decidedClosure, installDependencies, runCheck, tail } from './loop.ts'
 import type { CheckResult } from './loop.ts'
 import { deferrable, grader, recordedCards, type GradeLine } from './grade.ts'
 import { fileGapFollowUp } from './follow-up.ts'
 import { parseSteps } from './heldout-text.ts'
 import { GitFailure, MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
+import { sessionWerk } from './session-werk.ts'
 import { commitIfAddOnly } from './union-merge.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 import { classify, envSignature, gradeOf, moneyLines, nextRung, redTestsIn, withoutLines } from './failure-record.ts'
@@ -58,6 +60,7 @@ import { decisionsSection, nextDecisionId } from './decisions.ts'
 import type { AgentDecision } from './decisions.ts'
 import { finalReview } from './review.ts'
 import { freshShotsDir, SHOTS_ENV, visualJudge } from './visual.ts'
+import { freshReportDir } from './build-report.ts'
 import { globalCards } from './visual-parse.ts'
 import type { HeadlessResult, InflightWatch, OnAsk } from './prototype.ts'
 import { classifyAsk, classifyProgress, describeToolUse } from './overseer.ts'
@@ -81,7 +84,8 @@ export { buildPrompt, rejectedOf, renderFailure, storyLines, type Failure } from
  *  (#werk-agent-instructions). The builder does; the grader and the reviewers only judge. */
 /** `role`: the job of the session, in its environment (#st-build-seam-role-env). `onlyTools`:
  *  the tool list is the whole tool set, and nothing can ask for more (#lp-prod-judge-read-only).
- *  `dirs`: folders outside the worktree that the session may read, such as screenshots. */
+ *  `dirs`: folders outside the worktree that the session may read, such as screenshots. `env`:
+ *  settings the session's processes get, such as its report folder (#build-report-local). */
 export type SessionExtra = {
   role: AgentRole
   signal?: AbortSignal
@@ -89,6 +93,7 @@ export type SessionExtra = {
   instructions?: boolean
   onlyTools?: boolean
   dirs?: string[]
+  env?: Record<string, string>
 }
 
 /** One headless session inside a build. Its events go to their own file and to the live file. */
@@ -428,11 +433,19 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   const waivedNow = () => new Set((foldBoard(readBoard(boardPath)).tickets.get(id)?.decisions ?? []).flatMap((d) => d.waives ?? []))
   /** #build-dispute: when the builder calls a grader finding wrong and the grader holds the
    *  same line again, the arbiter rules on it. Returns the lines it waived. */
-  const settleDispute = async (failure: Failure, before: Failure | undefined, why: string, pass: number, disputed?: string[]): Promise<string[]> => {
+  const settleDispute = async (
+    failure: Failure,
+    before: Failure | undefined,
+    why: string,
+    pass: number,
+    disputed?: string[],
+  ): Promise<string[]> => {
     const now = gradeOf(failure)
     const was = gradeOf(before)
     // #build-dispute-builder-names-cause-last: only the grader lines the builder disputes.
-    const again = (now?.lines ?? []).filter((l) => was?.lines.some((b) => b.card === l.card) && (!disputed?.length || disputed.includes(l.card)))
+    const again = (now?.lines ?? []).filter(
+      (l) => was?.lines.some((b) => b.card === l.card) && (!disputed?.length || disputed.includes(l.card)),
+    )
     if (!again.length) return []
     const keep = 'The finding stands: the builder changes the code'
     const waive = 'Waive the finding: the code is right for this ticket'
@@ -570,6 +583,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     const pass = currentPass
     const since = started('session', { pass, name })
     const transcript = join(sessionDir, `${name}.jsonl`)
+    // #build-session-werk: the session's own werk command names the map and a copy of the board.
+    // When it ends, its decisions and causes for this ticket move to the board (#build-session-board).
+    const werk = sessionWerk({ log: logPath, board: resolve(boardPath), ticket: id })
     const out = await runHeadless(worktree, prompt, {
       timeoutMs: opts.passTimeoutMs,
       silenceMs: opts.silenceMs,
@@ -578,9 +594,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       role: extra.role,
       onlyTools: extra.onlyTools,
       ...(extra.dirs?.length ? { extraArgs: ['--add-dir', ...extra.dirs] } : {}),
+      ...(extra.env ? { env: extra.env } : {}),
       logPath: transcript,
-      // #build-agent-decisions: the board too, so a builder records its decisions there.
-      env: { WERK_LOG: logPath, WERK_BOARD: resolve(boardPath) },
+      werk: { bin: werk.bin, log: logPath },
       onAsk: extra.onAsk,
       instructions: extra.instructions,
       // #build-agent-reap: the builder is alone in the worktree; the judges share it.
@@ -595,6 +611,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         appendFileSync(live, JSON.stringify({ ...e, ...at, werk_session: name }) + '\n')
         w.onEvent(e)
       },
+    }).finally(() => {
+      werk.merge()
+      werk.dispose()
     })
     const why = w.done()
     if (why !== undefined && looping === undefined) looping = why
@@ -654,9 +673,11 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     let lastFailure: Failure | undefined = opts.lastFailure
     /** The commit the last pass ended on: the next pass's changes are read against it. */
     let prevCommit: string | undefined
+    /** #build-report: the report folder of the last pass that wrote a report. */
+    let lastReport: string | undefined
     // #st-build-conflict-resolve: after a conflict, the earlier work stays and the tip is
     // merged into it. The merge is left open on a conflict; the pass's commit closes it.
-    const resolving = opts.resolveFrom ? await resolveOnto(repo, worktree, branch, opts.resolveFrom, base, id) : undefined
+    const resolving = opts.resolveFrom ? await resolveOnto(repo, worktree, branch, opts.resolveFrom, base, id, ticket.title) : undefined
     if (resolving) {
       resumed = true
       if (lastFailure?.kind === 'merge') lastFailure = { ...lastFailure, resolving }
@@ -665,8 +686,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr.trim()}`)
     }
     result.branch = branch
-    if (existsSync(join(repo, 'node_modules')) && !existsSync(join(worktree, 'node_modules')))
-      symlinkSync(join(repo, 'node_modules'), join(worktree, 'node_modules'))
+    const install = await installDependencies(worktree, opts.signal)
+    if (install) throw new Error(install)
 
     /** Why the next pass is a decision pass, if it is one (#st-build-missing-decision). */
     let decision: string | undefined = firstDecision(ticket.whatToBuild)
@@ -705,6 +726,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       currentPass = pass
       // #pipe-visual-shots: an empty folder, so the judge never reads an earlier pass's screen.
       const shots = freshShotsDir(sessionDir, pass)
+      // #build-report-local: an empty report folder of the pass's own, beside its screenshots.
+      const report = freshReportDir(sessionDir, pass)
       const passStart = started('pass', { pass })
       looping = undefined
       const proposed = proposalsNow()
@@ -724,16 +747,42 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           repeat,
           ticketId: id,
           decisions: decisionsSection(runDecisions()),
+          report: { dir: report, ...(lastReport ? { previous: lastReport } : {}) },
         }),
         BUILDER_TOOLS,
-        { role: 'builder', onAsk, instructions: true },
+        { role: 'builder', onAsk, instructions: true, dirs: [report, ...(lastReport ? [lastReport] : [])], env: { [REPORT_ENV]: report } },
       )
       if (agent.stopped && looping === undefined) {
         end = 'stopped'
         break
       }
+      // #build-commits-loop: the builder commits its own work; the loop keeps only what it left.
       await addAll(worktree)
-      await runGit(worktree, ['commit', '--allow-empty', '--no-verify', '-m', `werk build ${id}: pass ${pass}`])
+      const left = porcelainPaths((await runGit(worktree, ['status', '--porcelain', '--untracked-files=no'])).stdout)
+      // A merge the pass left open is closed here even when it changes no file.
+      const merging = (await runGit(worktree, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0
+      if (left.length || merging) {
+        const how: PassEnd =
+          looping !== undefined
+            ? 'looping'
+            : agent.offline
+              ? 'offline'
+              : agent.silent
+                ? 'silence'
+                : agent.timedOut
+                  ? 'timeout'
+                  : agent.error
+                    ? 'error'
+                    : 'ok'
+        await runGit(worktree, [
+          'commit',
+          '--no-verify',
+          '-m',
+          left.length ? leftoverMessage(id, pass, how, left) : tipInMessage(id, ticket.title),
+        ])
+      }
+      const wroteReport = existsSync(join(report, REPORT_FILE))
+      if (wroteReport) lastReport = report
       const record: PassRecord = {
         turns: agent.turns,
         agentError: agent.error,
@@ -741,6 +790,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         commit: (await runGit(worktree, ['rev-parse', 'HEAD'])).stdout.trim(),
         checks: [],
         green: false,
+        // #build-report-local: the pass's report folder, when the pass wrote a report.
+        ...(wroteReport ? { report: relative(cwd, report) } : {}),
       }
       // #ms-review-acted: did this pass change code where the last brief's review
       // findings pointed? The measure of how much of a review the builder uses.
@@ -766,7 +817,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           throw e
         })
         if (tip !== base) {
-          const merged = await mergeTipIn(worktree, tip, id)
+          const merged = await mergeTipIn(worktree, tip, id, ticket.title)
           if (merged === 'clean') base = tip
           else if (merged !== 'skipped')
             tipClash = {
@@ -1157,8 +1208,13 @@ function greenCosts(events: ReturnType<typeof readBoard>): number[] {
  *  `clean`: it merged, or the branch already had it. A clash leaves the merge open for the
  *  next pass and gives the conflicted files. `skipped`: git could not begin the merge, so the
  *  pass goes on without it and the merge queue decides. */
-async function mergeTipIn(worktree: string, tip: string, id: string): Promise<'clean' | 'skipped' | { files: string[]; tail: string }> {
-  const merge = await runGit(worktree, ['merge', '--no-edit', '-m', `werk build ${id}: merge the main line`, tip])
+async function mergeTipIn(
+  worktree: string,
+  tip: string,
+  id: string,
+  title?: string,
+): Promise<'clean' | 'skipped' | { files: string[]; tail: string }> {
+  const merge = await runGit(worktree, ['merge', '--no-edit', '-m', tipInMessage(id, title), tip])
   // #build-conflict-add-only: a clash where both sides only added lines merges in code.
   if (merge.code === 0 || (await commitIfAddOnly(worktree))) return 'clean'
   const files = (await runGit(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
@@ -1178,10 +1234,11 @@ async function resolveOnto(
   from: string,
   base: string,
   id: string,
+  title?: string,
 ): Promise<string[] | undefined> {
   const add = await runGit(repo, ['worktree', 'add', '-b', branch, worktree, from])
   if (add.code !== 0) return undefined
-  const merge = await runGit(worktree, ['merge', '--no-edit', '-m', `werk build ${id}: merge the main line`, base])
+  const merge = await runGit(worktree, ['merge', '--no-edit', '-m', tipInMessage(id, title), base])
   if (merge.code === 0 || (await commitIfAddOnly(worktree))) return []
   const conflicted = (await runGit(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
   if (conflicted.length) return conflicted

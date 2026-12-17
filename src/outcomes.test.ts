@@ -18,7 +18,16 @@ describe('followUps (#ms-outcome-followup)', () => {
       b(5, 'ticket.moved', { id: 'app/01', to: 'done' }),
     ])
     expect(list).toEqual([
-      { ticket: 'app/01', n: 1, at: at(1), class: 'plan', found: 'after-merge', why: 'no card said it', catchable: undefined, corrected: 1 },
+      {
+        ticket: 'app/01',
+        n: 1,
+        at: at(1),
+        class: 'plan',
+        found: 'after-merge',
+        why: 'no card said it',
+        catchable: undefined,
+        corrected: 1,
+      },
       { ticket: 'app/02', n: 1, at: at(2), class: 'plan', found: 'review', why: 'wrong button', catchable: undefined, corrected: 0 },
     ])
   })
@@ -56,12 +65,18 @@ describe('reworked code, the parts with no repository (#ms-outcome-rework)', () 
     ).toEqual([{ ticket: 'app/01', commit: 'c1', at: at(1) }])
   })
 
-  test('the commit pattern names the ticket\'s passes and its merge, with the id taken literally', () => {
+  test("the commit pattern names the ticket's passes and its merge, with the id taken literally", () => {
     const re = new RegExp(ticketCommitPattern('app/0.1'), 'm')
     expect(re.test('werk build app/0.1: pass 2')).toBe(true)
     expect(re.test('werk: merge app/0.1')).toBe(true)
     expect(re.test('werk build app/0x1: pass 2')).toBe(false)
     expect(re.test('werk build app/0.10: pass 1')).toBe(false)
+  })
+
+  test('the commit pattern finds a commit by the ticket trailer on its last line (#build-commits-loop)', () => {
+    const re = new RegExp(ticketCommitPattern('app/0.1'), 'm')
+    expect(re.test('feat(list): show the count\n\nWhy.\n\nWerk-Ticket: app/0.1')).toBe(true)
+    expect(re.test('feat(list): show the count\n\nWerk-Ticket: app/0.10')).toBe(false)
   })
 
   test('counts the blamed lines that came from the given commits', () => {
@@ -94,7 +109,15 @@ describe('reworkedCards (#ms-outcome-rework)', () => {
 
 describe('reworkReport (#werk-cli-rework)', () => {
   test('one row per ticket with rework, with totals, open windows and gone merges', () => {
-    const code = (ticket: string, lines: number, changed: number, extra: object = {}) => ({ ticket, commit: 'c', at: at(1), lines, changed, open: false, ...extra })
+    const code = (ticket: string, lines: number, changed: number, extra: object = {}) => ({
+      ticket,
+      commit: 'c',
+      at: at(1),
+      lines,
+      changed,
+      open: false,
+      ...extra,
+    })
     const r = reworkReport(
       [
         { ticket: 'app/02', card: 'login', at: at(3) },

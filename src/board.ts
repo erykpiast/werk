@@ -363,16 +363,21 @@ export function moveRefusal(t: Ticket, to: Column, tickets: ReadonlyMap<string, 
 
 export function readBoard(path = paths.board): BoardEvent[] {
   if (!existsSync(path)) return []
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-    .map((line, i) => {
-      try {
-        return JSON.parse(line) as BoardEvent
-      } catch (err) {
-        throw new Error(`${path}:${i + 1} is not valid JSON: ${(err as Error).message}`)
-      }
-    })
+  return (
+    readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line, i) => {
+        try {
+          return JSON.parse(line) as BoardEvent
+        } catch (err) {
+          throw new Error(`${path}:${i + 1} is not valid JSON: ${(err as Error).message}`)
+        }
+      })
+      // A line another program wrote — a target's test that inherited WERK_BOARD — is not a board
+      // event. Skipped, it can neither crash a fold nor reset the next seq.
+      .filter((e) => typeof e.seq === 'number' && typeof e.payload === 'object' && e.payload !== null)
+  )
 }
 
 export function appendBoard<T extends BoardEventType>(

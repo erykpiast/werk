@@ -5,8 +5,8 @@
  * the report runs.
  *
  * A merge can be a fast-forward, so the merge commit does not mark where the ticket starts.
- * The ticket's own commits are found by their subjects: each builder pass and the merge commit
- * name the ticket. `git blame` at the merge counts the lines those commits wrote; `git blame` at
+ * The ticket's own commits are found by their messages: each one ends with a trailer that names
+ * the ticket (#build-commits-loop), and older builds named it in the subject. `git blame` at the merge counts the lines those commits wrote; `git blame` at
  * the last main-line commit inside the window counts how many of them are still there.
  */
 import { spawnSync } from 'node:child_process'
@@ -51,7 +51,9 @@ export function reworkedCode(
     const end = Date.parse(m.at) + windowMs
     const open = now < end
     // The main line as it was when the window closed, or now while it is open.
-    const rev = (git(repo, ['rev-list', '-1', `--before=${new Date(Math.min(end, now)).toISOString()}`, o.mainLine ?? MAIN_LINE]) ?? '').trim()
+    const rev = (
+      git(repo, ['rev-list', '-1', `--before=${new Date(Math.min(end, now)).toISOString()}`, o.mainLine ?? MAIN_LINE]) ?? ''
+    ).trim()
     const still = rev ? linesAt(repo, rev, [...files], commits) : lines
     out.push({ ticket: m.ticket, commit: m.commit, at: m.at, lines, changed: Math.max(0, lines - still), open })
   }

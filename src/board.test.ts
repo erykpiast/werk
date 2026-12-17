@@ -97,18 +97,42 @@ describe('foldBoard', () => {
   })
 
   test('a move into building with an open blocker is set aside; once the blocker is done it applies', () => {
-    const early = foldBoard(log(planned('a'), planned('b', ['a']), ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }], ['ticket.moved', { id: 'b', to: 'building' }]))
+    const early = foldBoard(
+      log(
+        planned('a'),
+        planned('b', ['a']),
+        ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }],
+        ['ticket.moved', { id: 'b', to: 'building' }],
+      ),
+    )
     expect(early.tickets.get('b')!.column).toBe('ready')
     expect(early.setAside.map((s) => s.why)).toEqual(['b has an open blocker: a'])
-    const later = foldBoard(log(planned('a'), planned('b', ['a']), ...movesTo('a', 'done'), ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }], ['ticket.moved', { id: 'b', to: 'building' }]))
+    const later = foldBoard(
+      log(
+        planned('a'),
+        planned('b', ['a']),
+        ...movesTo('a', 'done'),
+        ['ticket.moved', { id: 'b', to: 'ready', reason: 'x' }],
+        ['ticket.moved', { id: 'b', to: 'building' }],
+      ),
+    )
     expect([later.tickets.get('b')!.column, later.setAside]).toEqual(['building', []])
   })
 
   test('an archived ticket does not move until it is restored, and keeps its column', () => {
-    const b = foldBoard(log(planned('a'), ['ticket.archived', { id: 'a', reason: 'not now' }], ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }]))
+    const b = foldBoard(
+      log(planned('a'), ['ticket.archived', { id: 'a', reason: 'not now' }], ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }]),
+    )
     expect(b.tickets.get('a')).toMatchObject({ column: 'ready', archived: true, reason: 'not now' })
     expect(b.setAside.map((s) => s.why)).toEqual(['a is archived; an archived ticket does not move until it is restored'])
-    const back = foldBoard(log(planned('a'), ['ticket.archived', { id: 'a' }], ['ticket.restored', { id: 'a', reason: 'needed' }], ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }]))
+    const back = foldBoard(
+      log(
+        planned('a'),
+        ['ticket.archived', { id: 'a' }],
+        ['ticket.restored', { id: 'a', reason: 'needed' }],
+        ['ticket.moved', { id: 'a', to: 'blocked', reason: 'x' }],
+      ),
+    )
     expect([back.tickets.get('a')!.column, back.setAside]).toEqual(['blocked', []])
   })
 
@@ -133,7 +157,9 @@ describe('foldBoard', () => {
   })
 
   test('a move that names the column the ticket is in restates its reason or hold and changes no column', () => {
-    const b = foldBoard(log(planned('a', ['x']), ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check failed', check: 'blocked_by' }]))
+    const b = foldBoard(
+      log(planned('a', ['x']), ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check failed', check: 'blocked_by' }]),
+    )
     expect(b.tickets.get('a')).toMatchObject({ column: 'blocked', heldBy: 'blocked_by', reason: 'set check failed' })
     expect(b.setAside).toEqual([])
   })
@@ -300,10 +326,7 @@ describe('plans (#vi-board-plan)', () => {
     ])
     const p = foldBoard(ended).plans.get('r')!
     expect(p).toMatchObject({ live: false, pid: undefined, result: 'ok', planned: ['a', 'b'], state: 'building', tickets: ['a', 'b'] })
-    const done = [
-      ...ended,
-      ...log(...movesTo('a', 'done'), ['ticket.archived', { id: 'b' }]).map((e, i) => ({ ...e, seq: 100 + i })),
-    ]
+    const done = [...ended, ...log(...movesTo('a', 'done'), ['ticket.archived', { id: 'b' }]).map((e, i) => ({ ...e, seq: 100 + i }))]
     expect(foldBoard(done).plans.get('r')!.state).toBe('done')
   })
 
@@ -405,6 +428,14 @@ describe('board.jsonl', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'werk-board-')), 'board.jsonl')
     writeFileSync(path, '{bad\n')
     expect(() => readBoard(path)).toThrow(`${path}:1 is not valid JSON`)
+  })
+
+  test('a line another program wrote is skipped, and the next event numbers on', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'werk-board-')), 'board.jsonl')
+    appendBoard('ticket.planned', { id: 'a', run: 'r', file: 'f', title: 'a', blockedBy: [] }, { path })
+    writeFileSync(path, '{"type":"board:target-set","at":"now","actor":"agent","path":"/t"}\n', { flag: 'a' })
+    expect(readBoard(path).map((e) => e.seq)).toEqual([1])
+    expect(appendBoard('ticket.moved', { id: 'a', to: 'building' }, { path }).seq).toBe(2)
   })
 
   test('defaults to the scratch WERK_BOARD', () => {

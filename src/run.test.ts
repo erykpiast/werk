@@ -569,6 +569,21 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
     expect(JSON.parse((await runCli(repo, fake, ['run', 'r1', ...FAST])).stdout).end).toBe('done')
   })
 
+  test('a pass is for the tree G2 waits on, even when the main line has moved on (#val-heldout-g2)', async () => {
+    const { repo } = setupRun()
+    const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' } }])
+    await runCli(repo, fake, ['run', 'r1', ...FAST])
+    const waiting = git(repo, 'rev-parse', 'main')
+
+    // Another run merges: the main line moves past the tree this gate waits on.
+    git(repo, 'commit', '--allow-empty', '-m', 'another run merges')
+    expect(git(repo, 'rev-parse', 'main')).not.toBe(waiting)
+
+    const person = await runCli(repo, fake, ['gate', 'r1', 'approve', '--actor', 'you'])
+    expect(person.code).toBe(0)
+    expect(boardOf(repo).runs.get('r1')!.gates.G2).toMatchObject({ waiting, passed: waiting })
+  })
+
   test('G2 opens on the digest while a held-out step is not green, and the digest shows the step (#build-run-digest)', async () => {
     const { repo } = setupRun()
     const fake = judged([

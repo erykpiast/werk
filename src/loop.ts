@@ -14,10 +14,11 @@
  * after the run, so `git diff <base> werk-loop/<id>` shows what the agents did.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { backgroundBrowserEnv } from './instructions.ts'
+import { loadPerCore, nextCheckRound, testLimitMs } from './load.ts'
 import { portsOrNone } from './ports.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { freshPrompt, tail, type CheckResult } from './loop-prompt.ts'
@@ -59,8 +60,8 @@ export type LoopResult = {
 }
 
 export const CHECK_TIMEOUT_MS = 5 * 60 * 1000
-/** Stage everything. node_modules is symlinked into the worktree, and .gitignore's
- *  `node_modules/` does not match a symlink, so it is unstaged again: never committed. */
+/** Stage everything. A worktree installs its own node_modules (#build-tree-install), and a
+ *  target's .gitignore may not list it, so it is unstaged again: never committed. */
 export async function addAll(cwd: string, env?: Record<string, string>): Promise<{ code: number; stderr: string }> {
   const add = await runGit(cwd, ['add', '-A'], env)
   if (add.code !== 0) return add
@@ -85,17 +86,43 @@ export async function snapshot(cwd: string, run: string): Promise<string> {
   }
 }
 
+/** A worktree gets dependencies of its own, installed from its lockfile (#build-tree-install).
+ *  A link to the main checkout's node_modules lets an install inside the worktree rewrite the
+ *  checkout's workspace links to point into the worktree. Returns the failure text, or
+ *  undefined when the install worked or the tree has no package manifest. */
+export async function installDependencies(tree: string, signal?: AbortSignal): Promise<string | undefined> {
+  if (!existsSync(join(tree, 'package.json'))) return undefined
+  const r = await runCheck(tree, 'bun install --frozen-lockfile', undefined, signal)
+  return r.ok ? undefined : `installing the target's dependencies failed: ${r.tail}`
+}
+
 /** One check: a shell command, its exit code the whole verdict (#lp-checks). It runs in its
  *  own process group, so a cap or a stop kills the test runner under `make` too. `extra` adds
- *  settings to its environment, such as the pass's screenshot folder (#pipe-visual-shots). */
-export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<CheckResult> {
+ *  settings to its environment, such as the pass's screenshot folder (#pipe-visual-shots).
+ *  The limit holds on a quiet machine. On a busy one a check that reaches it runs another round,
+ *  up to MAX_CHECK_ROUNDS, and the unit tests get a longer per-test limit
+ *  (#build-check-load-limit). `load` reads the machine. */
+export function runCheck(
+  cwd: string,
+  cmd: string,
+  timeoutMs = CHECK_TIMEOUT_MS,
+  signal?: AbortSignal,
+  extra: Record<string, string> = {},
+  load = loadPerCore,
+): Promise<CheckResult> {
   const start = Date.now()
   return new Promise((resolve) => {
     // A check tests the code in `cwd`; it never writes this project's map or board.
     const { WERK_LOG: _log, WERK_BOARD: _board, ...env } = process.env
     // #build-tree-ports: the tree's own range of ports, so parallel trees never share one.
     const ports = portsOrNone(cwd)
-    const proc = spawn('sh', ['-c', cmd], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...backgroundBrowserEnv({ ...env, ...ports, ...extra }), CI: 'true' }, detached: true })
+    const testLimit = { WERK_TEST_TIMEOUT_MS: String(testLimitMs(load())) }
+    const proc = spawn('sh', ['-c', cmd], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...backgroundBrowserEnv({ ...testLimit, ...env, ...ports, ...extra }), CI: 'true' },
+      detached: true,
+    })
     let out = ''
     let killed: string | undefined
     let timedOut = false
@@ -107,10 +134,18 @@ export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS,
         proc.kill()
       }
     }
-    const timer = setTimeout(() => {
-      timedOut = true
-      kill(`killed after ${timeoutMs}ms`)
-    }, timeoutMs)
+    let rounds = 1
+    let timer: ReturnType<typeof setTimeout>
+    const arm = () =>
+      (timer = setTimeout(() => {
+        if (nextCheckRound(rounds, load())) {
+          rounds++
+          return arm()
+        }
+        timedOut = true
+        kill(`killed after ${timeoutMs * rounds}ms`)
+      }, timeoutMs))
+    arm()
     const onAbort = () => kill('stopped')
     signal?.addEventListener('abort', onAbort)
     proc.stdout.on('data', (d) => (out += d))
@@ -120,7 +155,9 @@ export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS,
       signal?.removeEventListener('abort', onAbort)
       resolve(r)
     }
-    proc.on('error', (e) => done({ cmd, ok: false, code: -1, ms: Date.now() - start, tail: e.message, output: e.message, infra: `did not start: ${e.message}` }))
+    proc.on('error', (e) =>
+      done({ cmd, ok: false, code: -1, ms: Date.now() - start, tail: e.message, output: e.message, infra: `did not start: ${e.message}` }),
+    )
     proc.on('exit', (code) => {
       // #build-check-reap: a check that exits leaves no process behind. A test server or a
       // watcher that the check started stays in the check's process group, so the group goes
@@ -134,7 +171,15 @@ export function runCheck(cwd: string, cmd: string, timeoutMs = CHECK_TIMEOUT_MS,
       // #ms-fail-cause: the shell's own codes for a command it could not find or run. A stop
       // by the person is not the check's fault, so only the timeout counts.
       const infra = timedOut ? killed : code === 127 ? 'command not found' : code === 126 ? 'command not executable' : undefined
-      done({ cmd, ok: !killed && code === 0, code: code ?? -1, ms: Date.now() - start, tail: tail(text), output: text, ...(infra ? { infra } : {}) })
+      done({
+        cmd,
+        ok: !killed && code === 0,
+        code: code ?? -1,
+        ms: Date.now() - start,
+        tail: tail(text),
+        output: text,
+        ...(infra ? { infra } : {}),
+      })
     })
   })
 }
@@ -157,7 +202,8 @@ export async function loop(
     result.base = await snapshot(cwd, run)
     const add = await runGit(cwd, ['worktree', 'add', '-b', branch, worktree, result.base])
     if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr.trim()}`)
-    if (existsSync(join(cwd, 'node_modules'))) symlinkSync(join(cwd, 'node_modules'), join(worktree, 'node_modules'))
+    const install = await installDependencies(worktree)
+    if (install) throw new Error(install)
 
     let lastFailure: CheckResult | undefined
     for (let pass = 1; pass <= opts.cap; pass++) {
@@ -194,7 +240,9 @@ export async function loop(
       appendFileSync(log, `${JSON.stringify(record)}\n`)
       result.passes = pass
       result.costUsd += record.costUsd ?? 0
-      console.error(`  pass ${pass}: ${green ? 'green' : `red (${lastFailure?.cmd})`}, ${Math.round(record.ms / 1000)}s, $${(record.costUsd ?? 0).toFixed(2)}`)
+      console.error(
+        `  pass ${pass}: ${green ? 'green' : `red (${lastFailure?.cmd})`}, ${Math.round(record.ms / 1000)}s, $${(record.costUsd ?? 0).toFixed(2)}`,
+      )
       if (green) {
         result.green = true
         break

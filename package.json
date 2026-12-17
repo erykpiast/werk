@@ -11,7 +11,7 @@
     "werk": "bun src/cli.ts",
     "serve": "bun src/cli.ts serve",
     "dev": "WERK_DEV=1 bun --hot src/cli.ts serve",
-    "test": "bun test --parallel=4 --timeout=15000 --reporter=junit --reporter-outfile=.werk/test-run.xml; c=$?; bun src/test/record-run.ts; exit $c",
+    "test": "bun test --parallel=4 --timeout=${WERK_TEST_TIMEOUT_MS:-15000} --reporter=junit --reporter-outfile=.werk/test-run.xml; c=$?; bun src/test/record-run.ts; exit $c",
     "test:coverage": "bun run test && bun src/test/coverage-gate.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint",

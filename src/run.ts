@@ -44,14 +44,38 @@ import { alive } from './board-routes.ts'
 import type { Ticket } from './board.ts'
 import { build, storyLines } from './build.ts'
 import type { BuildOptions, BuildResult } from './build.ts'
-import { authorSteps, diagnoseSteps, dropBound, dropSetup, readHolds, readSteps, releaseHold, rewriteSteps, runHeldout, staleSources, stepName, stepsFile } from './heldout.ts'
+import {
+  authorSteps,
+  diagnoseSteps,
+  dropBound,
+  dropSetup,
+  readHolds,
+  readSteps,
+  releaseHold,
+  rewriteSteps,
+  runHeldout,
+  staleSources,
+  stepName,
+  stepsFile,
+} from './heldout.ts'
 import type { Step } from './heldout.ts'
 import { fileRedCheckFollowUp } from './follow-up.ts'
 import { proposalsOf } from './decision-pass.ts'
 import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
 import type { GateStage, MergeResult } from './merge.ts'
-import { CONFLICT_LIMIT, dependentsOf, lastHeldout, lastMerged, mergedSteps, nextToBuild, nextToMerge, passesLeft, resumeOf, STUCK_HOLD } from './run-state.ts'
+import {
+  CONFLICT_LIMIT,
+  dependentsOf,
+  lastHeldout,
+  lastMerged,
+  mergedSteps,
+  nextToBuild,
+  nextToMerge,
+  passesLeft,
+  resumeOf,
+  STUCK_HOLD,
+} from './run-state.ts'
 import { canStartBuild, isBusy, waitHealthy } from './load.ts'
 import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
@@ -123,11 +147,19 @@ function mergeStep(cwd: string, path: string, t: Ticket) {
       mkdirSync(dir, { recursive: true })
       const file = join(dir, `merge-${seq}-${i}.txt`)
       writeFileSync(file, c.output ?? c.tail)
-      appendPipeline('step.ended', { ...ref, step: 'check', name: cmd, ms: Date.now() - at, result: c.ok ? 'ok' : 'red', code: c.code, file: relative(cwd, file) }, { path })
+      appendPipeline(
+        'step.ended',
+        { ...ref, step: 'check', name: cmd, ms: Date.now() - at, result: c.ok ? 'ok' : 'red', code: c.code, file: relative(cwd, file) },
+        { path },
+      )
       return c
     },
     ended: (result: string, code?: number) =>
-      appendPipeline('step.ended', { ...ref, step: 'merge', name: 'merge', ms: Date.now() - since, result, ...(code !== undefined ? { code } : {}) }, { path }),
+      appendPipeline(
+        'step.ended',
+        { ...ref, step: 'merge', name: 'merge', ms: Date.now() - since, result, ...(code !== undefined ? { code } : {}) },
+        { path },
+      ),
   }
 }
 
@@ -145,7 +177,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   // #lp-overseer: the in-flight watch covers the binder too, whose test runs can be long and quiet.
   const pipelinePath = opts.pipelinePath ?? paths.pipeline
   const heldoutSilenceMs = opts.heldoutSilenceMs ?? HELDOUT_SILENCE_MS
-  const inflight = opts.overseer?.inflight && { ...opts.overseer.inflight, flatMs: Math.max(opts.overseer.inflight.flatMs, heldoutSilenceMs) }
+  const inflight = opts.overseer?.inflight && {
+    ...opts.overseer.inflight,
+    flatMs: Math.max(opts.overseer.inflight.flatMs, heldoutSilenceMs),
+  }
   const limits = { timeoutMs: opts.passTimeoutMs, silenceMs: heldoutSilenceMs, sessionDir, signal: opts.signal, inflight, pipelinePath }
   /** Ends the held-out runs in flight when the run stops for a reason that is not theirs. */
   const heldoutStop = new AbortController()
@@ -161,14 +196,23 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   const authorBrief = (parsed: ParsedTicket, g: Graph, ticketId: string) => {
     // The cards a merged follow-up of the ticket proposed are cards the steps may rest on
     // (#st-heldout-step-contradiction).
-    const proposed = mine().all.filter((t) => t.followUpOf === ticketId && t.column === 'done').flatMap((t) => proposalsOf(g, t.id))
+    const proposed = mine()
+      .all.filter((t) => t.followUpOf === ticketId && t.column === 'done')
+      .flatMap((t) => proposalsOf(g, t.id))
     const cards = decidedClosure(g, parsed.cites)
-    return { ticket: parsed, stories: specStories(cwd, run, parsed), cards: [...cards, ...proposed.filter((n) => !cards.some((c) => c.id === n.id))] }
+    return {
+      ticket: parsed,
+      stories: specStories(cwd, run, parsed),
+      cards: [...cards, ...proposed.filter((n) => !cards.some((c) => c.id === n.id))],
+    }
   }
 
   /** The tickets that no merge has brought in yet: the owners a binder may name for a capability
    *  the main line lacks (#st-heldout-unbuilt-capability). A follow-up owns no scope. */
-  const unmerged = () => mine().all.filter((t) => t.column !== 'done' && !t.followUpOf).map((t) => ({ id: t.id, title: t.title }))
+  const unmerged = () =>
+    mine()
+      .all.filter((t) => t.column !== 'done' && !t.followUpOf)
+      .map((t) => ({ id: t.id, title: t.title }))
 
   /** What the binder last saw for each red step, for a diagnosis (#st-followup-diagnose). */
   const seenDetail = new Map<string, string>()
@@ -185,29 +229,63 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const parsed = source && readTicketFile(cwd, source)
     if (!source || !parsed) return
     const signal = limits.signal ? AbortSignal.any([limits.signal, heldoutStop.signal]) : heldoutStop.signal
-    const red = readSteps(cwd, run).filter((s) => t.steps!.includes(s.id) && !diagnosed.has(s.id)).map((s) => ({ ...s, detail: seenDetail.get(s.id) ?? '' }))
+    const red = readSteps(cwd, run)
+      .filter((s) => t.steps!.includes(s.id) && !diagnosed.has(s.id))
+      .map((s) => ({ ...s, detail: seenDetail.get(s.id) ?? '' }))
     if (!red.length) return
     for (const s of red) diagnosed.add(s.id)
     console.error(`  ${t.id} is parked with ${red.length} red step(s): a diagnosis names the cause`)
-    const d = await diagnoseSteps(cwd, { ...limits, signal, run, ticketId: source.id, brief: authorBrief(parsed, graph(), source.id), red, stopped: why })
+    const d = await diagnoseSteps(cwd, {
+      ...limits,
+      signal,
+      run,
+      ticketId: source.id,
+      brief: authorBrief(parsed, graph(), source.id),
+      red,
+      stopped: why,
+    })
     result.costUsd += d.costUsd
     const fixable = red.filter((s) => (d.causes.get(s.id)?.cause ?? 'code') !== 'code')
-    for (const s of red) console.error(`    ${stepName(s)}: ${d.causes.get(s.id)?.cause ?? 'code'}${d.causes.get(s.id)?.why ? `: ${d.causes.get(s.id)!.why}` : ''}`)
+    for (const s of red)
+      console.error(
+        `    ${stepName(s)}: ${d.causes.get(s.id)?.cause ?? 'code'}${d.causes.get(s.id)?.why ? `: ${d.causes.get(s.id)!.why}` : ''}`,
+      )
     // Every step is a code fault, or no cause could be named: a person decides.
     if (!fixable.length) return
     // A wrong setup script is shared by every bound test, so it and every kept test go.
     if (fixable.some((s) => d.causes.get(s.id)!.cause === 'setup')) dropSetup(cwd, run)
-    else dropBound(cwd, run, fixable.map((s) => s.id))
+    else
+      dropBound(
+        cwd,
+        run,
+        fixable.map((s) => s.id),
+      )
     const wrong = fixable.filter((s) => d.causes.get(s.id)!.cause === 'step')
     if (wrong.length) {
-      const r = await rewriteSteps(cwd, { ...limits, signal, run, ticketId: source.id, brief: authorBrief(parsed, graph(), source.id), changed: wrong.map((s) => `the diagnosis of ${stepName(s)}: ${d.causes.get(s.id)!.why}`) })
+      const r = await rewriteSteps(cwd, {
+        ...limits,
+        signal,
+        run,
+        ticketId: source.id,
+        brief: authorBrief(parsed, graph(), source.id),
+        changed: wrong.map((s) => `the diagnosis of ${stepName(s)}: ${d.causes.get(s.id)!.why}`),
+      })
       result.costUsd += r.costUsd
-      board('ticket.steps', { id: source.id, count: r.count, file: stepsFile(cwd, run, source.id).slice(cwd.length + 1), rewritten: wrong.map((s) => s.id), ...(r.error ? { error: r.error } : {}) })
+      board('ticket.steps', {
+        id: source.id,
+        count: r.count,
+        file: stepsFile(cwd, run, source.id).slice(cwd.length + 1),
+        rewritten: wrong.map((s) => s.id),
+        ...(r.error ? { error: r.error } : {}),
+      })
       if (r.error) return
     }
     // A code fault among the steps keeps the follow-up: it builds for the steps that stay red.
     if (fixable.length < red.length) return
-    board('ticket.archived', { id: t.id, reason: `diagnosis: ${[...new Set(fixable.map((s) => d.causes.get(s.id)!.cause))].join(', ')} was wrong, not the code; the next held-out run runs the steps again` })
+    board('ticket.archived', {
+      id: t.id,
+      reason: `diagnosis: ${[...new Set(fixable.map((s) => d.causes.get(s.id)!.cause))].join(', ')} was wrong, not the code; the next held-out run runs the steps again`,
+    })
   }
 
   /** #st-heldout-step-fresh: one rewrite per ticket at a time, shared by the held-out runs that
@@ -238,7 +316,13 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           console.error(`  steps of ${t.id}: a source card changed (${changed.join(', ')}); the step author rewrites them`)
           p = rewriteSteps(cwd, { ...limits, signal, run, ticketId: t.id, brief, changed }).then((r) => {
             result.costUsd += r.costUsd
-            board('ticket.steps', { id: t.id, count: r.count, file: stepsFile(cwd, run, t.id).slice(cwd.length + 1), rewritten: changed, ...(r.error ? { error: r.error } : {}) })
+            board('ticket.steps', {
+              id: t.id,
+              count: r.count,
+              file: stepsFile(cwd, run, t.id).slice(cwd.length + 1),
+              rewritten: changed,
+              ...(r.error ? { error: r.error } : {}),
+            })
             if (!r.error && released) releaseHold(cwd, run, t.id)
             return r.error
           })
@@ -263,11 +347,19 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const all = heldoutSteps()
     const held = (s: Step) => holds.get(s.ticket)?.steps.includes(s.id) ?? false
     const steps = all.filter((s) => !unfresh.has(s.ticket) && !held(s))
-    const stale = all.filter((s) => unfresh.has(s.ticket)).map((s) => `${stepName(s)}: a source card changed, and the step author could not rewrite it: ${unfresh.get(s.ticket)}`)
+    const stale = all
+      .filter((s) => unfresh.has(s.ticket))
+      .map((s) => `${stepName(s)}: a source card changed, and the step author could not rewrite it: ${unfresh.get(s.ticket)}`)
     // #st-heldout-step-contradiction: a step that waits for its decision is not run.
-    const waiting = all.filter((s) => !unfresh.has(s.ticket) && held(s)).map((s) => `${stepName(s)}: it contradicts a decided card, and ${holds.get(s.ticket)!.decision} judges it`)
-    const h = steps.length ? await runHeldout(cwd, { ...limits, signal, run, steps, label, mainLine, tip, repo, after: after.id, unmerged: unmerged() }) : { verdicts: [], costUsd: 0, reused: 0 }
-    console.error(`held-out set: ${steps.length} step(s) on ${tip?.slice(0, 8) ?? mainLine}: ${h.reused} from bound tests, ${steps.length - h.reused} bound now`)
+    const waiting = all
+      .filter((s) => !unfresh.has(s.ticket) && held(s))
+      .map((s) => `${stepName(s)}: it contradicts a decided card, and ${holds.get(s.ticket)!.decision} judges it`)
+    const h = steps.length
+      ? await runHeldout(cwd, { ...limits, signal, run, steps, label, mainLine, tip, repo, after: after.id, unmerged: unmerged() })
+      : { verdicts: [], costUsd: 0, reused: 0 }
+    console.error(
+      `held-out set: ${steps.length} step(s) on ${tip?.slice(0, 8) ?? mainLine}: ${h.reused} from bound tests, ${steps.length - h.reused} bound now`,
+    )
     result.costUsd += h.costUsd
     // A run the merge loop cut short judged nothing: it records no result.
     if (signal.aborted) return false
@@ -282,11 +374,20 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       ...stale,
       ...waiting,
       ...h.verdicts.filter((v) => v.result === 'binder-error').map((v) => `${stepName(byId.get(v.id)!)}: ${v.detail}`),
-      ...h.verdicts.filter((v) => v.result === 'unbuilt').map((v) => `${stepName(byId.get(v.id)!)}: it needs a capability that ${v.owner} builds, and ${v.owner} is not merged: ${v.detail}`),
+      ...h.verdicts
+        .filter((v) => v.result === 'unbuilt')
+        .map(
+          (v) => `${stepName(byId.get(v.id)!)}: it needs a capability that ${v.owner} builds, and ${v.owner} is not merged: ${v.detail}`,
+        ),
     ]
     // #val-heldout-own: evidence for the digest only. Nothing is filed, held or rewritten.
     const green = failed.length === 0 && binderErrors.length === 0
-    board('ticket.heldout', { id: after.id, green, ...(failed.length ? { failed: failed.map(stepName) } : {}), ...(binderErrors.length ? { binderErrors } : {}) })
+    board('ticket.heldout', {
+      id: after.id,
+      green,
+      ...(failed.length ? { failed: failed.map(stepName) } : {}),
+      ...(binderErrors.length ? { binderErrors } : {}),
+    })
     result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps: [] })
     console.error(`  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}`)
     return green
@@ -300,12 +401,27 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     if (!own.length) return undefined
     return async (commit) => {
       console.error(`  held-out gate: ${own.length} step(s) of ${t.id} on ${commit.slice(0, 8)}...`)
-      const h = await runHeldout(cwd, { ...limits, signal: opts.signal, run, steps: own, label: `gate-${t.id.split('/').pop()}`, mainLine, tip: commit, repo, after: t.id, unmerged: unmerged() })
+      const h = await runHeldout(cwd, {
+        ...limits,
+        signal: opts.signal,
+        run,
+        steps: own,
+        label: `gate-${t.id.split('/').pop()}`,
+        mainLine,
+        tip: commit,
+        repo,
+        after: t.id,
+        unmerged: unmerged(),
+      })
       result.costUsd += h.costUsd
       const red = h.verdicts.filter((v) => v.result === 'fail')
       if (!red.length) return undefined
       const text = (id: string) => own.find((s) => s.id === id)!.text
-      return { cmd: `held-out step ${red.map((v) => v.id).join(', ')}`, code: 1, tail: red.map((v) => `${text(v.id)}\n\nWhat the binder saw: ${v.detail}`).join('\n\n') }
+      return {
+        cmd: `held-out step ${red.map((v) => v.id).join(', ')}`,
+        code: 1,
+        tail: red.map((v) => `${text(v.id)}\n\nWhat the binder saw: ${v.detail}`).join('\n\n'),
+      }
     }
   }
   let rechecked = false
@@ -314,8 +430,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     result.end = e
     if (detail) result.detail = detail
     const g = graph()
-    result.proposals = mine().all.flatMap((t) => proposalsOf(g, t.id).map((n) => ({ card: n.id, title: n.title, ticket: t.id, pending: !!n.proposed })))
-    for (const p of result.proposals) console.error(`proposed by ${p.ticket}: #${p.card} ${p.title}${p.pending ? ' — waits for a person' : ''}`)
+    result.proposals = mine().all.flatMap((t) =>
+      proposalsOf(g, t.id).map((n) => ({ card: n.id, title: n.title, ticket: t.id, pending: !!n.proposed })),
+    )
+    for (const p of result.proposals)
+      console.error(`proposed by ${p.ticket}: #${p.card} ${p.title}${p.pending ? ' — waits for a person' : ''}`)
     if (held) {
       // #st-build-stop-ready: a stopped loop builds nothing, so no ticket stays in building or
       // merging. Every path that ends a held loop comes through here, after its builds settled.
@@ -430,11 +549,25 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
             unmerged: () => unmerged().filter((t) => t.id !== next.id),
             cost: (usd) => (result.costUsd += usd),
           })
-      const buildP = build(cwd, g, next.id, { ...opts, repo, signal, cap: left, startFrom, resolveFrom, lastFailure, ...(stepsGate ? { stepsGate } : {}) })
+      const buildP = build(cwd, g, next.id, {
+        ...opts,
+        repo,
+        signal,
+        cap: left,
+        startFrom,
+        resolveFrom,
+        lastFailure,
+        ...(stepsGate ? { stepsGate } : {}),
+      })
       const [r, steps] = await Promise.all([buildP, authoring])
       if (steps) {
         result.costUsd += steps.costUsd
-        board('ticket.steps', { id: next.id, count: steps.count, ...(steps.file ? { file: steps.file.slice(cwd.length + 1) } : {}), ...(steps.error ? { error: steps.error } : {}) })
+        board('ticket.steps', {
+          id: next.id,
+          count: steps.count,
+          ...(steps.file ? { file: steps.file.slice(cwd.length + 1) } : {}),
+          ...(steps.error ? { error: steps.error } : {}),
+        })
         console.error(`  step author: ${steps.error ?? `${steps.count} step(s)`}`)
       }
       result.costUsd += r.costUsd
@@ -448,7 +581,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         outsideEnds.set(next.id, n)
         if (n > MAX_OUTSIDE_ENDS) park(next.id, `${n} builds ended on failures outside its code, the last: ${r.error ?? r.result}`)
         else {
-          console.error(`  ${next.id}: the build ended on failures outside its code (${r.error ?? r.result}); it builds again on a healthy machine`)
+          console.error(
+            `  ${next.id}: the build ended on failures outside its code (${r.error ?? r.result}); it builds again on a healthy machine`,
+          )
           // #build-machine-healthy: the board shows the wait; a stop of the run or of this ticket ends it.
           board('run.machine.waiting', { run, id: next.id })
           const healthy = await waitHealthy(signal)
@@ -508,14 +643,27 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       let m: MergeResult
       const step = mergeStep(cwd, pipelinePath, merging)
       try {
-        m = await mergeTicket(repo, { branch, ticket: merging.id, checks: ticketChecks(parsed), mainLine, checkTimeoutMs: opts.checkTimeoutMs, signal: opts.signal, check: step.check, gate: stepGate(merging) })
+        m = await mergeTicket(repo, {
+          branch,
+          ticket: merging.id,
+          title: merging.title,
+          checks: ticketChecks(parsed),
+          mainLine,
+          checkTimeoutMs: opts.checkTimeoutMs,
+          signal: opts.signal,
+          check: step.check,
+          gate: stepGate(merging),
+        })
       } catch (e) {
         step.ended('error')
         stopAll()
         await settle()
         return end('error', e instanceof Error ? e.message : String(e))
       }
-      step.ended(m.green ? 'green' : 'checkoutBlocked' in m ? 'checkout-blocked' : m.conflict ? 'conflict' : 'red', m.green || 'checkoutBlocked' in m ? undefined : m.code)
+      step.ended(
+        m.green ? 'green' : 'checkoutBlocked' in m ? 'checkout-blocked' : m.conflict ? 'conflict' : 'red',
+        m.green || 'checkoutBlocked' in m ? undefined : m.code,
+      )
       if (opts.signal?.aborted) {
         await settle()
         return end('stopped')
@@ -540,7 +688,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         // #ms-merge-red-follow-up: the red checks the ticket merged with become a ticket of their own.
         if (m.failed?.length) {
           const f = fileRedCheckFollowUp(cwd, { g: graph(), of: merging.id, run: merging.run, failed: m.failed, ticket: parsed, boardPath })
-          console.error(`  red checks (${failedChecks.join(', ')}): ${f ? `follow-up ${f}` : 'the follow-up failed its own checks and is not on the board'}`)
+          console.error(
+            `  red checks (${failedChecks.join(', ')}): ${f ? `follow-up ${f}` : 'the follow-up failed its own checks and is not on the board'}`,
+          )
         }
         // #pipe-visual-before: the screens this ticket took are the main line's screens now.
         if (merging.loopRun) keepMainShots(join(cwd, '.werk', 'runs', merging.loopRun))
@@ -548,7 +698,15 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         // evidence for the digest, when the run ends; no merge waits for it or files from it.
       } else {
         const conflict = !!m.conflict
-        board('ticket.merge', { id: merging.id, green: false, branch, cmd: m.cmd, code: m.code, detail: m.tail, ...(conflict ? { conflict } : {}) })
+        board('ticket.merge', {
+          id: merging.id,
+          green: false,
+          branch,
+          cmd: m.cmd,
+          code: m.code,
+          detail: m.tail,
+          ...(conflict ? { conflict } : {}),
+        })
         // #st-build-conflict-resolve: a conflict means another ticket merged first. The next
         // build merges the tip into the ticket's branch (resumeOf) and gets a pass back
         // (passesLeft).
@@ -619,10 +777,28 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const all = mine().all
     // #build-run-review: the review reworks the proposed cards before the digest is written and
     // before G2 opens. A review that fails does not stop the run: the digest says it did not run.
-    const reviewed = await reviewRun(cwd, { run, tickets: all, logPath, boardPath, pipelinePath, timeoutMs: opts.passTimeoutMs, silenceMs: heldoutSilenceMs, signal: opts.signal }).catch((e): Awaited<ReturnType<typeof reviewRun>> => ({ outcome: { ran: false, why: e instanceof Error ? e.message : String(e) }, costUsd: 0 }))
+    const reviewed = await reviewRun(cwd, {
+      run,
+      tickets: all,
+      logPath,
+      boardPath,
+      pipelinePath,
+      timeoutMs: opts.passTimeoutMs,
+      silenceMs: heldoutSilenceMs,
+      signal: opts.signal,
+    }).catch(
+      (e): Awaited<ReturnType<typeof reviewRun>> => ({
+        outcome: { ran: false, why: e instanceof Error ? e.message : String(e) },
+        costUsd: 0,
+      }),
+    )
     if (reviewed) {
       result.costUsd += reviewed.costUsd
-      console.error(reviewed.outcome.ran ? `  card review: ${reviewed.outcome.result.groups.reduce((n, g) => n + g.cards.length, 0)} proposed card(s) in ${reviewed.outcome.result.groups.length} group(s)` : `  card review did not run to an end: ${reviewed.outcome.why}`)
+      console.error(
+        reviewed.outcome.ran
+          ? `  card review: ${reviewed.outcome.result.groups.reduce((n, g) => n + g.cards.length, 0)} proposed card(s) in ${reviewed.outcome.result.groups.length} group(s)`
+          : `  card review did not run to an end: ${reviewed.outcome.why}`,
+      )
     }
     if (reviewed && opts.signal?.aborted) return end('stopped')
     const d = digestOf({
@@ -638,7 +814,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     writeFileSync(join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-digest.md`), d.text)
     board('run.digest', { run, ...d })
     console.error(d.text)
-    return g2(`${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}`)
+    return g2(
+      `${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}`,
+    )
   }
 }
 

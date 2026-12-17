@@ -1,11 +1,26 @@
 import { describe, expect, test } from 'bun:test'
-import { canStartBuild, HEALTHY_POLL_MS, isBusy, isHealthy, loadPerCore, waitHealthy, waitQuiet } from './load.ts'
+import { canStartBuild, HEALTHY_POLL_MS, isBusy, isHealthy, loadPerCore, MAX_CHECK_ROUNDS, nextCheckRound, TEST_LIMIT_MS, testLimitMs, waitHealthy, waitQuiet } from './load.ts'
 
 describe('machine load', () => {
   test('load is read per core, and a machine at 70% of its cores is busy', () => {
     expect(loadPerCore(5, 10)).toBe(0.5)
     expect(isBusy(0.69)).toBe(false)
     expect(isBusy(0.7)).toBe(true)
+  })
+
+  test('a check that reached its limit runs another round only on a busy machine, and at most three rounds in all (#build-check-load-limit)', () => {
+    expect(nextCheckRound(1, 0.69)).toBe(false)
+    expect(nextCheckRound(1, 0.7)).toBe(true)
+    expect(nextCheckRound(MAX_CHECK_ROUNDS - 1, 5)).toBe(true)
+    expect(nextCheckRound(MAX_CHECK_ROUNDS, 5)).toBe(false)
+  })
+
+  test('the per-test limit is the quiet limit on a quiet machine, and grows with the load up to three times (#build-check-load-limit)', () => {
+    expect(testLimitMs(0.69)).toBe(TEST_LIMIT_MS)
+    expect(testLimitMs(0.7)).toBe(TEST_LIMIT_MS * 2)
+    expect(testLimitMs(1.39)).toBe(TEST_LIMIT_MS * 2)
+    expect(testLimitMs(1.4)).toBe(TEST_LIMIT_MS * 3)
+    expect(testLimitMs(9)).toBe(TEST_LIMIT_MS * 3)
   })
 
   test('a build starts on a free slot and a quiet machine; the first one always starts', () => {

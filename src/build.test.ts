@@ -18,7 +18,6 @@ import type { FakeRule } from './testing/fake-claude.ts'
 
 const judged = (rules: FakeRule[], judges: FakeRule[] = JUDGES) => fakeClaude([...judges, ...rules])
 
-
 function setup(o: { checks?: string; blockedBy?: string[] } = {}) {
   const repo = makeRepo({ Makefile: MAKEFILE })
   writeLog(
@@ -101,7 +100,8 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     // The base is the tip of the main line; the ticket branch is kept on top of it, and the
     // main line itself does not move until a merge.
     expect(r.base).toBe(git(repo, 'rev-parse', 'main'))
-    expect(git(repo, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'werk-build/B1~2'))
+    // Pass 1 changed nothing, so it left no commit (#build-commits-loop): one commit on top.
+    expect(git(repo, 'rev-parse', 'main')).toBe(git(repo, 'rev-parse', 'werk-build/B1~1'))
     expect(git(repo, 'show', 'werk-build/B1:done.txt')).toBe('ok')
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
 
@@ -172,6 +172,36 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       passes: 2,
       byGate: [{ key: 'check: make test', total: 1, causes: { 'builder-error': 1 } }],
     })
+  })
+
+  test('a test the builder runs sees no map and no board, and a board write from it never reaches the board (#build-session-werk, #build-session-board)', async () => {
+    const { repo, id } = setup()
+    const env = join(mkdtempSync(join(tmpdir(), 'werk-builder-env-')), 'env.txt')
+    const fake = judged([
+      { match: 'You are pass 1 of', result: 'started' },
+      {
+        match: 'You are pass 2 of',
+        files: { 'done.txt': '' },
+        sh: [
+          // What a target's test sees in the builder's shell.
+          `env > '${env}'`,
+          // A target's test that writes "the board" it finds through werk's default lookup.
+          `mkdir -p .werk && echo '{"seq":1,"at":"x","actor":"agent","type":"project.target","payload":{"repo":"/elsewhere"}}' >> .werk/board.jsonl`,
+          `werk ticket cause ${id} builder-error --reason "the first pass never wrote the file"`,
+        ],
+      },
+    ])
+    const before = boardEvents(repo).length
+    await buildTicket(repo, fake, id)
+    const seen = readFileSync(env, 'utf8')
+    expect(seen).not.toMatch(/^WERK_LOG=/m)
+    expect(seen).not.toMatch(/^WERK_BOARD=/m)
+    const added = boardEvents(repo).slice(before)
+    // The cause the builder named through its own werk command is on the board; the stray line is not.
+    expect(added.filter((e) => e.type === 'ticket.cause')).toHaveLength(1)
+    expect(added.some((e) => e.type === 'project.target')).toBe(false)
+    // seq still counts up by one: no stray line reset it.
+    expect(boardEvents(repo).every((e, i) => e.seq === i + 1)).toBe(true)
   })
 
   test('a check that is red and then green on its rerun does not fail the pass, and the report still counts it flaky (#ms-fail-cause)', async () => {
@@ -1259,7 +1289,11 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
     const { repo, id } = setup()
     const fake = judged([
       { match: 'You are pass 1 of', result: 'started' },
-      { match: 'You are pass 2 of', result: 'tried', sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`] },
+      {
+        match: 'You are pass 2 of',
+        result: 'tried',
+        sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`],
+      },
       { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
     ])
     const r = await buildTicket(repo, fake, id, { cap: 3 })
@@ -1374,7 +1408,11 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
       const fake = judged(
         [
           { match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } },
-          { match: 'You are pass 2 of', result: 'unchanged', sh: [`werk ticket cause ${id} false-finding --lines kid --reason "kid says nothing about order"`] },
+          {
+            match: 'You are pass 2 of',
+            result: 'unchanged',
+            sh: [`werk ticket cause ${id} false-finding --lines kid --reason "kid says nothing about order"`],
+          },
         ],
         [{ match: 'You are the grader', result: kidLow }, { role: 'arbiter', result: JSON.stringify(ruling) }, JUDGES[1]],
       )
@@ -1429,7 +1467,11 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
       const { repo, id } = setup()
       const fake = judged([
         { match: 'You are pass 1 of', result: 'started' },
-        { match: 'You are pass 2 of', result: 'tried', sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`] },
+        {
+          match: 'You are pass 2 of',
+          result: 'tried',
+          sh: [`werk ticket cause ${id} spec-gap --question "Where does the list live?" --reason "no card says it"`],
+        },
         { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
       ])
       const r = await buildTicket(repo, fake, id, { cap: 2 })
@@ -1483,7 +1525,12 @@ describe('the ceiling on free passes in one build (#build-died, #build-retry-cap
   const free = (seq: number, cls = 'env') => ev('ticket.pass', { green: false, free: true, class: cls }, seq)
 
   test('a build that goes on after a death keeps the free passes it spent, the death included', () => {
-    const events = [free(1), free(2), ev('ticket.pass', { green: false, class: 'code' }, 3), ev('ticket.build.ended', { result: 'died' }, 4)]
+    const events = [
+      free(1),
+      free(2),
+      ev('ticket.pass', { green: false, class: 'code' }, 3),
+      ev('ticket.build.ended', { result: 'died' }, 4),
+    ]
     expect(freeSinceDeath(events, 'r/01')).toBe(3)
     // A second death adds to the same build's count.
     expect(freeSinceDeath([...events, free(5), ev('ticket.build.ended', { result: 'died' }, 6)], 'r/01')).toBe(5)
@@ -1493,5 +1540,38 @@ describe('the ceiling on free passes in one build (#build-died, #build-retry-cap
     expect(freeSinceDeath([free(1), free(2), ev('ticket.build.ended', { result: 'cap' }, 3)], 'r/01')).toBe(0)
     expect(freeSinceDeath([free(1, 'offline'), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/01')).toBe(1)
     expect(freeSinceDeath([free(1), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/02')).toBe(0)
+  })
+})
+
+describe('commits and the report of a pass (#build-commits-loop, #build-report-local)', () => {
+  test('a pass that commits its own work gets no loop commit, and its report folder is on its record', async () => {
+    const { repo, id } = setup()
+    const fake = judged([
+      {
+        match: 'You are pass 1 of',
+        files: { 'done.txt': 'ok\n' },
+        sh: [
+          'git add done.txt && git commit -q -m "feat: add the done file" -m "Werk-Ticket: x"',
+          'printf "# Done\\n" > "$WERK_REPORT/report.md"',
+        ],
+      },
+    ])
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
+    expect(git(repo, 'log', '--format=%s', `main..${r.branch}`)).toBe('feat: add the done file')
+    const [first] = passesOf(repo)
+    expect(first.report).toMatch(/report-1$/)
+    expect(readFileSync(join(repo, first.report, 'report.md'), 'utf8')).toBe('# Done\n')
+  })
+
+  test('files a pass left uncommitted become one chore commit with the ticket trailer, and a pass with no report has none', async () => {
+    const { repo, id } = setup()
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }])
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
+    expect(git(repo, 'log', '--format=%s', `main..${r.branch}`)).toBe(`chore: keep the files pass 1 of ${id} left uncommitted`)
+    expect(git(repo, 'log', '-1', '--format=%(trailers:key=Werk-Ticket,valueonly)', r.branch!)).toBe(id)
+    expect(git(repo, 'log', '-1', '--format=%b', r.branch!)).toContain('- done.txt')
+    expect(passesOf(repo)[0].report).toBeUndefined()
   })
 })

@@ -18,6 +18,22 @@ export const loadPerCore = (load = loadavg()[0], cores = cpus().length) => load 
 
 export const isBusy = (perCore = loadPerCore()) => perCore >= BUSY_LOAD
 
+/** The most rounds of its time limit that one check runs, the first included. A check that
+ *  reaches its limit on a busy machine runs another round; on a quiet machine it ends there,
+ *  so a test that is really stuck costs one round (#build-check-load-limit). */
+export const MAX_CHECK_ROUNDS = 3
+
+/** The per-test limit of the unit test runner on a quiet machine. */
+export const TEST_LIMIT_MS = 15_000
+
+/** Whether a check that reached its limit after `rounds` rounds runs another one. */
+export const nextCheckRound = (rounds: number, perCore = loadPerCore()) => rounds < MAX_CHECK_ROUNDS && isBusy(perCore)
+
+/** The per-test limit for a check that starts now: the quiet limit, times one more for each
+ *  busy step of load per core, at most MAX_CHECK_ROUNDS times (#build-check-load-limit). */
+export const testLimitMs = (perCore = loadPerCore()) =>
+  TEST_LIMIT_MS * (isBusy(perCore) ? Math.min(MAX_CHECK_ROUNDS, 1 + Math.floor(perCore / BUSY_LOAD)) : 1)
+
 /** A build starts when a slot is free and the machine is quiet. The first build always starts:
  *  a run with nothing building would otherwise wait on the load that other work made. */
 export const canStartBuild = (running: number, max: number, busy: boolean) => running < max && (running === 0 || !busy)

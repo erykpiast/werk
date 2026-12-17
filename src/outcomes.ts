@@ -12,6 +12,7 @@
  */
 import type { BoardEvent, BoardEventMap, FollowUpClass, FollowUpFound } from './board.ts'
 import type { Event } from './types.ts'
+import { TICKET_TRAILER } from './commit-message.ts'
 
 /** One follow-up, numbered from 1 per ticket, with the fields of its last correction. */
 export type FollowUp = {
@@ -49,13 +50,15 @@ export function escapes(board: BoardEvent[]): Escape[] {
   for (const e of board) {
     if (e.type === 'ticket.merge') {
       const p = e.payload as BoardEventMap['ticket.merge']
-      if ((!p.green && !p.conflict) || (p.green && p.failedChecks?.length)) out.push({ ticket: p.id, place: 'merge', at: e.at, catchable: true })
+      if ((!p.green && !p.conflict) || (p.green && p.failedChecks?.length))
+        out.push({ ticket: p.id, place: 'merge', at: e.at, catchable: true })
     } else if (e.type === 'ticket.heldout') {
       const p = e.payload as BoardEventMap['ticket.heldout']
       if (!p.green && (p.failed?.length ?? 0) > 0) out.push({ ticket: p.id, place: 'heldout', at: e.at, catchable: true })
     }
   }
-  for (const f of followUps(board)) if (f.class === 'build') out.push({ ticket: f.ticket, place: f.found, at: f.at, catchable: f.catchable })
+  for (const f of followUps(board))
+    if (f.class === 'build') out.push({ ticket: f.ticket, place: f.found, at: f.at, catchable: f.catchable })
   return out.sort((a, b) => a.at.localeCompare(b.at))
 }
 
@@ -73,10 +76,11 @@ export function greenMerges(board: BoardEvent[]): { ticket: string; commit: stri
   return out
 }
 
-/** The pattern that finds a ticket's own commits: each builder pass, and the merge commit. */
+/** The pattern that finds a ticket's own commits: every commit whose ticket trailer names it
+ *  (#build-commits-loop), and the pass and merge subjects of the builds before the trailer. */
 export function ticketCommitPattern(ticket: string): string {
   const id = ticket.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return `^werk build ${id}: |^werk: merge ${id}$`
+  return `^${TICKET_TRAILER}: ${id}$|^werk build ${id}: |^werk: merge ${id}$`
 }
 
 /** The lines in a `git blame --line-porcelain` output that came from one of `commits`. */
@@ -100,12 +104,14 @@ export function reworkedCards(board: BoardEvent[], decisions: Event[]): Reworked
     const p = e.payload as { id?: string; to?: string; cards?: Record<string, unknown> }
     if (!p.id) continue
     if (e.type === 'ticket.moved' && p.to === 'building' && !started.has(p.id)) started.set(p.id, e.at)
-    if (e.type === 'ticket.cites') for (const card of Object.keys(p.cards ?? {})) (cites.get(p.id) ?? cites.set(p.id, new Set()).get(p.id)!).add(card)
+    if (e.type === 'ticket.cites')
+      for (const card of Object.keys(p.cards ?? {})) (cites.get(p.id) ?? cites.set(p.id, new Set()).get(p.id)!).add(card)
   }
   const out: ReworkedCard[] = []
   for (const e of decisions) {
     if (e.type !== 'reopened' || e.payload?.reason === 'postponed') continue
-    for (const [ticket, at] of started) if (at < e.at && cites.get(ticket)?.has(e.payload.id)) out.push({ ticket, card: e.payload.id, at: e.at })
+    for (const [ticket, at] of started)
+      if (at < e.at && cites.get(ticket)?.has(e.payload.id)) out.push({ ticket, card: e.payload.id, at: e.at })
   }
   return out
 }

@@ -7,10 +7,10 @@
  * lazily, only when the candidate is red, and now, under the same load. One base result serves
  * every build on the same commit for a few minutes.
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { runCheck } from './loop.ts'
+import { installDependencies, runCheck } from './loop.ts'
 import { runGit } from './prototype.ts'
 import { recurringTests, redTestsIn } from './failure-record.ts'
 
@@ -23,7 +23,13 @@ const baseRuns = new Map<string, { at: number; red: Promise<string[] | undefined
  * green there. Undefined when the check could not judge the base (a timeout, a missing tool),
  * or names no test, so nothing can be compared.
  */
-export function baseRedTests(repo: string, base: string, cmd: string, timeoutMs: number, signal?: AbortSignal): Promise<string[] | undefined> {
+export function baseRedTests(
+  repo: string,
+  base: string,
+  cmd: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<string[] | undefined> {
   const key = `${repo}\n${base}\n${cmd}`
   const hit = baseRuns.get(key)
   if (hit && Date.now() - hit.at < BASE_TTL_MS) return hit.red
@@ -37,7 +43,7 @@ async function runOnBase(repo: string, base: string, cmd: string, timeoutMs: num
   try {
     const add = await runGit(repo, ['worktree', 'add', '--detach', tree, base])
     if (add.code !== 0) return undefined
-    if (existsSync(join(repo, 'node_modules'))) symlinkSync(join(repo, 'node_modules'), join(tree, 'node_modules'))
+    if (await installDependencies(tree, signal)) return undefined
     const c = await runCheck(tree, cmd, timeoutMs, signal)
     if (c.ok) return []
     if (c.infra) return undefined
