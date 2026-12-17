@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type BoardState, decisionFields, latestObligation, type Run, runDecisions, type Ticket } from '@werk/board'
+import { type BoardState, blockingRun, decisionFields, latestObligation, type Run, runDecisions, type Ticket } from '@werk/board'
 import {
   buildDigest,
   type CardStep,
@@ -38,6 +38,7 @@ import { commit, event } from './board-write.ts'
 import { isAlive } from './lock.ts'
 import { planPaths } from './mapfolder.ts'
 import { placeTickets } from './place.ts'
+import { blockingMessage, subtreeChain } from './run-guard.ts'
 import { splitTicketId, ticketFile, ticketNumbers } from './ticket-files.ts'
 import type { WorkerHost } from './worker-host.ts'
 
@@ -79,6 +80,9 @@ const RECORDABLE = new Set([
   'board:run-started',
   'board:run-stopped',
   'board:run-waiting',
+  'board:plan-started',
+  'board:plan-step',
+  'board:plan-ended',
   'board:build-started',
   'board:pass-ended',
   'board:graded',
@@ -101,7 +105,7 @@ const LOOP_MAKERS = new Set(['builder-loop', 'merge-loop', 'trigger'])
 const inSubtree = (subtree: string) => (ticket: Ticket) => ticket.id.startsWith(`${subtree}/`) && ticket.archived === undefined
 
 /** Appends events in order, each checked against the board as the one before left it. */
-async function appendAll(board: BoardAccess, actor: string, events: { type: string; [field: string]: unknown }[]): Promise<void> {
+export async function appendAll(board: BoardAccess, actor: string, events: { type: string; [field: string]: unknown }[]): Promise<void> {
   if (events.length === 0) return
   await board.write(async (_before, append) => {
     for (const { type, ...fields } of events) await commit(await board.read(), append, event(type, actor, fields))
@@ -285,6 +289,13 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
 /** One start at a time, so two calls cannot both find the subtree free. */
 let starting: Promise<unknown> = Promise.resolve()
 
+/** Runs a start after every earlier start has ended. A start of a run, a resume and a Build press all go through it. */
+export function oneStartAtATime<T>(start: () => Promise<T>): Promise<T> {
+  const job = starting.then(start)
+  starting = job.catch(() => {})
+  return job
+}
+
 async function startRun(
   access: RunAccess,
   subtreeRef: string,
@@ -299,17 +310,9 @@ async function startRun(
   if (![...state.tickets.values()].some(inSubtree(subtree)))
     throw refused(`no ticket of #${subtree} is on the board: run \`werk ticket place ${subtree}\``)
 
-  // A run in progress on this subtree or on an ancestor refuses the start, and says which one (#build-run-guard).
-  const ancestors: string[] = []
-  for (let up = top.parent; up; up = map.cards.get(up)?.parent ?? null) ancestors.push(up)
-  for (const run of state.runs.values()) {
-    if (run.endedAt || run.pid === null || !isAlive(run.pid)) continue
-    if (run.subtree === subtree || ancestors.includes(run.subtree)) {
-      throw refused(
-        `run ${run.id} is in progress on #${run.subtree} (process ${run.pid}): see its tickets with \`werk ticket list\`, or stop it first`,
-      )
-    }
-  }
+  // A run or a plan in progress on this subtree or on an ancestor refuses the start, and says which one (#build-run-guard).
+  const blocking = blockingRun(state, subtreeChain(map, subtree), isAlive)
+  if (blocking) throw refused(blockingMessage(blocking))
 
   const open = [...state.runs.values()].find((run) => run.subtree === subtree && !run.endedAt)
   const id = open?.id ?? runIdFor(subtree, [...state.runs.values()].filter((run) => run.subtree === subtree).length)
@@ -343,9 +346,7 @@ export const runHandlers: Handlers = {
     const budget = request.budget
     if (budget !== undefined && !(typeof budget === 'number' && Number.isFinite(budget) && budget > 0))
       throw new OperationError('the budget is dollars above zero', 'bad-request')
-    const job = starting.then(() => startRun(access, subtree, budget === undefined ? {} : { budget }))
-    starting = job.catch(() => {})
-    return job
+    return oneStartAtATime(() => startRun(access, subtree, budget === undefined ? {} : { budget }))
   },
 
   async 'run.stop'(access, request) {

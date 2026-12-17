@@ -11,6 +11,8 @@ export interface WorkerContext {
   root: string
   run: string
   subtree: string
+  /** The plan whose process runs this loop: the run records it (#ui-board-plan-id). */
+  plan?: string
   /** The budget this start gave the run, in dollars. A resume gives none, and the run keeps the one it has (#build-run-budget). */
   budget?: number
   /** The target repository, and its main line. */

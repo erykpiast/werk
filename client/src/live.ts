@@ -14,6 +14,9 @@ import { EVENTS_PATH } from '@werk/wire'
 import { loadingHtml } from './loading.tsx'
 import { applyReadings, onMapClick } from './map-clicks.ts'
 
+/** How often a page with a planning marker reads itself again. */
+const PLANNING_POLL_MS = 5000
+
 /** What the server answers for an address: the title, and the crumbs and the view as HTML. */
 interface ViewRead {
   status: number
@@ -111,7 +114,7 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
       return
     }
     // The two writes of the page, and the parts that change only what it shows (#ui-page-writes).
-    if (target?.closest('[data-accept], [data-remove-open], [data-remove-cancel], [data-remove-do], [data-reading-pick]')) {
+    if (target?.closest('[data-accept], [data-build], [data-remove-open], [data-remove-cancel], [data-remove-do], [data-reading-pick]')) {
       void onMapClick(target, () => refresh())
       return
     }
@@ -129,5 +132,11 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
   // The first connect and every reconnect after a restart read the page again, so a write made while the server was down shows.
   events.addEventListener('open', () => void refresh())
   events.addEventListener('change', () => void refresh())
+  // A change of the board moves the Build control and the planning marker of a card (#ui-build-resume).
+  events.addEventListener('board', () => void refresh())
   if (options.onReload) events.addEventListener('reload', options.onReload)
+  // A plan's process can end with no event, as a kill does, so a page that shows a planning marker reads itself again now and then (#ui-board-plan).
+  setInterval(() => {
+    if (document.querySelector('[data-marker="planning"]')) void refresh()
+  }, PLANNING_POLL_MS)
 }

@@ -1,4 +1,4 @@
-import { cardCounts, isLive, isPlainClick, runHolds, ticketAddress } from '@werk/headless'
+import { cardCounts, isLive, isPlainClick, planAddress, planOfTicket, runHolds, ticketAddress } from '@werk/headless'
 import type { BoardView, Ticket } from '@werk/wire'
 import { Button } from '../components/ui/button.tsx'
 import { cn } from '../lib/cn.ts'
@@ -11,6 +11,8 @@ export const LiveDot = () => (
 export interface CardActions {
   onOpen?: (id: string) => void
   onTrigger?: (id: string) => void
+  /** A click on the link to the ticket's plan card. */
+  onOpenPlan?: (id: string) => void
 }
 
 /**
@@ -20,6 +22,7 @@ export interface CardActions {
 export function BoardCard({ board, ticket, actions, drag }: { board: BoardView; ticket: Ticket; actions: CardActions; drag: boolean }) {
   const counts = cardCounts(board, ticket)
   const href = ticketAddress('board', ticket.id)
+  const plan = planOfTicket(board, ticket)
   const canTrigger = actions.onTrigger !== undefined && ticket.column === 'ready' && !ticket.archived && runHolds(board, ticket) !== undefined
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the id and the title inside are links, which the keyboard reaches; the click on the card opens the same address.
@@ -59,6 +62,22 @@ export function BoardCard({ board, ticket, actions, drag }: { board: BoardView; 
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          {plan && (
+            <a
+              data-link="plan"
+              href={planAddress('board', plan.id)}
+              title="Its plan card"
+              onClick={(event) => {
+                if (!actions.onOpenPlan) return
+                event.preventDefault()
+                event.stopPropagation()
+                actions.onOpenPlan(plan.id)
+              }}
+              className="underline"
+            >
+              plan
+            </a>
+          )}
           {counts.retries > 0 && (
             <span data-count="retries" title={`${counts.retries} failed passes`}>
               ↻{counts.retries}

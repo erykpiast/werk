@@ -124,6 +124,8 @@ export async function runProject(options: {
   arbiters?: Step[][]
   /** The run review's replies, one for each launch. Omitted means no run review is scripted, and its launch fails. */
   runReviews?: Step[][]
+  /** Leaves the ticket folder unplaced, so that a Build press places it. */
+  unplaced?: boolean
   env?: Record<string, string>
 }) {
   const cleanups: (() => void | Promise<void>)[] = []
@@ -171,7 +173,7 @@ export async function runProject(options: {
   const env = { WERK_FAKE_SCRIPT: scriptPath, ...ports }
   const run = (args: string[], extra: Record<string, string> = {}) => werk(p.dir, args, { ...env, ...extra })
   expectOk(await run(['target', target.dir]), 'target')
-  expectOk(await run(['ticket', 'place', 'app']), 'place')
+  if (!options.unplaced) expectOk(await run(['ticket', 'place', 'app']), 'place')
 
   const board = (): Promise<BoardView> => call(server.url, 'board.list', {})
   const until = async <T>(read: () => Promise<T | undefined | false>, what: string, ms = 12000): Promise<T> => {

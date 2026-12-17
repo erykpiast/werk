@@ -46,6 +46,7 @@ import type { Attachments } from './attachments.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
 import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import type { ReviewStarter } from './review.ts'
+import { planHandlers } from './plan-ops.ts'
 import { type RunAccess, runHandlers } from './run-ops.ts'
 import { OperationError, type OperationName, type Request, type Response, type ShownLink, type WhoCalls } from '@werk/wire'
 
@@ -72,7 +73,7 @@ function conversationOf(request: { conversation?: string } | undefined): string 
 }
 
 type Handlers = {
-  [K in Exclude<OperationName, keyof typeof boardHandlers | keyof typeof pipelineHandlers | keyof typeof runHandlers>]: (
+  [K in Exclude<OperationName, keyof typeof boardHandlers | keyof typeof pipelineHandlers | keyof typeof runHandlers | keyof typeof planHandlers>]: (
     ctx: OpContext,
     request: Request<K>,
   ) => Promise<Response<K>>
@@ -312,4 +313,8 @@ export const handlers: Handlers = {
 }
 
 export const isOperation = (name: string): name is OperationName =>
-  Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name) || Object.hasOwn(pipelineHandlers, name) || Object.hasOwn(runHandlers, name)
+  Object.hasOwn(handlers, name) ||
+  Object.hasOwn(boardHandlers, name) ||
+  Object.hasOwn(pipelineHandlers, name) ||
+  Object.hasOwn(runHandlers, name) ||
+  Object.hasOwn(planHandlers, name)

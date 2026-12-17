@@ -75,6 +75,27 @@ export interface ReviewReportEntry {
   change: string
 }
 
+/** What the Build control of a decided card, or of a plan card, offers: Build, or Resume while the subtree has unfinished tickets. The map card and the plan card draw the same offer (#ui-build-resume). */
+export interface BuildOffer {
+  subtree: string
+  action: 'build' | 'resume'
+  /** Why the control is grey, in words that name what blocks it. Null when a press works. */
+  reason: string | null
+  /** The open or proto cards that keep a Build from starting (#ui-build-button). */
+  cards: string[]
+  /** The run or plan in progress on the subtree or an ancestor, with the plan card that shows it (#build-run-guard). */
+  blockedBy: { run: string; subtree: string; plan: string } | null
+  /** The plan card of this subtree while its process lives: the root card shows a planning marker that links to it (#ui-board-plan). */
+  planning: string | null
+}
+
+/** What the drawer of a plan card shows beyond the board: the tail of the live log of the final held-out run, and the digest of the run (#ui-board-plan). */
+export interface PlanDetail {
+  id: string
+  finalLog: string[]
+  digest: string
+}
+
 /** One board event of the loop, as the worker sends it: the type and its fields. The core adds the time and the actor. */
 export interface LoopEvent {
   type: string
@@ -217,7 +238,7 @@ export interface Operations {
    * and whether a check failed, which the command line turns into its exit code.
    */
   'board.place': {
-    request: { subtree: string; ticket?: string; actor: string }
+    request: { subtree: string; ticket?: string; plan?: string; actor: string }
     response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
   }
   /**
@@ -234,6 +255,17 @@ export interface Operations {
   'board.trigger': { request: { id: string; actor: string }; response: { ticket: Ticket } }
   /** The drawer of one ticket: its brief, its live log and its decisions. */
   'board.ticket': { request: { id: string }; response: TicketDetail }
+  /** The drawer of one plan card: the live log of its final held-out run, and the digest of its run. */
+  'plan.detail': { request: { id: string }; response: PlanDetail }
+  /** What the Build control of a decided card offers now. A card that is not a real decided card is refused. */
+  'plan.offer': { request: { subtree: string }; response: BuildOffer }
+  /**
+   * The press of Build: starts one detached process that places the subtree's ticket folder, runs the merge loop over the placed tickets and records the plan
+   * in the board log (#ui-build-button). The core answers once the process has written the plan's start. Refused while the control is grey (#build-run-guard).
+   */
+  'plan.build': { request: { subtree: string; actor: string }; response: { plan: string; run: string; lines: string[] } }
+  /** The confirmed stop of a plan card: a termination signal to the process group of the subtree's live plan or run process (#ui-board-plan-stop). Refused when no process lives. */
+  'plan.stop': { request: { plan: string; actor: string }; response: { plan: string; lines: string[] } }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
   /** The pipeline log folded: each step with its start, end and measures, the stamps, and the lines set aside. */
@@ -387,6 +419,8 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'board.list',
   'board.ticket',
   'board.target',
+  'plan.detail',
+  'plan.offer',
   'run.brief',
   'run.review-accepted',
   'pipeline.read',
