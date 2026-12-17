@@ -2,6 +2,13 @@ import type { AgentState, ChatLine, ChatUpdate, OpenTurn } from '@werk/wire'
 import { nextReplies } from './chat-next.ts'
 import { parseCallText, type ToolCall } from './chat-tools.ts'
 
+export interface SentImage {
+  token: string
+  name: string
+}
+
+const IMAGE_LINE = /^(\[Image #\d+\]) is the image at (.+)$/
+
 /** A part of a reply: a text block, or a run of tool calls that nothing but tool calls separates (#chat-tool-collapse). */
 export type Block =
   /** `done` is false while the block streams. The finished block replaces its streamed form under the same id (#chat-stream). */
@@ -20,6 +27,8 @@ export interface ThreadTurn {
   turn: string
   /** Null for a turn that the agent opened on its own. */
   message: string | null
+  /** The images that the message carries, each under its token (#chat-images). */
+  images: SentImage[]
   /** The message has left the page and the server has not answered yet. */
   sending: boolean
   /** The agent works on this turn now, or did. */
@@ -41,7 +50,7 @@ export const emptyThread = (): Thread => ({ loaded: false, turns: [] })
 export type ThreadAction =
   | { type: 'loaded'; messages: ChatLine[]; open: OpenTurn[]; now: number }
   /** The person sent a message: it shows at once. */
-  | { type: 'sent'; turn: string; text: string }
+  | { type: 'sent'; turn: string; text: string; images?: SentImage[] }
   | { type: 'accepted'; turn: string }
   /** The server did not take the message: it leaves the thread. */
   | { type: 'refused'; turn: string }
@@ -51,6 +60,7 @@ export type ThreadAction =
 const newTurn = (turn: string, message: string | null): ThreadTurn => ({
   turn,
   message,
+  images: [],
   sending: false,
   started: false,
   blocks: [],
@@ -112,6 +122,15 @@ function addBlock(
   })
 }
 
+/** The images that a person's tooling line names, from its lines that map a token to a path. The stored name is the last part of the path. */
+function imagesOf(text: string): SentImage[] {
+  return text.split('\n').flatMap((line) => {
+    const found = IMAGE_LINE.exec(line)
+    const name = found?.[2]?.split('/').at(-1)
+    return found?.[1] && name ? [{ token: found[1], name }] : []
+  })
+}
+
 /** The thread as the stored log shows it. A turn that the server holds open is not over, and every other turn is. */
 function fromLog(messages: ChatLine[], open: OpenTurn[]): ThreadTurn[] {
   const turns: ThreadTurn[] = []
@@ -119,8 +138,22 @@ function fromLog(messages: ChatLine[], open: OpenTurn[]): ThreadTurn[] {
   const byName = new Map<string, ThreadTurn>()
   let current: ThreadTurn | undefined
   let lineNo = 0
+  const turnNamed = (name: string): ThreadTurn => {
+    let turn = byName.get(name)
+    if (turn === undefined) {
+      turn = newTurn(name, null)
+      turns.push(turn)
+      byName.set(name, turn)
+    }
+    return turn
+  }
   for (const line of messages) {
-    if (line.kind === 'tooling') continue
+    if (line.kind === 'tooling') {
+      // The lines that tell the agent where each image is also tell the page which stored image sits under which number.
+      const images = line.speaker === 'person' && line.turn !== undefined ? imagesOf(line.text) : []
+      if (images.length > 0) turnNamed(line.turn as string).images.push(...images)
+      continue
+    }
     let turn = line.turn === undefined ? undefined : byName.get(line.turn)
     // A line with no name belongs to the turn before it, and a message of the person starts a new one.
     if (turn === undefined && line.turn === undefined && line.speaker !== 'person') turn = current
@@ -165,7 +198,7 @@ export function reduceThread(thread: Thread, action: ThreadAction): Thread {
       }
     }
     case 'sent':
-      return { ...thread, turns: [...thread.turns, { ...newTurn(action.turn, action.text), sending: true }] }
+      return { ...thread, turns: [...thread.turns, { ...newTurn(action.turn, action.text), images: action.images ?? [], sending: true }] }
     case 'accepted':
       return { ...thread, turns: thread.turns.map((turn) => (turn.turn === action.turn ? { ...turn, sending: false } : turn)) }
     case 'refused':

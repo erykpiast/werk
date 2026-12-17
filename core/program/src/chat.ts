@@ -51,7 +51,9 @@ export interface ChatOptions {
 
 export interface ChatService {
   /** Gives a message to the agent of a conversation, starting the agent when none runs. The names must already be checked. Returns the turn's name, which the server picks when none is given. */
-  send(conversation: string, message: string, card: string | undefined, turn?: string, via?: 'next-button'): Promise<string>
+  send(conversation: string, message: string, card: string | undefined, turn?: string, imageText?: string, via?: 'next-button'): Promise<string>
+  /** The slash commands that the most recent agent of a conversation named, without the slash. Empty before the first start (#chat-command-source). */
+  commands(conversation: string): string[]
   /** A conversation as it is now: its messages (the file's lines, then the lines that wait for a session), its open turns, and its death. */
   read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null; background: number }
   /** The questions that wait for the person, in the order they came (#chat-approval). */
@@ -149,6 +151,8 @@ export function createChatService(
   /** The conversations whose agent died, with its whole error output (#chat-dead-agent). */
   const dead = new Map<string, string>()
   const autoTurns = new Map<string, number>()
+  /** The command names from the start event of the most recent agent of each conversation. Each start replaces them. */
+  const commandNames = new Map<string, string[]>()
   /** The questions that wait, and the ids of those that closed. Closed ids tell a second answer from an unknown one. */
   const pending = new Map<string, { ask: OpenAsk; agent: Agent }>()
   const closedIds = new Set<string>()
@@ -283,6 +287,7 @@ export function createChatService(
     for await (const event of agent.session.events()) {
       if (event.type === 'session') {
         agent.sessionId = event.sessionId
+        commandNames.set(name, event.commands ?? [])
         agent.wrote = true
         agent.unsent = []
         mkdirSync(folder, { recursive: true })
@@ -381,16 +386,24 @@ export function createChatService(
     publish({ type: 'chat.dead', conversation: name, error })
   }
 
-  async function sendNow(name: string, message: string, card: string | undefined, turn: string, via?: 'next-button'): Promise<void> {
+  async function sendNow(
+    name: string,
+    message: string,
+    card: string | undefined,
+    turn: string,
+    imageText: string,
+    via?: 'next-button',
+  ): Promise<void> {
     const id = (card ?? '').replace(/^#/, '') || HOME_CARD
     const live = agents.get(name)
     const view = openCardOf(await readMap(), id)
     const block = cardBlock(id, view)
     const open = live?.heard === block ? cardReminder(id, view) : block
-    const text = turnText(message, open)
+    const text = turnText(imageText === '' ? message : `${message}\n\n${imageText}`, open)
     const at = new Date().toISOString()
     const lines: Waiting[] = [
       { speaker: 'person', at, kind: 'tooling', text: open, turn },
+      ...(imageText === '' ? [] : [{ speaker: 'person' as const, at, kind: 'tooling' as const, text: imageText, turn }]),
       ...(via === undefined ? [] : [{ speaker: 'person' as const, at, kind: 'tooling' as const, text: `[sent by a next button: ${via}]`, turn }]),
       { speaker: 'person', at, kind: 'spoken', text: message, turn },
     ]
@@ -422,10 +435,11 @@ export function createChatService(
   }
 
   return {
-    send(conversation, message, card, turn, via) {
+    commands: (conversation) => commandNames.get(conversation) ?? [],
+    send(conversation, message, card, turn, imageText = '', via) {
       const run = (queues.get(conversation) ?? Promise.resolve()).then(async () => {
         const named = turn ?? serverTurn(conversation)
-        await sendNow(conversation, message, card, named, via)
+        await sendNow(conversation, message, card, named, imageText, via)
         return named
       })
       queues.set(

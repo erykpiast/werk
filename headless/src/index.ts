@@ -11,6 +11,7 @@ export {
   emptyThread,
   reduceThread,
   runningTurn,
+  type SentImage,
   type Thread,
   type ThreadAction,
   type ThreadTurn,
@@ -21,8 +22,32 @@ export {
 } from './chat-thread.ts'
 export { nextReplies } from './chat-next.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
-export { answerAsk, type ChatRead, ChatCallError, interruptChat, pageToken, readAsks, readChat, sendChat } from './chat-wire.ts'
+export {
+  answerAsk,
+  type ChatRead,
+  ChatCallError,
+  imageAddress,
+  interruptChat,
+  pageToken,
+  readAsks,
+  readChat,
+  readChatCommands,
+  sendChat,
+  uploadImage,
+} from './chat-wire.ts'
 export { type Aside, type AsideAction, emptyAside, firstLine, isBusy, reduceAside } from './chat-aside.ts'
+export { chooseInText, filterCards, filterCommands, type MenuTrigger, menuTrigger } from './composer-menu.ts'
+export {
+  type ComposerImage,
+  imageNumber,
+  imageToken,
+  insertImageToken,
+  MAX_IMAGE_BYTES,
+  type Prepared,
+  prepareSend,
+  removeImage,
+  sizeProblem,
+} from './composer-images.ts'
 export {
   answersOf,
   createFormStore,

@@ -16,6 +16,8 @@ export interface MapPaths {
   patches: string
   /** The folder of the chat logs and stored sessions. The map's ignore file keeps it out of version control. */
   chat: string
+  /** The images that the person pasted into the composer, with an ignore file of their own (#chat-images). */
+  attachments: string
   /** What each conversation may do with no question, chosen with Always allow. */
   allow: string
   /** One line for each question that the person answered. */
@@ -35,6 +37,7 @@ export function mapPaths(root: string): MapPaths {
     checks: join(folder, CHECK_FOLDER),
     patches: join(folder, PATCH_FOLDER),
     chat: join(folder, 'chat'),
+    attachments: join(folder, 'attachments'),
     allow: join(folder, 'allow.json'),
     askLog: join(folder, 'ask-log.jsonl'),
     ignore: join(folder, IGNORE_FILE),

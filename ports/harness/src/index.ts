@@ -5,7 +5,8 @@ export const ROLE_ENV = 'WERK_ROLE'
 
 /** One stream of werk events, whatever agent program runs the session. */
 export type HarnessEvent =
-  | { type: 'session'; sessionId: string }
+  /** The agent names its session and, when it can, its slash commands without the slash (#chat-command-source). */
+  | { type: 'session'; sessionId: string; commands?: string[] }
   /** A finished text block. Its id is the one its streamed tokens carry, when the agent names one. */
   | { type: 'text'; text: string; id?: string }
   /** A block starts to stream: thinking, a tool call or text. */

@@ -11,6 +11,7 @@ import {
   encodeChatFrame,
   encodeFrame,
   encodePipelineFrame,
+  ATTACHMENTS_PATH,
   EVENTS_PATH,
   fail,
   needsToken,
@@ -20,6 +21,8 @@ import {
   resumePosition,
   TOKEN_HEADER,
 } from '@werk/wire'
+import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from '@werk/chat'
+import { type Attachments, createAttachments } from './attachments.ts'
 import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
@@ -93,6 +96,7 @@ interface CoreState {
   queue<T>(job: () => Promise<T>): Promise<T>
   token: string
   chat: ChatService
+  attachments: Attachments
   /** Starts and stops the pipeline worker of each run. */
   workers: WorkerHost
   web: Web
@@ -232,6 +236,34 @@ function pipelineAccess(state: CoreState): PipelineAccess {
   }
 }
 
+/** Stores the image that the body holds. The size is checked before the body is read when the request names it, and again on the bytes. */
+async function uploadImage(state: CoreState, req: Response | Request): Promise<Response> {
+  const json = (body: unknown, status = 200) => Response.json(body, { status })
+  const claimed = Number(req.headers.get('content-length'))
+  if (Number.isFinite(claimed) && claimed > MAX_IMAGE_BYTES) return json(fail(IMAGE_TOO_LARGE, 'bad-request'), 400)
+  try {
+    return json(ok({ name: state.attachments.store(new Uint8Array(await req.arrayBuffer())) }))
+  } catch (error) {
+    if (error instanceof OperationError) return json(fail(error.message, error.code), 400)
+    throw error
+  }
+}
+
+/** Serves a stored image by its plain name. Any other name answers not found, so nothing outside the folder is served. */
+function readImage(state: CoreState, name: string): Response {
+  let plain: string
+  try {
+    plain = decodeURIComponent(name)
+  } catch {
+    return new Response('not found', { status: 404 })
+  }
+  const image = state.attachments.read(plain)
+  if (!image) return new Response('not found', { status: 404 })
+  return new Response(Bun.file(image.path), {
+    headers: { 'content-type': image.type, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' },
+  })
+}
+
 function makeFetch(state: CoreState) {
   const ctx: OpContext = {
     root: state.root,
@@ -242,6 +274,7 @@ function makeFetch(state: CoreState) {
     pipeline: pipelineAccess(state),
     run: { board: boardAccess(state), workers: state.workers },
     chat: state.chat,
+    attachments: state.attachments,
   }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
 
@@ -253,6 +286,10 @@ function makeFetch(state: CoreState) {
     if (needsToken(req.method, url.pathname) && !tokenMatches(req.headers.get(TOKEN_HEADER), state.token)) {
       return new Response('forbidden: this request needs the server token', { status: 403 })
     }
+
+    if (url.pathname === ATTACHMENTS_PATH && req.method === 'POST') return uploadImage(state, req)
+    if (req.method === 'GET' && url.pathname.startsWith(`${ATTACHMENTS_PATH}/`))
+      return readImage(state, url.pathname.slice(ATTACHMENTS_PATH.length + 1))
 
     if (req.method === 'GET' && url.pathname !== EVENTS_PATH) {
       const answer = await state.web.handle(req, state.token, {
@@ -340,6 +377,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     },
     token: randomBytes(24).toString('hex'),
     workers: createWorkerHost(options.root),
+    attachments: createAttachments(mapPaths(options.root).attachments),
     web,
     chat: createChatService(
       options.root,

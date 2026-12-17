@@ -172,6 +172,37 @@ test('an update that came in while the conversation loaded does not repeat what 
   expect(blocks.map((b) => (b.type === 'text' ? b.text : b.calls.map((c) => `${c.name}:${c.output}`).join()))).toEqual(['hello', 'Bash:a.txt', 'new'])
 })
 
+test('a stored message shows the images that its tooling lines map to tokens, and the tooling lines start no turn by themselves', () => {
+  const person = (extra: Partial<ChatLine>) => line({ speaker: 'person', ...extra })
+  const thread = run([
+    {
+      type: 'loaded',
+      now: 0,
+      open: [],
+      messages: [
+        person({ kind: 'tooling', text: '[the map is now at #what — x]', turn: 't1' }),
+        person({
+          kind: 'tooling',
+          text: '[Image #1] is the image at /p/.werk/attachments/a-1.png\nOpen each image with your Read tool before you answer.',
+          turn: 't1',
+        }),
+        person({ text: 'look [Image #1]', turn: 't1' }),
+        line({ text: 'ok', turn: 't1' }),
+        person({ kind: 'tooling', text: '[the map is now at #what — x]' }),
+        person({ text: 'old message' }),
+      ],
+    },
+  ])
+  expect(thread.turns).toHaveLength(2)
+  expect(turnAt(thread, 0)).toMatchObject({ turn: 't1', message: 'look [Image #1]', images: [{ token: '[Image #1]', name: 'a-1.png' }] })
+  expect(turnAt(thread, 1)).toMatchObject({ message: 'old message', images: [] })
+})
+
+test('a sent message carries its images', () => {
+  const sent = run([{ type: 'sent', turn: 'ta', text: 'x [Image #1]', images: [{ token: '[Image #1]', name: 'a.png' }] }])
+  expect(turnAt(sent, 0).images).toEqual([{ token: '[Image #1]', name: 'a.png' }])
+})
+
 test('the newest finished turn offers the replies of its last message, and a later message or a failed turn offers none', () => {
   const end = (turn: string, ok = true) => up({ type: 'chat.turn_end', turn, ok, durationMs: 1, costUsd: null })
   const done = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go" or "stop"'), end('a')])
