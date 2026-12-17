@@ -152,3 +152,25 @@ test('a request resets the idle time', async () => {
   const stopped = await Promise.race([core.closed.then(() => true), Bun.sleep(0).then(() => false)])
   expect(stopped).toBe(false)
 })
+
+test('writes through the core run one at a time, so two adds of one id leave one event and one refusal', async () => {
+  const { core } = await open()
+  const add = () => call(core.url, 'map.add', { id: 'x', title: 'X' })
+  const results = await Promise.allSettled([add(), add(), add()])
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+  const refused = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+  expect(refused.map((r) => (r.reason as WireError).code)).toEqual(['refused', 'refused'])
+  expect((await call(core.url, 'map.show', { id: 'x' })).card.ghost).toBe(true)
+})
+
+test('the core names the actor from the request: a claim of you is the person, and anything else is an agent', async () => {
+  const { core, dir } = await open()
+  await call(core.url, 'map.add', { id: 'x', title: 'X', session: 's1' })
+  const agent = await call(core.url, 'map.accept', { id: 'x' }).catch((e) => e)
+  expect(agent.code).toBe('refused')
+  await call(core.url, 'map.accept', { id: 'x', actor: 'you' })
+  const lines = readFileSync(mapPaths(dir).log, 'utf8').split('\n').filter(Boolean)
+  expect(JSON.parse(lines[2] as string)).toMatchObject({ type: 'map:node-added', actor: 'agent', session: 's1' })
+  expect(JSON.parse(lines[3] as string).actor).toStartWith('person:')
+  expect(JSON.parse(lines[3] as string).session).toBeUndefined()
+})

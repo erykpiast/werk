@@ -1,0 +1,207 @@
+import { afterEach, expect, test } from 'bun:test'
+import { appendFileSync, readFileSync } from 'node:fs'
+import { mapPaths } from './mapfolder.ts'
+import { serve, tmpProject, werk } from './testkit.ts'
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function open() {
+  const project = tmpProject('shop')
+  cleanups.push(project.dispose)
+  const server = await serve(project.dir)
+  cleanups.push(server.stop)
+  const run = (...args: string[]) => werk(project.dir, args)
+  const log = () =>
+    readFileSync(mapPaths(project.dir).log, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+  return { ...project, run, log }
+}
+
+const add = (id: string, ...rest: string[]) => ['add', id, '--title', id.toUpperCase(), ...rest]
+
+test('an added card prints as proposed, shows as proposed under what, and a second add of the id fails with exit 1', async () => {
+  const { run, log } = await open()
+  const first = await run(...add('x', '--why', 'Because.'))
+  expect(first.code).toBe(0)
+  expect(first.out).toContain('proposed #x (card) — X')
+  expect((await run('show', 'x')).out).toBe('#x — X\nstatus: open (proposed)\nparent: #what\n\nBecause.\n')
+
+  const before = log().length
+  const second = await run(...add('x'))
+  expect(second.code).toBe(1)
+  expect(second.err).toContain('#x is already proposed')
+  expect(log()).toHaveLength(before)
+})
+
+test('every event records its actor, and the session tag only when the environment has one', async () => {
+  const { run, log, dir } = await open()
+  await run(...add('x'))
+  await werk(dir, add('y'), { WERK_SESSION: 'build-7' })
+  await run('accept', 'x', '--actor', 'you')
+  const events = log().filter((e) => e.type !== 'map:root-added')
+  expect(events.map((e) => [e.id, e.actor, e.session])).toEqual([
+    ['x', 'agent', undefined],
+    ['y', 'agent', 'build-7'],
+    ['x', expect.stringMatching(/^person:/), undefined],
+  ])
+})
+
+test('accept without the person as actor exits 1 and appends nothing, and an id with a hash sign works the same', async () => {
+  const { run, log } = await open()
+  await run(...add('x'))
+  const before = log().length
+  const refused = await run('accept', 'x')
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('only the person accepts a ghost')
+  expect(log()).toHaveLength(before)
+  expect((await run('accept', '#x', '--actor', 'you')).code).toBe(0)
+  expect((await run('show', '#x')).out).toContain('status: open\n')
+})
+
+test('an unreadable call exits 2 with the usage line, and a refused call exits 1 and prints the rule', async () => {
+  const { run } = await open()
+  const noTitle = await run('add', 'x')
+  expect(noTitle.code).toBe(2)
+  expect(noTitle.err).toContain('missing flag --title')
+  expect(noTitle.err).toContain('usage: werk add <id> --title')
+  expect((await run('link', 'a')).code).toBe(2)
+  expect((await run('add', 'x', '--title', 'X', '--bogus', 'y')).code).toBe(2)
+  expect((await run('add', 'x', '--title', 'X', '--actor', 'nobody')).code).toBe(2)
+  expect((await run('edit', 'x', '--no-basis')).code).toBe(2)
+  const refused = await run(...add('y', '--status', 'decided'))
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('never added decided')
+})
+
+test('a real card under a ghost, a refines loop and a depends_on link to an ancestor are refused and append nothing', async () => {
+  const { run, log } = await open()
+  await run(...add('g'))
+  await run(...add('r'))
+  await run('accept', 'r', '--actor', 'you')
+  await run(...add('c', '--parent', 'g'))
+  const before = log().length
+
+  const under = await run('move', 'r', '--parent', 'g')
+  expect(under.code).toBe(1)
+  expect(under.err).toContain('a real card never sits under a ghost')
+  const loop = await run('move', 'g', '--parent', 'c')
+  expect(loop.code).toBe(1)
+  expect(loop.err).toContain('would close a loop')
+  const ancestor = await run('link', 'c', 'g', '--type', 'depends_on', '--why', 'c takes g')
+  expect(ancestor.code).toBe(1)
+  expect(ancestor.err).toContain('an ancestor')
+  const noWhy = await run('link', 'c', 'r', '--type', 'depends_on')
+  expect(noWhy.code).toBe(1)
+  expect(noWhy.err).toContain('needs a why')
+  expect(log()).toHaveLength(before)
+})
+
+test('accepting a ghost child of a ghost parent makes both real, and its held links go live', async () => {
+  const { run } = await open()
+  await run(...add('p'))
+  await run(...add('c', '--parent', 'p'))
+  await run(...add('o'))
+  await run('accept', 'o', '--actor', 'you')
+  const held = await run('link', 'c', 'o', '--type', 'depends_on', '--why', 'c takes o')
+  expect(held.out).toContain('(held')
+  expect((await run('show', 'o')).out).toContain('#c --depends_on--> #o (held)\n    c takes o')
+
+  const accepted = await run('accept', 'c', '--actor', 'you')
+  expect(accepted.out).toBe('accepted #p, #c\n')
+  expect((await run('show', 'p')).out).toContain('status: open\n')
+  expect((await run('show', 'c')).out).toContain('status: open\n')
+  const live = (await run('show', 'o')).out
+  expect(live).toContain('#c --depends_on--> #o\n')
+  expect(live).not.toContain('(held)')
+})
+
+test('discarding a ghost card drops its ghost options and keeps a ghost source that another card cites', async () => {
+  const { run } = await open()
+  await run(...add('c'))
+  await run(...add('d'))
+  await run(...add('o', '--kind', 'option', '--why_not', 'Too slow.'))
+  await run('link', 'o', 'c', '--type', 'alternative_to')
+  await run(...add('t', '--kind', 'source', '--finding', 'Churn.'))
+  await run(...add('s', '--kind', 'source', '--finding', 'Survey.', '--url', 'https://x.test'))
+  await run('link', 'c', 't', '--type', 'supported_by')
+  await run('link', 'c', 's', '--type', 'supported_by')
+  await run('link', 'd', 's', '--type', 'supported_by')
+
+  const discarded = await run('discard', '#c')
+  expect(discarded.out).toBe('discarded #o, #t, #c\n')
+  expect((await run('show', 'o')).code).toBe(1)
+  expect((await run('show', 't')).code).toBe(1)
+  expect((await run('show', 'c')).code).toBe(1)
+  expect((await run('show', 's')).out).toContain('status: open (proposed)')
+
+  const accepted = await run('accept', 'd', '--actor', 'you')
+  expect(accepted.out).toBe('accepted #d, #s\n')
+  expect((await run('show', 'd')).out).toContain('#d --supported_by--> #s\n')
+})
+
+test('retitle and edit change an open card with one event each, and refuse a ghost and a decided card', async () => {
+  const { run, log } = await open()
+  await run(...add('x'))
+  const ghost = await run('retitle', 'x', 'New title')
+  expect(ghost.code).toBe(1)
+  expect(ghost.err).toContain('discard it with werk discard x, then propose it again')
+  expect((await run('edit', 'x', '--body', 'B')).code).toBe(1)
+  expect((await run('edit', 'x', '--who', 'you')).code).toBe(0)
+
+  await run('accept', 'x', '--actor', 'you')
+  const before = log().length
+  expect((await run('retitle', 'x', '#New title')).code).toBe(0)
+  expect((await run('edit', 'x', '--body', 'Body.', '--why', 'Why.')).code).toBe(0)
+  expect(log()).toHaveLength(before + 2)
+  expect((await run('edit', 'x', '--body', 'B', '--who', 'me')).err).toContain('words or settings, not both')
+  expect((await run('show', 'x')).out).toBe('#x — #New title\nstatus: open\nwho decides: you\nparent: #what\n\nWhy.\n\nBody.\n')
+  expect((await run('retitle', 'what', 'Other')).err).toContain('is decided and frozen')
+})
+
+test('unlink removes a link, move places a card, and a move that makes a link lineage removes it', async () => {
+  const { run } = await open()
+  await run(...add('a'))
+  await run(...add('b'))
+  await run('link', 'b', 'a', '--type', 'depends_on', '--why', 'b takes a')
+  expect((await run('unlink', 'b', 'a', '--type', 'depends_on')).code).toBe(0)
+  expect((await run('unlink', 'b', 'a', '--type', 'depends_on')).err).toContain('no depends_on link')
+  await run('link', 'b', 'a', '--type', 'depends_on', '--why', 'b takes a')
+  await run('link', 'b', 'a', '--type', 'depends_on', '--why', 'b takes the sizes of a')
+  expect((await run('show', 'a')).out).toContain('b takes the sizes of a')
+  expect((await run('move', 'b', '--parent', 'a')).code).toBe(0)
+  expect((await run('show', 'a')).out).not.toContain('links:')
+})
+
+test('a hand-written broken line is set aside, named with its line number on each read, and the rest of the map still shows', async () => {
+  const { run, dir } = await open()
+  await run(...add('x'))
+  const log = mapPaths(dir).log
+  appendFileSync(log, 'this is not json\n')
+  appendFileSync(log, `${JSON.stringify({ type: 'map:linked', at: 't', actor: 'hand', from: 'x', to: 'nope', link: 'depends_on', why: 'r' })}\n`)
+  await run(...add('y'))
+  for (const id of ['x', 'y']) {
+    const shown = await run('show', id)
+    expect(shown.code).toBe(0)
+    expect(shown.out).toStartWith(
+      'warning: log line 4 is set aside: the line is not valid JSON\nwarning: log line 5 is set aside: no node #nope in the map\n#',
+    )
+    expect(shown.out).toContain(`#${id} — ${id.toUpperCase()}`)
+  }
+})
+
+test('an accept writes one event per node, parents before children', async () => {
+  const { run, log } = await open()
+  await run(...add('p'))
+  await run(...add('c', '--parent', 'p'))
+  await run('accept', 'c', '--actor', 'you')
+  expect(
+    log()
+      .filter((e) => e.type === 'map:accepted')
+      .map((e) => e.id),
+  ).toEqual(['p', 'c'])
+})

@@ -1,6 +1,6 @@
 import { call } from '@werk/wire'
 import { connectCore } from '../connect.ts'
-import { formatCard } from '../format.ts'
+import { formatCard, formatWarnings } from '../format.ts'
 import { EXIT } from '../registry.ts'
 import { registerVerb } from '../verbs.ts'
 
@@ -12,8 +12,8 @@ registerVerb({
   maxArgs: 1,
   async run(ctx) {
     const { baseUrl } = await connectCore(ctx.cwd, ctx.env)
-    const { card } = await call(baseUrl, 'map.show', { id: ctx.args[0] as string })
-    ctx.out(formatCard(card))
+    const { card, links, warnings } = await call(baseUrl, 'map.show', { id: ctx.args[0] as string })
+    ctx.out(formatWarnings(warnings) + formatCard(card, links))
     return EXIT.ok
   },
 })

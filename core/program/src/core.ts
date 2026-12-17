@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
-import { createMapRegistry, foldEvents, type LogEvent, type MapState } from '@werk/map'
+import { createLocalIdentity } from '@werk/identity-local'
+import { applyChecked, createMapRegistry, foldEvents, type LogEvent, type MapState, Refusal } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { encodeFrame, EVENTS_PATH, fail, ok, OperationError, operationOf, resumePosition } from '@werk/wire'
@@ -43,6 +44,8 @@ interface CoreState {
   root: string
   store: LogStore
   subscribers: Set<Subscriber>
+  /** Runs one job at a time, so a write plans against the map that the write before it left. */
+  queue<T>(job: () => Promise<T>): Promise<T>
   touch(): void
 }
 
@@ -54,6 +57,7 @@ interface Guard {
 }
 
 const registry = createMapRegistry()
+const identity = createLocalIdentity()
 /** Live cores of this process by folder. It lives on the global object, so a hot reload of this module still sees it. */
 const liveCores = (): Map<string, Guard> => {
   const g = globalThis as { __werkCores?: Map<string, Guard> }
@@ -63,6 +67,33 @@ const liveCores = (): Map<string, Guard> => {
 
 async function readMap(store: LogStore): Promise<MapState> {
   return foldEvents((await store.read()).events as LogEvent[], registry)
+}
+
+/** Appends events and tells every open event stream. */
+async function appendAndNotify(state: CoreState, events: StoredEvent[]): Promise<void> {
+  await state.store.append(events)
+  for (const sub of state.subscribers) sub.send()
+}
+
+/** The one write path: plan against the folded map, check every event in order, then append all of them or none. */
+function writeThrough(state: CoreState): OpContext['write'] {
+  return (who, plan) =>
+    state.queue(async () => {
+      try {
+        const map = await readMap(state.store)
+        const actor = identity.actorFor(who)
+        const { events, lines } = plan(map, actor)
+        const at = new Date().toISOString()
+        const session = who.session ? { session: who.session } : {}
+        const stamped: LogEvent[] = events.map((event) => ({ ...event, at, actor: actor.id, ...session }))
+        applyChecked(map, stamped, registry)
+        await appendAndNotify(state, stamped)
+        return { lines }
+      } catch (error) {
+        if (error instanceof Refusal) throw new OperationError(error.message, 'refused')
+        throw error
+      }
+    })
 }
 
 function eventStream(state: CoreState, from: number): Response {
@@ -93,7 +124,7 @@ function eventStream(state: CoreState, from: number): Response {
 }
 
 function makeFetch(state: CoreState) {
-  const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store) }
+  const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store), write: writeThrough(state) }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
 
   return async (req: Request, server: Bun.Server<unknown>): Promise<Response> => {
@@ -140,12 +171,18 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   if (!taken.ok) throw new CoreLockedError(taken.holder)
 
   let idleTimer: ReturnType<typeof setTimeout> | undefined
+  let tail: Promise<unknown> = Promise.resolve()
   let finish: () => void = () => {}
   const closed = new Promise<void>((resolve) => (finish = resolve))
   const state: CoreState = {
     root: options.root,
     store: createFileStore(mapPaths(options.root).log),
     subscribers: new Set(),
+    queue(job) {
+      const run = tail.then(job, job)
+      tail = run.catch(() => undefined)
+      return run
+    },
     touch() {
       if (!options.idleExitMs) return
       clearTimeout(idleTimer)
@@ -180,10 +217,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     url: `http://127.0.0.1:${port}`,
     port,
     closed,
-    async append(events) {
-      await state.store.append(events)
-      for (const sub of state.subscribers) sub.send()
-    },
+    append: (events) => state.queue(() => appendAndNotify(state, events)),
     stop() {
       stopped ??= (async () => {
         clearTimeout(idleTimer)

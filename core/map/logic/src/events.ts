@@ -1,8 +1,12 @@
+import type { CardStatus, LinkType, NodeKind, Who } from './state.ts'
+
 /** One line of the log. Every event type starts with its feature's name, as in `map:root-added`. */
 export interface LogEvent {
   type: string
   at: string
   actor: string
+  /** The session tag of the pipeline agent that made the call, when there is one. */
+  session?: string
   [field: string]: unknown
 }
 
@@ -10,4 +14,83 @@ export interface RootAdded extends LogEvent {
   type: 'map:root-added'
   id: string
   title: string
+}
+
+/** Every node enters the map as a ghost. */
+export interface NodeAdded extends LogEvent {
+  type: 'map:node-added'
+  id: string
+  kind: NodeKind
+  title: string
+  why: string
+  body: string
+  status: CardStatus
+  who: Who | null
+  parent: string | null
+  whyNot: string
+  url: string
+  finding: string
+  noBasis: string
+  unchallenged: string
+  obligation: string
+}
+
+export interface Linked extends LogEvent {
+  type: 'map:linked'
+  from: string
+  to: string
+  link: LinkType
+  why: string
+}
+
+export interface Unlinked extends LogEvent {
+  type: 'map:unlinked'
+  from: string
+  to: string
+  link: LinkType
+}
+
+export interface Moved extends LogEvent {
+  type: 'map:moved'
+  id: string
+  parent: string
+}
+
+export interface Retitled extends LogEvent {
+  type: 'map:retitled'
+  id: string
+  title: string
+}
+
+/** A change of the body or the why, or of who decides or a waiver: never both in one event. */
+export interface Edited extends LogEvent {
+  type: 'map:edited'
+  id: string
+  body?: string
+  why?: string
+  who?: Who
+  noBasis?: string
+  unchallenged?: string
+}
+
+export interface Accepted extends LogEvent {
+  type: 'map:accepted'
+  id: string
+}
+
+export interface Discarded extends LogEvent {
+  type: 'map:discarded'
+  id: string
+}
+
+/** An event before the core stamps it with the time and the actor. */
+export interface NewEvent {
+  type: string
+  [field: string]: unknown
+}
+
+/** What a write does: the events to append, and the lines to print for the one who called. */
+export interface Plan {
+  events: NewEvent[]
+  lines: string[]
 }

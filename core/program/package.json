@@ -12,6 +12,8 @@
     "@werk/store-port": "workspace:*",
     "@werk/store-file": "workspace:*",
     "@werk/runner-port": "workspace:*",
-    "@werk/runner-local": "workspace:*"
+    "@werk/runner-local": "workspace:*",
+    "@werk/identity-port": "workspace:*",
+    "@werk/identity-local": "workspace:*"
   }
 }
