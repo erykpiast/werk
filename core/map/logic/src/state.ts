@@ -1,4 +1,4 @@
-export const NODE_KINDS = ['card', 'option', 'source'] as const
+export const NODE_KINDS = ['card', 'option', 'source', 'excerpt'] as const
 export const LINK_TYPES = ['refines', 'depends_on', 'supported_by', 'alternative_to'] as const
 export const WHO = ['you', 'me', 'prototype'] as const
 
@@ -11,7 +11,23 @@ export type CardStatus = 'open' | 'proto' | 'decided'
 export const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (list as readonly string[]).includes(value)
 
-/** A node of the map: a card, or an option or a source that sits beside the cards. */
+/** Where an excerpt's words sit in a conversation: one spoken message, and the span inside it (#map-excerpt-pointer). */
+export interface Pointer {
+  conversation: string
+  /** The agent session that heard the message. It leads to the raw transcript when that is still on disk. */
+  session: string
+  /** The message position among all lines of the chat log, counted from zero. */
+  message: number
+  /** The first character of the span inside the message. */
+  start: number
+  /** The character after the last one of the span. */
+  end: number
+  speaker: 'person' | 'agent'
+  /** When the message was written. */
+  time: string
+}
+
+/** A node of the map: a card, or an option, a source or an excerpt that sits beside the cards. */
 export interface Card {
   id: string
   kind: NodeKind
@@ -35,6 +51,8 @@ export interface Card {
   unchallenged: string
   /** A change that waits for the person on a real card. A card holds at most one. */
   pending: PendingChange | null
+  /** Where an excerpt's words were said. Every other node has none. */
+  pointer: Pointer | null
 }
 
 /** A removal that an agent proposed. The card stays in the map until the person accepts it. */
@@ -142,6 +160,7 @@ export function newNode(id: string, fields: Partial<Card> = {}): Card {
     noBasis: '',
     unchallenged: '',
     pending: null,
+    pointer: null,
     ...fields,
   }
 }

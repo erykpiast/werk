@@ -1,4 +1,4 @@
-import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
+import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   inboxNotes,
@@ -14,6 +14,7 @@ import {
   planEdit,
   planLink,
   planNote,
+  planQuote,
   planMove,
   planRemove,
   planRestore,
@@ -73,6 +74,28 @@ export const handlers: Handlers = {
   'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
   'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
   'map.say': (ctx, request) => ctx.write(request, () => planNote(request)),
+  'map.quote': (ctx, request) => {
+    const conversation = conversationOf(request)
+    if (typeof request.card !== 'string' || request.card === '') throw new OperationError('map.quote needs the id of the citing card', 'bad-request')
+    if (typeof request.text !== 'string') throw new OperationError('map.quote needs the words', 'bad-request')
+    const match = findQuote(ctx.chat.read(conversation), request.text)
+    return ctx.write(request, (state) => {
+      const problem = quoteProblem(match, conversation)
+      if (match.found !== 'one' || problem !== undefined) throw new Refusal(problem ?? 'the words were not found')
+      const { line } = match
+      return planQuote(state, {
+        card: request.card,
+        text: request.text,
+        conversation,
+        session: line.session,
+        message: match.message,
+        start: match.start,
+        end: match.end,
+        speaker: line.speaker,
+        time: line.at,
+      })
+    })
+  },
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
 
   'map.remove': (ctx, request) => ctx.write(request, (state, actor) => planRemove(state, request, actor.kind === 'person')),
@@ -81,7 +104,10 @@ export const handlers: Handlers = {
   async 'map.inbox'(ctx, request) {
     const since = request?.since ?? 1
     const count = request?.count ?? 20
-    for (const [name, value] of [['since', since], ['count', count]] as const)
+    for (const [name, value] of [
+      ['since', since],
+      ['count', count],
+    ] as const)
       if (!Number.isInteger(value) || value < 1) throw new OperationError(`${name} is a whole number from 1`, 'bad-request')
     return { notes: inboxNotes(await ctx.readMap(), since, count) }
   },
@@ -109,6 +135,18 @@ export const handlers: Handlers = {
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
     return { conversation }
+  },
+
+  async 'chat.convos'(ctx) {
+    return { convos: ctx.chat.conversations() }
+  },
+
+  async 'chat.recall'(ctx, request) {
+    if (typeof request?.reference !== 'string' || request.reference === '')
+      throw new OperationError('chat.recall needs a session, card or conversation', 'bad-request')
+    const found = resolveConvo(ctx.chat.conversations(), request.reference)
+    if (!found.ok) throw new OperationError(found.error, found.error.includes(' fits ') ? 'ambiguous' : 'not-found')
+    return { convo: found.convo, messages: ctx.chat.read(found.convo.name) }
   },
 
   async 'chat.asks'(ctx) {

@@ -1,4 +1,5 @@
 import type { BoardView, Column } from '@werk/board'
+import type { ConvoSummary } from '@werk/chat'
 import type { Card, Note, RemovedEntry, SetAside } from '@werk/map'
 import type { ShownLink } from '@werk/wire'
 
@@ -18,6 +19,13 @@ export function formatCard(card: Card, links: ShownLink[] = []): string {
     ['finding', card.finding],
   ] as const) {
     if (value) lines.push(`${label}: ${value}`)
+  }
+  if (card.pointer) {
+    const { conversation, message, start, end, speaker, time, session } = card.pointer
+    lines.push(
+      `quoted from: conversation ${conversation}, message ${message}, span ${start} to ${end}`,
+      `said by: ${speaker} at ${time}, session ${session}`,
+    )
   }
   if (card.why) lines.push('', card.why)
   if (card.body) lines.push('', card.body)
@@ -53,6 +61,12 @@ export function formatRemoved(removals: RemovedEntry[]): string {
 export function formatInbox(notes: Note[]): string {
   if (notes.length === 0) return 'no notes\n'
   return notes.map((note) => `${note.line}  #${note.id}  ${note.actor}${note.earlier ? '  (about earlier words)' : ''}\n${note.text}\n`).join('\n')
+}
+
+/** The conversations: one line each, with its name, session, turn count and last activity. */
+export function formatConvos(convos: ConvoSummary[]): string {
+  if (convos.length === 0) return 'no conversations\n'
+  return `${convos.map((c) => `${c.name}  session ${c.session || '-'}  ${c.turns} turns  last activity ${c.lastActivity || '-'}`).join('\n')}\n`
 }
 
 export interface VerbLine {

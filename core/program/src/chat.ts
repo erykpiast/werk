@@ -7,7 +7,9 @@ import {
   answerMessage,
   type ChatLine,
   type ChatUpdate,
+  type ConvoSummary,
   isNoSuchSession,
+  nameProblem,
   type OpenAsk,
   parseAllowFile,
   QUESTION_TOOL,
@@ -16,6 +18,7 @@ import {
   reduce,
   serializeLine,
   startTurn,
+  summarize,
   turnText,
   type TurnState,
 } from '@werk/chat'
@@ -45,6 +48,8 @@ export interface ChatService {
   read(conversation: string): ChatLine[]
   /** The questions that wait for the person, in the order they came (#chat-approval). */
   asks(): OpenAsk[]
+  /** Every conversation that has a chat log, by name (#agents-cli-convos). */
+  conversations(): ConvoSummary[]
   /** Answers one open question and closes it. A question that is closed already is refused (#chat-approval, #chat-question-form). */
   answer(id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<void>
   /** Whether an agent runs now. */
@@ -234,6 +239,12 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
     publish({ type: 'chat.status', conversation: name, state: 'thinking', seconds: 0, tokens: 0 })
   }
 
+  const read = (conversation: string): ChatLine[] => {
+    const stored = existsSync(logPath(conversation)) ? readMessages(readFileSync(logPath(conversation), 'utf8')) : []
+    const waiting = agents.get(conversation)?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
+    return [...stored, ...waiting]
+  }
+
   return {
     send(conversation, message, card) {
       const run = (queues.get(conversation) ?? Promise.resolve()).then(() => sendNow(conversation, message, card))
@@ -243,10 +254,13 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
       )
       return run
     },
-    read(conversation) {
-      const stored = existsSync(logPath(conversation)) ? readMessages(readFileSync(logPath(conversation), 'utf8')) : []
-      const waiting = agents.get(conversation)?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
-      return [...stored, ...waiting]
+    read,
+    conversations() {
+      const names = new Set([...agents.keys()])
+      if (existsSync(folder))
+        for (const file of readdirSync(folder))
+          if (file.endsWith('.jsonl') && nameProblem(file.slice(0, -6)) === undefined) names.add(file.slice(0, -6))
+      return [...names].sort().map((name) => summarize(name, read(name), storedSession(name)))
     },
     asks: () => [...pending.values()].map((entry) => entry.ask),
     async answer(id, decision, answers) {

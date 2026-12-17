@@ -12,6 +12,7 @@ export function removalRefusal(state: MapState, id: string, reparent: boolean): 
   if (!node) return `no node #${id} in the map`
   if (isRoot(id)) return `#${id} is a top card and is never removed`
   if (node.ghost) return `#${id} is a ghost: a ghost is discarded, not removed, so run werk discard ${id}`
+  if (node.kind === 'excerpt') return `#${id} is an excerpt: it goes with the card that cites it, so remove that card`
   if (node.kind === 'source') return `#${id} is a source: it goes with the last card that cites it, so remove that card`
   if (reparent && node.parent === null && childrenOf(state, id).length > 0) return `#${id} has children and no parent: its children cannot move up`
   return undefined

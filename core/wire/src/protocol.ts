@@ -1,5 +1,5 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { AskDecision, ChatLine, OpenAsk, QuestionAnswer } from '@werk/chat'
+import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, QuestionAnswer } from '@werk/chat'
 import type {
   AddRequest,
   Card,
@@ -53,6 +53,8 @@ export interface Operations {
   'map.say': Write<{ id: string; text: string }>
   /** The notes of every thread, oldest first, from a log position, cut to a count. */
   'map.inbox': { request: { since?: number; count?: number }; response: { notes: Note[] } }
+  /** Quotes exact words of a conversation as an excerpt that the citing card cites. Nothing is written unless the words occur once. */
+  'map.quote': Write<{ card: string; conversation: string; text: string }>
   'board.list': { request: Record<string, never>; response: BoardView }
   /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
   'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }
@@ -65,6 +67,10 @@ export interface Operations {
   'chat.send': { request: { message: string; card?: string; conversation?: string }; response: { conversation: string } }
   /** The messages of a conversation, in order, so a page can draw the thread. */
   'chat.read': { request: { conversation?: string }; response: { conversation: string; messages: ChatLine[] } }
+  /** Every conversation with its session, turn count and last activity. */
+  'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
+  /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */
+  'chat.recall': { request: { reference: string }; response: { convo: ConvoSummary; messages: ChatLine[] } }
   /** Every question that waits for the person, so a page that opens later shows them. */
   'chat.asks': { request: Record<string, never>; response: { asks: OpenAsk[] } }
   /** Answers one open question. A question that is closed already is refused. Answers go with the decision answer only. */
@@ -87,6 +93,8 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'board.list',
   'board.target',
   'chat.read',
+  'chat.convos',
+  'chat.recall',
   'chat.asks',
 ]
 

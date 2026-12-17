@@ -25,7 +25,7 @@ export function portCandidates({ port, first, last, start = 0 }: PortSettings): 
 }
 
 /** A whole number from a setting, or undefined when it is not one. */
-export function wholeNumber(value: string | boolean | undefined): number | undefined {
+export function wholeNumber(value: string | boolean | string[] | undefined): number | undefined {
   if (typeof value !== 'string' || !/^\d+$/.test(value.trim())) return undefined
   return Number(value)
 }

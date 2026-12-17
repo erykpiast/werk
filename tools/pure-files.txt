@@ -58,3 +58,7 @@ core/map/logic/src/events/removal-proposed.ts
 core/map/logic/src/events/removal-discarded.ts
 core/map/logic/src/events/restored.ts
 core/map/logic/src/plan/remove.ts
+core/map/logic/src/events/excerpt-quoted.ts
+core/map/logic/src/plan/quote.ts
+core/chat/logic/src/quote.ts
+core/chat/logic/src/recall.ts

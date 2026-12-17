@@ -1,4 +1,4 @@
-import type { CardStatus, LinkType, NodeKind, Who } from './state.ts'
+import type { CardStatus, LinkType, NodeKind, Pointer, Who } from './state.ts'
 
 /** One line of the log. Every event type starts with its feature's name, as in `map:root-added`. */
 export interface LogEvent {
@@ -33,6 +33,16 @@ export interface NodeAdded extends LogEvent {
   noBasis: string
   unchallenged: string
   obligation: string
+}
+
+/** The one event that makes an excerpt: the words, the pointer and the citing card's link, as one change (#map-excerpt-frozen). */
+export interface ExcerptQuoted extends LogEvent {
+  type: 'map:excerpt-quoted'
+  id: string
+  /** The card that cites the excerpt. */
+  cite: string
+  text: string
+  pointer: Pointer
 }
 
 export interface Linked extends LogEvent {

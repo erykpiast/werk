@@ -1,6 +1,7 @@
-export type FlagKind = 'string' | 'boolean'
+/** A `list` flag may be given more than once, and its value is every value given. */
+export type FlagKind = 'string' | 'boolean' | 'list'
 export type FlagSpec = Record<string, FlagKind>
-export type FlagValues = Record<string, string | boolean>
+export type FlagValues = Record<string, string | boolean | string[]>
 
 export type ParsedArgs = { ok: true; positional: string[]; flags: FlagValues } | { ok: false; error: string }
 
@@ -27,13 +28,17 @@ export function parseArgs(argv: string[], spec: FlagSpec = {}): ParsedArgs {
     if (kind === 'boolean') {
       if (eq !== -1) return { ok: false, error: `flag --${name} takes no value` }
       flags[name] = true
-    } else if (eq !== -1) flags[name] = arg.slice(eq + 1)
-    else {
-      const value = argv[i + 1]
-      if (value === undefined) return { ok: false, error: `flag --${name} needs a value` }
-      flags[name] = value
+      continue
+    }
+    let value = arg.slice(eq + 1)
+    if (eq === -1) {
+      const next = argv[i + 1]
+      if (next === undefined) return { ok: false, error: `flag --${name} needs a value` }
+      value = next
       i++
     }
+    const before = flags[name]
+    flags[name] = kind === 'list' ? [...(Array.isArray(before) ? before : []), value] : value
   }
   return { ok: true, positional, flags }
 }

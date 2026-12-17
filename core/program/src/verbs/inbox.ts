@@ -5,7 +5,7 @@ import { registerVerb } from '../verbs.ts'
 import { call } from '../wire-client.ts'
 
 /** A flag that holds a whole number from 1, or undefined when the call left it out. */
-function whole(value: string | boolean | undefined, name: string): number | undefined {
+function whole(value: string | boolean | string[] | undefined, name: string): number | undefined {
   if (value === undefined) return undefined
   const number = Number(value)
   if (typeof value !== 'string' || !Number.isInteger(number) || number < 1) throw new UsageError(`--${name} is a whole number from 1`)

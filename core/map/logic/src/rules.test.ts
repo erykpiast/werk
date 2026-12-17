@@ -22,6 +22,7 @@ test('a root card folds as a real decided card with no parent and no words beyon
     noBasis: '',
     unchallenged: '',
     pending: null,
+    pointer: null,
   })
 })
 
@@ -31,6 +32,7 @@ test('the map registry holds a rule for each map event type, and every type star
     'map:root-added',
     'map:node-added',
     'map:noted',
+    'map:excerpt-quoted',
     'map:linked',
     'map:unlinked',
     'map:moved',

@@ -1,6 +1,7 @@
 import { registerAccepted } from './events/accepted.ts'
 import { registerDiscarded } from './events/discarded.ts'
 import { registerEdited } from './events/edited.ts'
+import { registerExcerptQuoted } from './events/excerpt-quoted.ts'
 import { registerLinked } from './events/linked.ts'
 import { registerMoved } from './events/moved.ts'
 import { registerNoted } from './events/noted.ts'
@@ -20,6 +21,7 @@ export function registerMapRules(registry: FoldRegistry): FoldRegistry {
     registerRootAdded,
     registerNodeAdded,
     registerNoted,
+    registerExcerptQuoted,
     registerLinked,
     registerUnlinked,
     registerMoved,

@@ -3,6 +3,7 @@ export type {
   Accepted,
   Discarded,
   Edited,
+  ExcerptQuoted,
   LogEvent,
   Linked,
   Moved,
@@ -22,6 +23,7 @@ export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
 export { type AddRequest, planAdd } from './plan/add.ts'
 export { inboxNotes, planNote } from './plan/note.ts'
+export { type QuoteRequest, planQuote } from './plan/quote.ts'
 export { planAccept, planDiscard } from './plan/carry.ts'
 export { type EditRequest, type MoveRequest, planEdit, planMove, planRetitle, type RetitleRequest } from './plan/edits.ts'
 export { type LinkRequest, planLink, planUnlink, type UnlinkRequest } from './plan/links.ts'
@@ -40,6 +42,7 @@ export {
   type LinkType,
   type MapState,
   type Note,
+  type Pointer,
   type PendingChange,
   type Removal,
   NODE_KINDS,
