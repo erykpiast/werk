@@ -192,3 +192,19 @@ test('a chip shows the number of its image, a spinner while it uploads, and the 
   await act(async () => void host.querySelector<HTMLElement>('[aria-label="Remove image 2"]')?.click())
   expect(removed).toEqual(['b'])
 })
+
+test('Enter with Cmd or Ctrl held sends nothing, and the placeholder can be changed', async () => {
+  let sent = 0
+  const { area } = await mount({ start: 'hello', sent: () => sent++ })
+  await press(area, 'Enter', { metaKey: true })
+  await press(area, 'Enter', { ctrlKey: true })
+  expect(sent).toBe(0)
+  act(() => root?.unmount())
+  const other = document.createElement('div')
+  document.body.append(other)
+  root = createRoot(other)
+  await act(async () =>
+    root?.render(<ChatComposer value="" onChange={() => {}} onSend={() => {}} placeholder="Your next message starts a new agent" />),
+  )
+  expect(other.querySelector('textarea')?.placeholder).toBe('Your next message starts a new agent')
+})

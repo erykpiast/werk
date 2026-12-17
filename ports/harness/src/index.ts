@@ -19,6 +19,8 @@ export type HarnessEvent =
   | { type: 'tool_result'; id: string; text: string; error: boolean }
   /** A call the agent's engine cannot settle. The reason is the one the agent program gave, and the rules and folders are its suggestion. */
   | { type: 'ask'; id: string; tool: string; input: unknown; reason?: string; rules?: string[]; directories?: string[] }
+  /** The agent's whole list of running background tasks, sent on every change (#chat-background-agents). */
+  | { type: 'background'; tasks: unknown[] }
   /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false and `exited` true. */
   | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string; exited?: boolean }
 

@@ -23,16 +23,19 @@ export {
 export { nextReplies } from './chat-next.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
 export {
+  answerAsk,
   type ChatRead,
   ChatCallError,
   imageAddress,
   interruptChat,
   pageToken,
+  readAsks,
   readChat,
   readChatCommands,
   sendChat,
   uploadImage,
 } from './chat-wire.ts'
+export { type Aside, type AsideAction, emptyAside, firstLine, isBusy, reduceAside } from './chat-aside.ts'
 export { chooseInText, filterCards, filterCommands, type MenuTrigger, menuTrigger } from './composer-menu.ts'
 export {
   type ComposerImage,
@@ -45,6 +48,18 @@ export {
   removeImage,
   sizeProblem,
 } from './composer-images.ts'
+export {
+  answersOf,
+  createFormStore,
+  type FormPicks,
+  type FormQuestion,
+  type FormStore,
+  optionLetter,
+  pageForms,
+  parseQuestions,
+  setText,
+  togglePick,
+} from './question-form.ts'
 export { type LiveKind, subscribeLive } from './live.ts'
-export type { ChatUpdate } from '@werk/wire'
+export type { AskDecision, ChatUpdate, OpenAsk, QuestionAnswer } from '@werk/wire'
 export { MAX_RESULTS, searchNodes } from './search.ts'

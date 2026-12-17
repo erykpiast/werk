@@ -79,6 +79,7 @@ export function parseLine(line: string, ctx: ParseContext = newParseContext()): 
 
   switch (at(data, 'type')) {
     case 'system': {
+      if (at(data, 'subtype') === 'background_tasks') return [{ type: 'background', tasks: list(at(data, 'tasks')) }]
       const sessionId = at(data, 'session_id')
       if (at(data, 'subtype') !== 'init' || typeof sessionId !== 'string') return []
       const named = at(data, 'slash_commands')

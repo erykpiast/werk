@@ -93,7 +93,7 @@ const line = (extra: Partial<ChatLine>): ChatLine => ({ speaker: 'agent', at: ''
 
 test('the pane reads the conversation and the header index when it opens, and draws an empty one with starters', async () => {
   const host = await mount()
-  expect(calls.map((c) => c.name).sort()).toEqual(['chat.read', 'map.index'])
+  expect(calls.map((c) => c.name).sort()).toEqual(['chat.asks', 'chat.read', 'map.index'])
   expect(host.querySelector('[data-state="empty"]')).not.toBeNull()
   expect(host.querySelector('[data-slot="status-lines"]')).not.toBeNull()
 })
@@ -357,6 +357,164 @@ test('a stored message shows each image under its number', async () => {
   })
   const host = await mount()
   expect(host.querySelector('[data-image="[Image #1]"] img')?.getAttribute('src')).toBe('/api/attachments/k3-0123456789ab.png')
+})
+
+const bash = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  conversation: 'chat',
+  tool: 'Bash',
+  input: { command: 'werk add retry' },
+  reason: 'Not on the allow list',
+  rules: [],
+  directories: [],
+  ...extra,
+})
+const press = (init: KeyboardEventInit) =>
+  act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
+const button = (host: HTMLElement, label: string) =>
+  [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)) as HTMLButtonElement
+
+test('an ask shows the bar with the whole call and the reason, turns the header amber, and Allow once answers it and removes it', async () => {
+  answers['chat.answer'] = () => ({})
+  const host = await mount()
+  await live({ type: 'chat.turn_start', turn: 'ta' })
+  await live({ type: 'chat.ask', ask: bash('r1') })
+  const bar = host.querySelector('[data-ask="r1"]') as HTMLElement
+  expect(bar.className).toContain('border-l-status-open')
+  expect(bar.querySelector('[data-ask-call]')?.textContent).toContain('werk add retry')
+  expect(bar.querySelector('[data-ask-reason]')?.textContent).toBe('Not on the allow list')
+  expect(button(host, 'Always allow')).toBeUndefined()
+  expect(host.querySelector('[data-turn-text]')?.textContent).toMatch(/^waits for you/)
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('waiting')
+  expect(host.querySelector('[data-pulse="still"]')).not.toBeNull()
+  expect(host.querySelector('[data-pulse=""]')).toBeNull()
+
+  await act(async () => button(host, 'Allow once').click())
+  expect(calls.find((c) => c.name === 'chat.answer')).toMatchObject({ token: 'tok123', body: { id: 'r1', decision: 'allow' } })
+  // One click disables the bar until the server's update removes it.
+  expect(button(host, 'Allow once').disabled).toBe(true)
+  expect(button(host, 'Deny').disabled).toBe(true)
+  await live({ type: 'chat.ask_closed', id: 'r1', decision: 'allow' })
+  expect(host.querySelector('[data-ask]')).toBeNull()
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('running')
+  expect(host.querySelector('[data-pulse=""]')?.className).toContain('animate-pulse')
+})
+
+test('Always allow shows the suggested rule, and a page that opens later reads the open questions first', async () => {
+  answers['chat.asks'] = () => ({ asks: [bash('r1', { rules: ['Bash(werk:*)'] }), bash('r2')] })
+  const host = await mount()
+  expect([...host.querySelectorAll('[data-ask]')].map((el) => el.getAttribute('data-ask'))).toEqual(['r1', 'r2'])
+  expect(button(host, 'Always allow')?.textContent).toBe('Always allow Bash(werk:*)')
+  answers['chat.answer'] = () => ({})
+  await act(async () => button(host, 'Always allow').click())
+  expect(calls.find((c) => c.name === 'chat.answer')?.body).toEqual({ id: 'r1', decision: 'always' })
+})
+
+test('Cmd+Enter allows and Escape denies the first open question, and Enter with Cmd held does not send the composer', async () => {
+  answers['chat.answer'] = () => ({})
+  answers['chat.asks'] = () => ({ asks: [bash('r1'), bash('r2')] })
+  const host = await mount()
+  await type(host, 'draft words')
+  await act(async () => void area(host).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })))
+  expect(calls.filter((c) => c.name === 'chat.send')).toHaveLength(0)
+  expect(calls.filter((c) => c.name === 'chat.answer').map((c) => c.body)).toEqual([{ id: 'r1', decision: 'allow' }])
+  await press({ key: 'Escape' })
+  expect(calls.filter((c) => c.name === 'chat.answer').map((c) => c.body)).toEqual([
+    { id: 'r1', decision: 'allow' },
+    { id: 'r2', decision: 'deny' },
+  ])
+})
+
+test('a refused answer opens the bar again and a toast gives the reason', async () => {
+  answers['chat.asks'] = () => ({ asks: [bash('r1')] })
+  const host = await mount()
+  await act(async () => button(host, 'Deny').click())
+  expect(host.querySelector('[data-toast]')?.textContent).toContain('Answer not sent')
+  expect(button(host, 'Deny').disabled).toBe(false)
+})
+
+const form = {
+  id: 'q1',
+  conversation: 'chat',
+  tool: 'AskUserQuestion',
+  input: {
+    questions: [
+      { question: 'Which store?', header: 'Store', multiSelect: false, options: [{ label: 'File', description: 'One file' }, { label: 'Db' }] },
+    ],
+  },
+  rules: [],
+  directories: [],
+}
+
+test('a question form answered with one pick and free text sends the answer, and its picks survive a remount', async () => {
+  answers['chat.answer'] = () => ({})
+  answers['chat.asks'] = () => ({ asks: [form] })
+  let host = await mount()
+  expect(host.querySelector('[data-ask-kind="question"]')).not.toBeNull()
+  expect([...host.querySelectorAll('[data-option]')].map((el) => el.textContent)).toEqual(['A File — One file', 'B Db'])
+  expect(button(host, 'Submit answer').disabled).toBe(true)
+  await act(async () => (host.querySelectorAll('[data-option] input')[0] as HTMLInputElement).click())
+  const free = host.querySelector('input[placeholder="Something else"]') as HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(free, 'and a log')
+    free.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  // A redraw of the page keeps the half-filled form.
+  act(() => root?.unmount())
+  host.remove()
+  host = await mount()
+  expect((host.querySelectorAll('[data-option] input')[0] as HTMLInputElement).checked).toBe(true)
+  expect((host.querySelector('input[placeholder="Something else"]') as HTMLInputElement).value).toBe('and a log')
+  await act(async () => button(host, 'Submit answer').click())
+  expect(calls.find((c) => c.name === 'chat.answer')?.body).toEqual({
+    id: 'q1',
+    decision: 'answer',
+    answers: [{ question: 'Which store?', picks: ['File'], text: 'and a log' }],
+  })
+  expect(host.querySelector('[data-toast]')).toBeNull()
+  expect(host.querySelector('[data-dead-line]')).toBeNull()
+})
+
+test('Decline refuses a question form', async () => {
+  answers['chat.answer'] = () => ({})
+  answers['chat.asks'] = () => ({ asks: [{ ...form, id: 'q2' }] })
+  const host = await mount()
+  await act(async () => button(host, 'Decline').click())
+  expect(calls.find((c) => c.name === 'chat.answer')?.body).toEqual({ id: 'q2', decision: 'deny' })
+})
+
+test('a dead conversation shows the red line with the first line, the mark and the placeholder, and Copy error copies the whole error', async () => {
+  const copied: string[] = []
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true })
+  answers['chat.read'] = () => ({ messages: [], turns: [], dead: { error: 'Invalid API key\nat line 2\nmore' }, background: 0 })
+  const host = await mount()
+  expect(host.querySelector('[data-dead-line]')?.textContent).toContain('The agent stopped: Invalid API key')
+  expect(host.querySelector('[data-dead-line]')?.textContent).not.toContain('at line 2')
+  expect(host.querySelector('[data-slot="chat-header"] [data-dead]')).not.toBeNull()
+  expect(area(host).placeholder).toBe('Your next message starts a new agent')
+  await act(async () => button(host, 'Copy error').click())
+  expect(copied).toEqual(['Invalid API key\nat line 2\nmore'])
+  // The next agent starts: the line, the mark and the placeholder go.
+  await live({ type: 'chat.dead', error: null })
+  expect(host.querySelector('[data-dead-line]')).toBeNull()
+  expect(host.querySelector('[data-dead]')).toBeNull()
+  expect(area(host).placeholder).toBe('Message the agent')
+})
+
+test('a death shows the line as it comes, and a list of two background tasks pins a line until a list of zero arrives', async () => {
+  const host = await mount()
+  expect(host.querySelector('[data-background-line]')).toBeNull()
+  await live({ type: 'chat.background', count: 2 })
+  const pinned = host.querySelector('[data-slot="status-lines"] [data-background-line]')
+  expect(pinned?.textContent).toContain('Background work runs')
+  // The line sits outside the scrolling log, and the conversation reads as running with no turn open.
+  expect(host.querySelector('[data-slot="chat-log"] [data-background-line]')).toBeNull()
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('running')
+  await live({ type: 'chat.dead', error: 'boom' })
+  expect(host.querySelector('[data-dead-line]')?.textContent).toContain('boom')
+  await live({ type: 'chat.background', count: 0 })
+  expect(host.querySelector('[data-background-line]')).toBeNull()
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('idle')
 })
 
 test('a click on an offered reply sends it as a button message with the open card, keeps the draft, and the next message removes the buttons', async () => {

@@ -1,4 +1,4 @@
-export type { AgentState, ChatKind, ChatLine, ChatUpdate, OpenTurn } from '@werk/chat'
+export type { AgentState, AskDecision, ChatKind, ChatLine, ChatUpdate, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 export type { IndexNode } from '@werk/map'
 export {
   ATTACHMENTS_PATH,

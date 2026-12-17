@@ -203,3 +203,10 @@ test('an interrupt is a control request with the interrupt subtype and its own i
   expect(line.endsWith('\n')).toBe(true)
   expect(JSON.parse(line)).toEqual({ type: 'control_request', request_id: 'interrupt-1', request: { subtype: 'interrupt' } })
 })
+
+test('a list of background tasks is one event that carries the whole list', () => {
+  expect(parseLine('{"type":"system","subtype":"background_tasks","tasks":[{"id":"a"},{"id":"b"}]}')).toEqual([
+    { type: 'background', tasks: [{ id: 'a' }, { id: 'b' }] },
+  ])
+  expect(parseLine('{"type":"system","subtype":"background_tasks"}')).toEqual([{ type: 'background', tasks: [] }])
+})

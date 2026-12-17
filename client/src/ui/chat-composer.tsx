@@ -29,6 +29,8 @@ export interface ChatComposerProps {
   loadCommands?: () => Promise<string[]>
   /** Reads the header index for the hash menu. */
   loadCards?: () => Promise<IndexNode[]>
+  /** What the empty composer says. A dead conversation says that the next message starts a new agent (#chat-pane-dead). */
+  placeholder?: string
 }
 
 /** What a menu row holds: the name that a choice writes, and what the row shows. */
@@ -50,6 +52,7 @@ export function ChatComposer({
   onRemoveImage,
   loadCommands = readChatCommands,
   loadCards = readHeaderIndex,
+  placeholder = 'Message the agent',
 }: ChatComposerProps) {
   const own = useRef<HTMLTextAreaElement | null>(null)
   const area = textareaRef ?? own
@@ -198,7 +201,7 @@ export function ChatComposer({
         <Textarea
           ref={area}
           aria-label="Message"
-          placeholder="Message the agent"
+          placeholder={placeholder}
           rows={2}
           value={value}
           onChange={(event) => {
@@ -231,7 +234,7 @@ export function ChatComposer({
                 return
               }
             }
-            if (event.key !== 'Enter' || event.shiftKey) return
+            if (event.key !== 'Enter' || event.shiftKey || event.metaKey || event.ctrlKey) return
             event.preventDefault()
             onSend()
           }}
