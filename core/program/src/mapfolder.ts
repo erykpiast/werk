@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from '@werk/map'
+import { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 
 export interface MapPaths {
   folder: string
   log: string
   pipelineLog: string
+  board: string
+  /** The folder of the chat logs and stored sessions. The map's ignore file keeps it out of version control. */
+  chat: string
   ignore: string
   lock: string
 }
@@ -17,6 +20,8 @@ export function mapPaths(root: string): MapPaths {
     folder,
     log: join(folder, LOG_FILE),
     pipelineLog: join(folder, PIPELINE_LOG_FILE),
+    board: join(folder, BOARD_LOG_FILE),
+    chat: join(folder, 'chat'),
     ignore: join(folder, IGNORE_FILE),
     lock: join(folder, 'core.json'),
   }

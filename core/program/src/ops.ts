@@ -1,3 +1,4 @@
+import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   isHeld,
@@ -15,6 +16,8 @@ import {
   planUnlink,
   Refusal,
 } from '@werk/map'
+import { type BoardAccess, boardHandlers } from './board-ops.ts'
+import type { ChatService } from './chat.ts'
 import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
@@ -23,9 +26,19 @@ export interface OpContext {
   readMap(): Promise<MapState>
   /** Plans a write against the folded map, checks every event, then appends all of them or none. */
   write(who: WhoCalls, plan: (state: MapState, actor: Actor) => Plan): Promise<{ lines: string[] }>
+  board: BoardAccess
+  chat: ChatService
 }
 
-type Handlers = { [K in OperationName]: (ctx: OpContext, request: Request<K>) => Promise<Response<K>> }
+/** The conversation a request names, refused before any file is read when its name could point outside the chat folder. */
+function conversationOf(request: { conversation?: string } | undefined): string {
+  const name = request?.conversation ?? DEFAULT_CONVERSATION
+  const problem = nameProblem(name)
+  if (problem) throw new OperationError(problem, 'bad-request')
+  return name
+}
+
+type Handlers = { [K in Exclude<OperationName, keyof typeof boardHandlers>]: (ctx: OpContext, request: Request<K>) => Promise<Response<K>> }
 
 /** The operations of the core interface. Each one is a plain function of the folded map and its request. */
 export const handlers: Handlers = {
@@ -58,6 +71,24 @@ export const handlers: Handlers = {
         throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
       return planAccept(state, request)
     }),
+
+  async 'chat.send'(ctx, request) {
+    const conversation = conversationOf(request)
+    if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
+    if (request.card !== undefined && typeof request.card !== 'string')
+      throw new OperationError('the open card must be the id of a card', 'bad-request')
+    try {
+      await ctx.chat.send(conversation, request.message, request.card)
+    } catch (error) {
+      throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
+    }
+    return { conversation }
+  },
+
+  async 'chat.read'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, messages: ctx.chat.read(conversation) }
+  },
 }
 
-export const isOperation = (name: string): name is OperationName => Object.hasOwn(handlers, name)
+export const isOperation = (name: string): name is OperationName => Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name)

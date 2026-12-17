@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { CliError, createVerbRegistry, EXIT, UsageError, type Verb } from './registry.ts'
+import { argumentProblem, CliError, createVerbRegistry, EXIT, UsageError, type Verb } from './registry.ts'
 
 const verb = (name: string, summary = name): Verb => ({ name, summary, usage: name, run: async () => 0 })
 
@@ -27,4 +27,11 @@ test('a failed verb and a wrong call are different errors', () => {
 
 test('success, a failed verb and a call that cannot be read each have an exit code of their own', () => {
   expect([EXIT.ok, EXIT.failed, EXIT.usage]).toEqual([0, 1, 2])
+})
+
+test('a call with too few or too many positional arguments is named', () => {
+  expect(argumentProblem({ minArgs: 1, maxArgs: 1 }, [])).toBe('missing argument')
+  expect(argumentProblem({ minArgs: 1, maxArgs: 1 }, ['a', 'b'])).toBe('unexpected argument b')
+  expect(argumentProblem({}, ['a'])).toBe('unexpected argument a')
+  expect(argumentProblem({ minArgs: 1, maxArgs: 2 }, ['a'])).toBeUndefined()
 })

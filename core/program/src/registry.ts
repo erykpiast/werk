@@ -15,9 +15,11 @@ export interface VerbContext {
 export interface Verb {
   name: string
   summary: string
-  /** The call as a person types it, such as `show <id>`. */
-  usage: string
+  /** The call as a person types it, such as `show <id>`. A verb with subverbs builds it from the ones registered. */
+  readonly usage: string
   flags?: FlagSpec
+  /** A verb with subverbs reads its own arguments: the command line passes them on as they were typed. */
+  rawArgs?: boolean
   minArgs?: number
   maxArgs?: number
   run(ctx: VerbContext): Promise<number>
@@ -44,3 +46,10 @@ export class CliError extends Error {}
 
 /** A wrong call: refused with the usage exit code. */
 export class UsageError extends Error {}
+
+/** What is wrong with the count of positional arguments of a call, or undefined when the count fits. */
+export function argumentProblem(verb: Pick<Verb, 'minArgs' | 'maxArgs'>, positional: string[]): string | undefined {
+  if (positional.length < (verb.minArgs ?? 0)) return 'missing argument'
+  if (positional.length > (verb.maxArgs ?? 0)) return `unexpected argument ${positional[verb.maxArgs ?? 0]}`
+  return undefined
+}

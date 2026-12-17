@@ -1,13 +1,28 @@
 import { basename } from 'node:path'
+import { type BoardEvent, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
 import { applyChecked, createMapRegistry, foldEvents, type LogEvent, type MapState, Refusal } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { encodeFrame, EVENTS_PATH, fail, needsToken, ok, OperationError, operationOf, resumePosition, TOKEN_HEADER, TOKEN_META } from '@werk/wire'
+import {
+  encodeChatFrame,
+  encodeFrame,
+  EVENTS_PATH,
+  fail,
+  needsToken,
+  ok,
+  OperationError,
+  operationOf,
+  resumePosition,
+  TOKEN_HEADER,
+  TOKEN_META,
+} from '@werk/wire'
 import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
+import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
+import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 
 export interface CoreOptions {
@@ -18,6 +33,8 @@ export interface CoreOptions {
   lockWaitMs?: number
   /** The core stops after this long with no request and no open event stream. */
   idleExitMs?: number
+  /** How the chat's agent runs. */
+  chat?: ChatOptions
 }
 
 export interface Core {
@@ -42,16 +59,22 @@ interface Subscriber {
   sent: number
   chain: Promise<void>
   send(): void
+  /** Queues text after the frames already queued. */
+  push(text: string): void
   close(): void
 }
 
 interface CoreState {
   root: string
   store: LogStore
+  boardStore: LogStore
+  /** The end of the latest board write, so a write starts only after the one before it ended. */
+  boardChain: Promise<unknown>
   subscribers: Set<Subscriber>
   /** Runs one job at a time, so a write plans against the map that the write before it left. */
   queue<T>(job: () => Promise<T>): Promise<T>
   token: string
+  chat: ChatService
   touch(): void
 }
 
@@ -116,6 +139,15 @@ function eventStream(state: CoreState, from: number): Response {
             for (const event of events) controller.enqueue(encoder.encode(encodeFrame(++sub.sent, event)))
           })
         },
+        push(text) {
+          sub.chain = sub.chain.then(() => {
+            try {
+              controller.enqueue(encoder.encode(text))
+            } catch {
+              // The stream closed while the update waited.
+            }
+          })
+        },
         close: () => controller.close(),
       }
       state.subscribers.add(sub)
@@ -136,8 +168,28 @@ function tokenMatches(given: string | null, token: string): boolean {
   return timingSafeEqual(Buffer.from(given), Buffer.from(token))
 }
 
+function boardAccess(state: CoreState): BoardAccess {
+  const read = async () => foldBoard((await state.boardStore.read()).events as BoardEvent[])
+  return {
+    root: state.root,
+    read,
+    write(fn) {
+      const run = state.boardChain.then(async () => fn(await read(), async (event) => void (await state.boardStore.append([event]))))
+      state.boardChain = run.catch(() => {})
+      return run
+    },
+  }
+}
+
 function makeFetch(state: CoreState) {
-  const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store), write: writeThrough(state) }
+  const ctx: OpContext = {
+    root: state.root,
+    folder: basename(state.root),
+    readMap: () => readMap(state.store),
+    write: writeThrough(state),
+    board: boardAccess(state),
+    chat: state.chat,
+  }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
 
   return async (req: Request, server: Bun.Server<unknown>): Promise<Response> => {
@@ -166,7 +218,10 @@ function makeFetch(state: CoreState) {
       const text = await req.text()
       const request = text ? JSON.parse(text) : {}
       // The handler table is keyed by name, so a request of the right shape for that name is the handler's own check.
-      return json(ok(await (handlers[name] as (ctx: OpContext, request: unknown) => Promise<unknown>)(ctx, request)))
+      const handler = isBoardOperation(name)
+        ? (c: OpContext, r: unknown) => (boardHandlers[name] as (b: BoardAccess, r: unknown) => Promise<unknown>)(c.board, r)
+        : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
+      return json(ok(await handler(ctx, request)))
     } catch (error) {
       if (error instanceof OperationError) return json(fail(error.message, error.code), error.code === 'not-found' ? 404 : 400)
       if (error instanceof SyntaxError) return json(fail('the request body is not JSON', 'bad-request'), 400)
@@ -196,21 +251,32 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   let tail: Promise<unknown> = Promise.resolve()
   let finish: () => void = () => {}
   const closed = new Promise<void>((resolve) => (finish = resolve))
+  const subscribers = new Set<Subscriber>()
   const state: CoreState = {
     root: options.root,
     store: createFileStore(mapPaths(options.root).log),
-    subscribers: new Set(),
+    boardStore: createFileStore(mapPaths(options.root).board),
+    boardChain: Promise.resolve(),
+    subscribers,
     queue(job) {
       const run = tail.then(job, job)
       tail = run.catch(() => undefined)
       return run
     },
     token: randomBytes(24).toString('hex'),
+    chat: createChatService(
+      options.root,
+      (update) => {
+        const frame = encodeChatFrame(update)
+        for (const sub of subscribers) sub.push(frame)
+      },
+      options.chat,
+    ),
     touch() {
       if (!options.idleExitMs) return
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => {
-        if (state.subscribers.size > 0) return state.touch()
+        if (state.subscribers.size > 0 || state.chat.busy()) return state.touch()
         void core.stop()
       }, options.idleExitMs)
     },
@@ -248,6 +314,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     stop() {
       stopped ??= (async () => {
         clearTimeout(idleTimer)
+        await state.chat.stop()
         for (const sub of state.subscribers) sub.close()
         state.subscribers.clear()
         await listening.stop(true)

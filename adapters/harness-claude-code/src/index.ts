@@ -1,8 +1,8 @@
 import { type Harness, type HarnessCapabilities, type HarnessEvent, type HarnessSession, ROLE_ENV, type StartOptions } from '@werk/harness-port'
 import type { Runner, RunnerProcess } from '@werk/runner-port'
-import { answerLine, claudeArgs, parseLine, splitLines, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, newParseContext, parseLine, splitLines, userMessageLine } from './parse.ts'
 
-export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = { resume: true, permissionAsks: true, partialMessages: false, cost: true }
+export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = { resume: true, permissionAsks: true, partialMessages: true, cost: true }
 
 export interface ClaudeCodeOptions {
   /** The program to run. It is found on the program search list. */
@@ -29,6 +29,7 @@ function createSession(proc: RunnerProcess): HarnessSession {
   // A turn is open from the moment a message goes in until its result comes out.
   let turnOpen = false
   let stopped = false
+  const context = newParseContext()
 
   async function* events(): AsyncGenerator<HarnessEvent> {
     let pending = ''
@@ -41,7 +42,7 @@ function createSession(proc: RunnerProcess): HarnessSession {
       const split = splitLines(pending, chunk.text)
       pending = split.rest
       for (const line of split.lines) {
-        for (const event of parseLine(line)) {
+        for (const event of parseLine(line, context)) {
           if (event.type === 'ask') askInputs.set(event.id, event.input)
           if (event.type === 'end') turnOpen = false
           yield event

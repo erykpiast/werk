@@ -11,6 +11,8 @@
     "core/program",
     "core/wire",
     "core/map/*",
+    "core/board/*",
+    "core/chat/*",
     "core/markdown",
     "ports/*",
     "adapters/*",

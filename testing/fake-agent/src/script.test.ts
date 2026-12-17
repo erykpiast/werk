@@ -25,7 +25,7 @@ test('a script that is not a roles object or has a bad step is refused', () => {
   expect(() => parseScript('{}')).toThrow('roles')
   expect(() => parseScript('{"roles":{"a":{}}}')).toThrow('replies')
   expect(() => parseScript('{"roles":{"a":{"replies":["x"]}}}')).toThrow('not a list')
-  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask or crash')
+  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask, crash or stderr')
   expect(() => parseScript('{"roles":{"a":{"replies":[[null]]}}}')).toThrow('no event')
 })
 

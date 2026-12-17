@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { encodeFrame, parseFrames, resumePosition } from './sse.ts'
+import { encodeChatFrame, encodeFrame, parseFrames, resumePosition } from './sse.ts'
 
 test('a frame carries the position after its event and the event as JSON', () => {
   expect(encodeFrame(3, { type: 'a:b' })).toBe('id: 3\ndata: {"type":"a:b"}\n\n')
@@ -32,4 +32,13 @@ test('a stream resumes from the query, then the header, then the start', () => {
   expect(resumePosition('abc', '7')).toBe(7)
   expect(resumePosition('-1', null)).toBe(0)
   expect(resumePosition('1.5', null)).toBe(0)
+})
+
+test('a live chat frame has an event name and no position, and it parses beside the log frames', () => {
+  expect(encodeChatFrame({ type: 'chat.token' })).toBe('event: chat\ndata: {"type":"chat.token"}\n\n')
+  const parsed = parseFrames('', `${encodeFrame(1, { a: 1 })}${encodeChatFrame({ b: 2 })}event: chat\n\n`)
+  expect(parsed.frames).toEqual([
+    { id: 1, data: '{"a":1}' },
+    { id: null, event: 'chat', data: '{"b":2}' },
+  ])
 })

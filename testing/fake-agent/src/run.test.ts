@@ -184,3 +184,12 @@ test('a non-chat launch whose input closes before any message fails', async () =
   const result = await launch({ role: 'builder' })
   expect(result.code).toBe(5)
 })
+
+test('a stderr step writes to the error output, and a chat reply is counted by message across launches', async () => {
+  writeScript({ roles: { chat: { replies: [[{ stderr: 'No conversation found' }, { crash: 1 }], [{ event: { b: 2 } }]] } } })
+  const first = await launch({ role: 'chat', input: [user('m1')] })
+  expect(first.err).toContain('No conversation found')
+  expect(first.code).toBe(1)
+  const second = await launch({ role: 'chat', input: [user('m1 again')] })
+  expect(second.out).toEqual([{ b: 2 }])
+})

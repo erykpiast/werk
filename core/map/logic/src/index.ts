@@ -1,4 +1,4 @@
-export { IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from './create.ts'
+export { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from './create.ts'
 export type { Accepted, Discarded, Edited, LogEvent, Linked, Moved, NewEvent, NodeAdded, Plan, Retitled, RootAdded, Unlinked } from './events.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
