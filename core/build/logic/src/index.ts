@@ -62,3 +62,4 @@ export {
   visualPrompt,
   type VisualPromptInput,
 } from './review.ts'
+export * from './overseer.ts'

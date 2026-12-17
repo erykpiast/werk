@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FREE_PASS_CAP, type Grade, RETRY_CAP } from '@werk/board'
-import { agentProjectEnv, branchName, builderPrompt, failureText, runSteps, sessionTag, ticketWord } from '@werk/build'
+import { agentProjectEnv, branchName, builderPrompt, failureText, overseerFailure, runSteps, sessionTag, ticketWord } from '@werk/build'
 import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
 import { runAgent } from './agent.ts'
@@ -13,11 +13,15 @@ import './review-step.ts'
 import './visual-step.ts'
 import { passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
+import { overseerFor } from './overseer.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
 import { branchExists, commitAll, isAncestor, mergeIn, removeWorktree, tipOf, worktreeFrom, worktreeOnBranch } from './repo.ts'
 
 /** How a build ended, and so which column the ticket is in: merging for a green build, ready for a broken one, blocked for a stuck one. Archived and stopped leave it where it is. */
 export type BuildEnd = 'merging' | 'ready' | 'blocked' | 'archived' | 'stopped'
+
+/** The class of a pass that the overseer ended. A silent or frozen session is free, and a loop or a session that reached its cap counts against the cap (#build-retry-cap). */
+const overseenClass = (why: 'silent' | 'frozen' | 'cap' | 'looping'): string => (why === 'silent' || why === 'frozen' ? 'silent' : 'looping')
 
 /** A ticket whose build broke twice in one run of the loop is parked, so a break that repeats cannot loop for ever. */
 const BREAK_LIMIT = 2
@@ -128,7 +132,17 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           inProject: true,
           range: ports,
         })
+        const transcript = join(mapPaths(ctx.root).folder, 'transcripts', `${tag}`)
+        const overseer = overseerFor({
+          harness: ctx.harness,
+          runner: ctx.runner,
+          cwd: worktree,
+          env: builderEnv,
+          brief: brief.text,
+          logBase: transcript,
+        })
         const agent = await runAgent({
+          overseer,
           harness: ctx.harness,
           runner: ctx.runner,
           cwd: worktree,
@@ -150,7 +164,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         await client.stepEnd(agentStep, {
           wallMs: Date.now() - agentStarted,
           result: agent.ok ? 'green' : 'red',
-          ...(agent.ok ? {} : { gate: 'agent', cause: 'infra' }),
+          ...(agent.ok ? {} : { gate: 'agent', cause: agent.ended ? overseenClass(agent.ended.why) : 'infra' }),
           cost: { usd: agent.costUsd, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
         })
         // An archive commits nothing of the pass. A stop keeps the work on the branch for the next build (#build-ticket).
@@ -159,7 +173,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         if (ended) break
 
         let red: { failure: string; class: string; gate: string; lines?: string[] } | undefined
-        if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check' }
+        // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
+        if (agent.ended) red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent' }
+        else if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check' }
         else {
           const shots = join(shotsRoot, `p${pass}`)
           mkdirSync(shots)
@@ -178,6 +194,15 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             pass,
             brief,
             env: builderEnv,
+            overseer: overseerFor({
+              harness: ctx.harness,
+              runner: ctx.runner,
+              cwd: worktree,
+              env: builderEnv,
+              brief: brief.text,
+              logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
+              role: 'grader',
+            }),
             logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
             ledger,
             reviews,
@@ -195,6 +220,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           cost: agent.costUsd,
           ...(red ? { class: red.class } : {}),
           ...(red?.lines === undefined ? {} : { lines: red.lines }),
+          ...(agent.samples === undefined ? {} : { samples: agent.samples, failedSamples: agent.failedSamples ?? 0 }),
         })
         await client.stepEnd(passStep, {
           wallMs: Date.now() - passStarted,

@@ -44,6 +44,7 @@ export async function judgeSession(context: PassContext, session: JudgeSession, 
     tag: `${context.logBase.split('/').at(-1)}`,
     log: `${context.logBase}.${session.logSuffix}.jsonl`,
     signal: context.signal,
+    overseer: context.overseer,
   })
   const cost = { usd: agent.costUsd, tokens: NO_TOKENS }
   if (!agent.ok) {
