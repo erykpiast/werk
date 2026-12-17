@@ -19,14 +19,21 @@ const NOT_RUNNABLE = /No rule to make target|make: command not found|make: not f
 
 /**
  * Runs one make target of the project in a folder, and reads its exit code (#pipe-check-make). The output is for the agent that reads the failure.
- * The check starts with no setting that names a project and with the port range of its tree (#build-check-env, #build-tree-ports). It runs in a process
+ * The check starts with no setting that names a project and with the port range of its tree (#build-check-env, #build-tree-ports), and with the settings the caller adds, such as the folder of a pass's screenshots (#pipe-visual-shots). It runs in a process
  * group of its own, and every process left in the group is killed when the check exits (#build-check-reap).
  */
-export async function runCheck(runner: Runner, cwd: string, target: string, signal: AbortSignal, range?: PortRange): Promise<CheckRun> {
+export async function runCheck(
+  runner: Runner,
+  cwd: string,
+  target: string,
+  signal: AbortSignal,
+  range?: PortRange,
+  extraEnv: Record<string, string> = {},
+): Promise<CheckRun> {
   const started = Date.now()
   let proc: Awaited<ReturnType<Runner['start']>>
   try {
-    proc = await runner.start({ cmd: ['make', target], cwd, env: checkEnv(process.env, range), reapOnExit: true })
+    proc = await runner.start({ cmd: ['make', target], cwd, env: { ...checkEnv(process.env, range), ...extraEnv }, reapOnExit: true })
   } catch (error) {
     return {
       target,

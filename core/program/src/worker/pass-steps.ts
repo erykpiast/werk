@@ -32,9 +32,13 @@ export interface PassContext {
   logBase: string
   /** The ticket's ledger of grades: the grade that the next grade starts from. The grader step reads it and replaces it. */
   ledger: { grade?: Grade }
+  /** The reviews of this build so far, and the blocking findings of the last one, which are advice once the limit is spent (#pipe-review-limit). */
+  reviews: { done: number; advice: string }
+  /** The folder of this pass's screenshots, outside the worktree and empty when the pass starts (#pipe-visual-shots). */
+  shots: string
 }
 
-/** The steps of a pass, by rank. The grader registers here (#pipe-grader), and a later ticket registers the review, and each runs only when every step before it is green (#build-ticket). */
+/** The steps of a pass, by rank. The grader registers here (#pipe-grader), then the review and the visual judge (#pipe-review, #pipe-visual-review), and each runs only when every step before it is green (#build-ticket). */
 export const passSteps = createStepRegistry<PassContext>()
 
 /** The checks: each make target the ticket lists, run by the loop. The exit codes are the verdict, and the first red check fails the pass. */
@@ -45,7 +49,7 @@ passSteps.register({
     for (const target of context.checks) {
       const step = `${context.step}.check-${target}`
       await context.client.stepStart(step, 'check', `make ${target}`, context.step)
-      const run = await runCheck(context.runner, context.cwd, target, context.signal, context.range)
+      const run = await runCheck(context.runner, context.cwd, target, context.signal, context.range, { WERK_SHOTS_DIR: context.shots })
       const green = run.code === 0
       const cause = run.couldNotRun ? 'infra' : 'code'
       await context.client.stepEnd(step, {
