@@ -206,6 +206,11 @@ export const handlers: Handlers = {
     }
   },
 
+  async 'chat.interrupt'(ctx, request) {
+    const conversation = conversationOf(request)
+    return { conversation, stopped: ctx.chat.interrupt(conversation) }
+  },
+
   async 'chat.convos'(ctx) {
     return { convos: ctx.chat.conversations() }
   },

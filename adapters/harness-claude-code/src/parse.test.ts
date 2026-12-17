@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { answerLine, claudeArgs, newParseContext, parseLine, sessionPermissions, splitLines, suggestionsOf, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, interruptLine, newParseContext, parseLine, sessionPermissions, splitLines, suggestionsOf, userMessageLine } from './parse.ts'
 
 test('complete lines come out and the unfinished tail waits for the next chunk', () => {
   expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })
@@ -180,4 +180,10 @@ test('suggestions go back as session updates, and a refusal carries its message'
 test('added folders become one add-dir flag', () => {
   expect(claudeArgs({ addDirs: ['/a', '/b'] }).join(' ')).toContain('--add-dir /a /b')
   expect(claudeArgs({ addDirs: [] })).not.toContain('--add-dir')
+})
+
+test('an interrupt is a control request with the interrupt subtype and its own id', () => {
+  const line = interruptLine('interrupt-1')
+  expect(line.endsWith('\n')).toBe(true)
+  expect(JSON.parse(line)).toEqual({ type: 'control_request', request_id: 'interrupt-1', request: { subtype: 'interrupt' } })
 })

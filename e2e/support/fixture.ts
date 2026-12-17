@@ -2,6 +2,7 @@ import { test as base } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type { Step } from '@werk/fake-agent'
 import { join } from 'node:path'
 
 const REPO = join(import.meta.dirname, '..', '..')
@@ -75,6 +76,7 @@ export interface Werk {
 export async function startWerk(
   write: (dir: string) => void = writeFixtureProject,
   again?: { dir: string; port: number },
+  extraEnv: Record<string, string> = {},
 ): Promise<{ werk: Werk; stop: () => Promise<void>; halt: () => Promise<void> }> {
   const base = again ? '' : realpathSync(mkdtempSync(join(tmpdir(), 'werk-e2e-')))
   const dir = again?.dir ?? join(base, 'fixture-shop-with-a-folder-name-that-is-long')
@@ -85,7 +87,7 @@ export async function startWerk(
   const port = again ? ['--port', String(again.port)] : []
   const proc = spawn('bun', [join(REPO, 'core', 'program', 'src', 'cli.ts'), 'serve', '--idle-exit-ms', '600000', ...port], {
     cwd: dir,
-    env: process.env,
+    env: { ...process.env, ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let seen = ''
@@ -122,6 +124,14 @@ export async function startWerk(
   }
 }
 
+/** A server of its own for one test, with the fake agent playing the replies that the test writes. */
+export interface ChatWerk extends Werk {
+  /** Writes the replies of the chat role: one list of steps for each message. It must run before the first message. */
+  play: (...replies: Step[][]) => void
+  /** Stops the server, so that the next call from the page cannot reach it. */
+  stop: () => Promise<void>
+}
+
 const slug = (text: string) =>
   text
     .toLowerCase()
@@ -130,7 +140,7 @@ const slug = (text: string) =>
     .slice(-100)
 
 /** Every browser test gets a real server on a copy of the fixture, and a screenshot of its page when it ends. */
-export const test = base.extend<{ evidence: undefined }, { werk: Werk }>({
+export const test = base.extend<{ evidence: undefined; chatWerk: ChatWerk }, { werk: Werk }>({
   werk: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures that a function needs from its first parameter, which must be an object pattern.
     async ({}, use) => {
@@ -140,6 +150,25 @@ export const test = base.extend<{ evidence: undefined }, { werk: Werk }>({
     },
     { scope: 'worker' },
   ],
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures that a function needs from its first parameter, which must be an object pattern.
+  chatWerk: async ({}, use) => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'werk-e2e-script-')))
+    const scriptPath = join(base, 'script.json')
+    const started = await startWerk(writeFixtureProject, undefined, { WERK_FAKE_SCRIPT: scriptPath })
+    let stopped = false
+    const stop = async () => {
+      if (stopped) return
+      stopped = true
+      await started.stop()
+    }
+    await use({
+      ...started.werk,
+      play: (...replies) => writeFileSync(scriptPath, JSON.stringify({ roles: { chat: { replies } } })),
+      stop,
+    })
+    await stop()
+    rmSync(base, { recursive: true, force: true })
+  },
   evidence: [
     async ({ page }, use, testInfo) => {
       await use(undefined)

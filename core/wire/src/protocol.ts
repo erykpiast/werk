@@ -192,6 +192,8 @@ export interface Operations {
   'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
   /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */
   'chat.recall': { request: { reference: string }; response: { convo: ConvoSummary; messages: ChatLine[] } }
+  /** Stops the turn that the agent of a conversation works on. The turn ends with its own end line. `stopped` is false when no turn was running. */
+  'chat.interrupt': { request: { conversation?: string }; response: { conversation: string; stopped: boolean } }
   /** Every question that waits for the person, so a page that opens later shows them. */
   'chat.asks': { request: Record<string, never>; response: { asks: OpenAsk[] } }
   /** Answers one open question. A question that is closed already is refused. Answers go with the decision answer only. */

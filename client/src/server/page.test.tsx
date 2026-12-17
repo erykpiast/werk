@@ -116,3 +116,14 @@ test('the bare address is a page that links to the map', () => {
   expect(page.status).toBe(200)
   expect(page.app).toContain('href="/map"')
 })
+
+test('the right pane holds the chat island, with the open card as its prop and none on the home', () => {
+  const card = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB)).app
+  expect(card).toContain('data-island="chat-pane"')
+  expect(card).toContain('data-props="{&quot;card&quot;:&quot;b&quot;}"')
+  expect(card).toContain('data-slot="chat-log"')
+  expect(card).toContain('data-state="loading"')
+  const home = renderPage('/map', nodes, views).app
+  expect(home).toContain('data-island="chat-pane"')
+  expect(home).not.toContain('&quot;card&quot;')
+})

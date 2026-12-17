@@ -694,3 +694,35 @@ test('the agent is started with the launcher first on its search list, and werk 
   expect(launcher.stdout.toString()).toContain('werk verbs')
   expect(readFileSync(join(folder, 'werk'), 'utf8')).toContain(join(import.meta.dir, 'cli.ts'))
 })
+
+test('an interrupt stops the turn that runs, which ends with its own end line, and the next message still gets a reply', async () => {
+  play([init('s1'), text('a1', 'part one'), wait(20_000), text('a2', 'never'), result()], [text('b1', 'after the stop'), result()])
+  const core = await open()
+  let ends = 0
+  const watching = watch(core, (u) => u.type === 'chat.turn_end' && ++ends === 2)
+  await watching.ready
+  await send(core, 'first', { turn: 'ta' })
+  await until(() => watching.updates.some((u) => u.type === 'chat.block'), 'the first part')
+  expect(await call(core.url, 'chat.interrupt', {})).toEqual({ conversation: 'chat', stopped: true })
+  await send(core, 'second', { turn: 'tb' })
+  const updates = await watching.finished
+
+  const ended = updates.filter((u) => u.type === 'chat.turn_end')
+  expect(ended.map((u) => [u.turn, u.ok])).toEqual([
+    ['ta', false],
+    ['tb', true],
+  ])
+  expect(updates.filter((u) => u.type === 'chat.block').map((u) => u.text)).toEqual(['part one', 'after the stop'])
+})
+
+test('an interrupt with no turn running, or no agent, stops nothing', async () => {
+  play([init('s1'), text('a1', 'done'), result()])
+  const core = await open()
+  expect(await call(core.url, 'chat.interrupt', {})).toEqual({ conversation: 'chat', stopped: false })
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'hello')
+  await watching.finished
+  expect(await call(core.url, 'chat.interrupt', {})).toEqual({ conversation: 'chat', stopped: false })
+  await expect(call(core.url, 'chat.interrupt', { conversation: '../x' })).rejects.toBeInstanceOf(WireError)
+})
