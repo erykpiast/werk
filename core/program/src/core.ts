@@ -26,6 +26,8 @@ import { mapPaths } from './mapfolder.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
+import { isRunOperation, type RunAccess, runHandlers } from './run-ops.ts'
+import { createWorkerHost, type WorkerHost } from './worker-host.ts'
 import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 
@@ -86,6 +88,8 @@ interface CoreState {
   queue<T>(job: () => Promise<T>): Promise<T>
   token: string
   chat: ChatService
+  /** Starts and stops the pipeline worker of each run. */
+  workers: WorkerHost
   touch(): void
 }
 
@@ -228,6 +232,7 @@ function makeFetch(state: CoreState) {
     write: writeThrough(state),
     board: boardAccess(state),
     pipeline: pipelineAccess(state),
+    run: { board: boardAccess(state), workers: state.workers },
     chat: state.chat,
   }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -262,7 +267,9 @@ function makeFetch(state: CoreState) {
         ? (c: OpContext, r: unknown) => (boardHandlers[name] as (b: BoardAccess, r: unknown) => Promise<unknown>)(c.board, r)
         : isPipelineOperation(name)
           ? (c: OpContext, r: unknown) => (pipelineHandlers[name] as (p: PipelineAccess, r: unknown) => Promise<unknown>)(c.pipeline, r)
-          : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
+          : isRunOperation(name)
+            ? (c: OpContext, r: unknown) => (runHandlers[name] as (a: RunAccess, r: unknown) => Promise<unknown>)(c.run, r)
+            : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
       return json(ok(await handler(ctx, request)))
     } catch (error) {
       if (error instanceof OperationError) return json(fail(error.message, error.code), error.code === 'not-found' ? 404 : 400)
@@ -310,6 +317,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       return run
     },
     token: randomBytes(24).toString('hex'),
+    workers: createWorkerHost(options.root),
     chat: createChatService(
       options.root,
       (update) => {
@@ -323,7 +331,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       if (!options.idleExitMs) return
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => {
-        if (state.subscribers.size > 0 || state.chat.busy()) return state.touch()
+        if (state.subscribers.size > 0 || state.chat.busy() || state.workers.busy()) return state.touch()
         void core.stop()
       }, options.idleExitMs)
     },
@@ -361,6 +369,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     stop() {
       stopped ??= (async () => {
         clearTimeout(idleTimer)
+        // A worker stops first, while the board still takes the writes that put its tickets back.
+        await state.workers.stopAll()
         await state.chat.stop()
         for (const sub of state.subscribers) sub.close()
         state.subscribers.clear()

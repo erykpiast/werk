@@ -222,7 +222,10 @@ export function formatBoard(view: BoardView): string {
   for (const column of BOARD_COLUMNS) {
     const here = live.filter((ticket) => ticket.column === column)
     lines.push(`${column} (${here.length})`)
-    for (const ticket of here) lines.push(`  ${ticket.id}  ${ticket.title}${column === 'blocked' && ticket.reason ? `  — ${ticket.reason}` : ''}`)
+    for (const ticket of here) {
+      const note = column === 'blocked' && ticket.reason ? `  — ${ticket.reason}` : view.pulsing.includes(ticket.id) ? '  [running]' : ''
+      lines.push(`  ${ticket.id}  ${ticket.title}${note}`)
+    }
   }
   const archived = view.tickets.filter((ticket) => ticket.archived)
   lines.push(`archived (${archived.length})`)

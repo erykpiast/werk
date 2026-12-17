@@ -36,9 +36,9 @@ type Result = { lines: string[]; placed: Placed[]; failed: boolean }
 /**
  * Puts a subtree's ticket folder on the board, or with `only` one ticket file of it. Every ticket that passes its own checks goes on the board
  * as a planned ticket with the versions of the cards it cites; a ticket on the board already is replanned and keeps its column.
- * The one-ticket form runs that ticket's own checks only, and no set check (#build-place-tickets).
+ * The one-ticket form runs that ticket's own checks only, and no set check (#build-place-tickets). `source` names the ticket that filed a follow-up (#build-followup-file).
  */
-export async function placeTickets(board: BoardAccess, subtreeRef: string, actor: string, only?: string): Promise<Result> {
+export async function placeTickets(board: BoardAccess, subtreeRef: string, actor: string, only?: string, source?: string): Promise<Result> {
   const subtree = normalizeId(subtreeRef)
   const map = await board.readMap()
   const top = map.cards.get(subtree)
@@ -76,6 +76,7 @@ export async function placeTickets(board: BoardAccess, subtreeRef: string, actor
           blockedBy,
           touches: fields.touches,
           cites,
+          ...(source === undefined ? {} : { source }),
           ...(reason && !old ? { blockedReason: reason } : {}),
         }),
       )

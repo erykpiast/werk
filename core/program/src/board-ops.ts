@@ -1,6 +1,7 @@
 import { type BoardEvent, boardView, type BoardState, resolveTicket, type Ticket } from '@werk/board'
 import type { LogEvent, MapState } from '@werk/map'
 import { commit, event } from './board-write.ts'
+import { isAlive } from './lock.ts'
 import { placeTickets } from './place.ts'
 import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
 import { targetRefusal } from './target-check.ts'
@@ -34,7 +35,7 @@ function find(state: BoardState, ref: string, byNumber: boolean): string {
 
 export const boardHandlers: Handlers = {
   async 'board.list'(board) {
-    return boardView(await board.read())
+    return boardView(await board.read(), isAlive)
   },
 
   async 'board.move'(board, request) {

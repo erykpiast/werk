@@ -1,15 +1,16 @@
 import type { BoardEvent } from './events.ts'
+import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
 import { canArchive, moveAllowed } from './moves.ts'
 import { type BoardState, type BoardView, COLUMNS, type Column, MAKERS, type Maker, type Ticket } from './state.ts'
 
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
 export function emptyBoard(): BoardState {
-  return { tickets: new Map(), order: [], setAside: [], passedOver: 0 }
+  return { tickets: new Map(), order: [], runs: new Map(), setAside: [], passedOver: 0 }
 }
 
 const KNOWN = new Set(['board:planned', 'board:moved', 'board:archived', 'board:restored', 'board:target-set'])
-export const isBoardType = (type: string) => KNOWN.has(type)
+export const isBoardType = (type: string) => KNOWN.has(type) || isLoopType(type)
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const isColumn = (value: unknown): value is Column => (COLUMNS as readonly unknown[]).includes(value)
@@ -58,6 +59,9 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
           : `no move from ${ticket.column} to ${event.to} for ${event.maker}`
       }
       if (event.maker === 'agent' && !isText(event.reason)) return 'a move by an agent needs a reason that is not empty'
+      if (event.to === 'building' && openBlockers(state, ticket.blockedBy).length > 0)
+        return `${ticket.id} waits for ${openBlockers(state, ticket.blockedBy).join(', ')}: a ticket with an open blocker does not build`
+      if (event.branch !== undefined && !isText(event.branch)) return 'the branch is a name'
       return undefined
     }
     case 'board:archived': {
@@ -78,7 +82,7 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
     case 'board:target-set':
       return isText(event.path) ? undefined : 'a target needs a path'
     default:
-      return `no rule for ${event.type}`
+      return isLoopType(event.type) ? loopRefusal(state, event) : `no rule for ${event.type}`
   }
 }
 
@@ -107,6 +111,11 @@ function apply(state: BoardState, event: BoardEvent): void {
         blockedBy,
         touches,
         cites,
+        builds: 0,
+        passes: 0,
+        cost: 0,
+        spent: 0,
+        free: 0,
         column: open.length > 0 || held ? 'blocked' : 'ready',
         reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
       })
@@ -115,8 +124,11 @@ function apply(state: BoardState, event: BoardEvent): void {
     }
     case 'board:moved': {
       const ticket = state.tickets.get(id) as Ticket
+      // A person or an agent who frees a stuck ticket gives it a new budget (#build-retry-cap).
+      if (event.maker === 'agent' && ticket.column === 'blocked' && ticket.reason.startsWith('stuck')) ticket.spent = 0
       ticket.column = event.to as Column
       ticket.reason = typeof event.reason === 'string' ? event.reason : ''
+      if (isText(event.branch)) ticket.branch = event.branch
       return
     }
     case 'board:archived':
@@ -127,6 +139,9 @@ function apply(state: BoardState, event: BoardEvent): void {
       return
     case 'board:target-set':
       state.target = event.path as string
+      return
+    default:
+      applyLoop(state, event)
   }
 }
 
@@ -147,9 +162,18 @@ export function foldBoard(events: Iterable<BoardEvent>): BoardState {
   return state
 }
 
-export function boardView(state: BoardState): BoardView {
+/**
+ * The folded board as plain JSON. A building ticket pulses only while its builder session has a start and no end and its process lives:
+ * whether the process lives is a fact of the machine, so the caller passes the check (#pipe-builder-running).
+ */
+export function boardView(state: BoardState, alive: (pid: number) => boolean = () => false): BoardView {
+  const tickets = state.order.map((id) => state.tickets.get(id) as Ticket)
   return {
-    tickets: state.order.map((id) => state.tickets.get(id) as Ticket),
+    tickets,
+    runs: [...state.runs.values()],
+    pulsing: tickets
+      .filter((ticket) => ticket.column === 'building' && ticket.session !== undefined && alive(ticket.session.pid))
+      .map((ticket) => ticket.id),
     setAside: state.setAside,
     target: state.target ?? null,
   }

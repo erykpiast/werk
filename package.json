@@ -12,6 +12,7 @@
     "core/wire",
     "core/map/*",
     "core/board/*",
+    "core/build/*",
     "core/chat/*",
     "core/pipeline/*",
     "core/tickets/*",

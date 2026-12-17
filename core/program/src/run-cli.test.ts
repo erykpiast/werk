@@ -1,0 +1,268 @@
+import { afterEach, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { readRecords } from '@werk/fake-agent'
+import { edit, reply, result, runProject, ticketText } from './run-testkit.ts'
+import { call } from './wire-client.ts'
+
+type Project = Awaited<ReturnType<typeof runProject>>
+const projects: Project[] = []
+afterEach(async () => {
+  for (const p of projects.splice(0)) await p.cleanup()
+})
+const open = async (options: Parameters<typeof runProject>[0]) => {
+  const p = await runProject(options)
+  projects.push(p)
+  return p
+}
+const GREEN = { test: 'true' }
+
+test('a run over two tickets, the second blocked by the first, merges both onto the main line in order, and ends with a digest and an open G2', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two', '1') },
+    targets: GREEN,
+    replies: [reply({ 'one.txt': '1\n' }), reply({ 'two.txt': '2\n' }, 0.5)],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.err).toBe('')
+  expect(ran.code).toBe(0)
+  expect(ran.out).toContain('run app.r1 started over #app')
+  expect(ran.out).toContain('## Merged tickets\n- app/01 One: 1 pass, $0.25\n- app/02 Two: 1 pass, $0.50')
+
+  // The main line holds both merges, in order, and its checkout followed by fast-forward.
+  const subjects = p.target.git('log', '--first-parent', '--format=%s', 'main').split('\n')
+  expect(subjects.slice(0, 2)).toEqual(['werk: merge app/02', 'werk: merge app/01'])
+  expect(readFileSync(`${p.target.dir}/one.txt`, 'utf8')).toBe('1\n')
+  expect(readFileSync(`${p.target.dir}/two.txt`, 'utf8')).toBe('2\n')
+  expect(p.target.git('status', '--porcelain')).toBe('')
+
+  const board = await p.board()
+  expect(board.tickets.map((t) => [t.id, t.column])).toEqual([
+    ['app/01', 'done'],
+    ['app/02', 'done'],
+  ])
+  expect(board.pulsing).toEqual([])
+  const run = board.runs[0]
+  expect(run).toMatchObject({ id: 'app.r1', subtree: 'app', pid: null, gate: 'open' })
+  expect(run?.stamp.commit).toMatch(/^[0-9a-f]{40}$/)
+  expect(run?.digest).toContain('app/01 One')
+})
+
+test('G2 is passed only by the person: an agent, the person with a builder session tag, and a call with no actor are refused', async () => {
+  const p = await open({ tickets: { '01-one.md': ticketText('One') }, targets: GREEN, replies: [reply({ 'one.txt': '1\n' })] })
+  await p.run(['run', 'app', '--wait'])
+  const agent = await p.run(['gate', 'app.r1', 'approve'])
+  expect(agent.code).toBe(1)
+  expect(agent.err).toContain('only the person approves a gate')
+  const session = await p.run(['gate', 'app.r1', 'approve', '--actor', 'you'], { WERK_SESSION: 'app.r1.app-01.b1.p1' })
+  expect(session.code).toBe(1)
+  expect(session.err).toContain('a builder session cannot approve a gate')
+  expect((await p.run(['gate', 'app.r1', 'approve', '--actor', 'agent'])).code).toBe(1)
+  expect((await p.run(['gate', 'app.r1', 'approve', '--actor', 'nobody'])).code).toBe(2)
+  const shown = await p.run(['gate', 'app.r1'])
+  expect(shown.out).toContain('G2 of run app.r1 is open')
+  expect(shown.out).toContain('## Merged tickets')
+
+  const approved = await p.run(['gate', 'app', 'approve', '--actor', 'you'])
+  expect(approved.err).toBe('')
+  expect(approved.out).toMatch(/G2 of run app\.r1 is approved by person:/)
+  expect((await p.run(['gate', 'app.r1', 'approve', '--actor', 'you'])).err).toContain('approved already')
+})
+
+test('a pass whose check fails starts a new pass with the failure in its prompt, and a later green pass moves the ticket to merging and then done', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: { test: 'test -f good.txt || { echo "good.txt is missing"; exit 1; }' },
+    replies: [reply({ 'bad.txt': 'x\n' }), reply({ 'good.txt': 'y\n' })],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')
+  expect(prompts).toHaveLength(2)
+  expect(prompts[0]?.text).toContain('Nothing has been done yet.')
+  expect(prompts[0]?.text).toContain('Nothing has failed yet.')
+  expect(prompts[1]?.text).toContain('make test failed:')
+  expect(prompts[1]?.text).toContain('good.txt is missing')
+  expect(prompts[1]?.text).toContain('pass 2 of at most 5')
+  const ticket = (await p.board()).tickets[0]
+  expect(ticket).toMatchObject({ column: 'done', passes: 2, spent: 1, builds: 1, branch: 'werk-build/app-01' })
+  expect(readFileSync(`${p.target.dir}/good.txt`, 'utf8')).toBe('y\n')
+  // Every pass and check wrote to the pipeline log.
+  const pipeline = await call(p.url, 'pipeline.read', {})
+  expect(pipeline.steps.filter((s) => s.kind === 'pass').map((s) => [s.id, s.result])).toEqual([
+    ['app-01.b1.p1', 'red'],
+    ['app-01.b1.p2', 'green'],
+  ])
+  expect(pipeline.steps.filter((s) => s.kind === 'check').map((s) => s.result)).toContain('red')
+})
+
+test('each pass is a fresh agent with the role builder and a session tag, given the ticket, its story lines, its cited cards and its checks', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One', '', ['test', 'lint']) },
+    targets: { test: 'true', lint: 'true' },
+    replies: [reply({ 'one.txt': '1\n' })],
+  })
+  await p.run(['run', 'app', '--wait'])
+  const launch = readRecords(p.scriptPath).find((r) => r.kind === 'launch' && r.role === 'builder')
+  expect(launch).toBeDefined()
+  const prompt = readRecords(p.scriptPath).find((r) => r.kind === 'message')?.text ?? ''
+  expect(prompt.startsWith('/implement the ticket below.')).toBe(true)
+  expect(prompt).toContain('1. As a person, I want it.')
+  expect(prompt).toContain('### #app — app')
+  expect(prompt).toContain('- `make test`\n- `make lint`')
+})
+
+test('a building ticket pulses only while its builder session runs, and stopping the loop moves it back to ready', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: GREEN,
+    replies: [[{ wait: 60000 }, result()], reply({ 'one.txt': '1\n' })],
+  })
+  const started = await p.run(['run', 'app'])
+  expect(started.code).toBe(0)
+  const running = await p.until(async () => {
+    const board = await p.board()
+    return board.pulsing.includes('app/01') ? board : undefined
+  }, 'the builder session to run')
+  expect(running.tickets[0]).toMatchObject({ column: 'building', session: { pid: running.runs[0]?.pid } })
+  expect((await p.run(['ticket', 'list'])).out).toContain('building (1)\n  app/01  One  [running]')
+
+  // A second run on the same subtree is refused while the first is in progress.
+  const second = await p.run(['run', 'app'])
+  expect(second.code).toBe(1)
+  expect(second.err).toContain('run app.r1 is in progress on #app')
+
+  const stopped = await p.run(['run', 'app', '--stop'])
+  expect(stopped.out).toBe('run app.r1 stopped\n')
+  const after = await p.board()
+  expect(after.pulsing).toEqual([])
+  expect(after.tickets[0]).toMatchObject({ column: 'ready', reason: expect.stringContaining('stopped') })
+  expect(after.tickets[0]?.session).toBeUndefined()
+  expect(after.runs[0]).toMatchObject({ pid: null, stopped: expect.stringContaining('stopped') })
+
+  // A start resumes the same run, and the ticket builds and merges.
+  const resumed = await p.run(['run', 'app', '--wait'])
+  expect(resumed.out).toContain('run app.r1 resumed over #app')
+  expect(resumed.code).toBe(0)
+  expect((await p.board()).tickets[0]?.column).toBe('done')
+})
+
+test('a ticket does not pulse when the process of its session is gone, though its session has no end', async () => {
+  const p = await open({ tickets: { '01-one.md': ticketText('One') }, targets: GREEN, replies: [[{ wait: 60000 }, result()]] })
+  await p.run(['run', 'app'])
+  const running = await p.until(async () => {
+    const board = await p.board()
+    return board.pulsing.length > 0 ? board : undefined
+  }, 'the builder session to run')
+  process.kill(running.runs[0]?.pid as number, 'SIGKILL')
+  await p.until(async () => (await p.board()).pulsing.length === 0, 'the pulse to end')
+  // The core settles the dead loop: the ticket goes back to ready and the run records its stop.
+  const settled = await p.until(async () => {
+    const board = await p.board()
+    return board.tickets[0]?.column === 'ready' ? board : undefined
+  }, 'the ticket to go back to ready')
+  expect(settled.tickets[0]?.session).toBeUndefined()
+  expect(settled.runs[0]?.pid).toBeNull()
+})
+
+test('a ticket that is red at the retry cap parks as stuck, the ticket that needs it stays blocked, and the run still ends', async () => {
+  const bad = reply({ 'bad.txt': 'x\n' })
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two', '1'), '03-three.md': ticketText('Three') },
+    targets: { test: 'test -f good.txt' },
+    replies: [bad, bad, bad, bad, bad, reply({ 'good.txt': 'y\n' })],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  const board = await p.board()
+  expect(board.tickets.map((t) => [t.id, t.column])).toEqual([
+    ['app/01', 'blocked'],
+    ['app/02', 'blocked'],
+    ['app/03', 'done'],
+  ])
+  expect(board.tickets[0]).toMatchObject({ spent: 5, passes: 5, reason: expect.stringContaining('stuck') })
+  expect(board.tickets[1]?.reason).toBe('waits for app/01')
+  expect(ran.out).toContain('## Tickets not built\n- app/01 One: blocked, stuck')
+  expect(ran.out).toContain('- app/02 Two: blocked, waits for app/01')
+})
+
+test('an archive of a building ticket ends its build, merges nothing of it and keeps its branch, and the run goes on', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One'), '02-two.md': ticketText('Two') },
+    targets: GREEN,
+    replies: [[edit('one.txt', '1\n'), { wait: 60000 }, result()], reply({ 'two.txt': '2\n' })],
+  })
+  await p.run(['run', 'app'])
+  await p.until(async () => (await p.board()).pulsing.includes('app/01'), 'the builder session to run')
+  expect((await p.run(['ticket', 'archive', 'app/01', '--reason', 'not needed'])).code).toBe(0)
+  const ended = await p.until(async () => {
+    const board = await p.board()
+    return board.runs[0]?.endedAt ? board : undefined
+  }, 'the run to end')
+  expect(ended.tickets.map((t) => [t.id, t.column, t.archived !== undefined])).toEqual([
+    ['app/01', 'building', true],
+    ['app/02', 'done', false],
+  ])
+  expect(ended.pulsing).toEqual([])
+  expect(p.target.git('log', '--format=%s', 'main')).not.toContain('app/01')
+  expect(p.target.git('branch', '--list', 'werk-build/app-01')).toContain('werk-build/app-01')
+  // The pass's work was not committed.
+  expect(p.target.git('log', '--format=%s', 'werk-build/app-01')).toBe('start')
+})
+
+test('a conflict with a main line that moved sends the ticket back to building, the next pass gets the conflict, and the ticket then merges', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: GREEN,
+    replies: [[edit('shared.txt', 'from the ticket\n'), { wait: 1500 }, result()], reply({ 'shared.txt': 'resolved\n' })],
+  })
+  await p.run(['run', 'app'])
+  await p.until(async () => (await p.board()).pulsing.includes('app/01'), 'the builder session to run')
+  // Someone else moves the main line with a change to the same file.
+  await Bun.write(`${p.target.dir}/shared.txt`, 'from the main line\n')
+  p.target.git('add', '-A')
+  p.target.git('commit', '-q', '-m', 'a change on the main line')
+  const ended = await p.until(async () => {
+    const board = await p.board()
+    return board.runs[0]?.endedAt ? board : undefined
+  }, 'the run to end')
+  expect(ended.tickets[0]).toMatchObject({ column: 'done', passes: 2 })
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message')
+  expect(prompts[1]?.text).toContain('conflict in shared.txt')
+  expect(readFileSync(`${p.target.dir}/shared.txt`, 'utf8')).toBe('resolved\n')
+})
+
+test('a red check at the merge does not stop the merge: the ticket merges and a follow-up ticket for the red check is filed and built', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One', '', ['lint']) },
+    targets: { lint: 'if [ -f FORBID ] && ! grep -q good FORBID; then echo "FORBID is bad"; exit 1; fi' },
+    replies: [[edit('one.txt', '1\n'), { wait: 1500 }, result()], reply({ FORBID: 'good\n' })],
+  })
+  await p.run(['run', 'app'])
+  await p.until(async () => (await p.board()).pulsing.includes('app/01'), 'the builder session to run')
+  await Bun.write(`${p.target.dir}/FORBID`, 'bad\n')
+  p.target.git('add', '-A')
+  p.target.git('commit', '-q', '-m', 'add FORBID')
+  const ended = await p.until(async () => {
+    const board = await p.board()
+    return board.runs[0]?.endedAt ? board : undefined
+  }, 'the run to end')
+  expect(ended.tickets.map((t) => [t.id, t.column])).toEqual([
+    ['app/01', 'done'],
+    ['app/02', 'done'],
+  ])
+  expect(ended.tickets[1]?.title).toContain('Make lint green after the merge of app/01')
+  const subjects = p.target.git('log', '--first-parent', '--format=%s', 'main').split('\n')
+  expect(subjects.slice(0, 2)).toEqual(['werk: merge app/02', 'werk: merge app/01'])
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message')
+  expect(prompts[1]?.text).toContain('The check `make lint` was red')
+  expect(prompts[1]?.text).toContain('FORBID is bad')
+})
+
+test('a run refuses with no target, with no placed ticket, and for a subtree that is not in the map', async () => {
+  const p = await open({ tickets: { '01-one.md': ticketText('One') }, targets: GREEN, replies: [] })
+  expect((await p.run(['run', 'nope'])).err).toContain('no card #nope in the map')
+  expect((await p.run(['run'])).code).toBe(2)
+  expect((await p.run(['run', 'what'])).err).toContain('no ticket of #what is on the board')
+  expect((await p.run(['gate', 'nope'])).err).toContain('no run nope on the board')
+  expect((await p.run(['gate', 'app', 'bogus'])).code).toBe(2)
+})

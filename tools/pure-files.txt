@@ -84,3 +84,14 @@ core/map/logic/src/diff.ts
 core/map/logic/src/events/proposed.ts
 core/map/logic/src/events/proposal-discarded.ts
 core/map/logic/src/plan/propose.ts
+core/board/logic/src/loop.ts
+core/build/logic/src/naming.ts
+core/build/logic/src/checks.ts
+core/build/logic/src/failure.ts
+core/build/logic/src/stories.ts
+core/build/logic/src/prompt.ts
+core/build/logic/src/steps.ts
+core/build/logic/src/schedule.ts
+core/build/logic/src/digest.ts
+core/build/logic/src/recover.ts
+core/build/logic/src/followup.ts
