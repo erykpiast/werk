@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FAKE_AGENT_BIN } from '@werk/fake-agent'
+import { FAKE_AGENT_BIN } from '../testing/fake-agent/src/index.ts'
 import { cleanEnv } from '@werk/test-env'
 
 /** The cleaned environment of a test run, with a fresh home folder that `dispose` removes. */
