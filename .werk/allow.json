@@ -78,7 +78,8 @@
     "Bash(werk link *)",
     "Bash(werk add *)",
     "Read(//private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/**)",
-    "Bash(werk show *)"
+    "Bash(werk show *)",
+    "Bash(rm /tmp/werk-report-demo-make.ts /tmp/werk-report-demo.log /tmp/werk-report-shot.mjs)"
   ],
   "dirs": [
     "/tmp"

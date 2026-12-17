@@ -1,10 +1,8 @@
 {
-  "seq": 7910,
+  "seq": 9404,
   "state": "idle",
   "last": {
-    "at": "2026-11-14T13:08:04.361Z",
-    "result": "updated",
-    "kind": "local",
-    "reason": "The change only adds citations to existing nodes and edges; no box, edge or group moves."
+    "at": "2026-12-17T18:11:43.335Z",
+    "result": "unchanged"
   }
 }
