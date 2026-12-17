@@ -237,6 +237,7 @@ function boardAccess(state: CoreState): BoardAccess {
     read,
     readMapEvents: async () => (await state.store.read()).events as LogEvent[],
     readMap: () => readMap(state.store),
+    readPipeline: async () => foldPipeline((await state.pipelineStore.read()).events as PipelineEvent[]),
     write(fn) {
       const run = state.boardChain.then(async () =>
         fn(await read(), async (event) => {
@@ -348,7 +349,7 @@ function makeFetch(state: CoreState) {
         ticket: async (id) => {
           const board = await ctx.board.read()
           const ticket = board.tickets.get(id)
-          return ticket && ticketDetail(state.root, board, await readMap(state.store), ticket)
+          return ticket && ticketDetail(state.root, board, await readMap(state.store), await ctx.board.readPipeline(), ticket)
         },
       })
       if (answer) return answer

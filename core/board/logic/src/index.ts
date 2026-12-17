@@ -10,6 +10,7 @@ export {
   runDecisions,
 } from './decisions.ts'
 export { boardView, emptyBoard, foldBoard, isBoardType, refusal, TICKET_ID } from './fold.ts'
+export { recordHistory } from './history.ts'
 export { isLoopType, isPersonActor, LOOP_TYPES } from './loop.ts'
 export { canArchive, moveAllowed } from './moves.ts'
 export { type Resolved, resolveTicket } from './resolve.ts'
@@ -17,6 +18,7 @@ export {
   type Archive,
   type BoardState,
   type BoardView,
+  type BuildHistory,
   COLUMNS,
   COUNTED_CLASSES,
   type Column,
@@ -39,4 +41,5 @@ export {
   type SetAside,
   type Session,
   type Ticket,
+  type TicketHistory,
 } from './state.ts'

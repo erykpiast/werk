@@ -92,6 +92,9 @@ describe('a malformed event is set aside at its own position', () => {
     ['a step id with a slash', [started('a/b')]],
     ['a parent that is not an id', [started('a', { parent: '../x' })]],
     ['a label that is not text', [started('a', { label: 3 })]],
+    ['a pass number of zero', [started('a', { pass: 0 })]],
+    ['a fractional pass number', [started('a', { pass: 1.5 })]],
+    ['a pass number that is text', [started('a', { pass: '2' })]],
     ['an ended event with a negative wall time', [started('a'), ended('a', { wallMs: -1 })]],
     ['an ended event with no result', [started('a'), ended('a', { result: ' ' })]],
     ['an ended event with a bad cost', [started('a'), ended('a', { cost: { usd: 1 } })]],
@@ -135,4 +138,10 @@ test('refusal gives the reason a write would be refused for, and none for a good
   expect(refusal(state, ended('a'))).toBeUndefined()
   expect(refusal(state, started('a'))).toContain('started already')
   expect(refusal(emptyPipeline(), ev('pipeline:other', {}))).toBe('no rule for pipeline:other')
+})
+
+test('a started step keeps the pass number its event carries, and the ended event adds none', () => {
+  const state = foldPipeline([started('p2.check', { pass: 2 }), ended('p2.check'), started('call')])
+  expect(state.steps.get('b1/p2.check')?.pass).toBe(2)
+  expect(state.steps.get('b1/call')).not.toHaveProperty('pass')
 })

@@ -15,7 +15,8 @@ export interface Client {
   brief(ticket: string): Promise<RunBrief>
   stamp(): Promise<Stamp>
   record(event: LoopEvent): Promise<void>
-  stepStart(step: string, kind: string, label: string, parent?: string): Promise<void>
+  /** `pass` is the number of the builder pass that starts the step, counted from 1 within its build (#ui-board-pass-number). */
+  stepStart(step: string, kind: string, label: string, parent?: string, pass?: number): Promise<void>
   stepEnd(
     step: string,
     end: {
@@ -58,8 +59,18 @@ export function createClient(baseUrl: string, run: string): Client {
     brief: (ticket) => guard(call(baseUrl, 'run.brief', { ticket })),
     stamp: () => guard(call(baseUrl, 'pipeline.stamp', { run, actor: ACTOR })),
     record: async (event) => void (await guard(call(baseUrl, 'run.record', { run, event, actor: ACTOR }))),
-    async stepStart(step, kind, label, parent) {
-      await guard(call(baseUrl, 'pipeline.start', { run, step, kind, label, ...(parent === undefined ? {} : { parent }), actor: ACTOR }))
+    async stepStart(step, kind, label, parent, pass) {
+      await guard(
+        call(baseUrl, 'pipeline.start', {
+          run,
+          step,
+          kind,
+          label,
+          ...(parent === undefined ? {} : { parent }),
+          ...(pass === undefined ? {} : { pass }),
+          actor: ACTOR,
+        }),
+      )
     },
     async stepEnd(step, end) {
       await guard(call(baseUrl, 'pipeline.end', { run, step, actor: ACTOR, ...end }))
@@ -71,3 +82,9 @@ export function createClient(baseUrl: string, run: string): Client {
     followUpGaps: async (ticket, gaps, checks) => (await guard(call(baseUrl, 'run.gap-follow-up', { run, ticket, gaps, checks, actor: ACTOR }))).id,
   }
 }
+
+/** The same client with every step it starts marked with the number of the pass that starts it (#ui-board-pass-number). */
+export const withPass = (client: Client, pass: number): Client => ({
+  ...client,
+  stepStart: (step, kind, label, parent) => client.stepStart(step, kind, label, parent, pass),
+})

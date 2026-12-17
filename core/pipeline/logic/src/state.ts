@@ -8,6 +8,8 @@ export interface Step {
   label?: string
   /** The step that this one belongs to in the same run, such as a check inside a pass. */
   parent?: string
+  /** The number of the builder pass that started the step, from 1 within its build. Only a step that a pass starts carries it (#ui-board-pass-number). */
+  pass?: number
   startedAt: string
   /** The rest is set once the step has ended. */
   endedAt?: string
