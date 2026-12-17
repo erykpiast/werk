@@ -3,3 +3,4 @@ export { CHAT_WIDTH_KEY, type KnownIds, type PlaceStore, placeKey, rememberPlace
 export { addressOf, parseAddress, type Route } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'
+export { MAX_RESULTS, searchNodes } from './search.ts'

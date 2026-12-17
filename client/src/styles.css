@@ -17,6 +17,10 @@
   --status-open: oklch(0.666 0.179 58.318);
   --status-proto: oklch(0.541 0.281 293.009);
   --status-decided: oklch(0.527 0.154 150.069);
+  --status-stale: oklch(0.577 0.245 27.325);
+  --kind-option: oklch(0.6 0.118 184.704);
+  --kind-source: oklch(0.588 0.158 241.966);
+  --kind-excerpt: oklch(0.592 0.249 0.584);
 }
 
 /* The system's setting picks the theme, and a change of it applies at once with no reload (#ui-theme). */
@@ -34,6 +38,10 @@
     --status-open: oklch(0.828 0.189 84.429);
     --status-proto: oklch(0.702 0.183 293.541);
     --status-decided: oklch(0.723 0.219 149.579);
+    --status-stale: oklch(0.704 0.191 22.216);
+    --kind-option: oklch(0.777 0.152 181.912);
+    --kind-source: oklch(0.746 0.16 232.661);
+    --kind-excerpt: oklch(0.718 0.202 349.761);
   }
 }
 
@@ -51,6 +59,10 @@
   --color-status-open: var(--status-open);
   --color-status-proto: var(--status-proto);
   --color-status-decided: var(--status-decided);
+  --color-status-stale: var(--status-stale);
+  --color-kind-option: var(--kind-option);
+  --color-kind-source: var(--kind-source);
+  --color-kind-excerpt: var(--kind-excerpt);
   /* Linear's density: 13-pixel type and tight spacing (#how-ui-ref). */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.25;

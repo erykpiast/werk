@@ -102,3 +102,4 @@ core/map/logic/src/plan/propose.ts
 core/program/src/agent-prompt.ts
 core/program/src/launcher.ts
 tools/subagent-links-lib.ts
+headless/src/search.ts
