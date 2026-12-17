@@ -1,3 +1,4 @@
+import { outRefusal } from '../removal.ts'
 import type { MapState } from '../state.ts'
 
 /**
@@ -5,6 +6,8 @@ import type { MapState } from '../state.ts'
  * A ghost's words are frozen, but who decides and a waiver still change on a ghost.
  */
 export function changeRefusal(state: MapState, id: string, change: 'words' | 'settings'): string | undefined {
+  const out = outRefusal(state, id)
+  if (out) return out
   const node = state.cards.get(id)
   if (!node) return `no node #${id} in the map`
   if (node.kind !== 'card')

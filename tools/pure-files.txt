@@ -60,3 +60,9 @@ core/map/logic/src/events/kill-state-set.ts
 core/map/logic/src/plan/kill.ts
 core/map/logic/src/plan/status.ts
 core/chat/logic/src/ask.ts
+core/map/logic/src/removal.ts
+core/map/logic/src/events/removed.ts
+core/map/logic/src/events/removal-proposed.ts
+core/map/logic/src/events/removal-discarded.ts
+core/map/logic/src/events/restored.ts
+core/map/logic/src/plan/remove.ts

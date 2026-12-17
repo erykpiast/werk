@@ -2,6 +2,7 @@ import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   isHeld,
+  listRemoved,
   linksOf,
   type MapState,
   normalizeId,
@@ -14,6 +15,8 @@ import {
   planKillState,
   planLink,
   planMove,
+  planRemove,
+  planRestore,
   planRetitle,
   planStatus,
   planUnlink,
@@ -54,6 +57,11 @@ export const handlers: Handlers = {
     if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('map.show needs the id of a card', 'bad-request')
     const state = await ctx.readMap()
     const id = normalizeId(request.id)
+    const out = state.removals.find((removal) => removal.nodes.includes(id))
+    if (out) {
+      const via = out.id === id ? '' : ` with #${out.id}`
+      throw new OperationError(`#${id} is removed${via}: werk restore ${out.id} brings it back`, 'not-found')
+    }
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
@@ -70,6 +78,13 @@ export const handlers: Handlers = {
   'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
   'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
+
+  'map.remove': (ctx, request) => ctx.write(request, (state, actor) => planRemove(state, request, actor.kind === 'person')),
+  'map.restore': (ctx, request) => ctx.write(request, (state) => planRestore(state, request)),
+
+  async 'map.removed'(ctx) {
+    return { removals: listRemoved(await ctx.readMap()) }
+  },
 
   // Only the person accepts. The call is a claim that the person asked for it.
   'map.accept': (ctx, request) =>

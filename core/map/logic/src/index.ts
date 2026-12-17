@@ -13,6 +13,10 @@ export type {
   NewEvent,
   NodeAdded,
   Plan,
+  RemovalDiscarded,
+  RemovalProposed,
+  Removed,
+  Restored,
   Retitled,
   RootAdded,
   StatusSet,
@@ -26,6 +30,7 @@ export { type EditRequest, type MoveRequest, planEdit, planMove, planRetitle, ty
 export { type KillRequest, type KillStateRequest, planKill, planKillState } from './plan/kill.ts'
 export { planStatus, type StatusRequest } from './plan/status.ts'
 export { type LinkRequest, planLink, planUnlink, type UnlinkRequest } from './plan/links.ts'
+export { listRemoved, planRemove, planRestore, type RemoveRequest, type RemovedEntry } from './plan/remove.ts'
 export { normalizeId } from './plan/shared.ts'
 export { Refusal } from './refusal.ts'
 export { createMapRegistry, registerMapRules } from './rules.ts'
@@ -46,6 +51,8 @@ export {
   LINK_TYPES,
   type LinkType,
   type MapState,
+  type PendingChange,
+  type Removal,
   NODE_KINDS,
   type NodeKind,
   ROOT_IDS,

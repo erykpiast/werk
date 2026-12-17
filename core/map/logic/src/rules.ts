@@ -7,6 +7,10 @@ import { registerKillStateSet } from './events/kill-state-set.ts'
 import { registerLinked } from './events/linked.ts'
 import { registerMoved } from './events/moved.ts'
 import { registerNodeAdded } from './events/node-added.ts'
+import { registerRemovalDiscarded } from './events/removal-discarded.ts'
+import { registerRemovalProposed } from './events/removal-proposed.ts'
+import { registerRemoved } from './events/removed.ts'
+import { registerRestored } from './events/restored.ts'
 import { registerRetitled } from './events/retitled.ts'
 import { registerRootAdded } from './events/root-added.ts'
 import { registerStatusSet } from './events/status-set.ts'
@@ -29,6 +33,10 @@ export function registerMapRules(registry: FoldRegistry): FoldRegistry {
     registerKillAdded,
     registerKillCleared,
     registerKillStateSet,
+    registerRemovalProposed,
+    registerRemovalDiscarded,
+    registerRemoved,
+    registerRestored,
   ]) {
     register(registry)
   }

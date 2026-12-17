@@ -9,6 +9,8 @@ import type {
   LinkRequest,
   Link,
   MoveRequest,
+  RemoveRequest,
+  RemovedEntry,
   RetitleRequest,
   SetAside,
   StatusRequest,
@@ -48,6 +50,10 @@ export interface Operations {
   'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
+  /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */
+  'map.remove': Write<RemoveRequest>
+  'map.restore': Write<{ id: string }>
+  'map.removed': { request: Record<string, never>; response: { removals: RemovedEntry[] } }
   'board.list': { request: Record<string, never>; response: BoardView }
   /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
   'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }
@@ -74,7 +80,15 @@ export type Response<K extends OperationName> = Operations[K]['response']
 export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; code: string }
 
 /** The operations that only read. Every other operation changes state or starts an agent, so it needs the server's token. */
-export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show', 'board.list', 'board.target', 'chat.read', 'chat.asks']
+export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
+  'core.info',
+  'map.show',
+  'map.removed',
+  'board.list',
+  'board.target',
+  'chat.read',
+  'chat.asks',
+]
 
 /** The request header that carries the server's token, and the name of the meta tag that the served page holds it in. */
 export const TOKEN_HEADER = 'x-werk-token'

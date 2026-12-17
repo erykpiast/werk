@@ -23,6 +23,12 @@ function attachments(state: MapState, cardId: string): Card[] {
 export function planAccept(state: MapState, request: { id: string }): Plan {
   const id = requireId(request.id, 'an accept')
   const node = state.cards.get(id)
+  if (node?.pending) {
+    return {
+      events: [{ type: 'map:removed', id, reparent: node.pending.reparent }],
+      lines: [`accepted the removal of #${id}: werk restore ${id} brings it back`],
+    }
+  }
   const chain =
     node?.kind === 'card'
       ? [
@@ -59,6 +65,7 @@ function ghostSubtree(state: MapState, id: string): string[] {
 export function planDiscard(state: MapState, request: { id: string }): Plan {
   const id = requireId(request.id, 'a discard')
   const node = state.cards.get(id)
+  if (node?.pending) return { events: [{ type: 'map:removal-discarded', id }], lines: [`discarded the pending removal of #${id}: the card stays`] }
   const cards = node?.kind === 'card' ? ghostSubtree(state, id) : []
   const dropped = new Set(cards)
   const options = new Set<string>()

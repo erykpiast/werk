@@ -1,8 +1,11 @@
 import type { Discarded } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
+import { outRefusal } from '../removal.ts'
 import { childrenOf, removeNode } from '../tree.ts'
 
 const check: WriteCheck<Discarded> = (state, { id }) => {
+  const out = outRefusal(state, id)
+  if (out) return out
   const node = state.cards.get(id)
   if (!node) return `no node #${id} in the map`
   if (!node.ghost) return `#${id} is real: only a ghost is discarded, and a real card is removed by the person`

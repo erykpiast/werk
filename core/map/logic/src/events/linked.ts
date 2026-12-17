@@ -1,10 +1,13 @@
 import type { Linked } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
+import { outRefusal } from '../removal.ts'
 import { isRoot, LINK_TYPES, oneOf } from '../state.ts'
 import { dropLineageLinks, findLink, inLineage, isAncestor } from '../tree.ts'
 
 const check: WriteCheck<Linked> = (state, event) => {
   const { from, to, link, why } = event
+  const out = outRefusal(state, from, to)
+  if (out) return out
   const a = state.cards.get(from)
   const b = state.cards.get(to)
   if (!a) return `no node #${from} in the map`

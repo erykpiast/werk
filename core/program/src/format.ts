@@ -1,5 +1,5 @@
 import type { BoardView, Column } from '@werk/board'
-import type { Card, KillCriterion, SetAside } from '@werk/map'
+import type { Card, KillCriterion, RemovedEntry, SetAside } from '@werk/map'
 import type { ShownLink } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
@@ -10,6 +10,7 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
   if (waitsOn.length > 0) lines.push(`waits on: ${waitsOn.map((id) => `#${id}`).join(', ')}`)
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
+  if (card.pending) lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
   for (const [label, value] of [
     ['no basis', card.noBasis],
     ['unchallenged', card.unchallenged],
@@ -52,6 +53,18 @@ function formatKill(kill: KillCriterion): string {
 /** One warning per log line that the fold set aside, printed before the result of a reading verb. */
 export function formatWarnings(setAside: SetAside[]): string {
   return setAside.map(({ line, rule }) => `warning: log line ${line} is set aside: ${rule}\n`).join('')
+}
+
+/** What is out of the map: one line per removal, with the nodes it took and the children it moved up. */
+export function formatRemoved(removals: RemovedEntry[]): string {
+  if (removals.length === 0) return 'nothing is removed\n'
+  const lines = removals.map((removal) => {
+    const others = removal.nodes.filter((id) => id !== removal.id)
+    const took = others.length > 0 ? ` (with ${others.map((id) => `#${id}`).join(', ')})` : ''
+    const moved = removal.reparented.length > 0 ? `, children moved up: ${removal.reparented.map((id) => `#${id}`).join(', ')}` : ''
+    return `#${removal.id} — ${removal.title}${took}${moved}`
+  })
+  return `${lines.join('\n')}\n`
 }
 
 export interface VerbLine {

@@ -22,6 +22,7 @@ test('a root card folds as a real decided card with no parent and no words beyon
     noBasis: '',
     unchallenged: '',
     kills: [],
+    pending: null,
   })
 })
 
@@ -41,6 +42,10 @@ test('the map registry holds a rule for each map event type, and every type star
     'map:kill-added',
     'map:kill-cleared',
     'map:kill-state-set',
+    'map:removal-proposed',
+    'map:removal-discarded',
+    'map:removed',
+    'map:restored',
   ])
   expect(types.every((type) => type.startsWith('map:'))).toBe(true)
 })
