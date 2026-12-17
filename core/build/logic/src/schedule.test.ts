@@ -1,0 +1,67 @@
+import { expect, test } from 'bun:test'
+import type { Ticket } from '@werk/board'
+import { nextAction, sharesModule, startable, unblocked } from './schedule.ts'
+
+const t = (n: number, fields: Partial<Ticket> = {}, subtree = 'w'): Ticket => ({
+  id: `${subtree}/${String(n).padStart(2, '0')}`,
+  title: `T${n}`,
+  blockedBy: [],
+  touches: [],
+  cites: {},
+  column: 'ready',
+  reason: '',
+  builds: 0,
+  passes: 0,
+  cost: 0,
+  spent: 0,
+  free: 0,
+  ...fields,
+})
+
+test('a ready ticket with every blocker merged starts, in plan order, and a ticket whose blocker is not done waits', () => {
+  const tickets = [t(1, { column: 'done' }), t(2, { blockedBy: ['w/03'] }), t(3), t(4, { blockedBy: ['w/01'] })]
+  expect(startable(tickets, 'w', 5)).toEqual(['w/03', 'w/04'])
+  expect(startable(tickets, 'w')).toEqual(['w/03'])
+})
+
+test('a ticket that was built before starts first, and the cap counts the tickets that build now', () => {
+  const tickets = [t(1), t(2, { builds: 1 })]
+  expect(startable(tickets, 'w')).toEqual(['w/02'])
+  expect(startable([t(1), t(2, { column: 'building' })], 'w')).toEqual([])
+  expect(startable([t(1), t(2, { column: 'building' })], 'w', 2)).toEqual(['w/01'])
+})
+
+test('two tickets that touch one module build together only by name: trimmed and in lower case', () => {
+  expect(sharesModule(t(1, { touches: [' Board '] }), t(2, { touches: ['board'] }))).toBe(true)
+  expect(sharesModule(t(1, { touches: ['a'] }), t(2, { touches: ['b'] }))).toBe(false)
+  const tickets = [t(1, { touches: ['board'] }), t(2, { touches: ['Board'] }), t(3, { touches: ['cli'] })]
+  expect(startable(tickets, 'w', 3)).toEqual(['w/01', 'w/03'])
+})
+
+test("a ticket of another subtree and an archived ticket are not this loop's", () => {
+  const tickets = [t(1, {}, 'other'), t(2, { archived: { by: 'x', reason: 'r' } }), t(3)]
+  expect(startable(tickets, 'w')).toEqual(['w/03'])
+  expect(unblocked([t(1, { column: 'done' }), t(2, { column: 'blocked', reason: 'waits for w/01', blockedBy: ['w/01'] }, 'other')], 'w')).toEqual([])
+})
+
+test('a blocked ticket that only waits moves to ready once every blocker is done, and a stuck or checked ticket stays', () => {
+  const tickets = [
+    t(1, { column: 'done' }),
+    t(2, { column: 'blocked', reason: 'waits for w/01', blockedBy: ['w/01'] }),
+    t(3, { column: 'blocked', reason: 'stuck: the retry cap', blockedBy: ['w/01'] }),
+    t(4, { column: 'blocked', reason: 'waits for w/05', blockedBy: ['w/05'] }),
+    t(5),
+  ]
+  expect(unblocked(tickets, 'w')).toEqual(['w/02'])
+})
+
+test('the loop merges before it builds, builds the next startable ticket, and ends when nothing can start or merge', () => {
+  expect(nextAction([t(1, { column: 'merging' }), t(2)], 'w')).toEqual({ kind: 'merge', id: 'w/01' })
+  expect(nextAction([t(1, { column: 'done' }), t(2)], 'w')).toEqual({ kind: 'build', id: 'w/02' })
+  expect(
+    nextAction([t(1, { column: 'blocked', reason: 'stuck: cap' }), t(2, { column: 'blocked', blockedBy: ['w/01'], reason: 'waits for w/01' })], 'w'),
+  ).toEqual({ kind: 'end' })
+  expect(nextAction([], 'w')).toEqual({ kind: 'end' })
+  expect(nextAction([t(1, { column: 'building' }), t(2)], 'w')).toEqual({ kind: 'build', id: 'w/01' })
+  expect(nextAction([t(1, { column: 'building', archived: { by: 'x', reason: 'r' } }), t(2)], 'w')).toEqual({ kind: 'build', id: 'w/02' })
+})

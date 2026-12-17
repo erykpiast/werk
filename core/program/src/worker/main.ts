@@ -1,0 +1,58 @@
+import { createClaudeCodeHarness } from '@werk/harness-claude-code'
+import { createLocalRunner } from '@werk/runner-local'
+import { call } from '../wire-client.ts'
+import { CoreGone, createClient } from './client.ts'
+import type { WorkerContext } from './context.ts'
+import { runLoop } from './loop.ts'
+import { mainLine } from './repo.ts'
+
+/**
+ * The pipeline worker: a program that a runner starts, and that reads and writes the board, the map and the pipeline log only through the core's wire protocol
+ * (#how-arch-pipeline-worker). It runs the merge loop of one run. Returns the exit code.
+ */
+export async function runWorker(options: {
+  baseUrl: string
+  root: string
+  run: string
+  subtree: string
+  out(text: string): void
+  err(text: string): void
+}): Promise<number> {
+  const client = createClient(options.baseUrl, options.run)
+  const abort = new AbortController()
+  const stop = () => abort.abort()
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+  try {
+    const { target } = await call(options.baseUrl, 'board.target', {})
+    if (!target) {
+      options.err('werk worker: the project has no target: run `werk target <path>`\n')
+      return 2
+    }
+    const ctx: WorkerContext = {
+      root: options.root,
+      run: options.run,
+      subtree: options.subtree,
+      repo: target,
+      main: mainLine(target),
+      client,
+      harness: createClaudeCodeHarness(),
+      runner: createLocalRunner(),
+      signal: abort.signal,
+      log: (line) => options.out(`${line}\n`),
+      returned: new Map(),
+      breaks: new Map(),
+    }
+    return (await runLoop(ctx)) === 'ended' ? 0 : 1
+  } catch (error) {
+    if (error instanceof CoreGone) {
+      options.err(`werk worker: ${error.message}\n`)
+      return 3
+    }
+    options.err(`werk worker: ${(error as Error).message}\n`)
+    return 2
+  } finally {
+    process.off('SIGTERM', stop)
+    process.off('SIGINT', stop)
+  }
+}

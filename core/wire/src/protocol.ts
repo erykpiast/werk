@@ -35,6 +35,25 @@ export interface WhoCalls {
   session?: string
 }
 
+/** What a builder pass is given about its ticket: the ticket file, the spec lines of its stories, the cards it cites with their rejected options, and its checks (#build-implement). */
+export interface RunBrief {
+  ticket: string
+  title: string
+  subtree: string
+  /** The ticket file as it stands. */
+  text: string
+  stories: string[]
+  cards: { id: string; title: string; why: string; body: string; options: { title: string; whyNot: string }[] }[]
+  /** The make targets that decide the ticket. */
+  checks: string[]
+}
+
+/** One board event of the loop, as the worker sends it: the type and its fields. The core adds the time and the actor. */
+export interface LoopEvent {
+  type: string
+  [field: string]: unknown
+}
+
 /** The answer of a write: the lines to print. */
 export interface WriteResult {
   lines: string[]
@@ -139,6 +158,29 @@ export interface Operations {
   'pipeline.correct-cost': { request: { run: string; step: string; cost: Cost; actor: string }; response: { position: number } }
   /** Records which pipeline code runs a run: the commit of werk's own repository and, with uncommitted changes, a hash of them kept as a patch. */
   'pipeline.stamp': { request: { run: string; actor: string }; response: Stamp }
+  /**
+   * Starts the merge loop over the placed tickets of a subtree, or resumes it. The core starts the pipeline worker through a runner and answers once the worker
+   * has written the run's start. A run in progress on the subtree or an ancestor refuses it, and so does a project with no target.
+   */
+  'run.start': { request: { subtree: string; actor: string }; response: { run: string; resumed: boolean; lines: string[] } }
+  /** Stops the loop of a run: its building and merging tickets move back to ready. The run stays open, and a start resumes it. */
+  'run.stop': { request: { run: string; actor: string }; response: { run: string; lines: string[] } }
+  /** The worker's one way to write the loop's events to the board: a run start or stop, a build, a pass, a session, or a move that a loop makes. */
+  'run.record': { request: { run: string; event: LoopEvent; actor: string }; response: { recorded: true } }
+  /** The brief of one ticket for a builder pass. */
+  'run.brief': { request: { ticket: string }; response: RunBrief }
+  /** Ends a run that has nothing more to build or merge: the core builds the digest, writes the end, and G2 opens on it. */
+  'run.end': { request: { run: string; actor: string }; response: { run: string; digest: string } }
+  /** Reads G2 of a run, or with `approve` passes it. Only the person approves: the call must carry the person as the actor and no builder session tag. */
+  'run.gate': {
+    request: { run: string; approve?: boolean; actor?: string; session?: string }
+    response: { run: string; gate: string; digest: string; lines: string[] }
+  }
+  /** Files the follow-up ticket of a red check at a merge: a ticket file in the subtree of the merged ticket, put on the board. */
+  'run.follow-up': {
+    request: { run: string; ticket: string; checks: { name: string; tail: string }[]; actor: string }
+    response: { id: string }
+  }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
   'chat.send': { request: { message: string; card?: string; conversation?: string; turn?: string }; response: { conversation: string; turn: string } }
   /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
@@ -174,6 +216,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.inbox',
   'board.list',
   'board.target',
+  'run.brief',
   'pipeline.read',
   'chat.read',
   'chat.convos',

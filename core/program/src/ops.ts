@@ -40,6 +40,7 @@ import {
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
 import { type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
+import { type RunAccess, runHandlers } from './run-ops.ts'
 import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
@@ -50,6 +51,7 @@ export interface OpContext {
   write(who: WhoCalls, plan: (state: MapState, actor: Actor) => Plan): Promise<{ lines: string[] }>
   board: BoardAccess
   pipeline: PipelineAccess
+  run: RunAccess
   chat: ChatService
 }
 
@@ -62,7 +64,7 @@ function conversationOf(request: { conversation?: string } | undefined): string 
 }
 
 type Handlers = {
-  [K in Exclude<OperationName, keyof typeof boardHandlers | keyof typeof pipelineHandlers>]: (
+  [K in Exclude<OperationName, keyof typeof boardHandlers | keyof typeof pipelineHandlers | keyof typeof runHandlers>]: (
     ctx: OpContext,
     request: Request<K>,
   ) => Promise<Response<K>>
@@ -233,4 +235,4 @@ export const handlers: Handlers = {
 }
 
 export const isOperation = (name: string): name is OperationName =>
-  Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name) || Object.hasOwn(pipelineHandlers, name)
+  Object.hasOwn(handlers, name) || Object.hasOwn(boardHandlers, name) || Object.hasOwn(pipelineHandlers, name) || Object.hasOwn(runHandlers, name)
