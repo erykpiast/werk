@@ -1,5 +1,6 @@
 export { chatWidthAfterDrag, clampChatWidth, DEFAULT_CHAT_WIDTH, MIN_CHAT_WIDTH, MIN_LEFT_WIDTH, MIN_TOTAL_WIDTH, storedChatWidth } from './layout.ts'
 export { CHAT_WIDTH_KEY, type KnownIds, type PlaceStore, placeKey, rememberPlace, tabTarget } from './place.ts'
+export { type ClickFacts, cardLinkTarget, createNewestOnly, isPlainClick } from './nav.ts'
 export { addressOf, parseAddress, type Route } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'

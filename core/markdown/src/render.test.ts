@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { renderMarkdown } from './render.ts'
+import { renderInlineMarkdown, renderMarkdown, renderTitle } from './render.ts'
 
 const ids = new Set(['a-b', 'what', 'how:opt0', 'x-y'])
 const render = (text: string) => renderMarkdown(text, ids)
@@ -168,4 +168,24 @@ describe('blocks and inline', () => {
   test('an empty text renders nothing', () => {
     expect(render('')).toBe('')
   })
+})
+
+test('inline text for a tile shows a link or an image as its text and a reference as #id, with no anchor', () => {
+  const html = renderInlineMarkdown('See [the docs](https://x.dev) and ![a logo](/l.png), then #how and `code` and **bold**.', new Set(['how']))
+  expect(html).not.toContain('<a')
+  expect(html).toContain('the docs')
+  expect(html).toContain('a logo')
+  expect(html).not.toContain('https://x.dev')
+  expect(html).toContain('<code>#how</code>')
+  expect(html).toContain('<code>code</code>')
+  expect(html).toContain('<strong>bold</strong>')
+  expect(renderInlineMarkdown('one\ntwo', new Set())).toBe('one two')
+})
+
+test('a title renders a backtick span as code and everything else as escaped text', () => {
+  expect(renderTitle('Use `bun test` <now>')).toBe('Use <code>bun test</code> &lt;now&gt;')
+  expect(renderTitle('Plain')).toBe('Plain')
+  expect(renderTitle('A `a` and `b`')).toBe('A <code>a</code> and <code>b</code>')
+  expect(renderTitle('Unclosed `tick')).toBe('Unclosed `tick')
+  expect(renderTitle('`` a`b ``')).toBe('<code>a`b</code>')
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { encodeChatFrame, encodeFrame, encodePipelineFrame, parseFrames, resumePosition } from './sse.ts'
+import { encodeChangeFrame, encodeChatFrame, encodeFrame, encodePipelineFrame, parseFrames, resumePosition } from './sse.ts'
 
 test('a frame carries the position after its event and the event as JSON', () => {
   expect(encodeFrame(3, { type: 'a:b' })).toBe('id: 3\ndata: {"type":"a:b"}\n\n')
@@ -47,4 +47,10 @@ test('the pipeline signal is a frame of its own kind with no event in it, and it
   const frame = encodePipelineFrame()
   expect(frame).toBe('event: pipeline\ndata: {}\n\n')
   expect(parseFrames('', frame).frames).toEqual([{ id: null, event: 'pipeline', data: '{}' }])
+})
+
+test('the change signal is a frame of its own kind with no event in it, and it parses as a live frame', () => {
+  const frame = encodeChangeFrame()
+  expect(frame).toBe('event: change\ndata: {}\n\n')
+  expect(parseFrames('', frame).frames).toEqual([{ id: null, event: 'change', data: '{}' }])
 })

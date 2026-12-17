@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { IndexNode } from '@werk/map'
+import type { CardView, IndexNode } from '@werk/map'
 import { renderPage } from './page.tsx'
 
 const views = [{ id: 'map', label: 'Map' }]
@@ -45,8 +45,38 @@ test('a tab comes from each built view, and only the view in use is selected', (
   expect(page.app.match(/aria-selected="true"/g)).toHaveLength(1)
 })
 
+const view = (id: string, title: string, trail: { id: string; title: string }[]): CardView => ({
+  hero: {
+    id,
+    kind: 'card',
+    title,
+    reason: '',
+    status: 'proto',
+    ghost: false,
+    stale: false,
+    postponed: false,
+    paused: false,
+    who: null,
+    unchallenged: false,
+    below: 0,
+    evidence: 0,
+    body: '',
+    proposed: false,
+    depth: trail.length - 1,
+  },
+  trail,
+  subcards: [],
+  options: [],
+  ids: [id],
+})
+const trailB = [
+  { id: 'what', title: 'Requirements' },
+  { id: 'a', title: 'Child A' },
+  { id: 'b', title: 'Child B' },
+]
+
 test('a card answers with its page and the path from Home, and says which card is open', () => {
-  const page = renderPage('/map/b', nodes, views)
+  const page = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB))
   expect(page.status).toBe(200)
   expect(page.title).toBe('Child B · werk')
   expect(page.app).toContain('data-open-card="b"')
@@ -59,9 +89,17 @@ test('a card answers with its page and the path from Home, and says which card i
   expect(trail.match(/<a /g)).toHaveLength(3)
 })
 
-test('a loop in the parents of a card ends the path', () => {
-  const looped = [node('x', 'X', { parent: 'y' }), node('y', 'Y', { parent: 'x' })]
-  expect(renderPage('/map/x', looped, views).status).toBe(200)
+test('the crumbs and the view come apart, for a page that moves inside itself', () => {
+  const page = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB))
+  expect(page.crumbs).toContain('Breadcrumbs')
+  expect(page.crumbs).not.toContain('data-page')
+  expect(page.body).toContain('data-page="card"')
+  expect(page.body).not.toContain('Breadcrumbs')
+  expect(renderPage('/map', nodes, views).body).toContain('data-page="home"')
+})
+
+test('a card that the map does not hold is not found', () => {
+  expect(renderPage('/map/b', nodes, views).status).toBe(404)
 })
 
 test('an address that no built view owns, a missing card and a view that is not built are not found', () => {
@@ -79,7 +117,7 @@ test('the bare address is a page that links to the map', () => {
 })
 
 test('the right pane holds the chat island, with the open card as its prop and none on the home', () => {
-  const card = renderPage('/map/b', nodes, views).app
+  const card = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB)).app
   expect(card).toContain('data-island="chat-pane"')
   expect(card).toContain('data-props="{&quot;card&quot;:&quot;b&quot;}"')
   expect(card).toContain('data-slot="chat-log"')

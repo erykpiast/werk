@@ -1,0 +1,74 @@
+import { cardLinkTarget, createNewestOnly, isPlainClick, parseAddress, type PlaceStore, rememberPlace, type ViewDef } from '@werk/headless'
+import { EVENTS_PATH } from '@werk/wire'
+
+/** What the server answers for an address: the title, and the crumbs and the view as HTML. */
+interface ViewRead {
+  status: number
+  title: string
+  crumbs: string
+  body: string
+}
+
+/**
+ * Keeps the open page current without a load (#how-stack-in-page-nav, #map-views-read).
+ * A plain click on a card link moves inside the page, Back and Forward do the same, and the page reads its address again
+ * on every change signal and on every connect of the event stream. Only the newest read may land.
+ */
+export function startLive(options: { store: PlaceStore; views: ViewDef[]; onReload?: () => void }): void {
+  const { store, views } = options
+  const newest = createNewestOnly()
+  const slot = (name: string) => document.querySelector<HTMLElement>(`[data-live="${name}"]`)
+
+  async function refresh(): Promise<void> {
+    const path = location.pathname
+    const route = parseAddress(path, views)
+    // An address that is not the home or a card of a built view has nothing to redraw.
+    if (route.kind === 'bare' || route.kind === 'not-found') return
+    const current = newest.begin()
+    let read: ViewRead
+    try {
+      read = (await (await fetch(`/api/view?path=${encodeURIComponent(path)}`)).json()) as ViewRead
+    } catch {
+      // The server is away. The stream reconnects, and the connect reads again.
+      return
+    }
+    if (!current()) return
+    const body = slot('body')
+    const crumbs = slot('crumbs')
+    if (!body || !crumbs) return
+    body.innerHTML = read.body
+    crumbs.innerHTML = read.crumbs
+    document.title = read.title
+    if (read.status === 200 && route.kind === 'card') {
+      body.dataset.openCard = route.id
+      rememberPlace(store, route.view, route.id, new Set([route.id]))
+    } else {
+      delete body.dataset.openCard
+    }
+  }
+
+  document.addEventListener('click', (click) => {
+    const target = click.target instanceof Element ? click.target : null
+    const copy = target?.closest<HTMLElement>('[data-copy-id]')
+    if (copy) {
+      void navigator.clipboard?.writeText(copy.dataset.copyId ?? '').catch(() => {})
+      copy.dataset.copied = ''
+      copy.title = 'Copied'
+      return
+    }
+    const link = target?.closest('a')
+    if (!link || !isPlainClick(click)) return
+    const card = cardLinkTarget(link, location.origin, views)
+    if (!card) return
+    click.preventDefault()
+    history.pushState(null, '', link.getAttribute('href') ?? '')
+    void refresh()
+  })
+  addEventListener('popstate', () => void refresh())
+
+  const events = new EventSource(`${EVENTS_PATH}?from=${Number.MAX_SAFE_INTEGER}`)
+  // The first connect and every reconnect after a restart read the page again, so a write made while the server was down shows.
+  events.addEventListener('open', () => void refresh())
+  events.addEventListener('change', () => void refresh())
+  if (options.onReload) events.addEventListener('reload', options.onReload)
+}

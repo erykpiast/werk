@@ -16,6 +16,11 @@ export function encodePipelineFrame(): string {
   return 'event: pipeline\ndata: {}\n\n'
 }
 
+/** The bare signal that the map's log grew. It carries no event: a page reads the open card again. */
+export function encodeChangeFrame(): string {
+  return 'event: change\ndata: {}\n\n'
+}
+
 /** One server-sent event: its id is the position after the event in the log. */
 export function encodeFrame(position: number, event: unknown): string {
   return `id: ${position}\ndata: ${JSON.stringify(event)}\n\n`

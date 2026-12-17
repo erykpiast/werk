@@ -1,2 +1,2 @@
 export { highlight, languageFor } from './highlight.ts'
-export { renderMarkdown } from './render.ts'
+export { renderInlineMarkdown, renderMarkdown, renderTitle } from './render.ts'
