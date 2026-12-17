@@ -108,7 +108,7 @@ test('a card the map lacks fails the call with a message', async () => {
 
 test('a call it cannot read exits with the usage code and a verb that fails exits with another', async () => {
   const { dir } = project()
-  expect((await werk(dir, ['show'])).code).toBe(2)
+  expect((await werk(dir, ['show', 'a', 'b'])).code).toBe(2)
   expect((await werk(dir, ['bogus'])).code).toBe(2)
   expect((await werk(dir, ['serve', '--port', 'abc'])).code).toBe(2)
   expect((await werk(dir, ['serve', 'extra'])).code).toBe(2)
@@ -120,7 +120,7 @@ test('werk with no verb, and werk help, list every verb with its usage', async (
   for (const args of [[], ['help']]) {
     const result = await werk(dir, args)
     expect(result.code).toBe(0)
-    for (const usage of ['help', 'serve [--port <n>]', 'show <id>']) expect(result.out).toContain(usage)
+    for (const usage of ['help', 'serve [--port <n>]', 'show [<id>]']) expect(result.out).toContain(usage)
   }
 })
 

@@ -72,6 +72,7 @@ export {
   type Who,
   WHO,
 } from './state.ts'
+export { firstTopCard, type Match, type Proof, proofOf, type SearchQuery, searchCards, termProblem } from './read.ts'
 export { isHeld, linksOf } from './tree.ts'
 export { REOPEN_REASONS, type ReopenReason } from './events.ts'
 export {

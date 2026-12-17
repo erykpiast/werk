@@ -46,7 +46,7 @@ test('a call with a bad body, an unknown operation or a wrong method is refused 
   const bad = await fetchRaw(core, '/api/map.show', { method: 'POST', body: 'not json' })
   expect(bad.status).toBe(400)
   expect(((await bad.json()) as { code: string }).code).toBe('bad-request')
-  const noId = await fetchRaw(core, '/api/map.show', { method: 'POST', body: '{}' })
+  const noId = await fetchRaw(core, '/api/map.show', { method: 'POST', body: '{"id":""}' })
   expect(noId.status).toBe(400)
   const unknown = await fetchRaw(core, '/api/nothing.here', { method: 'POST', body: '{}', headers: { [TOKEN_HEADER]: core.token } })
   expect(unknown.status).toBe(404)

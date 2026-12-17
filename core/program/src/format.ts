@@ -1,10 +1,10 @@
 import type { BoardView, Column } from '@werk/board'
 import type { ConvoSummary } from '@werk/chat'
-import type { Card, KillCriterion, MarkEntry, Note, PausedTrace, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
+import type { Card, KillCriterion, MarkEntry, Match, Note, PausedTrace, Proof, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
 import type { ShownLink, ShownMarks } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
-export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = [], marks?: ShownMarks): string {
+export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = [], marks?: ShownMarks, proof?: Proof): string {
   const lines = [`#${card.id} — ${card.title}`]
   if (card.kind !== 'card') lines.push(`kind: ${card.kind}`)
   lines.push(`status: ${card.status}${card.ghost ? ' (proposed)' : ''}`)
@@ -43,7 +43,41 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
       if (link.why) lines.push(`    ${link.why}`)
     }
   }
+  if (proof) lines.push(...formatProof(proof))
   return `${lines.join('\n')}\n`
+}
+
+const proposed = (node: Card) => (node.ghost ? '  (proposed)' : '')
+
+/** The sections after the links: Options with each why-not, Say with each excerpt, Ev with each finding. An empty section is left out. */
+function formatProof({ options, excerpts, sources }: Proof): string[] {
+  const lines: string[] = []
+  if (options.length > 0) {
+    lines.push('', 'Options')
+    for (const option of options) {
+      lines.push(`  ${option.id}  ${option.title}${proposed(option)}`)
+      if (option.whyNot) lines.push(`    why not: ${option.whyNot}`)
+    }
+  }
+  if (excerpts.length > 0) {
+    lines.push('', 'Say')
+    for (const excerpt of excerpts)
+      lines.push(`  ${excerpt.id}  ${excerpt.pointer?.speaker ?? 'unknown'}: ${JSON.stringify(excerpt.title)}${proposed(excerpt)}`)
+  }
+  if (sources.length > 0) {
+    lines.push('', 'Ev')
+    for (const source of sources) {
+      lines.push(`  ${source.id}  ${source.title}${proposed(source)}`)
+      if (source.finding) lines.push(`    finding: ${source.finding}`)
+    }
+  }
+  return lines
+}
+
+/** The matches of a search: id, status and title, one line each. */
+export function formatMatches(matches: Match[]): string {
+  if (matches.length === 0) return 'no cards match\n'
+  return `${matches.map(({ card }) => `#${card.id}  ${card.status}  ${card.title}`).join('\n')}\n`
 }
 
 const day = (at: string) => at.slice(0, 10)
