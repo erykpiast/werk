@@ -1,3 +1,4 @@
+import { applyDecision, DECISION_TYPES, decisionRefusal } from './decisions.ts'
 import type { BoardEvent } from './events.ts'
 import { COUNTED_CLASSES, type BoardState, type GradeLine, type HeldLine, type Run, type Ticket } from './state.ts'
 
@@ -7,12 +8,14 @@ export const LOOP_TYPES = [
   'board:run-stopped',
   'board:run-ended',
   'board:gate-approved',
+  'board:cards-proposed',
   'board:build-started',
   'board:pass-ended',
   'board:graded',
   'board:held-out',
   'board:session-started',
   'board:session-ended',
+  ...DECISION_TYPES,
 ] as const
 
 export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
@@ -97,6 +100,13 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
         return run.gate === 'approved' ? `G2 of run ${run.id} is approved already` : `G2 of run ${run.id} is not open: the run has not ended`
       return undefined
     }
+    case 'board:cards-proposed': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (run.endedAt) return `run ${run.id} ended already`
+      if (run.proposed) return `the decisions of run ${run.id} became proposed cards already`
+      return isNames(event.cards) ? undefined : 'the proposed cards are a list of card ids'
+    }
     case 'board:build-started': {
       const ticket = buildingTicket(state, event)
       if (typeof ticket === 'string') return ticket
@@ -143,7 +153,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       return ticket.session && ticket.session.id === event.session ? undefined : `${ticket.id} has no open session ${String(event.session)}`
     }
     default:
-      return `no rule for ${event.type}`
+      return (DECISION_TYPES as readonly string[]).includes(event.type) ? decisionRefusal(state, event) : `no rule for ${event.type}`
   }
 }
 
@@ -189,6 +199,9 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       run.approvedBy = event.actor
       return
     }
+    case 'board:cards-proposed':
+      ;(state.runs.get(event.run as string) as Run).proposed = event.cards as string[]
+      return
     case 'board:build-started': {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.builds++
@@ -223,5 +236,8 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       return
     case 'board:session-ended':
       delete (state.tickets.get(event.id as string) as Ticket).session
+      return
+    default:
+      applyDecision(state, event)
   }
 }

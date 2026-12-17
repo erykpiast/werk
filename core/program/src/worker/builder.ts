@@ -126,6 +126,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
       // A build reviews twice at most (#pipe-review-limit).
       const reviews = { done: 0, advice: '' }
       await client.record({ type: 'board:build-started', id, branch })
+      // The start of a build opens its card obligation, before any code is written. Each build opens its own (#build-card-obligation).
+      const obligation = `build-${word}-${Date.now()}`
+      await client.record({ type: 'board:obligation-opened', id, obligation, cards: brief.cards.map((card) => card.id) })
       await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
       steps = startAuthor({
         client,
@@ -158,6 +161,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         const agentStep = `${passStep}.agent`
         await client.stepStart(agentStep, 'agent', `builder pass ${pass}`, passStep)
         const agentStarted = Date.now()
+        // Every decision that a builder of the run recorded binds this pass and its grader (#build-agent-decisions).
+        const decisions = (await client.board()).decisions.filter((decision) => decision.run === ctx.run)
         const builderEnv = agentProjectEnv({
           base: agentEnv(process.env, scratchMap.bin),
           project: projectSettings(ctx.root),
@@ -185,6 +190,10 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             cards: brief.cards,
             checks: brief.checks,
             ports,
+            ticketId: id,
+            obligation,
+            decisions,
+            index: brief.index,
             pass,
             ...(failure === undefined ? {} : { failure }),
           }),
@@ -253,6 +262,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             reviews,
             shots,
             held: { root: ctx.root, word, steps: () => steps ?? Promise.resolve([]) },
+            decisions,
           })
           if (ended) break
           red = outcome.red && { ...outcome.red, gate: outcome.red.name }

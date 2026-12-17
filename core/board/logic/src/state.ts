@@ -56,6 +56,19 @@ export interface Grade {
   missing: string[]
 }
 
+/** The decision log that a blocking event names: its path, its number of events and its number of cards (#plan-ticket-watch-seen). */
+export interface LogSeen {
+  path: string
+  events: number
+  cards: number
+}
+
+/** The changed cited cards that hold a ticket in blocked, with the kinds of change. */
+export interface Marked {
+  changes: { card: string; kinds: string[] }[]
+  log: LogSeen
+}
+
 export interface Ticket {
   id: string
   title: string
@@ -68,6 +81,8 @@ export interface Ticket {
   reason: string
   /** The actor and reason of the latest archive. It is set only while the ticket is archived. */
   archived?: Archive
+  /** Set while a changed cited card holds the ticket in blocked: what changed, and the decision log the watch read. Only a place of the subtree clears it (#plan-ticket-watch). */
+  marked?: Marked
   /** The branch that holds the ticket's work. A green build moves the ticket to merging with it. */
   branch?: string
   /** How many builds the ticket started. */
@@ -102,6 +117,8 @@ export interface Run {
   /** G2 opens when the run ends, and the person passes it. */
   gate?: 'open' | 'approved'
   approvedBy?: string
+  /** The cards that the decisions of the run became when it ended. Set once (#build-decision-card). */
+  proposed?: string[]
 }
 
 /** A board log line that the fold read and refused, with the reason. */
@@ -112,8 +129,54 @@ export interface SetAside {
   why: string
 }
 
+/** One answer a builder weighed for a decision, with what it gives or why it lost. */
+export interface DecisionOption {
+  label: string
+  why: string
+}
+
+/** A decision a builder made for a choice that no card gives. It lives on the board until the run ends, when it becomes a proposed card (#build-agent-decisions). */
+export interface Decision {
+  /** The ticket word and the decision's number among the ticket's decisions, as in `v0-41-d1`. */
+  id: string
+  ticket: string
+  run: string
+  obligation: string
+  question: string
+  options: DecisionOption[]
+  /** The place of the chosen option in the list, so it never counts among the rejected ones (#build-decision-card). */
+  chosen: number
+  rule: string
+  why: string
+  /** The condition under which the choice should be reviewed. It becomes the card's kill criterion. */
+  review: string
+  /** The card the decision refines. */
+  card: string
+  /** The other cards the choice rests on, with what it takes from each. */
+  basis: { card: string; reason: string }[]
+  /** The builder's statement that no other option was weighed. Present only on a decision of one option. */
+  unchallenged?: string
+}
+
+/** The card obligation of one build: open until a decision or a record of no new decision closes it (#build-card-obligation). The map shows none. */
+export interface Obligation {
+  id: string
+  ticket: string
+  run: string
+  /** The cards the ticket cites. */
+  cards: string[]
+  status: 'open' | 'decided' | 'followed'
+  /** The cards a record of no new decision names. */
+  followed: string[]
+  /** How many decisions of the build name the obligation. */
+  decisions: number
+}
+
 export interface BoardState {
   tickets: Map<string, Ticket>
+  obligations: Map<string, Obligation>
+  /** Every decision of every run, in order. */
+  decisions: Decision[]
   /** Ticket ids in plan order. */
   order: string[]
   /** The latest recorded target repository. */
@@ -128,6 +191,9 @@ export interface BoardState {
 export interface BoardView {
   tickets: Ticket[]
   runs: Run[]
+  /** The card obligation of every build, and every decision that a builder recorded (#build-card-obligation, #build-agent-decisions). */
+  obligations: Obligation[]
+  decisions: Decision[]
   /** The tickets whose builder session has a start and no end, and whose process lives (#pipe-builder-running). */
   pulsing: string[]
   setAside: SetAside[]

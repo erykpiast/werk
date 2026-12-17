@@ -11,7 +11,7 @@ import { planPaths } from './mapfolder.ts'
 const idOf = (subtree: string, number: number) => `${subtree}/${String(number).padStart(2, '0')}`
 
 /** The decided real cards of a subtree: its top card and every card below it. A proposed card never counts, even when it carries the status decided (#plan-ticket-set-checks). */
-function subtreeCards(map: MapState, subtree: string): string[] {
+export function subtreeCards(map: MapState, subtree: string): string[] {
   const found: string[] = []
   const pending = [subtree]
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {

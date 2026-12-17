@@ -1,4 +1,4 @@
-import type { Grade } from '@werk/board'
+import type { Decision, Grade } from '@werk/board'
 import { createStepRegistry, failureText, type HeldStep, type PortRange, type StepResult } from '@werk/build'
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
@@ -49,6 +49,8 @@ export interface PassContext {
   shots: string
   /** The ticket's held-out steps (#val-heldout-own). */
   held: HeldHandle
+  /** The decisions that the builders of the run recorded: the grader holds the diff to each as if it were a decided card (#build-agent-decisions). */
+  decisions?: Decision[]
 }
 
 /** The steps of a pass, by rank. The grader registers here (#pipe-grader), then the review and the visual judge (#pipe-review, #pipe-visual-review), and each runs only when every step before it is green (#build-ticket). */
