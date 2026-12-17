@@ -252,9 +252,10 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   let finish: () => void = () => {}
   const closed = new Promise<void>((resolve) => (finish = resolve))
   const subscribers = new Set<Subscriber>()
+  const store = createFileStore(mapPaths(options.root).log)
   const state: CoreState = {
     root: options.root,
-    store: createFileStore(mapPaths(options.root).log),
+    store,
     boardStore: createFileStore(mapPaths(options.root).board),
     boardChain: Promise.resolve(),
     subscribers,
@@ -270,6 +271,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
         const frame = encodeChatFrame(update)
         for (const sub of subscribers) sub.push(frame)
       },
+      () => readMap(store),
       options.chat,
     ),
     touch() {

@@ -13,6 +13,8 @@ export type Step =
   | { crash: number }
   /** Text on the agent's error output, such as the reason of an exit. */
   | { stderr: string }
+  /** A pause in milliseconds, so that a test can send a message while a reply is still streaming. */
+  | { wait: number }
 
 export interface RoleScript {
   replies: Step[][]
@@ -32,7 +34,7 @@ export function parseScript(text: string): Script {
     for (const reply of entry.replies) {
       if (!Array.isArray(reply)) throw new Error(`a reply of role ${role} is not a list of steps`)
       for (const step of reply)
-        if (!isStep(step)) throw new Error(`role ${role} has a step with no event, edit, ask, await, crash or stderr: ${JSON.stringify(step)}`)
+        if (!isStep(step)) throw new Error(`role ${role} has a step with no event, edit, ask, await, crash, stderr or wait: ${JSON.stringify(step)}`)
     }
     roles[role] = { replies: entry.replies as Step[][], exit: typeof entry.exit === 'number' ? entry.exit : 0 }
   }
@@ -41,7 +43,7 @@ export function parseScript(text: string): Script {
 
 function isStep(step: unknown): step is Step {
   if (!step || typeof step !== 'object') return false
-  return 'event' in step || 'edit' in step || 'ask' in step || 'await' in step || 'crash' in step || 'stderr' in step
+  return 'event' in step || 'edit' in step || 'ask' in step || 'await' in step || 'crash' in step || 'stderr' in step || 'wait' in step
 }
 
 /** Names what a launch lacks, or returns nothing when it has both a script and a role. */
