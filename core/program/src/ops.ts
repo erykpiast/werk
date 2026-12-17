@@ -7,6 +7,7 @@ import {
   inboxNotes,
   deriveMarks,
   isHeld,
+  isMissingFactRefusal,
   listMarks,
   marksOf,
   listRemoved,
@@ -205,20 +206,27 @@ export const handlers: Handlers = {
   },
 
   // Only the person accepts. The call is a claim that the person asked for it.
+  // A refusal for missing facts has a code of its own, so that the page sends it to the chat and shows no warning (#ui-accept-refusal).
   'map.accept': (ctx, request) =>
-    ctx.write(request, (state, actor) => {
-      if (actor.kind !== 'person')
-        throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
-      return planAccept(state, request)
-    }),
+    ctx
+      .write(request, (state, actor) => {
+        if (actor.kind !== 'person')
+          throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
+        return planAccept(state, request)
+      })
+      .catch((error: unknown) => {
+        if (error instanceof OperationError && error.code === 'refused' && isMissingFactRefusal(error.message))
+          throw new OperationError(error.message, 'missing-fact')
+        throw error
+      }),
 
   async 'chat.send'(ctx, request) {
     const conversation = conversationOf(request)
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
-    if (request.via !== undefined && request.via !== 'next-button')
-      throw new OperationError('the way a message was sent can only be next-button', 'bad-request')
+    if (request.via !== undefined && request.via !== 'next-button' && request.via !== 'map')
+      throw new OperationError('the way a message was sent can only be next-button or map', 'bad-request')
     if (request.turn !== undefined) {
       const problem = turnNameProblem(request.turn)
       if (problem) throw new OperationError(problem, 'bad-request')

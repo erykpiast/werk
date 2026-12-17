@@ -172,3 +172,13 @@
     transparent 6px 12px
   );
 }
+
+/* A pending edit holds its three readings in the page, and the card's reading attribute shows one (#align-diff-result). */
+[data-reading-panel] {
+  display: none;
+}
+[data-reading="before"] > [data-reading-panel="before"],
+[data-reading="changes"] > [data-reading-panel="changes"],
+[data-reading="after"] > [data-reading-panel="after"] {
+  display: block;
+}

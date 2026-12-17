@@ -110,6 +110,9 @@ export function formatMissing(id: string, missing: Missing[]): string {
   return lines.join('\n')
 }
 
+/** Whether a refusal is the decide check's list of missing facts: the page sends such a refusal to the chat, where the agent can supply the facts (#ui-accept-refusal). */
+export const isMissingFactRefusal = (message: string): boolean => /#\S+ cannot be decided: \d+ facts? (?:is|are) missing/.test(message)
+
 /**
  * The refusal for a free change that takes away the last option of a decided card that needs one (#map-frozen), or undefined.
  * A card decided by me or by a prototype, or one that states that none was weighed, needs no option.
