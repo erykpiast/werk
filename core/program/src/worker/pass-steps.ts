@@ -1,10 +1,18 @@
 import type { Grade } from '@werk/board'
-import { createStepRegistry, failureText, type PortRange, type StepResult } from '@werk/build'
+import { createStepRegistry, failureText, type HeldStep, type PortRange, type StepResult } from '@werk/build'
 import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
 import type { RunBrief } from '@werk/wire'
 import type { Client } from './client.ts'
 import { runCheck } from './checks.ts'
+
+/** The held-out steps of a ticket: where its files are kept, and the steps that the step author wrote, which a pass waits for (#val-heldout-steps). */
+export interface HeldHandle {
+  /** The map's folder, which holds the steps and the kept tests outside every worktree. */
+  root: string
+  word: string
+  steps(): Promise<HeldStep[]>
+}
 
 /** What a step of a pass is given: the folder of the ticket's worktree, its checks, and the pipeline step that holds the pass. */
 export interface PassContext {
@@ -36,6 +44,8 @@ export interface PassContext {
   reviews: { done: number; advice: string }
   /** The folder of this pass's screenshots, outside the worktree and empty when the pass starts (#pipe-visual-shots). */
   shots: string
+  /** The ticket's held-out steps (#val-heldout-own). */
+  held: HeldHandle
 }
 
 /** The steps of a pass, by rank. The grader registers here (#pipe-grader), then the review and the visual judge (#pipe-review, #pipe-visual-review), and each runs only when every step before it is green (#build-ticket). */

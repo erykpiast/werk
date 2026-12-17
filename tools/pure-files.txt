@@ -136,3 +136,4 @@ core/map/logic/src/find.ts
 client/src/ui/counts.tsx
 headless/src/chat-next.ts
 core/chat/logic/src/settings.ts
+core/build/logic/src/heldout.ts

@@ -21,6 +21,15 @@ export function gitIn(cwd: string, args: string[]): GitResult {
   return { code: result.exitCode, out: result.stdout.toString().trim(), err: result.stderr.toString().trim() }
 }
 
+/** The output of a git call as it is, with no trimming, for a form that NUL characters separate. */
+export function gitRaw(cwd: string, args: string[]): string {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => !name.startsWith('GIT_') && value !== undefined)) as Record<
+    string,
+    string
+  >
+  return Bun.spawnSync(['git', ...IDENTITY, ...args], { cwd, env, stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' }).stdout.toString()
+}
+
 /** The run of a git call that must succeed. A failure says which call failed. */
 export function gitMust(cwd: string, args: string[]): string {
   const result = gitIn(cwd, args)
