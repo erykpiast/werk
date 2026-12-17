@@ -107,7 +107,20 @@ function openCardOf(map: MapState, id: string): OpenCard | undefined {
     const child = map.cards.get(other)
     return child && child.parent === id ? [{ id: child.id, title: child.title }] : []
   })
-  return { id: card.id, title: card.title, kind: card.kind, status: card.status, why: card.why, children, dependsOn: [] }
+  const dependsOn = map.links.flatMap((link) => {
+    const target = link.from === id && link.type === 'depends_on' ? map.cards.get(link.to) : undefined
+    return target ? [{ id: target.id, title: target.title }] : []
+  })
+  return {
+    id: card.id,
+    title: card.title,
+    kind: card.kind,
+    status: card.status,
+    who: card.who ?? undefined,
+    why: card.why,
+    children,
+    dependsOn,
+  }
 }
 
 /** Runs the live agent of each conversation, writes its chat log, and keeps its session id (#chat-live-agent, #chat-log, #chat-resume). */
