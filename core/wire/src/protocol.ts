@@ -1,9 +1,11 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, QuestionAnswer } from '@werk/chat'
+import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 import type {
   AddRequest,
   Card,
   EditRequest,
+  KillRequest,
+  KillStateRequest,
   LinkRequest,
   Link,
   MoveRequest,
@@ -12,6 +14,7 @@ import type {
   RemovedEntry,
   RetitleRequest,
   SetAside,
+  StatusRequest,
   UnlinkRequest,
 } from '@werk/map'
 
@@ -36,13 +39,16 @@ type Write<R> = { request: R & WhoCalls; response: WriteResult }
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
-  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[] } }
+  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[] } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
   'map.move': Write<MoveRequest>
   'map.retitle': Write<RetitleRequest>
   'map.edit': Write<EditRequest>
+  'map.status': Write<StatusRequest>
+  'map.kill': Write<KillRequest>
+  'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
   /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */
@@ -63,10 +69,13 @@ export interface Operations {
   'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
-  /** Sends the person's message, with the card they have open, to the agent of a conversation. It returns once the agent has it. */
-  'chat.send': { request: { message: string; card?: string; conversation?: string }; response: { conversation: string } }
-  /** The messages of a conversation, in order, so a page can draw the thread. */
-  'chat.read': { request: { conversation?: string }; response: { conversation: string; messages: ChatLine[] } }
+  /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
+  'chat.send': { request: { message: string; card?: string; conversation?: string; turn?: string }; response: { conversation: string; turn: string } }
+  /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
+  'chat.read': {
+    request: { conversation?: string }
+    response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
+  }
   /** Every conversation with its session, turn count and last activity. */
   'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
   /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */

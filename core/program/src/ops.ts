@@ -1,4 +1,4 @@
-import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo } from '@werk/chat'
+import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo, turnNameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   inboxNotes,
@@ -12,6 +12,8 @@ import {
   planAdd,
   planDiscard,
   planEdit,
+  planKill,
+  planKillState,
   planLink,
   planNote,
   planQuote,
@@ -19,11 +21,13 @@ import {
   planRemove,
   planRestore,
   planRetitle,
+  planStatus,
   planUnlink,
   Refusal,
+  waitsOn,
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
-import type { ChatService } from './chat.ts'
+import { type ChatService, TurnRefused } from './chat.ts'
 import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
@@ -64,7 +68,7 @@ export const handlers: Handlers = {
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
-    return { card, links, warnings: state.setAside }
+    return { card, links, warnings: state.setAside, waitsOn: waitsOn(state, id) }
   },
 
   'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
@@ -73,12 +77,15 @@ export const handlers: Handlers = {
   'map.move': (ctx, request) => ctx.write(request, () => planMove(request)),
   'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
   'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
+  'map.status': (ctx, request) => ctx.write(request, () => planStatus(request)),
+  'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
+  'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
   'map.say': (ctx, request) => ctx.write(request, () => planNote(request)),
   'map.quote': (ctx, request) => {
     const conversation = conversationOf(request)
     if (typeof request.card !== 'string' || request.card === '') throw new OperationError('map.quote needs the id of the citing card', 'bad-request')
     if (typeof request.text !== 'string') throw new OperationError('map.quote needs the words', 'bad-request')
-    const match = findQuote(ctx.chat.read(conversation), request.text)
+    const match = findQuote(ctx.chat.read(conversation).messages, request.text)
     return ctx.write(request, (state) => {
       const problem = quoteProblem(match, conversation)
       if (match.found !== 'one' || problem !== undefined) throw new Refusal(problem ?? 'the words were not found')
@@ -129,12 +136,16 @@ export const handlers: Handlers = {
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
+    if (request.turn !== undefined) {
+      const problem = turnNameProblem(request.turn)
+      if (problem) throw new OperationError(problem, 'bad-request')
+    }
     try {
-      await ctx.chat.send(conversation, request.message, request.card)
+      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn) }
     } catch (error) {
+      if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
-    return { conversation }
   },
 
   async 'chat.convos'(ctx) {
@@ -146,7 +157,7 @@ export const handlers: Handlers = {
       throw new OperationError('chat.recall needs a session, card or conversation', 'bad-request')
     const found = resolveConvo(ctx.chat.conversations(), request.reference)
     if (!found.ok) throw new OperationError(found.error, found.error.includes(' fits ') ? 'ambiguous' : 'not-found')
-    return { convo: found.convo, messages: ctx.chat.read(found.convo.name) }
+    return { convo: found.convo, messages: ctx.chat.read(found.convo.name).messages }
   },
 
   async 'chat.asks'(ctx) {
@@ -161,7 +172,7 @@ export const handlers: Handlers = {
 
   async 'chat.read'(ctx, request) {
     const conversation = conversationOf(request)
-    return { conversation, messages: ctx.chat.read(conversation) }
+    return { conversation, ...ctx.chat.read(conversation) }
   },
 }
 

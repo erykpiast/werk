@@ -1,4 +1,4 @@
-import type { CardStatus, LinkType, NodeKind, Pointer, Who } from './state.ts'
+import type { CardStatus, KillForm, KillReason, KillState, LinkType, NodeKind, Pointer, Who } from './state.ts'
 
 /** One line of the log. Every event type starts with its feature's name, as in `map:root-added`. */
 export interface LogEvent {
@@ -81,6 +81,44 @@ export interface Edited extends LogEvent {
   who?: Who
   noBasis?: string
   unchallenged?: string
+}
+
+/** A card moves to open, proto or decided. A move to decided passes the decide check first. */
+export interface StatusSet extends LogEvent {
+  type: 'map:status-set'
+  id: string
+  status: CardStatus
+}
+
+/** One kill criterion, added to the end of the card's list. A field the form does not use is empty. */
+export interface KillAdded extends LogEvent {
+  type: 'map:kill-added'
+  id: string
+  form: KillForm
+  source: string
+  metric: string
+  threshold: string
+  window: string
+  minSample: number
+  text: string
+  reason: KillReason | ''
+  reviewDate: string
+  fallback: string
+}
+
+/** Every kill criterion of the card is dropped. */
+export interface KillCleared extends LogEvent {
+  type: 'map:kill-cleared'
+  id: string
+}
+
+/** The state of one kill criterion, named by its position counting from 1. */
+export interface KillStateSet extends LogEvent {
+  type: 'map:kill-state-set'
+  id: string
+  n: number
+  state: KillState
+  detail: string
 }
 
 export interface Accepted extends LogEvent {

@@ -7,6 +7,33 @@ export type LinkType = (typeof LINK_TYPES)[number]
 export type Who = (typeof WHO)[number]
 export type CardStatus = 'open' | 'proto' | 'decided'
 
+export const KILL_FORMS = ['metric', 'manual', 'no-metric', 'revisit'] as const
+export const KILL_REASONS = ['unclear', 'cheap', 'slow', 'values', 'constraint'] as const
+export const KILL_STATES = ['monitored', 'unmonitored', 'fired'] as const
+
+export type KillForm = (typeof KILL_FORMS)[number]
+export type KillReason = (typeof KILL_REASONS)[number]
+export type KillState = (typeof KILL_STATES)[number]
+
+/** What must become true to revisit a decision, in one of four forms. A field the form does not use is empty. */
+export interface KillCriterion {
+  form: KillForm
+  source: string
+  metric: string
+  threshold: string
+  window: string
+  /** The fewest samples that make a metric reading count, or 0 when the form has none. */
+  minSample: number
+  text: string
+  reason: KillReason | ''
+  reviewDate: string
+  /** The id of a rejected option that becomes the choice when the criterion fires, or an empty string. */
+  fallback: string
+  /** The recorded state of the criterion, or null before one is recorded. */
+  state: KillState | null
+  detail: string
+}
+
 /** A value of an event field is one of a fixed list. */
 export const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (list as readonly string[]).includes(value)
@@ -49,6 +76,8 @@ export interface Card {
   noBasis: string
   /** The written reason for weighing no option, or an empty string. */
   unchallenged: string
+  /** The kill criteria, in the order they were recorded. A criterion is named by its position, counting from 1. */
+  kills: KillCriterion[]
   /** A change that waits for the person on a real card. A card holds at most one. */
   pending: PendingChange | null
   /** Where an excerpt's words were said. Every other node has none. */
@@ -159,6 +188,7 @@ export function newNode(id: string, fields: Partial<Card> = {}): Card {
     finding: '',
     noBasis: '',
     unchallenged: '',
+    kills: [],
     pending: null,
     pointer: null,
     ...fields,
