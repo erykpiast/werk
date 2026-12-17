@@ -120,7 +120,7 @@ export async function createWeb(options: WebOptions): Promise<Web> {
       const url = new URL(req.url)
       if (url.pathname === VIEW_READ_PATH) return viewRead(url, reads)
       if (url.pathname.startsWith('/api/')) return undefined
-      if (routeOf(url.pathname).kind !== 'not-found') return page(url.pathname, token, reads)
+      if (routeOf(url.pathname).kind !== 'not-found' || url.pathname.startsWith('/map/')) return page(url.pathname, token, reads)
       if (dev ? isClientUrl(url.pathname) : url.pathname.startsWith('/assets/')) {
         return (dev ? await dev.file(url.pathname + url.search) : await builtFile(url.pathname)) ?? html(NOT_FOUND.app, 404)
       }

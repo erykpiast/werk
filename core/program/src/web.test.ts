@@ -110,7 +110,13 @@ test('the bare address needs no read of the map, and a page of a view that is no
   expect((await get('/'))?.status).toBe(200)
   expect(reads()).toBe(0)
   expect(await get('/board')).toBeUndefined()
-  expect(await get('/map/a/b')).toBeUndefined()
+})
+
+test('an address under the map that names no card answers the not-found page, not a bare error', async () => {
+  const { get } = await open()
+  const response = await get('/map/a/b')
+  expect(response?.status).toBe(404)
+  expect(await response?.text()).toContain('not in the map')
 })
 
 test('a client that is not built still serves the token and says what to run', async () => {
