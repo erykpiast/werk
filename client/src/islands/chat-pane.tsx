@@ -1,13 +1,22 @@
 import {
+  type AskDecision,
+  answerAsk,
+  answersOf,
   type ChatCallError,
   COMPOSE_EVENT,
   composedDraft,
   type ChatUpdate,
   type DraftStore,
+  type QuestionAnswer,
+  emptyAside,
   emptyThread,
   interruptChat,
+  isBusy,
+  pageForms,
   newTurnName,
+  readAsks,
   readChat,
+  reduceAside,
   readHeaderIndex,
   reduceThread,
   runningTurn,
@@ -17,9 +26,11 @@ import {
   takeDraft,
 } from '@werk/headless'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { ChatAsks, formQuestions } from '../ui/chat-asks.tsx'
 import { ChatComposer } from '../ui/chat-composer.tsx'
 import { ChatHeader } from '../ui/chat-header.tsx'
 import { ChatLog } from '../ui/chat-log.tsx'
+import { BackgroundLine, DeadLine } from '../ui/chat-status-lines.tsx'
 import { ChatToast } from '../ui/chat-toast.tsx'
 
 /** How near the bottom counts as at the bottom, in pixels. */
@@ -58,6 +69,9 @@ export interface ChatPaneProps {
 /** The chat of the project's one conversation: the log, the header row and the composer (#chat, #chat-pane-layout). */
 export function ChatPane({ card }: ChatPaneProps) {
   const [thread, dispatch] = useReducer(reduceThread, undefined, emptyThread)
+  const [aside, dispatchAside] = useReducer(reduceAside, undefined, emptyAside)
+  // The questions with an answer on its way. One click disables the bar (#chat-approval).
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(() => new Set())
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set())
   const [draft, setDraft] = useState('')
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null)
@@ -76,14 +90,19 @@ export function ChatPane({ card }: ChatPaneProps) {
   const load = useCallback(async () => {
     loading.current = true
     try {
-      const read = await readChat()
+      // A page that opens later reads the open questions first (#chat-approval).
+      const [read, asks] = await Promise.all([readChat(), readAsks().catch(() => [])])
       dispatch({ type: 'loaded', messages: read.messages, open: read.turns, now: Date.now() })
+      dispatchAside({ type: 'loaded', asks, dead: read.dead?.error ?? null, background: read.background ?? 0 })
       setFailed(null)
     } catch (error) {
       setFailed((error as ChatCallError).message)
     } finally {
       loading.current = false
-      for (const update of waiting.current.splice(0)) dispatch({ type: 'update', update, now: Date.now(), replay: true })
+      for (const update of waiting.current.splice(0)) {
+        dispatch({ type: 'update', update, now: Date.now(), replay: true })
+        dispatchAside({ type: 'update', update })
+      }
     }
   }, [])
 
@@ -96,7 +115,10 @@ export function ChatPane({ card }: ChatPaneProps) {
         const update = JSON.parse(data) as ChatUpdate
         if (update.conversation !== 'chat') return
         if (loading.current) waiting.current.push(update)
-        else dispatch({ type: 'update', update, now: Date.now() })
+        else {
+          dispatch({ type: 'update', update, now: Date.now() })
+          dispatchAside({ type: 'update', update })
+        }
       }),
       // The page reloads when Vite cannot apply an edit: the draft goes to session storage first, and the next load takes it back (#how-dev-loop).
       subscribeLive('reload', () => {
@@ -138,7 +160,7 @@ export function ChatPane({ card }: ChatPaneProps) {
     }
   }, [])
 
-  const running = runningTurn(thread) !== undefined
+  const running = isBusy(runningTurn(thread) !== undefined, aside)
   useEffect(() => {
     setNow(Date.now())
     if (!running) return
@@ -159,6 +181,53 @@ export function ChatPane({ card }: ChatPaneProps) {
     return () => clearTimeout(timer)
   }, [toast])
 
+  const showToast = useCallback((text: string) => setToast({ text, key: Date.now() }), [])
+
+  const answer = useCallback(
+    async (id: string, decision: AskDecision, answers?: QuestionAnswer[]) => {
+      setAnswering((now) => new Set(now).add(id))
+      try {
+        await answerAsk(id, decision, answers)
+      } catch (error) {
+        // A question that closed already leaves the bar by its own update. Any other refusal opens the bar again.
+        setAnswering((now) => new Set([...now].filter((other) => other !== id)))
+        showToast(`Answer not sent: ${(error as ChatCallError).message}`)
+      }
+    },
+    [showToast],
+  )
+
+  // Cmd+Enter allows and Escape denies the first open question, from anywhere in the page (#chat-approval).
+  const first = aside.asks.find((ask) => !answering.has(ask.id))
+  useEffect(() => {
+    if (!first) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        void answer(first.id, 'deny')
+      } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        const questions = formQuestions(first)
+        if (questions.length === 0) void answer(first.id, 'allow')
+        else {
+          const answers = answersOf(questions, pageForms.get(first.id))
+          if (answers) void answer(first.id, 'answer', answers)
+        }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [first, answer])
+
+  const copyError = () => {
+    const error = aside.dead
+    if (error === null) return
+    navigator.clipboard.writeText(error).then(
+      () => showToast('Error copied'),
+      () => showToast('Could not copy the error'),
+    )
+  }
+
   // A typed message sends the draft. An offered reply sends its own words and leaves the draft and the images as they are (#chat-next-button).
   const deliver = async (text: string, via?: 'next-button') => {
     const turn = newTurnName(Date.now(), ++sentCount.current)
@@ -171,7 +240,7 @@ export function ChatPane({ card }: ChatPaneProps) {
       // The message never entered the log: its words go back to the composer, and a toast gives the reason (#chat-pane-refused).
       dispatch({ type: 'refused', turn })
       if (via === undefined) setDraft((now) => (now === '' ? text : `${text}\n${now}`))
-      setToast({ text: `Message not sent: ${(error as ChatCallError).message}`, key: Date.now() })
+      showToast(`Message not sent: ${(error as ChatCallError).message}`)
     }
   }
 
@@ -206,9 +275,26 @@ export function ChatPane({ card }: ChatPaneProps) {
           }}
         />
       </div>
-      <div data-slot="status-lines" className="shrink-0" />
-      <ChatHeader thread={thread} now={now} onStop={() => void interruptChat().catch(() => undefined)} />
-      <ChatComposer value={draft} onChange={setDraft} onSend={() => void send()} textareaRef={composer} />
+      <div data-slot="status-lines" className="shrink-0">
+        {aside.dead !== null && <DeadLine error={aside.dead} onCopy={copyError} />}
+        {aside.background > 0 && <BackgroundLine count={aside.background} />}
+      </div>
+      <ChatAsks asks={aside.asks} busy={answering} forms={pageForms} onAnswer={(id, decision, answers) => void answer(id, decision, answers)} />
+      <ChatHeader
+        thread={thread}
+        now={now}
+        onStop={() => void interruptChat().catch(() => undefined)}
+        waiting={aside.asks.length > 0}
+        dead={aside.dead !== null}
+        background={aside.background}
+      />
+      <ChatComposer
+        value={draft}
+        onChange={setDraft}
+        onSend={() => void send()}
+        textareaRef={composer}
+        placeholder={aside.dead === null ? undefined : 'Your next message starts a new agent'}
+      />
       {toast && <ChatToast key={toast.key} text={toast.text} />}
     </div>
   )

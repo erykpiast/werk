@@ -35,6 +35,8 @@ export type ChatUpdate =
   /** A question closed: answered by a page, or gone with its agent. Every page removes it. */
   | { type: 'chat.ask_closed'; conversation: string; id: string; decision: AskDecision | 'expired' }
   /** The conversation is dead with the whole error output of its agent, or alive again when the error is null (#chat-dead-agent). */
+  /** The count of the agent's running background tasks: the length of the last list it sent (#chat-background-agents). */
+  | { type: 'chat.background'; conversation: string; count: number }
   | { type: 'chat.dead'; conversation: string; error: string | null }
 
 /** A turn the server holds: sent, and not yet ended. */

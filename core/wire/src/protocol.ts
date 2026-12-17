@@ -217,7 +217,7 @@ export interface Operations {
   /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
   'chat.read': {
     request: { conversation?: string }
-    response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
+    response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null; background: number }
   }
   /** Every conversation with its session, turn count and last activity. */
   'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }

@@ -48,3 +48,18 @@ test('the send button submits the form, and a change of the text reaches the own
   expect(area.getAttribute('aria-label')).toBe('Message')
   expect(area.value).toBe('hi')
 })
+
+test('Enter with Cmd or Ctrl held sends nothing, and the placeholder can be changed', () => {
+  let sent = 0
+  const host = mount('hello', () => sent++)
+  const area = host.querySelector('textarea') as HTMLTextAreaElement
+  key(area, { key: 'Enter', metaKey: true })
+  key(area, { key: 'Enter', ctrlKey: true })
+  expect(sent).toBe(0)
+  act(() => root?.unmount())
+  const other = document.createElement('div')
+  document.body.append(other)
+  root = createRoot(other)
+  act(() => root?.render(<ChatComposer value="" onChange={() => {}} onSend={() => {}} placeholder="Your next message starts a new agent" />))
+  expect(other.querySelector('textarea')?.placeholder).toBe('Your next message starts a new agent')
+})

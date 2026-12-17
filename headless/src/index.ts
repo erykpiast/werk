@@ -21,7 +21,20 @@ export {
 } from './chat-thread.ts'
 export { nextReplies } from './chat-next.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
-export { type ChatRead, ChatCallError, interruptChat, pageToken, readChat, sendChat } from './chat-wire.ts'
+export { answerAsk, type ChatRead, ChatCallError, interruptChat, pageToken, readAsks, readChat, sendChat } from './chat-wire.ts'
+export { type Aside, type AsideAction, emptyAside, firstLine, isBusy, reduceAside } from './chat-aside.ts'
+export {
+  answersOf,
+  createFormStore,
+  type FormPicks,
+  type FormQuestion,
+  type FormStore,
+  optionLetter,
+  pageForms,
+  parseQuestions,
+  setText,
+  togglePick,
+} from './question-form.ts'
 export { type LiveKind, subscribeLive } from './live.ts'
-export type { ChatUpdate } from '@werk/wire'
+export type { AskDecision, ChatUpdate, OpenAsk, QuestionAnswer } from '@werk/wire'
 export { MAX_RESULTS, searchNodes } from './search.ts'

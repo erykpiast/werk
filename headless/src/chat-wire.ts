@@ -1,4 +1,14 @@
-import { type ChatLine, type Envelope, type OpenTurn, operationPath, TOKEN_HEADER, TOKEN_META } from '@werk/wire'
+import {
+  type AskDecision,
+  type ChatLine,
+  type Envelope,
+  type OpenAsk,
+  type OpenTurn,
+  type QuestionAnswer,
+  operationPath,
+  TOKEN_HEADER,
+  TOKEN_META,
+} from '@werk/wire'
 
 /** The server's token, from the meta tag of the served page (#proj-serve-trust). */
 export const pageToken = (): string => document.querySelector<HTMLMetaElement>(`meta[name="${TOKEN_META}"]`)?.content ?? ''
@@ -30,6 +40,9 @@ async function call<R>(name: string, body: unknown): Promise<R> {
 export interface ChatRead {
   messages: ChatLine[]
   turns: OpenTurn[]
+  /** The whole error of a dead agent. A server that does not say leaves it out. */
+  dead?: { error: string } | null
+  background?: number
 }
 
 /** The conversation as the server holds it now (#v0-onechat). */
@@ -41,3 +54,10 @@ export const sendChat = (message: string, card: string | undefined, turn: string
 
 /** Stops the turn that runs. */
 export const interruptChat = (): Promise<{ stopped: boolean }> => call('chat.interrupt', {})
+
+/** The questions that wait for the person, so that a page that opens later shows them (#chat-approval). */
+export const readAsks = (): Promise<OpenAsk[]> => call<{ asks?: OpenAsk[] }>('chat.asks', {}).then((read) => read.asks ?? [])
+
+/** Answers one open question. The server refuses a question that is closed already. */
+export const answerAsk = (id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<unknown> =>
+  call('chat.answer', { id, decision, ...(answers === undefined ? {} : { answers }) })

@@ -68,7 +68,8 @@ function createSession(proc: RunnerProcess): HarnessSession {
         ok: false,
         costUsd: null,
         exited: true,
-        error: `the agent ${how} before it ended its turn${stderr ? `: ${stderr.trim()}` : ''}`,
+        // The agent's own error leads, so the first line names the cause (#chat-pane-dead).
+        error: `${stderr ? `${stderr.trim()}\n` : ''}the agent ${how} before it ended its turn`,
       }
     }
   }

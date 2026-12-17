@@ -1,3 +1,4 @@
+import type { Step } from '@werk/fake-agent'
 import type { Page } from '@playwright/test'
 import { expect, shoot, test } from './support/fixture.ts'
 import { init, result, text, tool, wait } from './support/replies.ts'
@@ -126,6 +127,110 @@ test('a reload keeps the conversation and opens it at the newest message', async
   await expect(page.locator('[data-turn]')).toHaveCount(1)
   await expect(page.locator('[data-turn]')).toContainText('first message')
   await expect(page.locator('[data-turn]')).toContainText('one')
+})
+
+const tasks = (ids: string[]): Step => ({ event: { type: 'system', subtype: 'background_tasks', tasks: ids.map((id) => ({ id })) } })
+
+test('a late crash shows the red line with the first line of the error, and Copy error puts the whole error on the clipboard', async ({
+  page,
+  chatWerk,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  chatWerk.play(
+    [init, ...text('a1', 'half a reply'), wait(200), { stderr: 'Invalid API key' }, { stderr: 'second line of the error' }, { crash: 3 }],
+    [init, ...text('b1', 'back again'), result()],
+  )
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'hello')
+
+  const line = page.locator('[data-dead-line]')
+  await expect(line).toContainText('The agent stopped:')
+  await expect(line).not.toContainText('second line of the error')
+  await expect(page.locator('[data-slot="chat-header"] [data-dead]')).toBeVisible()
+  await expect(composer(page)).toHaveAttribute('placeholder', 'Your next message starts a new agent')
+  await shoot(page, 'chat dead agent')
+
+  await line.getByRole('button', { name: 'Copy error' }).click()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('Invalid API key')
+  expect(copied).toContain('second line of the error')
+
+  // The next message starts a new agent, and the line, the mark and the placeholder go.
+  await send(page, 'again')
+  await expect(page.locator('[data-dead-line]')).toHaveCount(0)
+  await expect(page.locator('[data-dead]')).toHaveCount(0)
+  await expect(composer(page)).toHaveAttribute('placeholder', 'Message the agent')
+})
+
+test('an ask shows an amber bar and waits for you, and Allow once removes the bar and the dot pulses again', async ({ page, chatWerk }) => {
+  chatWerk.play([
+    init,
+    { ask: { id: 'q1', tool: 'Bash', input: { command: 'werk add retry' }, reason: 'Not on the allow list' } },
+    { await: 'q1' },
+    wait(2500),
+    ...text('m1', 'done'),
+    result(),
+  ])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'run it')
+
+  const bar = page.locator('[data-ask="q1"]')
+  await expect(bar).toContainText('werk add retry')
+  await expect(bar).toContainText('Not on the allow list')
+  await expect(bar).toHaveClass(/border-l-status-open/)
+  await expect(page.locator('[data-turn-text]')).toContainText('waits for you')
+  await expect(page.locator('[data-turn-state]')).toHaveAttribute('data-turn-state', 'waiting')
+  await expect(page.locator('.animate-pulse[data-pulse]')).toHaveCount(0)
+  await shoot(page, 'chat ask waits for you')
+
+  await bar.getByRole('button', { name: 'Allow once' }).click()
+  await expect(page.locator('[data-ask]')).toHaveCount(0)
+  await expect(page.locator('[data-turn-state]')).toHaveAttribute('data-turn-state', 'running')
+  await expect(page.locator('.animate-pulse[data-pulse]')).toHaveCount(1)
+})
+
+test('Escape denies the open question from anywhere', async ({ page, chatWerk }) => {
+  chatWerk.play([init, { ask: { id: 'q1', tool: 'Bash', input: { command: 'rm x' } } }, { await: 'q1' }, ...text('m1', 'refused'), result()])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'run it')
+  await expect(page.locator('[data-ask="q1"]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-ask]')).toHaveCount(0)
+  await expect(page.locator('[data-turn-end]')).toBeVisible()
+})
+
+test('a question form answered with one pick and free text sends the answer and shows no error', async ({ page, chatWerk }) => {
+  const questions = [{ question: 'Which store?', header: 'Store', multiSelect: false, options: [{ label: 'File', description: 'One file' }, { label: 'Db' }] }]
+  chatWerk.play([init, { ask: { id: 'q1', tool: 'AskUserQuestion', input: { questions } } }, { await: 'q1' }, ...text('m1', 'thanks'), result()])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'ask me')
+
+  const form = page.locator('[data-ask="q1"]')
+  await expect(form.locator('[data-option]').first()).toContainText('A File — One file')
+  await expect(form.getByRole('button', { name: 'Submit answer' })).toBeDisabled()
+  await form.locator('[data-option]').first().click()
+  await form.getByPlaceholder('Something else').fill('and a log')
+  await shoot(page, 'chat question form')
+  await form.getByRole('button', { name: 'Submit answer' }).click()
+
+  await expect(page.locator('[data-ask]')).toHaveCount(0)
+  await expect(page.locator('[data-turn-end]')).toHaveAttribute('data-ok', 'true')
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  await expect(page.locator('[data-dead-line]')).toHaveCount(0)
+})
+
+test('a list of two background tasks pins a line under the log until a list of zero arrives', async ({ page, chatWerk }) => {
+  chatWerk.play([init, ...text('m1', 'started two'), tasks(['a', 'b']), result(), wait(2500), tasks([])])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'start work')
+
+  const pinned = page.locator('[data-slot="status-lines"] [data-background-line]')
+  await expect(pinned).toContainText('Background work runs')
+  await expect(page.locator('[data-turn-end]')).toBeVisible()
+  await expect(page.locator('[data-turn-state]')).toHaveAttribute('data-turn-state', 'running')
+  await shoot(page, 'chat background tasks')
+  await expect(pinned).toHaveCount(0)
+  await expect(page.locator('[data-turn-state]')).toHaveAttribute('data-turn-state', 'idle')
 })
 
 test('a reply offered in the Next line is a button that sends it, keeps the draft, and goes with the next message', async ({ page, chatWerk }) => {
