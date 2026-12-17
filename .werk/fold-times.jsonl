@@ -364300,3 +364300,1200 @@
 {"at":"2026-12-17T18:58:01.016Z","events":9652,"ms":36.14,"via":"chat pane: card line"}
 {"at":"2026-12-17T18:58:01.148Z","events":9652,"ms":34.98,"via":"/api/mark-review"}
 {"at":"2026-12-17T18:58:03.195Z","events":9652,"ms":61.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:05.153Z","events":9652,"ms":35.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:06.842Z","events":9652,"ms":39.32,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:06.885Z","events":9652,"ms":36.44,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:07.155Z","events":9652,"ms":36.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:09.154Z","events":9652,"ms":34.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:11.155Z","events":9652,"ms":34,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:13.160Z","events":9652,"ms":36.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:13.406Z","events":9652,"ms":45.85,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:13.464Z","events":9652,"ms":37.37,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:13.506Z","events":9652,"ms":36.06,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:15.161Z","events":9652,"ms":37.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:17.208Z","events":9652,"ms":63.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:19.165Z","events":9652,"ms":36.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:21.165Z","events":9652,"ms":34.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:21.268Z","events":9652,"ms":45.56,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:23.194Z","events":9652,"ms":53.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:25.173Z","events":9652,"ms":36.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:27.176Z","events":9652,"ms":38.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:29.221Z","events":9652,"ms":63.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:29.406Z","events":9652,"ms":48.7,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:29.448Z","events":9652,"ms":36,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:31.178Z","events":9652,"ms":35.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:31.389Z","events":9652,"ms":46.54,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:58:31.559Z","events":9653,"ms":50.97,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:31.605Z","events":9653,"ms":37.5,"via":"chat pane: card line"}
+{"at":"2026-12-17T18:58:31.663Z","events":9653,"ms":49.39,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:31.734Z","events":9653,"ms":56.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:31.829Z","events":9653,"ms":81.2,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:31.978Z","events":9653,"ms":139.3,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:32.045Z","events":9653,"ms":51.45,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:32.094Z","events":9653,"ms":43.2,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:32.140Z","events":9653,"ms":40.47,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:32.205Z","events":9653,"ms":57.47,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:33.180Z","events":9653,"ms":36.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:33.235Z","events":9653,"ms":46.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:34.862Z","events":9653,"ms":39.42,"via":"werk stale"}
+{"at":"2026-12-17T18:58:34.948Z","events":9653,"ms":39.17,"via":"werk show"}
+{"at":"2026-12-17T18:58:35.185Z","events":9653,"ms":39.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:37.195Z","events":9653,"ms":47.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:37.954Z","events":9653,"ms":40.21,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:37.997Z","events":9653,"ms":36.22,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:38.921Z","events":9653,"ms":42.01,"via":"werk show"}
+{"at":"2026-12-17T18:58:39.182Z","events":9653,"ms":35.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:39.753Z","events":9653,"ms":39.73,"via":"werk show"}
+{"at":"2026-12-17T18:58:39.861Z","events":9653,"ms":37.05,"via":"werk show"}
+{"at":"2026-12-17T18:58:39.943Z","events":9653,"ms":36.87,"via":"werk show"}
+{"at":"2026-12-17T18:58:40.027Z","events":9653,"ms":38.37,"via":"werk show"}
+{"at":"2026-12-17T18:58:40.113Z","events":9653,"ms":36.71,"via":"werk show"}
+{"at":"2026-12-17T18:58:40.196Z","events":9653,"ms":36.9,"via":"werk show"}
+{"at":"2026-12-17T18:58:40.240Z","events":9653,"ms":43.46,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:40.286Z","events":9653,"ms":40.76,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:40.304Z","events":9653,"ms":47.85,"via":"werk show"}
+{"at":"2026-12-17T18:58:41.211Z","events":9653,"ms":51.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:41.390Z","events":9653,"ms":36.63,"via":"werk show"}
+{"at":"2026-12-17T18:58:43.187Z","events":9653,"ms":36.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:43.428Z","events":9653,"ms":48.32,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:58:43.596Z","events":9654,"ms":45.5,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:43.692Z","events":9654,"ms":75.08,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:43.735Z","events":9654,"ms":36.57,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:43.790Z","events":9654,"ms":46.74,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:43.843Z","events":9654,"ms":44.46,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:43.894Z","events":9654,"ms":40.19,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:43.980Z","events":9654,"ms":79.86,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:44.024Z","events":9654,"ms":37.4,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:44.066Z","events":9654,"ms":36.06,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:45.188Z","events":9654,"ms":36.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:45.236Z","events":9654,"ms":40.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:45.774Z","events":9654,"ms":40.16,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:45.814Z","events":9654,"ms":33.78,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.191Z","events":9654,"ms":38.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:47.229Z","events":9654,"ms":36.9,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.340Z","events":9655,"ms":37.35,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.386Z","events":9655,"ms":49.33,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:47.437Z","events":9655,"ms":42.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:47.440Z","events":9655,"ms":43.16,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.498Z","events":9655,"ms":43.89,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.566Z","events":9656,"ms":57.23,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.582Z","events":9656,"ms":35.29,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.612Z","events":9656,"ms":37.74,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.658Z","events":9656,"ms":39.24,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.676Z","events":9656,"ms":42.73,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.710Z","events":9656,"ms":43.97,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:47.765Z","events":9657,"ms":45.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:47.776Z","events":9657,"ms":37.56,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.802Z","events":9657,"ms":43.3,"via":"werk show"}
+{"at":"2026-12-17T18:58:47.818Z","events":9657,"ms":42.25,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.887Z","events":9657,"ms":62.78,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.915Z","events":9657,"ms":83.41,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:47.936Z","events":9657,"ms":41.41,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:47.981Z","events":9658,"ms":37.81,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.016Z","events":9658,"ms":38.64,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.034Z","events":9658,"ms":45.34,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:48.089Z","events":9658,"ms":44.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:48.112Z","events":9658,"ms":43.72,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.141Z","events":9658,"ms":42.1,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.188Z","events":9659,"ms":39.99,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.233Z","events":9659,"ms":37.9,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.234Z","events":9659,"ms":59.26,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.277Z","events":9659,"ms":38.38,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.326Z","events":9659,"ms":42.43,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.329Z","events":9659,"ms":45.39,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:48.383Z","events":9660,"ms":43.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:48.417Z","events":9660,"ms":35.09,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.431Z","events":9660,"ms":41.62,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:48.482Z","events":9660,"ms":42.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:48.508Z","events":9660,"ms":41.32,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.527Z","events":9660,"ms":36.89,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.570Z","events":9661,"ms":37.38,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.597Z","events":9661,"ms":31.79,"via":"werk rederive"}
+{"at":"2026-12-17T18:58:48.613Z","events":9661,"ms":36.72,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.662Z","events":9661,"ms":43.52,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:48.696Z","events":9661,"ms":51.21,"via":"werk stale"}
+{"at":"2026-12-17T18:58:48.739Z","events":9661,"ms":57.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:48.814Z","events":9661,"ms":49.81,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:48.866Z","events":9661,"ms":43.12,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:48.919Z","events":9661,"ms":43.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:48.970Z","events":9661,"ms":37.62,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.010Z","events":9661,"ms":34.61,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.055Z","events":9661,"ms":37.94,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.103Z","events":9661,"ms":42.55,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.145Z","events":9661,"ms":35.88,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.188Z","events":9661,"ms":35.71,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.229Z","events":9661,"ms":34.95,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.270Z","events":9661,"ms":34.17,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:49.314Z","events":9661,"ms":36.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:49.367Z","events":9661,"ms":43.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:50.795Z","events":9661,"ms":41.5,"via":"werk show"}
+{"at":"2026-12-17T18:58:50.897Z","events":9661,"ms":55.26,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:58:51.044Z","events":9662,"ms":40.71,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:51.103Z","events":9662,"ms":38.44,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:51.168Z","events":9662,"ms":58.41,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:51.234Z","events":9662,"ms":59.82,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:51.285Z","events":9662,"ms":42.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:51.331Z","events":9662,"ms":39.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:51.372Z","events":9662,"ms":35.83,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:51.412Z","events":9662,"ms":34.28,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:52.569Z","events":9662,"ms":38.19,"via":"werk stale"}
+{"at":"2026-12-17T18:58:53.292Z","events":9662,"ms":36.73,"via":"werk show"}
+{"at":"2026-12-17T18:58:53.329Z","events":9662,"ms":36.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:53.381Z","events":9662,"ms":37.58,"via":"werk show"}
+{"at":"2026-12-17T18:58:53.469Z","events":9662,"ms":41.26,"via":"werk show"}
+{"at":"2026-12-17T18:58:53.555Z","events":9662,"ms":38.25,"via":"werk show"}
+{"at":"2026-12-17T18:58:54.254Z","events":9662,"ms":40.14,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:54.297Z","events":9662,"ms":37.71,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:58:55.332Z","events":9662,"ms":38.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:55.917Z","events":9662,"ms":41.21,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:58:56.187Z","events":9666,"ms":42.3,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:56.257Z","events":9666,"ms":41.25,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:56.311Z","events":9666,"ms":41.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:56.836Z","events":9666,"ms":41.93,"via":"werk stale"}
+{"at":"2026-12-17T18:58:57.345Z","events":9666,"ms":39.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:57.396Z","events":9666,"ms":44.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:58:57.953Z","events":9666,"ms":41.88,"via":"/api/graph"}
+{"at":"2026-12-17T18:58:59.339Z","events":9666,"ms":36.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:01.335Z","events":9666,"ms":38.74,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:01.377Z","events":9666,"ms":36.19,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:01.424Z","events":9666,"ms":40.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:02.125Z","events":9666,"ms":38.95,"via":"werk show"}
+{"at":"2026-12-17T18:59:02.218Z","events":9666,"ms":36.57,"via":"werk show"}
+{"at":"2026-12-17T18:59:02.316Z","events":9666,"ms":46.39,"via":"werk show"}
+{"at":"2026-12-17T18:59:02.430Z","events":9666,"ms":39.89,"via":"werk show"}
+{"at":"2026-12-17T18:59:02.521Z","events":9666,"ms":39.23,"via":"werk show"}
+{"at":"2026-12-17T18:59:02.702Z","events":9666,"ms":38.21,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:02.747Z","events":9666,"ms":39.03,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:03.419Z","events":9666,"ms":35.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:05.216Z","events":9666,"ms":39.05,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:59:05.416Z","events":9669,"ms":37.97,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:05.459Z","events":9669,"ms":35.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:05.505Z","events":9669,"ms":39.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:05.567Z","events":9669,"ms":38.42,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:05.616Z","events":9669,"ms":38.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:06.915Z","events":9669,"ms":63.65,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:06.954Z","events":9669,"ms":32.72,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:07.459Z","events":9669,"ms":34.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:08.369Z","events":9669,"ms":57.77,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:59:08.522Z","events":9671,"ms":38.74,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:08.634Z","events":9671,"ms":40.49,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:08.680Z","events":9671,"ms":38.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:09.465Z","events":9671,"ms":38.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:09.529Z","events":9671,"ms":56.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:11.462Z","events":9671,"ms":35.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:13.465Z","events":9671,"ms":37.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:13.649Z","events":9671,"ms":49.25,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:13.713Z","events":9671,"ms":53.82,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:13.840Z","events":9671,"ms":46.18,"via":"werk show"}
+{"at":"2026-12-17T18:59:13.940Z","events":9671,"ms":46.38,"via":"werk show"}
+{"at":"2026-12-17T18:59:14.411Z","events":9671,"ms":47.68,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:14.455Z","events":9671,"ms":37.91,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:15.464Z","events":9671,"ms":36.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:16.438Z","events":9671,"ms":39.18,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:16.482Z","events":9671,"ms":38.63,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:17.466Z","events":9671,"ms":35.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:18.079Z","events":9671,"ms":32.76,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.159Z","events":9671,"ms":36.04,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.233Z","events":9671,"ms":36.12,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.318Z","events":9671,"ms":40.77,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.393Z","events":9671,"ms":36.37,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.473Z","events":9671,"ms":43.42,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.552Z","events":9671,"ms":42.32,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.627Z","events":9671,"ms":35.98,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.744Z","events":9671,"ms":61.57,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.820Z","events":9671,"ms":37.63,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.883Z","events":9671,"ms":46.98,"via":"werk link"}
+{"at":"2026-12-17T18:59:18.904Z","events":9671,"ms":40.54,"via":"werk show"}
+{"at":"2026-12-17T18:59:18.947Z","events":9671,"ms":57.78,"via":"werk link"}
+{"at":"2026-12-17T18:59:19.011Z","events":9671,"ms":48.53,"via":"werk link"}
+{"at":"2026-12-17T18:59:19.052Z","events":9671,"ms":35.32,"via":"werk link"}
+{"at":"2026-12-17T18:59:19.138Z","events":9672,"ms":38.43,"via":"werk link"}
+{"at":"2026-12-17T18:59:19.202Z","events":9672,"ms":58.15,"via":"werk link"}
+{"at":"2026-12-17T18:59:19.220Z","events":9672,"ms":44.11,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:19.273Z","events":9672,"ms":44.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:19.290Z","events":9672,"ms":39.08,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.314Z","events":9672,"ms":35.53,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:19.355Z","events":9672,"ms":35.26,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:19.399Z","events":9672,"ms":37.03,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.465Z","events":9672,"ms":35,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:19.482Z","events":9672,"ms":36.63,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.565Z","events":9672,"ms":36.76,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.655Z","events":9672,"ms":43.3,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.747Z","events":9672,"ms":43.85,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.848Z","events":9672,"ms":35.11,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:19.933Z","events":9672,"ms":38.61,"via":"werk rederive"}
+{"at":"2026-12-17T18:59:20.024Z","events":9672,"ms":42.92,"via":"werk stale"}
+{"at":"2026-12-17T18:59:21.468Z","events":9672,"ms":36.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:23.469Z","events":9672,"ms":36.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:24.071Z","events":9672,"ms":37.01,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:24.113Z","events":9672,"ms":36.39,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:25.471Z","events":9672,"ms":37.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:27.471Z","events":9672,"ms":36.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:28.720Z","events":9672,"ms":42.07,"via":"/api/change/accept"}
+{"at":"2026-12-17T18:59:28.819Z","events":9673,"ms":38.98,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:28.878Z","events":9673,"ms":39.45,"via":"/api/graph"}
+{"at":"2026-12-17T18:59:28.924Z","events":9673,"ms":39.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:29.512Z","events":9673,"ms":63.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:29.581Z","events":9673,"ms":41.32,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:29.636Z","events":9673,"ms":47,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:31.350Z","events":9673,"ms":36.16,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:31.392Z","events":9673,"ms":36.16,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:31.470Z","events":9673,"ms":33.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:33.473Z","events":9673,"ms":35.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:34.564Z","events":9673,"ms":37.63,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:34.605Z","events":9673,"ms":36.03,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:35.474Z","events":9673,"ms":35.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:37.476Z","events":9673,"ms":36.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:39.477Z","events":9673,"ms":35.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:41.478Z","events":9673,"ms":36.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:43.479Z","events":9673,"ms":36.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:45.491Z","events":9673,"ms":36.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:47.486Z","events":9673,"ms":35.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:49.510Z","events":9673,"ms":51.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:51.489Z","events":9673,"ms":36.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:52.513Z","events":9673,"ms":49.01,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:52.555Z","events":9673,"ms":36.37,"via":"/api/subtree/build"}
+{"at":"2026-12-17T18:59:53.491Z","events":9673,"ms":38.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:55.490Z","events":9673,"ms":35.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:57.492Z","events":9673,"ms":36.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T18:59:59.494Z","events":9673,"ms":37.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:01.493Z","events":9673,"ms":35.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:03.496Z","events":9673,"ms":37.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:03.554Z","events":9673,"ms":35.98,"via":"werk show"}
+{"at":"2026-12-17T19:00:03.636Z","events":9673,"ms":43.21,"via":"werk show"}
+{"at":"2026-12-17T19:00:03.716Z","events":9673,"ms":42.39,"via":"werk show"}
+{"at":"2026-12-17T19:00:03.791Z","events":9673,"ms":36.45,"via":"werk show"}
+{"at":"2026-12-17T19:00:03.865Z","events":9673,"ms":33.83,"via":"werk show"}
+{"at":"2026-12-17T19:00:03.953Z","events":9673,"ms":42.54,"via":"werk show"}
+{"at":"2026-12-17T19:00:05.541Z","events":9673,"ms":62.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:07.499Z","events":9673,"ms":37.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:09.511Z","events":9673,"ms":45.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:11.526Z","events":9673,"ms":52.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:13.508Z","events":9673,"ms":44.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:15.543Z","events":9673,"ms":61.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:17.502Z","events":9673,"ms":36.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:19.505Z","events":9673,"ms":39.46,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:21.502Z","events":9673,"ms":35.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:23.508Z","events":9673,"ms":39.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:25.550Z","events":9673,"ms":62.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:27.544Z","events":9673,"ms":59.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:29.548Z","events":9673,"ms":61.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:31.511Z","events":9673,"ms":37.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:33.508Z","events":9673,"ms":35.71,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:35.510Z","events":9673,"ms":35.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:37.513Z","events":9673,"ms":38.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:39.559Z","events":9673,"ms":63.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:41.554Z","events":9673,"ms":58.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:42.838Z","events":9673,"ms":60.39,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:00:43.559Z","events":9673,"ms":61.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:45.559Z","events":9673,"ms":63.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:47.316Z","events":9673,"ms":40.48,"via":"/api/graph"}
+{"at":"2026-12-17T19:00:47.538Z","events":9673,"ms":52.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:49.544Z","events":9673,"ms":52.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:51.564Z","events":9673,"ms":64.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:53.560Z","events":9673,"ms":64.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:55.564Z","events":9673,"ms":60.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:57.521Z","events":9673,"ms":36.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:00:59.522Z","events":9673,"ms":36.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:01.524Z","events":9673,"ms":37.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:03.525Z","events":9673,"ms":37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:05.526Z","events":9673,"ms":37.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:07.525Z","events":9673,"ms":35.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:08.400Z","events":9673,"ms":37.28,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:01:09.527Z","events":9673,"ms":36.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:11.239Z","events":9673,"ms":43.92,"via":"werk convos"}
+{"at":"2026-12-17T19:01:11.533Z","events":9673,"ms":38.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:13.530Z","events":9673,"ms":37.15,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:15.519Z","events":9673,"ms":37.72,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:15.559Z","events":9673,"ms":34.18,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:15.599Z","events":9673,"ms":34.42,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:17.602Z","events":9673,"ms":36.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:19.601Z","events":9673,"ms":34.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:21.604Z","events":9673,"ms":35.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:23.645Z","events":9673,"ms":65.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:25.637Z","events":9673,"ms":57.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:27.434Z","events":9673,"ms":39.93,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:01:27.606Z","events":9673,"ms":36.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:29.606Z","events":9673,"ms":35.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:31.611Z","events":9673,"ms":38.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:33.610Z","events":9673,"ms":37.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:35.610Z","events":9673,"ms":35.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:37.611Z","events":9673,"ms":36.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:39.066Z","events":9673,"ms":51.42,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:39.108Z","events":9673,"ms":35.6,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:39.612Z","events":9673,"ms":36.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:41.637Z","events":9673,"ms":49.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:42.868Z","events":9673,"ms":65.9,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:42.911Z","events":9673,"ms":36.67,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:43.660Z","events":9673,"ms":61.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:45.514Z","events":9673,"ms":65.97,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:45.556Z","events":9673,"ms":35.78,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:45.615Z","events":9673,"ms":34.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:47.622Z","events":9673,"ms":39.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:49.637Z","events":9673,"ms":47.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:49.680Z","events":9673,"ms":37.48,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:49.722Z","events":9673,"ms":35.3,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:51.628Z","events":9673,"ms":40.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:53.632Z","events":9673,"ms":42.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:54.633Z","events":9673,"ms":47.64,"via":"/api/graph"}
+{"at":"2026-12-17T19:01:54.689Z","events":9673,"ms":35.73,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:54.731Z","events":9673,"ms":36.08,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:55.622Z","events":9673,"ms":34.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:57.626Z","events":9673,"ms":37.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:01:59.581Z","events":9673,"ms":36.35,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:59.624Z","events":9673,"ms":36.01,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:01:59.665Z","events":9673,"ms":35.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:00.994Z","events":9673,"ms":38.79,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:01.039Z","events":9673,"ms":38.45,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:01.665Z","events":9673,"ms":35.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:03.214Z","events":9673,"ms":37.68,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:03.257Z","events":9673,"ms":36.25,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:03.666Z","events":9673,"ms":34.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:05.669Z","events":9673,"ms":36.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:07.678Z","events":9673,"ms":41.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:09.671Z","events":9673,"ms":36.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:10.530Z","events":9673,"ms":44.24,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:02:10.698Z","events":9674,"ms":48.61,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:10.757Z","events":9674,"ms":47.23,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:10.817Z","events":9674,"ms":49.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:10.860Z","events":9674,"ms":36.51,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:10.908Z","events":9674,"ms":41.49,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:10.962Z","events":9674,"ms":45.98,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.012Z","events":9674,"ms":43.44,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.055Z","events":9674,"ms":37.44,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.098Z","events":9674,"ms":36.75,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.244Z","events":9674,"ms":45.8,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.293Z","events":9674,"ms":41.57,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:11.670Z","events":9674,"ms":34.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:11.723Z","events":9674,"ms":45.71,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:13.672Z","events":9674,"ms":36.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:13.787Z","events":9674,"ms":44.65,"via":"werk show"}
+{"at":"2026-12-17T19:02:14.814Z","events":9674,"ms":36.85,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:14.855Z","events":9674,"ms":35.32,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:15.673Z","events":9674,"ms":36.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:17.674Z","events":9674,"ms":36.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:17.901Z","events":9674,"ms":37.72,"via":"werk show"}
+{"at":"2026-12-17T19:02:17.988Z","events":9674,"ms":42.69,"via":"werk show"}
+{"at":"2026-12-17T19:02:19.676Z","events":9674,"ms":36.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:21.301Z","events":9674,"ms":62.29,"via":"werk show"}
+{"at":"2026-12-17T19:02:21.422Z","events":9674,"ms":36.36,"via":"werk rederive"}
+{"at":"2026-12-17T19:02:21.524Z","events":9675,"ms":43.01,"via":"werk rederive"}
+{"at":"2026-12-17T19:02:21.549Z","events":9675,"ms":47.56,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:21.613Z","events":9675,"ms":47.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:21.675Z","events":9675,"ms":42.18,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:21.715Z","events":9675,"ms":34.68,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:21.756Z","events":9675,"ms":34.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:21.814Z","events":9675,"ms":52.16,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:21.861Z","events":9675,"ms":35.9,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:21.911Z","events":9675,"ms":44.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:22.181Z","events":9675,"ms":44.88,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:02:22.323Z","events":9676,"ms":38.58,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:22.378Z","events":9676,"ms":36.42,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:22.420Z","events":9676,"ms":35.88,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:22.463Z","events":9676,"ms":37.67,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:22.510Z","events":9676,"ms":38.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:22.552Z","events":9676,"ms":36.32,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:22.595Z","events":9676,"ms":37.3,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:23.758Z","events":9676,"ms":35.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:24.343Z","events":9676,"ms":51.65,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:24.400Z","events":9676,"ms":49.41,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:25.758Z","events":9676,"ms":34.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:27.765Z","events":9676,"ms":38.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:29.762Z","events":9676,"ms":36.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:29.919Z","events":9676,"ms":39.17,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:29.961Z","events":9676,"ms":36.56,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:31.764Z","events":9676,"ms":37.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:32.455Z","events":9676,"ms":35.05,"via":"werk show"}
+{"at":"2026-12-17T19:02:33.764Z","events":9676,"ms":36.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:35.764Z","events":9676,"ms":35.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:37.767Z","events":9676,"ms":36.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:39.767Z","events":9676,"ms":37.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:41.683Z","events":9676,"ms":67.4,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:02:41.818Z","events":9677,"ms":35.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:41.864Z","events":9677,"ms":40.39,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:41.912Z","events":9677,"ms":39.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:41.965Z","events":9677,"ms":45.84,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:42.041Z","events":9677,"ms":65.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:42.111Z","events":9677,"ms":61.09,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:42.156Z","events":9677,"ms":39.26,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:42.199Z","events":9677,"ms":37.56,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:42.246Z","events":9677,"ms":39.98,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:42.319Z","events":9677,"ms":66.97,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:42.365Z","events":9677,"ms":35.59,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:43.430Z","events":9677,"ms":39.6,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:43.477Z","events":9677,"ms":39.22,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:43.819Z","events":9677,"ms":35.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:45.122Z","events":9677,"ms":34.62,"via":"werk show"}
+{"at":"2026-12-17T19:02:45.823Z","events":9677,"ms":37.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:47.822Z","events":9677,"ms":37.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:48.469Z","events":9677,"ms":37.03,"via":"werk show"}
+{"at":"2026-12-17T19:02:49.823Z","events":9677,"ms":37.1,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:51.342Z","events":9677,"ms":38.66,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:02:51.436Z","events":9679,"ms":38.47,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:51.492Z","events":9679,"ms":36.52,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:51.534Z","events":9679,"ms":36.27,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:51.583Z","events":9679,"ms":39.93,"via":"/api/graph"}
+{"at":"2026-12-17T19:02:51.629Z","events":9679,"ms":38.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:51.670Z","events":9679,"ms":35.32,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:51.715Z","events":9679,"ms":39.16,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:51.823Z","events":9679,"ms":35.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:52.090Z","events":9679,"ms":39.71,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:52.151Z","events":9679,"ms":54.08,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:02:53.439Z","events":9679,"ms":41.87,"via":"werk show"}
+{"at":"2026-12-17T19:02:53.827Z","events":9679,"ms":38.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:55.827Z","events":9679,"ms":37.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:57.827Z","events":9679,"ms":36.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:02:58.825Z","events":9679,"ms":36.14,"via":"werk show"}
+{"at":"2026-12-17T19:02:59.828Z","events":9679,"ms":37.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:01.830Z","events":9679,"ms":37.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:02.240Z","events":9679,"ms":35.24,"via":"werk show"}
+{"at":"2026-12-17T19:03:02.326Z","events":9679,"ms":36.02,"via":"werk show"}
+{"at":"2026-12-17T19:03:03.830Z","events":9679,"ms":36.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:05.859Z","events":9679,"ms":56.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:07.832Z","events":9679,"ms":37.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.282Z","events":9679,"ms":42.58,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.375Z","events":9680,"ms":37.16,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.403Z","events":9680,"ms":41.29,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:09.451Z","events":9680,"ms":39.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.462Z","events":9680,"ms":40.81,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.564Z","events":9681,"ms":37.14,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.594Z","events":9681,"ms":37.88,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:09.647Z","events":9681,"ms":44.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.650Z","events":9681,"ms":36.89,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.734Z","events":9682,"ms":32.28,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.791Z","events":9682,"ms":45.52,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:09.819Z","events":9682,"ms":36.47,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.835Z","events":9682,"ms":36.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.886Z","events":9683,"ms":45.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.905Z","events":9683,"ms":32.63,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:09.941Z","events":9683,"ms":48.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:09.998Z","events":9683,"ms":44.83,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:10.052Z","events":9683,"ms":45.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:10.231Z","events":9683,"ms":58.65,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:03:10.360Z","events":9684,"ms":52.59,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:10.378Z","events":9684,"ms":38.26,"via":"werk show"}
+{"at":"2026-12-17T19:03:10.423Z","events":9684,"ms":49.83,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:10.467Z","events":9684,"ms":41.23,"via":"werk show"}
+{"at":"2026-12-17T19:03:10.497Z","events":9684,"ms":52.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:11.838Z","events":9684,"ms":37.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:11.891Z","events":9684,"ms":45.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:13.868Z","events":9684,"ms":55.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:15.593Z","events":9684,"ms":36.27,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:15.675Z","events":9685,"ms":30.94,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:15.716Z","events":9685,"ms":44.17,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:15.760Z","events":9685,"ms":36.42,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:15.768Z","events":9685,"ms":43.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:15.840Z","events":9686,"ms":37.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:15.844Z","events":9686,"ms":33.19,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:15.899Z","events":9686,"ms":52.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:15.954Z","events":9686,"ms":47.84,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:16.009Z","events":9686,"ms":46.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:16.292Z","events":9686,"ms":36.43,"via":"werk show"}
+{"at":"2026-12-17T19:03:16.384Z","events":9686,"ms":43.15,"via":"werk show"}
+{"at":"2026-12-17T19:03:17.840Z","events":9686,"ms":37.1,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:18.431Z","events":9686,"ms":37.83,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:18.471Z","events":9686,"ms":34.71,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:19.550Z","events":9686,"ms":37.16,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:19.635Z","events":9687,"ms":32.61,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:19.678Z","events":9687,"ms":48.75,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:19.724Z","events":9687,"ms":42.7,"via":"werk show"}
+{"at":"2026-12-17T19:03:19.731Z","events":9687,"ms":45.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:19.776Z","events":9687,"ms":37.96,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:19.803Z","events":9687,"ms":33.28,"via":"werk show"}
+{"at":"2026-12-17T19:03:19.817Z","events":9687,"ms":35.39,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:19.875Z","events":9687,"ms":51.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:19.932Z","events":9687,"ms":46.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:21.907Z","events":9687,"ms":65.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:23.211Z","events":9687,"ms":36.6,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:23.297Z","events":9688,"ms":31.25,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:23.332Z","events":9688,"ms":39.86,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:23.382Z","events":9688,"ms":41.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:23.388Z","events":9688,"ms":42.85,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:23.424Z","events":9688,"ms":36.18,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:23.468Z","events":9689,"ms":37.93,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:23.480Z","events":9689,"ms":37.2,"via":"werk rederive"}
+{"at":"2026-12-17T19:03:23.584Z","events":9689,"ms":40.53,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:23.634Z","events":9689,"ms":39.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:23.678Z","events":9689,"ms":37.47,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:23.719Z","events":9689,"ms":35.28,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:23.862Z","events":9689,"ms":36.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:23.911Z","events":9689,"ms":40.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:25.863Z","events":9689,"ms":36.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:27.862Z","events":9689,"ms":35.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:29.863Z","events":9689,"ms":35.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:31.866Z","events":9689,"ms":36.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:33.866Z","events":9689,"ms":35.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:35.873Z","events":9689,"ms":41.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:35.983Z","events":9689,"ms":36.2,"via":"werk show"}
+{"at":"2026-12-17T19:03:37.869Z","events":9689,"ms":36.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:39.872Z","events":9689,"ms":38.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:41.871Z","events":9689,"ms":37.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:43.871Z","events":9689,"ms":36.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:44.267Z","events":9689,"ms":43.64,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:03:45.872Z","events":9689,"ms":37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:47.873Z","events":9689,"ms":36.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:49.893Z","events":9689,"ms":55.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:51.813Z","events":9689,"ms":39.66,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:03:51.904Z","events":9690,"ms":36.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:51.947Z","events":9690,"ms":38.24,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:52.011Z","events":9690,"ms":38.16,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:52.062Z","events":9690,"ms":43.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:53.907Z","events":9690,"ms":37.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:55.570Z","events":9690,"ms":58.34,"via":"werk convos"}
+{"at":"2026-12-17T19:03:55.906Z","events":9690,"ms":36.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:57.908Z","events":9690,"ms":36.15,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:58.298Z","events":9690,"ms":39.21,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:03:58.414Z","events":9691,"ms":39.55,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:58.475Z","events":9691,"ms":37.28,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:58.518Z","events":9691,"ms":36.46,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:58.565Z","events":9691,"ms":39.33,"via":"/api/graph"}
+{"at":"2026-12-17T19:03:58.611Z","events":9691,"ms":38.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:03:58.654Z","events":9691,"ms":35.67,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:58.693Z","events":9691,"ms":34.1,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:59.209Z","events":9691,"ms":37.49,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:59.250Z","events":9691,"ms":35.75,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:03:59.952Z","events":9691,"ms":69.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:01.071Z","events":9691,"ms":36.72,"via":"werk show"}
+{"at":"2026-12-17T19:04:01.908Z","events":9691,"ms":35.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:03.911Z","events":9691,"ms":37.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:05.116Z","events":9691,"ms":39.34,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:04:05.221Z","events":9692,"ms":38.86,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:05.329Z","events":9692,"ms":37.46,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:05.378Z","events":9692,"ms":39.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:05.911Z","events":9692,"ms":36.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:06.993Z","events":9692,"ms":35.85,"via":"werk show"}
+{"at":"2026-12-17T19:04:07.912Z","events":9692,"ms":35.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:09.979Z","events":9692,"ms":86.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:11.915Z","events":9692,"ms":36.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:13.915Z","events":9692,"ms":36.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:13.981Z","events":9692,"ms":37.56,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:04:14.074Z","events":9694,"ms":37.57,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:14.131Z","events":9694,"ms":35.17,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:14.169Z","events":9694,"ms":33.12,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:14.212Z","events":9694,"ms":37.32,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:14.259Z","events":9694,"ms":38.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:14.312Z","events":9694,"ms":38.11,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:14.353Z","events":9694,"ms":35.11,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:14.678Z","events":9694,"ms":40.26,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:14.719Z","events":9694,"ms":35.19,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:15.917Z","events":9694,"ms":37.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:16.542Z","events":9694,"ms":42.85,"via":"werk show"}
+{"at":"2026-12-17T19:04:17.137Z","events":9694,"ms":39.79,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:17.916Z","events":9694,"ms":36.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:18.262Z","events":9694,"ms":47.77,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:04:18.357Z","events":9695,"ms":39.36,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:18.417Z","events":9695,"ms":37.99,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:18.465Z","events":9695,"ms":38.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:19.931Z","events":9695,"ms":49.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:21.918Z","events":9695,"ms":36.71,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:22.717Z","events":9695,"ms":40.36,"via":"/api/change/accept"}
+{"at":"2026-12-17T19:04:22.813Z","events":9696,"ms":38.88,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:22.872Z","events":9696,"ms":38.19,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:22.919Z","events":9696,"ms":37.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:23.919Z","events":9696,"ms":36.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:25.922Z","events":9696,"ms":37.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:26.493Z","events":9696,"ms":42.55,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:26.535Z","events":9696,"ms":35.76,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:04:27.921Z","events":9696,"ms":36.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:29.951Z","events":9696,"ms":50.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:31.930Z","events":9696,"ms":38.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:33.949Z","events":9696,"ms":51.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:35.931Z","events":9696,"ms":36.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:37.931Z","events":9696,"ms":36.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:38.128Z","events":9696,"ms":35.63,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:04:39.947Z","events":9696,"ms":44.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:41.097Z","events":9696,"ms":36.25,"via":"werk stale"}
+{"at":"2026-12-17T19:04:41.180Z","events":9696,"ms":36.41,"via":"werk show"}
+{"at":"2026-12-17T19:04:41.263Z","events":9696,"ms":35.7,"via":"werk show"}
+{"at":"2026-12-17T19:04:41.353Z","events":9696,"ms":42.28,"via":"werk show"}
+{"at":"2026-12-17T19:04:41.446Z","events":9696,"ms":35.4,"via":"werk removed"}
+{"at":"2026-12-17T19:04:41.935Z","events":9696,"ms":37.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:43.935Z","events":9696,"ms":36.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:45.841Z","events":9696,"ms":40.64,"via":"/api/graph"}
+{"at":"2026-12-17T19:04:45.935Z","events":9696,"ms":36.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:47.937Z","events":9696,"ms":36.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:48.917Z","events":9696,"ms":36.76,"via":"werk show"}
+{"at":"2026-12-17T19:04:49.965Z","events":9696,"ms":58.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:51.938Z","events":9696,"ms":36.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:53.950Z","events":9696,"ms":44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:55.947Z","events":9696,"ms":40.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:57.951Z","events":9696,"ms":41.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:04:59.946Z","events":9696,"ms":36.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:01.833Z","events":9696,"ms":36.89,"via":"werk show"}
+{"at":"2026-12-17T19:05:01.909Z","events":9696,"ms":35.26,"via":"werk show"}
+{"at":"2026-12-17T19:05:01.947Z","events":9696,"ms":36.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:03.967Z","events":9696,"ms":49.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:04.845Z","events":9696,"ms":35.22,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:05:05.948Z","events":9696,"ms":33.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:07.950Z","events":9696,"ms":35.15,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:09.964Z","events":9696,"ms":44.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:11.977Z","events":9696,"ms":50.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:13.954Z","events":9696,"ms":35.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:15.958Z","events":9696,"ms":37.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:17.959Z","events":9696,"ms":35.64,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:19.963Z","events":9696,"ms":38.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:22.002Z","events":9696,"ms":58.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:24.006Z","events":9696,"ms":60.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:25.970Z","events":9696,"ms":38.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:28.008Z","events":9696,"ms":59.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:30.011Z","events":9696,"ms":63.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:32.012Z","events":9696,"ms":61.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:33.975Z","events":9696,"ms":39.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:35.976Z","events":9696,"ms":40.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:38.008Z","events":9696,"ms":64.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:39.972Z","events":9696,"ms":36.42,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:41.972Z","events":9696,"ms":35.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:43.974Z","events":9696,"ms":36.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:45.974Z","events":9696,"ms":35.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:47.974Z","events":9696,"ms":35.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:49.277Z","events":9696,"ms":39.51,"via":"/api/graph"}
+{"at":"2026-12-17T19:05:49.978Z","events":9696,"ms":38.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:51.976Z","events":9696,"ms":35.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:53.978Z","events":9696,"ms":35.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:55.980Z","events":9696,"ms":37.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:57.986Z","events":9696,"ms":39.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:05:59.980Z","events":9696,"ms":35.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:01.984Z","events":9696,"ms":38.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:03.983Z","events":9696,"ms":36.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:05.982Z","events":9696,"ms":34.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:07.985Z","events":9696,"ms":36.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:10.026Z","events":9696,"ms":59.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:12.032Z","events":9696,"ms":61.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:14.034Z","events":9696,"ms":62.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:16.031Z","events":9696,"ms":60.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:18.032Z","events":9696,"ms":59.64,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:20.035Z","events":9696,"ms":62.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:22.036Z","events":9696,"ms":65.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:24.032Z","events":9696,"ms":58.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:26.040Z","events":9696,"ms":59.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:28.045Z","events":9696,"ms":60.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:30.009Z","events":9696,"ms":39.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:32.050Z","events":9696,"ms":63.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:34.055Z","events":9696,"ms":62.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:36.058Z","events":9696,"ms":61.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:37.808Z","events":9696,"ms":43.05,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:06:38.043Z","events":9696,"ms":52.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:40.068Z","events":9696,"ms":63.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:42.061Z","events":9696,"ms":59.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:44.027Z","events":9696,"ms":38.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:46.069Z","events":9696,"ms":62.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:48.072Z","events":9696,"ms":62.01,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:50.069Z","events":9696,"ms":61.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:52.069Z","events":9696,"ms":59.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:54.028Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:56.057Z","events":9696,"ms":54.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:06:58.030Z","events":9696,"ms":36.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:00.031Z","events":9696,"ms":35.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:02.032Z","events":9696,"ms":35.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:04.033Z","events":9696,"ms":37.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:06.032Z","events":9696,"ms":34.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:08.034Z","events":9696,"ms":35.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:10.055Z","events":9696,"ms":56.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:12.034Z","events":9696,"ms":33.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:14.037Z","events":9696,"ms":36.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:16.038Z","events":9696,"ms":36.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:18.040Z","events":9696,"ms":36.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:20.040Z","events":9696,"ms":35.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:22.042Z","events":9696,"ms":36.53,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:24.089Z","events":9696,"ms":71.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:26.077Z","events":9696,"ms":62.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:28.086Z","events":9696,"ms":60.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:30.043Z","events":9696,"ms":35.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:32.046Z","events":9696,"ms":36.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:34.045Z","events":9696,"ms":35.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:36.050Z","events":9696,"ms":37.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:38.047Z","events":9696,"ms":35.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:40.092Z","events":9696,"ms":60.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:42.093Z","events":9696,"ms":60.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:44.099Z","events":9696,"ms":59.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:46.106Z","events":9696,"ms":61.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:48.108Z","events":9696,"ms":61.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:50.065Z","events":9696,"ms":35.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:52.069Z","events":9696,"ms":36.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:54.070Z","events":9696,"ms":35.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:56.072Z","events":9696,"ms":35.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:07:58.074Z","events":9696,"ms":35.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:00.075Z","events":9696,"ms":34.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:02.079Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:04.081Z","events":9696,"ms":36.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:06.081Z","events":9696,"ms":35.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:08.083Z","events":9696,"ms":35.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:10.084Z","events":9696,"ms":34.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:12.088Z","events":9696,"ms":35.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:14.090Z","events":9696,"ms":36.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:16.089Z","events":9696,"ms":36.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:18.090Z","events":9696,"ms":35.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:20.090Z","events":9696,"ms":35.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:22.091Z","events":9696,"ms":35.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:24.093Z","events":9696,"ms":36.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:26.093Z","events":9696,"ms":35.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:28.095Z","events":9696,"ms":36.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:30.096Z","events":9696,"ms":35.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:32.097Z","events":9696,"ms":35.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:34.099Z","events":9696,"ms":36.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:36.097Z","events":9696,"ms":34.53,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:38.100Z","events":9696,"ms":36.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:40.101Z","events":9696,"ms":36.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:42.103Z","events":9696,"ms":37.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:44.102Z","events":9696,"ms":35.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:46.111Z","events":9696,"ms":40.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:48.105Z","events":9696,"ms":36.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:50.105Z","events":9696,"ms":35.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:52.107Z","events":9696,"ms":35.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:54.109Z","events":9696,"ms":36.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:56.109Z","events":9696,"ms":35.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:08:58.110Z","events":9696,"ms":35.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:00.155Z","events":9696,"ms":60.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:02.154Z","events":9696,"ms":60.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:04.153Z","events":9696,"ms":60.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:06.115Z","events":9696,"ms":37.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:08.155Z","events":9696,"ms":59.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:10.115Z","events":9696,"ms":35.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:12.132Z","events":9696,"ms":47.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:14.164Z","events":9696,"ms":63.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:16.164Z","events":9696,"ms":59.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:18.169Z","events":9696,"ms":60.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:20.150Z","events":9696,"ms":50.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:22.130Z","events":9696,"ms":36.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:24.130Z","events":9696,"ms":34.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:26.132Z","events":9696,"ms":34.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:28.134Z","events":9696,"ms":34.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:30.160Z","events":9696,"ms":51.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:32.139Z","events":9696,"ms":35.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:34.142Z","events":9696,"ms":35.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:36.142Z","events":9696,"ms":34.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:38.145Z","events":9696,"ms":35.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:40.148Z","events":9696,"ms":37.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:42.149Z","events":9696,"ms":35.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:44.151Z","events":9696,"ms":36.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:46.152Z","events":9696,"ms":35.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:48.154Z","events":9696,"ms":34.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:50.156Z","events":9696,"ms":35.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:52.176Z","events":9696,"ms":46.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:54.161Z","events":9696,"ms":35.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:56.162Z","events":9696,"ms":35.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:09:58.200Z","events":9696,"ms":58.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:00.165Z","events":9696,"ms":36.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:02.165Z","events":9696,"ms":35.15,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:04.172Z","events":9696,"ms":39.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:06.171Z","events":9696,"ms":38.1,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:08.210Z","events":9696,"ms":60.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:10.169Z","events":9696,"ms":35.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:12.168Z","events":9696,"ms":34.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:14.171Z","events":9696,"ms":35.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:16.172Z","events":9696,"ms":36.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:18.174Z","events":9696,"ms":37.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:20.190Z","events":9696,"ms":47.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:22.175Z","events":9696,"ms":36.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:24.175Z","events":9696,"ms":34.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:26.178Z","events":9696,"ms":36.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:28.187Z","events":9696,"ms":41.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:30.178Z","events":9696,"ms":34.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:32.183Z","events":9696,"ms":36.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:34.188Z","events":9696,"ms":40.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:36.182Z","events":9696,"ms":36.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:38.183Z","events":9696,"ms":36.46,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:40.187Z","events":9696,"ms":37.64,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:42.228Z","events":9696,"ms":62.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:44.228Z","events":9696,"ms":61.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:46.186Z","events":9696,"ms":34.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:48.231Z","events":9696,"ms":62.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:50.188Z","events":9696,"ms":35.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:52.237Z","events":9696,"ms":62.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:54.240Z","events":9696,"ms":63.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:56.198Z","events":9696,"ms":34.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:10:58.223Z","events":9696,"ms":52.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:00.202Z","events":9696,"ms":35.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:02.247Z","events":9696,"ms":61.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:04.209Z","events":9696,"ms":36.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:06.218Z","events":9696,"ms":39.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:08.233Z","events":9696,"ms":49.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:10.260Z","events":9696,"ms":63.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:12.266Z","events":9696,"ms":64.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:14.269Z","events":9696,"ms":64.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:16.270Z","events":9696,"ms":61.64,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:18.249Z","events":9696,"ms":49.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:20.273Z","events":9696,"ms":59.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:22.280Z","events":9696,"ms":62.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:24.240Z","events":9696,"ms":36.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:26.240Z","events":9696,"ms":34.46,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:28.243Z","events":9696,"ms":36.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:30.245Z","events":9696,"ms":37.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:32.246Z","events":9696,"ms":37.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:34.246Z","events":9696,"ms":36.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:36.248Z","events":9696,"ms":36.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:38.248Z","events":9696,"ms":35.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:40.250Z","events":9696,"ms":35.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:42.263Z","events":9696,"ms":42.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:44.252Z","events":9696,"ms":34.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:46.255Z","events":9696,"ms":36.25,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:48.256Z","events":9696,"ms":36.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:50.258Z","events":9696,"ms":36.25,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:52.261Z","events":9696,"ms":36.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:54.292Z","events":9696,"ms":54.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:56.289Z","events":9696,"ms":53.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:11:58.308Z","events":9696,"ms":64.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:00.309Z","events":9696,"ms":62.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:02.312Z","events":9696,"ms":65.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:04.316Z","events":9696,"ms":63.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:06.315Z","events":9696,"ms":62.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:08.316Z","events":9696,"ms":65.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:10.321Z","events":9696,"ms":61.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:12.328Z","events":9696,"ms":62.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:14.310Z","events":9696,"ms":50.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:16.333Z","events":9696,"ms":64.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:18.331Z","events":9696,"ms":64.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:20.330Z","events":9696,"ms":59.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:22.343Z","events":9696,"ms":61.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:24.341Z","events":9696,"ms":58.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:26.350Z","events":9696,"ms":60.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:28.355Z","events":9696,"ms":61.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:30.359Z","events":9696,"ms":60.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:32.363Z","events":9696,"ms":60.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:34.367Z","events":9696,"ms":60.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:36.372Z","events":9696,"ms":59.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:38.366Z","events":9696,"ms":57.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:40.334Z","events":9696,"ms":36.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:42.339Z","events":9696,"ms":37.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:44.339Z","events":9696,"ms":36.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:46.340Z","events":9696,"ms":37.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:48.342Z","events":9696,"ms":38.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:50.342Z","events":9696,"ms":37.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:52.349Z","events":9696,"ms":39.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:54.346Z","events":9696,"ms":37.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:56.348Z","events":9696,"ms":37.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:12:58.348Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:00.350Z","events":9696,"ms":35.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:02.353Z","events":9696,"ms":36.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:04.355Z","events":9696,"ms":35.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:06.360Z","events":9696,"ms":38.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:08.401Z","events":9696,"ms":61.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:10.359Z","events":9696,"ms":35.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:12.362Z","events":9696,"ms":35.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:14.365Z","events":9696,"ms":35.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:16.391Z","events":9696,"ms":50.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:18.419Z","events":9696,"ms":63.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:20.424Z","events":9696,"ms":64.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:22.383Z","events":9696,"ms":36.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:24.385Z","events":9696,"ms":34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:26.395Z","events":9696,"ms":39.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:28.394Z","events":9696,"ms":36.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:30.395Z","events":9696,"ms":35.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:32.400Z","events":9696,"ms":36.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:34.401Z","events":9696,"ms":34.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:36.405Z","events":9696,"ms":36.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:38.409Z","events":9696,"ms":37.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:40.411Z","events":9696,"ms":35.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:42.414Z","events":9696,"ms":35.28,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:44.417Z","events":9696,"ms":35.71,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:46.441Z","events":9696,"ms":49.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:48.423Z","events":9696,"ms":34.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:50.427Z","events":9696,"ms":36.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:52.432Z","events":9696,"ms":37.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:54.445Z","events":9696,"ms":44.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:56.436Z","events":9696,"ms":35.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:13:58.438Z","events":9696,"ms":36.01,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:00.440Z","events":9696,"ms":36.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:02.444Z","events":9696,"ms":37.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:04.445Z","events":9696,"ms":37.25,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:06.446Z","events":9696,"ms":35.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:08.449Z","events":9696,"ms":36.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:10.450Z","events":9696,"ms":35.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:12.483Z","events":9696,"ms":54.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:14.455Z","events":9696,"ms":36.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:16.454Z","events":9696,"ms":34.15,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:18.456Z","events":9696,"ms":35.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:20.460Z","events":9696,"ms":36.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:22.462Z","events":9696,"ms":36.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:24.461Z","events":9696,"ms":34.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:26.480Z","events":9696,"ms":48.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:28.464Z","events":9696,"ms":36.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:30.467Z","events":9696,"ms":35.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:32.469Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:34.472Z","events":9696,"ms":36.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:36.519Z","events":9696,"ms":61.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:38.526Z","events":9696,"ms":65.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:40.481Z","events":9696,"ms":35.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:42.513Z","events":9696,"ms":54.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:44.488Z","events":9696,"ms":35.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:46.491Z","events":9696,"ms":35.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:48.492Z","events":9696,"ms":35.94,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:50.495Z","events":9696,"ms":35.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:52.545Z","events":9696,"ms":62.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:54.506Z","events":9696,"ms":37.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:56.524Z","events":9696,"ms":46.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:14:58.509Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:00.512Z","events":9696,"ms":35.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:02.515Z","events":9696,"ms":35.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:04.517Z","events":9696,"ms":35.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:06.522Z","events":9696,"ms":37.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:08.525Z","events":9696,"ms":36.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:10.527Z","events":9696,"ms":35.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:12.530Z","events":9696,"ms":35.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:14.534Z","events":9696,"ms":36.25,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:16.536Z","events":9696,"ms":35.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:18.540Z","events":9696,"ms":37.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:20.541Z","events":9696,"ms":34.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:22.544Z","events":9696,"ms":34.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:24.549Z","events":9696,"ms":38.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:26.548Z","events":9696,"ms":35.01,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:28.595Z","events":9696,"ms":60.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:30.558Z","events":9696,"ms":37.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:32.559Z","events":9696,"ms":36.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:34.560Z","events":9696,"ms":35.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:36.564Z","events":9696,"ms":37.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:38.566Z","events":9696,"ms":37.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:40.586Z","events":9696,"ms":50.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:42.567Z","events":9696,"ms":35.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:44.590Z","events":9696,"ms":50.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:46.569Z","events":9696,"ms":34.53,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:48.574Z","events":9696,"ms":35.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:50.582Z","events":9696,"ms":41.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:52.578Z","events":9696,"ms":35.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:54.584Z","events":9696,"ms":38.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:56.585Z","events":9696,"ms":36.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:15:58.587Z","events":9696,"ms":35.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:00.591Z","events":9696,"ms":36.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:02.618Z","events":9696,"ms":51.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:04.599Z","events":9696,"ms":36.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:06.602Z","events":9696,"ms":37.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:08.632Z","events":9696,"ms":54.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:10.606Z","events":9696,"ms":35.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:12.611Z","events":9696,"ms":37.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:14.614Z","events":9696,"ms":37.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:16.625Z","events":9696,"ms":41.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:18.626Z","events":9696,"ms":41.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:20.622Z","events":9696,"ms":35.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:22.634Z","events":9696,"ms":42.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:24.646Z","events":9696,"ms":47.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:26.632Z","events":9696,"ms":36.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:28.660Z","events":9696,"ms":53.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:30.682Z","events":9696,"ms":63.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:32.687Z","events":9696,"ms":62.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:34.689Z","events":9696,"ms":61.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:36.695Z","events":9696,"ms":61.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:38.655Z","events":9696,"ms":35.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:40.703Z","events":9696,"ms":62.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:42.663Z","events":9696,"ms":36.16,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:44.664Z","events":9696,"ms":36.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:46.679Z","events":9696,"ms":44.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:48.719Z","events":9696,"ms":61.56,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:50.680Z","events":9696,"ms":38.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:52.722Z","events":9696,"ms":60.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:54.727Z","events":9696,"ms":61.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:56.732Z","events":9696,"ms":62.58,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:16:58.738Z","events":9696,"ms":62.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:00.755Z","events":9696,"ms":73.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:02.717Z","events":9696,"ms":46.87,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:04.703Z","events":9696,"ms":35.79,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:06.705Z","events":9696,"ms":35.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:08.708Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:10.711Z","events":9696,"ms":37.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:12.711Z","events":9696,"ms":35.53,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:14.716Z","events":9696,"ms":38.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:16.718Z","events":9696,"ms":38.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:18.716Z","events":9696,"ms":36.78,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:20.718Z","events":9696,"ms":37.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:22.718Z","events":9696,"ms":34.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:24.721Z","events":9696,"ms":34.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:26.725Z","events":9696,"ms":35.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:28.727Z","events":9696,"ms":35.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:30.734Z","events":9696,"ms":37.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:32.753Z","events":9696,"ms":47.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:34.265Z","events":9696,"ms":38.61,"via":"/api/graph"}
+{"at":"2026-12-17T19:17:34.762Z","events":9696,"ms":52.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:36.794Z","events":9696,"ms":74.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:37.300Z","events":9696,"ms":37.81,"via":"/api/graph"}
+{"at":"2026-12-17T19:17:38.763Z","events":9696,"ms":46.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:40.750Z","events":9696,"ms":34.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:42.791Z","events":9696,"ms":59.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:44.802Z","events":9696,"ms":66.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:46.803Z","events":9696,"ms":60.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:48.806Z","events":9696,"ms":59.41,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:50.785Z","events":9696,"ms":47.09,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:52.816Z","events":9696,"ms":61.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:54.819Z","events":9696,"ms":61.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:56.827Z","events":9696,"ms":63.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:17:58.804Z","events":9696,"ms":48.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:00.810Z","events":9696,"ms":51.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:02.835Z","events":9696,"ms":61.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:04.840Z","events":9696,"ms":61.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:06.802Z","events":9696,"ms":37.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:08.847Z","events":9696,"ms":62.01,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:10.847Z","events":9696,"ms":61.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:12.858Z","events":9696,"ms":64.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:14.856Z","events":9696,"ms":59.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:16.860Z","events":9696,"ms":59.31,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:18.869Z","events":9696,"ms":64.42,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:20.827Z","events":9696,"ms":36.26,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:22.829Z","events":9696,"ms":35.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:24.832Z","events":9696,"ms":35.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:26.836Z","events":9696,"ms":36.17,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:28.839Z","events":9696,"ms":36.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:30.841Z","events":9696,"ms":35.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:32.842Z","events":9696,"ms":34.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:34.846Z","events":9696,"ms":35.18,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:36.850Z","events":9696,"ms":36.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:38.854Z","events":9696,"ms":37.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:40.855Z","events":9696,"ms":35.92,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:42.858Z","events":9696,"ms":35.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:44.858Z","events":9696,"ms":34.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:46.863Z","events":9696,"ms":36.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:48.890Z","events":9696,"ms":51.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:50.918Z","events":9696,"ms":64.64,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:52.867Z","events":9696,"ms":35.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:54.873Z","events":9696,"ms":37.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:56.886Z","events":9696,"ms":49.67,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:18:58.922Z","events":9696,"ms":63.19,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:00.882Z","events":9696,"ms":37.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:02.878Z","events":9696,"ms":34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:04.926Z","events":9696,"ms":60.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:06.931Z","events":9696,"ms":60.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:08.916Z","events":9696,"ms":48.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:10.939Z","events":9696,"ms":60.93,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:12.900Z","events":9696,"ms":34.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:14.910Z","events":9696,"ms":37.11,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:16.908Z","events":9696,"ms":36.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:18.910Z","events":9696,"ms":35.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:20.912Z","events":9696,"ms":36.08,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:22.916Z","events":9696,"ms":37.05,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:24.919Z","events":9696,"ms":35.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:26.927Z","events":9696,"ms":39.7,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:28.924Z","events":9696,"ms":35.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:30.928Z","events":9696,"ms":36.44,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:32.931Z","events":9696,"ms":36.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:34.932Z","events":9696,"ms":34.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:36.940Z","events":9696,"ms":36.3,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:38.953Z","events":9696,"ms":45.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:40.943Z","events":9696,"ms":36.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:42.948Z","events":9696,"ms":37.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:44.949Z","events":9696,"ms":36.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:46.951Z","events":9696,"ms":36.42,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:48.958Z","events":9696,"ms":39.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:50.956Z","events":9696,"ms":35.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:52.960Z","events":9696,"ms":36.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:54.966Z","events":9696,"ms":39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:56.968Z","events":9696,"ms":36.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:19:58.970Z","events":9696,"ms":37.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:00.972Z","events":9696,"ms":36.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:02.974Z","events":9696,"ms":36.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:04.977Z","events":9696,"ms":37.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:06.979Z","events":9696,"ms":35.47,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:08.982Z","events":9696,"ms":35.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:10.985Z","events":9696,"ms":35.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:13.034Z","events":9696,"ms":63.14,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:15.036Z","events":9696,"ms":61.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:17.038Z","events":9696,"ms":62.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:19.038Z","events":9696,"ms":59.54,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:21.032Z","events":9696,"ms":55.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:23.005Z","events":9696,"ms":36.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:25.019Z","events":9696,"ms":43.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:27.037Z","events":9696,"ms":54.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:29.054Z","events":9696,"ms":62.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:31.015Z","events":9696,"ms":35.62,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:33.016Z","events":9696,"ms":35.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:35.020Z","events":9696,"ms":36.52,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:37.026Z","events":9696,"ms":40,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:39.021Z","events":9696,"ms":35.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:41.023Z","events":9696,"ms":34.49,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:43.027Z","events":9696,"ms":36.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:45.028Z","events":9696,"ms":35.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:47.030Z","events":9696,"ms":35.8,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:49.035Z","events":9696,"ms":37.39,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:51.035Z","events":9696,"ms":36.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:53.037Z","events":9696,"ms":36.22,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:55.042Z","events":9696,"ms":39.69,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:57.038Z","events":9696,"ms":33.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:20:59.043Z","events":9696,"ms":36.42,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:01.044Z","events":9696,"ms":35.99,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:03.049Z","events":9696,"ms":38.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:05.049Z","events":9696,"ms":37.4,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:07.052Z","events":9696,"ms":37.88,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:09.054Z","events":9696,"ms":37.45,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:11.057Z","events":9696,"ms":39.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:13.070Z","events":9696,"ms":47.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:15.056Z","events":9696,"ms":36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:17.059Z","events":9696,"ms":37.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:19.061Z","events":9696,"ms":37.97,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:21.062Z","events":9696,"ms":36.5,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:23.099Z","events":9696,"ms":59.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:25.064Z","events":9696,"ms":36.12,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:27.069Z","events":9696,"ms":37.37,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:29.067Z","events":9696,"ms":36.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:31.068Z","events":9696,"ms":35.36,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:33.070Z","events":9696,"ms":36.2,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:35.112Z","events":9696,"ms":59.6,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:37.072Z","events":9696,"ms":34.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:39.076Z","events":9696,"ms":36.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:41.079Z","events":9696,"ms":37.02,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:43.079Z","events":9696,"ms":35.27,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:45.105Z","events":9696,"ms":51.65,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:47.082Z","events":9696,"ms":34.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:49.117Z","events":9696,"ms":56.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:51.087Z","events":9696,"ms":35.82,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:53.091Z","events":9696,"ms":37.35,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:55.092Z","events":9696,"ms":36.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:57.136Z","events":9696,"ms":61.63,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:21:59.106Z","events":9696,"ms":46.06,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:26:58.649Z","events":9696,"ms":37.95,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:26:59.332Z","events":9696,"ms":61.7,"via":"/api/graph"}
+{"at":"2026-12-17T19:27:00.675Z","events":9696,"ms":54.91,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:02.674Z","events":9696,"ms":53.86,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:04.641Z","events":9696,"ms":32.85,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:06.680Z","events":9696,"ms":58.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:08.683Z","events":9696,"ms":55.96,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:10.674Z","events":9696,"ms":42.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:12.673Z","events":9696,"ms":50.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:14.691Z","events":9696,"ms":60.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:16.687Z","events":9696,"ms":52.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:18.685Z","events":9696,"ms":53.72,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:20.691Z","events":9696,"ms":53.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:22.690Z","events":9696,"ms":51.81,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:24.691Z","events":9696,"ms":52.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:26.696Z","events":9696,"ms":52.66,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:28.672Z","events":9696,"ms":42.32,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:30.698Z","events":9696,"ms":53.48,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:32.704Z","events":9696,"ms":55.57,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:34.698Z","events":9696,"ms":55.43,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:36.701Z","events":9696,"ms":53.74,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:38.703Z","events":9696,"ms":53,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:40.706Z","events":9696,"ms":54.59,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:42.707Z","events":9696,"ms":52.61,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:44.708Z","events":9696,"ms":53.33,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:46.710Z","events":9696,"ms":54.13,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:48.717Z","events":9696,"ms":48.89,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:50.133Z","events":9696,"ms":39.34,"via":"/api/index"}
+{"at":"2026-12-17T19:27:50.183Z","events":9696,"ms":28.84,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:50.215Z","events":9696,"ms":26.26,"via":"/api/graph"}
+{"at":"2026-12-17T19:27:50.490Z","events":9696,"ms":25.78,"via":"/api/graph"}
+{"at":"2026-12-17T19:27:50.690Z","events":9696,"ms":40.98,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:52.712Z","events":9696,"ms":57.23,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:54.646Z","events":9696,"ms":44.46,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:27:54.682Z","events":9696,"ms":27.9,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:56.724Z","events":9696,"ms":52.77,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:27:58.625Z","events":9696,"ms":26.65,"via":"/api/graph"}
+{"at":"2026-12-17T19:27:58.682Z","events":9696,"ms":27.55,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:00.683Z","events":9696,"ms":26.68,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:02.279Z","events":9696,"ms":52.8,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:02.317Z","events":9696,"ms":27.8,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:02.729Z","events":9696,"ms":53.21,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:04.735Z","events":9696,"ms":57.29,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:06.729Z","events":9696,"ms":55.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:08.707Z","events":9696,"ms":40.38,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:10.731Z","events":9696,"ms":52.83,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:12.734Z","events":9696,"ms":54.75,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:14.736Z","events":9696,"ms":53.1,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:16.283Z","events":9696,"ms":50.69,"via":"chat pane: card line"}
+{"at":"2026-12-17T19:28:16.728Z","events":9696,"ms":48.03,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:18.374Z","events":9696,"ms":37.26,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:18.408Z","events":9696,"ms":27.52,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:18.739Z","events":9696,"ms":55.76,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:20.738Z","events":9696,"ms":55.07,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:22.738Z","events":9696,"ms":56.34,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:23.040Z","events":9696,"ms":28.18,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:23.074Z","events":9696,"ms":27.78,"via":"/api/subtree/build"}
+{"at":"2026-12-17T19:28:24.702Z","events":9696,"ms":32.51,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:26.740Z","events":9696,"ms":52.73,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:28.732Z","events":9696,"ms":50.24,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:30.742Z","events":9696,"ms":55.04,"via":"/api/mark-review"}
+{"at":"2026-12-17T19:28:32.743Z","events":9696,"ms":54.27,"via":"/api/mark-review"}

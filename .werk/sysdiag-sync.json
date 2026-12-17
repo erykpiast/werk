@@ -1,8 +1,10 @@
 {
-  "seq": 9653,
+  "seq": 9697,
   "state": "idle",
   "last": {
-    "at": "2026-12-17T18:57:42.507Z",
-    "result": "unchanged"
+    "at": "2026-12-17T19:05:20.216Z",
+    "result": "updated",
+    "kind": "local",
+    "reason": "one citation goes onto the existing `lock` node, and the components and groups stay the same."
   }
 }
