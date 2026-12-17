@@ -199,9 +199,14 @@ export function askPrompt(input: { tool: string; input: unknown; ticket: string 
   ].join('\n')
 }
 
+/** The last line that reads `TOKEN: reason` with an upper-case token and a colon, so prose such as "Allowed? No" is never a verdict. */
+function lastVerdictLine(text: string | undefined, pattern: RegExp): RegExpExecArray | undefined {
+  return [...(text ?? '').matchAll(pattern)].at(-1)
+}
+
 /** Reads the answer of an ask. No line that names a verdict is no verdict, and no verdict means deny. */
 export function parseAskVerdict(text: string | undefined): AskVerdict | undefined {
-  const match = /^\s*`?(ALLOW|DENY)`?\s*:?\s*(.*)$/im.exec(text ?? '')
+  const match = lastVerdictLine(text, /^\s*`?(ALLOW|DENY)\b`?\s*:\s*(.*)$/gm)
   if (!match) return undefined
   return { allow: match[1]?.toUpperCase() === 'ALLOW', comment: (match[2] ?? '').trim().replace(/`$/, '') }
 }
@@ -229,7 +234,7 @@ export function loopPrompt(input: { brief: string; calls: ToolNote[] }): string 
 }
 
 export function parseLoopVerdict(text: string | undefined): { looping: boolean; reason: string } | undefined {
-  const match = /^\s*`?(NOT LOOPING|LOOPING)`?\s*:?\s*(.*)$/im.exec(text ?? '')
+  const match = lastVerdictLine(text, /^\s*`?(NOT LOOPING|LOOPING)\b`?\s*:\s*(.*)$/gm)
   if (!match) return undefined
   return { looping: match[1]?.toUpperCase() === 'LOOPING', reason: (match[2] ?? '').trim().replace(/`$/, '') }
 }
