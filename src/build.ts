@@ -14,7 +14,7 @@
  * (#build-retry-cap). A session that goes silent is cancelled by the overseer and the next pass
  * is told why (#st-build-silence-act).
  *
- * Before any code, the command appends a card obligation to the project's log (#st-build-card).
+ * Before any code, the command appends a card obligation to the board (#build-card-obligation).
  * The ticket's state goes to the board (src/board.ts): started, one event per pass, ended, and
  * a move to merging on green. The merge itself belongs to the merge loop (#st-build-run).
  *
@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import type { BuildEnd } from './board.ts'
-import { append, readEvents } from './log.ts'
+import { readEvents } from './log.ts'
 import { paths } from './project.ts'
 import { decisionTrigger, firstDecision, personGaps, proposalsOf } from './decision-pass.ts'
 import { fold } from './fold.ts'
@@ -351,9 +351,10 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   }
   let currentPass = 0
 
-  // #st-build-card: the obligation is data in the log before any code is written.
+  // #build-card-obligation: the obligation is data on the board before any code is written, so
+  // no map write in the middle of a run reaches the ticket watch or the accept queue.
   const obligation = `build-${loopRun}`
-  append('obligation.created', { id: obligation, ticket: id, cites: ticket.cites }, { path: logPath })
+  board('ticket.obligation', { id, obligation, cites: ticket.cites })
   result.obligation = obligation
 
   if (read.column !== 'building') board('ticket.moved', { id, to: 'building' })
@@ -389,13 +390,15 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
 
   /** The cards this ticket's builds proposed so far, read from the log as it is now: a pass
    *  proposes while it runs (#st-build-missing-decision). */
-  const proposalsNow = () => proposalsOf(fold(readEvents(logPath)), id)
-  /** The decided cards that the build's "no new decision" record names, read from the log as
-   *  it is now. Undefined while the obligation has no record. #werk-cli-followed */
+  const proposalsNow = () => proposalsOf(fold(readEvents(logPath)), foldBoard(readBoard(boardPath)).tickets.get(id))
+  /** The decided cards that the build's "no new decision" record names, read from the board
+   *  and the log as they are now. Undefined while the obligation has no record. #werk-cli-followed */
   const followedNow = (): GraphNode[] | undefined => {
-    const g = fold(readEvents(logPath))
-    const names = g.obligations.get(obligation)?.followed
+    const names = foldBoard(readBoard(boardPath))
+      .tickets.get(id)
+      ?.obligations.find((o) => o.id === obligation)?.followed
     if (!names) return undefined
+    const g = fold(readEvents(logPath))
     return names.flatMap((n) => {
       const card = g.nodes.get(n)
       return card && !card.proposed && card.status === 'decided' ? [card] : []
@@ -1133,7 +1136,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   // ruling on a proposal reaches it, merged or not.
   if (end === 'green') {
     const g2 = fold(readEvents(logPath))
-    const ids = proposalsOf(g2, id).map((n) => n.id)
+    const ids = proposalsOf(g2, foldBoard(readBoard(boardPath)).tickets.get(id)).map((n) => n.id)
     if (ids.length) board('ticket.proposals', { id, cards: citePrints(g2, ids, { held: true }) })
   }
   // #st-grade-defer: the small gaps the ticket merges with become a follow-up after it.

@@ -1,4 +1,4 @@
-import type { Edge, Event, FlagTrace, Graph, GraphNode, Note, Obligation, Removed, Reopen, ReopenReason, Rollup } from './types.ts'
+import type { Edge, Event, FlagTrace, Graph, GraphNode, Note, Removed, Reopen, ReopenReason, Rollup } from './types.ts'
 import { applyOps, verifyOps } from '../web/diff.js'
 
 /**
@@ -18,7 +18,7 @@ export function fold(events: Event[]): Graph {
    *  #vi-prop-bornstale. Keyed `from to type`. */
   const linkedAt = new Map<string, number>()
   const notes = new Map<string, Note[]>()
-  const obligations = new Map<string, Obligation>()
+  const answers = new Map<string, string[]>()
 
   const sameEdge = (a: Edge, b: Edge) => a.from === b.from && a.to === b.to && a.type === b.type
   /** The parent each ghost was proposed under, so a discard takes that edge with it. */
@@ -218,16 +218,6 @@ export function fold(events: Event[]): Graph {
         notes.set(p.node, list)
         break
       }
-      case 'obligation.created':
-        obligations.set(p.id, { id: p.id, ticket: p.ticket, at: e.at, cites: p.cites ?? [], cards: [] })
-        break
-      case 'obligation.followed': {
-        // The first record wins. The command refuses a second one, so a later one is a
-        // hand-written log line, not a correction.
-        const o = obligations.get(p.id)
-        if (o && !o.followed) o.followed = p.cards ?? []
-        break
-      }
       case 'level.moved': {
         // Re-parent in the refines tree. refines goes child -> parent.
         for (let i = allEdges.length - 1; i >= 0; i--) {
@@ -270,10 +260,11 @@ export function fold(events: Event[]): Graph {
   }
   const proposed = new Set<string>([...nodes.values()].filter((n) => n.proposed).map((n) => n.id))
 
-  // #st-build-card: a card answers an obligation by naming it. Derived from the nodes that
-  // are left, so a discarded or removed card stops counting.
+  // #build-card-obligation: a card answers an obligation by naming it. The obligation itself
+  // is on the board. Derived from the nodes that are left, so a discarded or removed card stops
+  // counting.
   for (const n of nodes.values()) {
-    if (n.obligation) obligations.get(n.obligation)?.cards.push(n.id)
+    if (n.obligation) answers.set(n.obligation, [...(answers.get(n.obligation) ?? []), n.id])
   }
 
   const { stale, postponed, flagWhy, unread } = deriveStaleness(edges, reopenedAt, rederivedAt, linkedAt, (id) => nodes.get(id)?.kind === 'card', (id) => nodes.get(id)?.status === 'decided')
@@ -311,7 +302,7 @@ export function fold(events: Event[]): Graph {
     // A postponed card counts as postponed in its parents' bars, the same as one downstream of
     // it (#pr-wf-postponed). Stale still wins, as it does on the mark.
     rollup: deriveRollup(nodes, edges, stale, new Set([...postponed, ...[...postponedOrigins].filter((id) => !stale.has(id))]), unchallenged),
-    obligations,
+    answers,
   }
 }
 
@@ -571,6 +562,6 @@ export function toJSON(graph: Graph) {
     reopens: Object.fromEntries(graph.reopens),
     unchallenged: [...graph.unchallenged],
     rollup: Object.fromEntries(graph.rollup),
-    obligations: [...graph.obligations.values()],
+    answers: Object.fromEntries(graph.answers),
   }
 }

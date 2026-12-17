@@ -5,12 +5,13 @@ import { appendBoard, type BoardEvent, type BoardEventType } from './board.ts'
 import { BIN_DIR } from './instructions.ts'
 
 /** The board lines a session of one ticket may add (#build-session-board). */
-const KEPT = new Set<BoardEventType>(['ticket.decision', 'ticket.cause'])
+const KEPT = new Set<BoardEventType>(['ticket.decision', 'ticket.cause', 'ticket.followed'])
 
 export type SessionWerk = {
   /** The folder of the session's own `werk` command, to put first on its PATH. */
   bin: string
-  /** Copy the session's new decision and cause lines of its ticket onto the board. The count. */
+  /** Copy the session's new decision, cause and "no new decision" lines of its ticket onto the
+   *  board. The count. */
   merge: () => number
   dispose: () => void
 }

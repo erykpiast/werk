@@ -94,7 +94,6 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     const cwd = dirname(dirname(boardPath))
     mkdirSync(join(cwd, '.werk', 'tickets', 'x'), { recursive: true })
     writeFileSync(join(cwd, '.werk', 'tickets', 'x', '01.md'), 'title: T\ncites: x\nblocked_by:\nstories:\ntouches: server\n\n## What to build\n\nIt.\n\n## Acceptance criteria\n\n- [ ] It works\n\n## Checks\n\n- `make test`\n')
-    append('obligation.created', { id: 'build-b1', ticket: 'x/01', cites: ['x'] }, { path })
     append('node.proposed', { id: 'p', kind: 'card', title: 'P', status: 'decided', obligation: 'build-b1' }, { path })
     appendBoard('ticket.planned', { id: 'x/01', run: 'x', file: '.werk/tickets/x/01.md', title: 't', blockedBy: [] }, { path: boardPath })
     appendBoard('ticket.proposals', { id: 'x/01', cards: citePrints(fold(readEvents(path)), ['p'], { held: true }) }, { path: boardPath })

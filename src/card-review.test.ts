@@ -40,8 +40,12 @@ const ghost = (id: string, o: object = {}) =>
     ...o,
   })
 
-const ticketWith = (id: string, cards: Array<string | undefined>) =>
-  ({ id, decisions: cards.map((c, i) => ({ decision: `d${i + 1}`, question: `Question ${i + 1}?`, card: c })) }) as unknown as Ticket
+const ticketWith = (id: string, cards: Array<string | undefined>, obligations: string[] = []) =>
+  ({
+    id,
+    decisions: cards.map((c, i) => ({ decision: `d${i + 1}`, question: `Question ${i + 1}?`, card: c })),
+    obligations: obligations.map((o) => ({ id: o, at: 't', cites: [] })),
+  }) as unknown as Ticket
 
 describe('which cards the review reads (#build-run-review)', () => {
   const events = [
@@ -49,8 +53,8 @@ describe('which cards the review reads (#build-run-review)', () => {
     card('kid', { parent: 'root' }),
     // A builder's decision became this card.
     ghost('from-decision', { parent: 'kid' }),
-    // A card the builder proposed directly, for a card obligation of its ticket.
-    ev('obligation.created', { id: 'ob1', ticket: 'r/01', cites: ['kid'] }),
+    // A card the builder proposed directly, for a card obligation of its ticket. The obligation
+    // itself is on the board.
     ghost('from-obligation', { parent: 'kid', obligation: 'ob1' }),
     // The planner's answer: a proposed card under the root of the planned subtree, which is the run.
     card('r'),
@@ -65,7 +69,7 @@ describe('which cards the review reads (#build-run-review)', () => {
   const g = fold(events)
 
   test('reads the pending cards of the builders and of the planner, once each, and no option and no accepted card', () => {
-    const tickets = [ticketWith('r/01', ['from-decision', 'accepted-card', undefined]), ticketWith('r/02', ['from-decision'])]
+    const tickets = [ticketWith('r/01', ['from-decision', 'accepted-card', undefined], ['ob1']), ticketWith('r/02', ['from-decision'])]
     expect(reviewScope(g, { run: 'r', tickets }).sort()).toEqual(['from-decision', 'from-obligation', 'from-plan'])
   })
 

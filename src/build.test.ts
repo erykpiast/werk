@@ -83,6 +83,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
           (e.payload as { result?: string }).result,
       ])
     expect(types).toEqual([
+      ['ticket.obligation', undefined],
       ['ticket.moved', 'building'],
       ['ticket.build.started', undefined],
       ['ticket.pass', false],
@@ -269,17 +270,21 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     ])
   })
 
-  test('appends the card obligation before any code, and a card that names it satisfies it', async () => {
+  test('appends the card obligation to the board before any code, and a card that names it answers it (#build-card-obligation)', async () => {
     const { repo, id } = setup()
     const add = `werk add kid-file --title "Done is a file" --parent kid --who me --obligation build-B1`
     const fake = judged([{ files: { 'done.txt': '' }, sh: [add] }])
     await buildTicket(repo, fake, id)
-    const events = readJsonl(join(repo, '.werk', 'log.jsonl'))
-    const created = events.findIndex((e) => e.type === 'obligation.created')
-    const proposed = events.findIndex((e) => e.type === 'node.proposed')
+    const board = boardEvents(repo)
+    const created = board.findIndex((e) => e.type === 'ticket.obligation')
+    const started = board.findIndex((e) => e.type === 'ticket.build.started')
     expect(created).toBeGreaterThan(-1)
-    expect(created).toBeLessThan(proposed)
-    expect(fold(events).obligations.get('build-B1')).toMatchObject({ ticket: id, cites: ['kid'], cards: ['kid-file'] })
+    expect(created).toBeLessThan(started)
+    expect(boardOf(repo).tickets.get(id)!.obligations).toMatchObject([{ id: 'build-B1', cites: ['kid'] }])
+    // The map log holds no obligation, only the card that answers it.
+    const events = readJsonl(join(repo, '.werk', 'log.jsonl'))
+    expect(events.some((e) => String(e.type).startsWith('obligation.'))).toBe(false)
+    expect(fold(events).answers.get('build-B1')).toEqual(['kid-file'])
   })
 
   test('a "no new decision" record closes the obligation, and the grader checks the diff against the named cards as advice (#st-build-card, #build-unrecorded-advisory)', async () => {
@@ -301,8 +306,8 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     )
     const r = await buildTicket(repo, fake, id)
     expect(r).toMatchObject({ result: 'green', passes: 1 })
-    const o = fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).obligations.get('build-B1')!
-    expect(o).toMatchObject({ followed: ['kid'], cards: [] })
+    expect(boardOf(repo).tickets.get(id)!.obligations).toMatchObject([{ id: 'build-B1', followed: ['kid'] }])
+    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).answers.get('build-B1')).toBeUndefined()
     const graders = fake.calls().filter((c) => c.prompt.includes('You are the grader'))
     expect(graders[0]!.prompt).toContain('"unrecorded-decision"')
     expect(graders[0]!.prompt).toContain('## Cards the builder named')
@@ -439,7 +444,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     const r = await buildTicket(repo, fake, id)
     expect(r).toMatchObject({ result: 'refused', passes: 0, error: 'no main line branch main' })
     expect(boardEvents(repo)).toHaveLength(2)
-    expect(readJsonl(join(repo, '.werk', 'log.jsonl')).some((e) => e.type === 'obligation.created')).toBe(false)
+    expect(boardEvents(repo).some((e) => e.type === 'ticket.obligation')).toBe(false)
     expect(fake.calls()).toHaveLength(0)
     expect(git(repo, 'branch', '--format=%(refname:short)')).toBe('trunk')
   })
@@ -465,7 +470,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(r).toMatchObject({ result: 'refused', passes: 0, costUsd: 0 })
       expect(r.error).toContain(why)
       expect(boardEvents(repo)).toHaveLength(board)
-      // No card obligation either: the log is untouched.
+      // No card obligation either, and the log is untouched.
       expect(readJsonl(join(repo, '.werk', 'log.jsonl'))).toHaveLength(log)
       expect(fake.calls()).toHaveLength(0)
       expect(git(repo, 'branch', '--format=%(refname:short)')).toBe('main')
@@ -1485,8 +1490,8 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
     const { repo, id } = setup()
     const log = join(repo, '.werk', 'log.jsonl')
     const seq = readJsonl(log).length
+    appendBoard(repo, 'ticket.obligation', { id, obligation: 'build-OLD', cites: ['kid'] })
     const events = [
-      { type: 'obligation.created', payload: { id: 'build-OLD', ticket: id, cites: ['kid'] } },
       {
         type: 'node.proposed',
         payload: {

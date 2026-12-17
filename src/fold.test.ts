@@ -377,26 +377,16 @@ describe('what one click takes with it', () => {
   })
 })
 
-describe('a card obligation (#st-build-card)', () => {
-  const obligation = ['obligation.created', { id: 'b1', ticket: 'r/01', cites: ['root'] }] as [EventType, Record<string, unknown>]
-
-  test('is unsatisfied until a card names it', () => {
-    const g = fold(log(card('root'), obligation))
-    expect(g.obligations.get('b1')).toMatchObject({ ticket: 'r/01', cites: ['root'], cards: [] })
+describe('the cards that answer a card obligation (#build-card-obligation)', () => {
+  test('none until a card names it', () => {
+    expect(fold(log(card('root'))).answers.get('b1')).toBeUndefined()
   })
 
-  test('a ghost card that names it satisfies it; a discarded one stops counting', () => {
+  test('a ghost card that names it answers it; a discarded one stops counting', () => {
     const named = ghost('d1', { obligation: 'b1' })
-    expect(fold(log(card('root'), obligation, named)).obligations.get('b1')!.cards).toEqual(['d1'])
-    const discarded = fold(log(card('root'), obligation, named, ['change.discarded', { id: 'd1' }]))
-    expect(discarded.obligations.get('b1')!.cards).toEqual([])
-  })
-
-  test('a "no new decision" record closes it with the cards it names; the first record wins', () => {
-    const first = ['obligation.followed', { id: 'b1', cards: ['root'] }] as [EventType, Record<string, unknown>]
-    const second = ['obligation.followed', { id: 'b1', cards: ['other'] }] as [EventType, Record<string, unknown>]
-    const g = fold(log(card('root'), obligation, first, second))
-    expect(g.obligations.get('b1')).toMatchObject({ cards: [], followed: ['root'] })
+    expect(fold(log(card('root'), named)).answers.get('b1')).toEqual(['d1'])
+    const discarded = fold(log(card('root'), named, ['change.discarded', { id: 'd1' }]))
+    expect(discarded.answers.get('b1')).toBeUndefined()
   })
 })
 

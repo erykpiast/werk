@@ -752,7 +752,7 @@ async function loadOutput() {
 /** The rest of the rail: sections that only some tickets have. */
 function railExtras(t, text, cardRef) {
   // #vi-board-ticket-decisions-2: the cards the builds proposed, or that they made none.
-  const made = opts.decisionsOf?.(t.id)
+  const made = opts.decisionsOf?.(t)
   const decisions = !made
     ? ''
     : made.cards.length

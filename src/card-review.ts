@@ -47,7 +47,7 @@ export function reviewScope(g: Graph, o: { run: string; tickets: Ticket[] }): st
   const ids = new Set<string>()
   for (const t of o.tickets) {
     for (const d of t.decisions) if (d.card && ghostCard(g, d.card)) ids.add(d.card)
-    for (const n of proposalsOf(g, t.id)) if (n.proposed) ids.add(n.id)
+    for (const n of proposalsOf(g, t)) if (n.proposed) ids.add(n.id)
   }
   for (const e of g.ghostEdges) if (e.type === 'refines' && e.to === o.run && ghostCard(g, e.from)) ids.add(e.from)
   return [...ids]

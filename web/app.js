@@ -3371,11 +3371,12 @@ initBoard({
   titleOf: (id) => titleOf(node(id)),
   openCard: go,
   // #vi-board-ticket-decisions-2: what the builds of one ticket gave the map, read from its
-  // card obligations (#st-build-card). Undefined while no build of the ticket has started.
+  // card obligations, which the board holds (#build-card-obligation); the cards that answer them
+  // are on the map. Undefined while no build of the ticket has started.
   decisionsOf: (ticket) => {
-    const os = (G?.obligations ?? []).filter((o) => o.ticket === ticket)
+    const os = ticket.obligations ?? []
     if (!os.length) return undefined
-    const cards = [...new Set(os.flatMap((o) => o.cards))].map((id) => ({ id, proposed: !!node(id)?.proposed }))
+    const cards = [...new Set(os.flatMap((o) => G?.answers?.[o.id] ?? []))].map((id) => ({ id, proposed: !!node(id)?.proposed }))
     const followed = [...new Set(os.flatMap((o) => o.followed ?? []))]
     return { cards, followed }
   },

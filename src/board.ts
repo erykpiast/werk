@@ -193,6 +193,11 @@ export type BoardEventMap = {
   'ticket.decision': { id: string } & Omit<AgentDecision, 'ticket' | 'at' | 'card'>
   /** The run's end turned a decision into a proposed card on the map (#build-agent-decisions). */
   'ticket.decision.carded': { id: string; decision: string; card: string }
+  /** A build of ticket `id` opened its card obligation, before any code (#build-card-obligation). */
+  'ticket.obligation': { id: string; obligation: string; cites: string[] }
+  /** A pass closed the obligation with "no new decision" and named the cards its choices came
+   *  from (#werk-cli-followed). */
+  'ticket.followed': { id: string; obligation: string; cards: string[] }
   /** The run ended and wrote what a person reviews at G2 (#build-run-digest). */
   'run.digest': { run: string; text: string; merged: number; parked: number; decisions: number; questions: number }
 }
@@ -275,6 +280,17 @@ export type Ticket = {
   decisionChanged?: string
   /** The decisions the agents of this ticket's builds made, in order (#build-agent-decisions). */
   decisions: AgentDecision[]
+  /** One card obligation per build of the ticket, in order (#build-card-obligation). */
+  obligations: BuildObligation[]
+}
+
+/** A build's card obligation. The cards that answer it are on the map, by its id. */
+export type BuildObligation = {
+  id: string
+  at: string
+  cites: string[]
+  /** Set when the pass recorded "no new decision": the cards its choices came from. #werk-cli-followed */
+  followed?: string[]
 }
 
 export type RunState = {
@@ -457,6 +473,7 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
           conflicts: 0,
           conflictStreak: 0,
           decisions: [],
+          obligations: [],
         })
         break
       }
@@ -555,6 +572,19 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         const p = e.payload as BoardEventMap['ticket.decision.carded']
         const d = tickets.get(p.id)?.decisions.find((x) => x.decision === p.decision)
         if (d) d.card = p.card
+        break
+      }
+      case 'ticket.obligation': {
+        const p = e.payload as BoardEventMap['ticket.obligation']
+        tickets.get(p.id)?.obligations.push({ id: p.obligation, at: e.at, cites: p.cites ?? [] })
+        break
+      }
+      case 'ticket.followed': {
+        // The first record wins. The command refuses a second one, so a later one is a
+        // hand-written log line, not a correction.
+        const p = e.payload as BoardEventMap['ticket.followed']
+        const o = tickets.get(p.id)?.obligations.find((x) => x.id === p.obligation)
+        if (o && !o.followed) o.followed = p.cards ?? []
         break
       }
       case 'run.digest': {

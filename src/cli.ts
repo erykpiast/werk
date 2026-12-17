@@ -141,7 +141,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk say <id> "..."                 add a note to one card's thread
   werk followed <obligation-id>       close a build's card obligation with "no new decision" —
        --cards <id>,<id>...           see #werk-cli-followed. Each card must be decided and in
-                                      the map. Refused when the obligation is unknown or closed
+                                      the map. Refused when the obligation is unknown or closed.
+                                      The record goes on the board, beside the obligation
   werk decide <ticket-id>             record a decision no card gives, made during a build —
        --question "..." --rule "..."  see #build-agent-decisions. Only a choice a person can
        --why "..." --chosen "<label>" judge from its words (#build-decision-scope). It goes on
@@ -241,8 +242,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
        [--check-timeout 300]           inside a run (#build-run-only): fresh passes in a
                                        worktree off the tip of main (#st-plan-main) until the
                                        checks, the grader and the review pass. Each build
-                                       appends a card obligation to the log first
-                                       (#st-build-card), then the board's started, pass and
+                                       appends a card obligation to the board first
+                                       (#build-card-obligation), then its started, pass and
                                        ended events. Branch werk-build/<loop run> is kept. A
                                        started and an ended event per build, pass, session and
                                        check in .werk/pipeline.jsonl, or $WERK_PIPELINE
@@ -1975,15 +1976,19 @@ switch (command) {
       .map((c) => unhash(c.trim()))
       .filter(Boolean)
     if (cards.length === 0) fail('--cards is required')
-    const g = graph()
-    const o = g.obligations.get(id) ?? fail(`no obligation "${id}"`)
+    // #build-card-obligation: the obligation is on the board, and a card that answers it is on the map.
+    const owner =
+      [...foldBoard(readBoard()).tickets.values()].find((t) => t.obligations.some((o) => o.id === id)) ?? fail(`no obligation "${id}"`)
+    const o = owner.obligations.find((x) => x.id === id) ?? fail(`no obligation "${id}"`)
     if (o.followed) fail(`${id} is already closed by a record`)
-    if (o.cards.length) fail(`${id} is already closed by a card: #${o.cards[0]}`)
+    const g = graph()
+    const answer = g.answers.get(id)?.[0]
+    if (answer) fail(`${id} is already closed by a card: #${answer}`)
     for (const c of cards) {
       const n = g.nodes.get(c)
       if (!n || n.proposed || n.kind !== 'card' || n.status !== 'decided') fail(`${c} is not a decided card`)
     }
-    append('obligation.followed', { id, cards }, { actor: actor(flags) })
+    appendBoard('ticket.followed', { id: owner.id, obligation: id, cards }, { actor: actor(flags) })
     console.log(`${id} closed: no new decision, follows ${cards.map((c) => `#${c}`).join(', ')}`)
     break
   }

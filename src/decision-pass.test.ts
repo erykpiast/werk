@@ -62,17 +62,16 @@ describe('proposalsOf (#st-build-missing-decision)', () => {
   test("the cards every build of the ticket proposed, ghost or accepted, and no other ticket's", () => {
     const g = fold(
       log(
-        ['obligation.created', { id: 'build-a1', ticket: 'r/01', cites: [] }],
-        ['obligation.created', { id: 'build-a2', ticket: 'r/01', cites: [] }],
-        ['obligation.created', { id: 'build-b1', ticket: 'r/02', cites: [] }],
         ['node.proposed', { id: 'p1', kind: 'card', title: 'P1', obligation: 'build-a1' }],
         ['node.proposed', { id: 'p2', kind: 'card', title: 'P2', obligation: 'build-a2' }],
         ['node.proposed', { id: 'p2:opt0', kind: 'option', title: 'no', obligation: 'build-a2' }],
         ['node.proposed', { id: 'q1', kind: 'card', title: 'Q1', obligation: 'build-b1' }],
       ),
     )
-    expect(proposalsOf(g, 'r/01').map((n) => n.id)).toEqual(['p1', 'p2'])
-    expect(proposalsOf(g, 'r/03')).toEqual([])
+    // The board holds each ticket's obligations: r/01 built twice, r/02 once.
+    expect(proposalsOf(g, { obligations: [{ id: 'build-a1' }, { id: 'build-a2' }] }).map((n) => n.id)).toEqual(['p1', 'p2'])
+    expect(proposalsOf(g, { obligations: [] })).toEqual([])
+    expect(proposalsOf(g, undefined)).toEqual([])
   })
 })
 

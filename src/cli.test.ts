@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
 import { appendMany, readEvents } from './log.ts'
 import { cli, launches, scratchDir } from './test/harness.ts'
@@ -594,37 +595,42 @@ describe('cli.ts', () => {
     r.run('kill', 'rule', '--form', 'revisit')
     expect(r.run('status', 'rule', 'decided').code).toBe(0)
     r.run('add', 'draft', '--title', 'draft')
-    appendMany(
-      [
-        { type: 'obligation.created', payload: { id: 'build-7', ticket: 't/1', cites: ['rule'] } },
-        { type: 'obligation.created', payload: { id: 'build-8', ticket: 't/2', cites: [] } },
-      ],
-      r.log,
-    )
-    const count = () => r.events().length
+    // #build-card-obligation: the obligations are on the board, beside their tickets.
+    const boardPath = join(r.dir, '.werk', 'board.jsonl')
+    const planned = (id: string) => ({ type: 'ticket.planned', payload: { id, run: 't', file: `.werk/tickets/${id}.md`, title: id, blockedBy: [] } })
+    const board = [
+      planned('t/1'),
+      planned('t/2'),
+      { type: 'ticket.obligation', payload: { id: 't/1', obligation: 'build-7', cites: ['rule'] } },
+      { type: 'ticket.obligation', payload: { id: 't/2', obligation: 'build-8', cites: [] } },
+    ]
+    writeFileSync(boardPath, board.map((e, i) => JSON.stringify({ seq: i + 1, at: 'x', actor: 'agent', ...e })).join('\n') + '\n')
+    const count = () => r.events().length + readBoard(boardPath).length
+    const followed = (...args: string[]) => cli(['followed', ...args], { cwd: r.dir, log: r.log, env: { WERK_BOARD: boardPath } })
 
-    const ok = r.run('followed', 'build-7', '--cards', '#rule')
+    const ok = followed('build-7', '--cards', '#rule')
     expect(ok.code).toBe(0)
     expect(ok.stdout).toContain('build-7 closed: no new decision, follows #rule')
-    expect(r.graph().obligations.get('build-7')!.followed).toEqual(['rule'])
+    expect(foldBoard(readBoard(boardPath)).tickets.get('t/1')!.obligations[0]!.followed).toEqual(['rule'])
+    expect(r.events().some((e) => String(e.type).startsWith('obligation.'))).toBe(false)
 
     const before = count()
     const refusals: Array<[string[], string]> = [
-      [['followed', 'build-7', '--cards', 'rule'], 'build-7 is already closed by a record'],
-      [['followed', 'build-8', '--cards', 'draft'], 'draft is not a decided card'],
-      [['followed', 'build-8', '--cards', 'rule,nope'], 'nope is not a decided card'],
-      [['followed', 'build-8'], '--cards is required'],
-      [['followed', 'build-9', '--cards', 'rule'], 'no obligation "build-9"'],
+      [['build-7', '--cards', 'rule'], 'build-7 is already closed by a record'],
+      [['build-8', '--cards', 'draft'], 'draft is not a decided card'],
+      [['build-8', '--cards', 'rule,nope'], 'nope is not a decided card'],
+      [['build-8'], '--cards is required'],
+      [['build-9', '--cards', 'rule'], 'no obligation "build-9"'],
     ]
     for (const [args, message] of refusals) {
-      const out = r.run(...args)
+      const out = followed(...args)
       expect(out.code).toBe(1)
       expect(out.stderr).toContain(message)
     }
     expect(count()).toBe(before)
 
     r.run('add', 'answer', '--title', 'answer', '--obligation', 'build-8')
-    expect(r.run('followed', 'build-8', '--cards', 'rule').stderr).toContain('build-8 is already closed by a card: #answer')
+    expect(followed('build-8', '--cards', 'rule').stderr).toContain('build-8 is already closed by a card: #answer')
   })
 })
 

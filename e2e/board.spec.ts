@@ -87,17 +87,27 @@ test('a cited card opens on the map', async ({ page }) => {
 })
 
 test('an open ticket shows the cards its builds proposed, or that they proposed none (#vi-board-ticket-decisions-2)', async ({ page }) => {
-  // The server is shared, so the obligations are added to the graph the page reads.
+  // The server is shared, so the obligations are added to the board the page reads, and the
+  // cards that answer them to the graph (#build-card-obligation).
+  const obligations: Record<string, object[]> = {
+    'demo/01': [
+      { id: 'build-a', at: '2026-10-01T10:00:00.000Z', cites: [] },
+      { id: 'build-b', at: '2026-10-01T11:00:00.000Z', cites: [] },
+    ],
+    'demo/02': [{ id: 'build-c', at: '2026-10-01T12:00:00.000Z', cites: [], followed: ['upstream'] }],
+    'demo/03': [{ id: 'build-d', at: '2026-10-01T13:00:00.000Z', cites: [] }],
+  }
+  await page.route('**/api/board', async (route) => {
+    const res = await route.fetch()
+    const data = await res.json()
+    for (const t of data.tickets) t.obligations = obligations[t.id] ?? []
+    await route.fulfill({ response: res, json: data })
+  })
   await page.route('**/api/graph', async (route) => {
     const res = await route.fetch()
     const data = await res.json()
     data.nodes.push({ id: 'built', kind: 'card', title: 'A card a build proposed', status: 'open', proposed: true })
-    data.obligations = [
-      { id: 'build-a', ticket: 'demo/01', at: '2026-10-01T10:00:00.000Z', cites: [], cards: ['built'] },
-      { id: 'build-b', ticket: 'demo/01', at: '2026-10-01T11:00:00.000Z', cites: [], cards: ['sibling'] },
-      { id: 'build-c', ticket: 'demo/02', at: '2026-10-01T12:00:00.000Z', cites: [], cards: [], followed: ['upstream'] },
-      { id: 'build-d', ticket: 'demo/03', at: '2026-10-01T13:00:00.000Z', cites: [], cards: [] },
-    ]
+    data.answers = { 'build-a': ['built'], 'build-b': ['sibling'] }
     await route.fulfill({ response: res, json: data })
   })
   await page.reload()

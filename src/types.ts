@@ -142,10 +142,6 @@ export type EventType =
   /** A criterion's state changed: monitored, unmonitored, fired. */
   | 'kill.state'
   | 'note.added' // a message typed at one node. The per-node conversation.
-  /** A build started and owes the map at least one card. See #st-build-card. */
-  | 'obligation.created'
-  /** A pass closed its obligation with "no new decision" and named the cards it followed. */
-  | 'obligation.followed'
 
 export type Event = {
   seq: number
@@ -211,22 +207,6 @@ export type FlagTrace = {
 /** A card taken out of the map, kept for `werk removed` and for restoring. #werk-remove. */
 export type Removed = { id: string; title: string; kind: NodeKind; at: string; parent?: string }
 
-/**
- * The demand a build puts in the log before any code is written (#st-build-card). The CLI
- * creates it; the agent satisfies it with one or more cards that name it, or with a "no new
- * decision" record that names the cards it followed. Unsatisfied while `cards` is empty and
- * there is no record. The open ticket shows what its builds gave (#vi-board-ticket-decisions-2).
- */
-export type Obligation = {
-  id: string
-  ticket: string
-  at: string
-  cites: string[]
-  cards: string[]
-  /** Set when the pass recorded "no new decision": the cards its choices came from. #werk-cli-followed */
-  followed?: string[]
-}
-
 export type Graph = {
   /** Live nodes and ghosts. A removed node is not here — it is in `removed`. */
   nodes: Map<string, GraphNode>
@@ -262,6 +242,7 @@ export type Graph = {
   unchallenged: Set<string>
   /** Derived, never stored. One entry per card. */
   rollup: Map<string, Rollup>
-  /** Card obligations by id, each with the live or ghost cards that answer it. */
-  obligations: Map<string, Obligation>
+  /** The live or ghost cards that answer each card obligation, by the obligation's id. The
+   *  obligation itself is on the board (#build-card-obligation). */
+  answers: Map<string, string[]>
 }

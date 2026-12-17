@@ -55,9 +55,10 @@ export function firstDecision(whatToBuild: string): string | undefined {
   return line.startsWith(DECISION_MARK) ? line.slice(DECISION_MARK.length).trim() : undefined
 }
 
-/** The cards the builds of one ticket proposed, ghost or accepted, in the order they came. */
-export function proposalsOf(g: Graph, ticket: string): GraphNode[] {
-  const ids = [...g.obligations.values()].filter((o) => o.ticket === ticket).flatMap((o) => o.cards)
+/** The cards that answer the card obligations of one ticket's builds, ghost or accepted, in
+ *  the order they came. The obligations are on the board (#build-card-obligation). */
+export function proposalsOf(g: Graph, ticket: { obligations: { id: string }[] } | undefined): GraphNode[] {
+  const ids = (ticket?.obligations ?? []).flatMap((o) => g.answers.get(o.id) ?? [])
   return [...new Set(ids)].map((id) => g.nodes.get(id)).filter((n): n is GraphNode => n?.kind === 'card')
 }
 

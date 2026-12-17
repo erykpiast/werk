@@ -198,7 +198,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     // (#st-heldout-step-contradiction).
     const proposed = mine()
       .all.filter((t) => t.followUpOf === ticketId && t.column === 'done')
-      .flatMap((t) => proposalsOf(g, t.id))
+      .flatMap((t) => proposalsOf(g, t))
     const cards = decidedClosure(g, parsed.cites)
     return {
       ticket: parsed,
@@ -431,7 +431,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     if (detail) result.detail = detail
     const g = graph()
     result.proposals = mine().all.flatMap((t) =>
-      proposalsOf(g, t.id).map((n) => ({ card: n.id, title: n.title, ticket: t.id, pending: !!n.proposed })),
+      proposalsOf(g, t).map((n) => ({ card: n.id, title: n.title, ticket: t.id, pending: !!n.proposed })),
     )
     for (const p of result.proposals)
       console.error(`proposed by ${p.ticket}: #${p.card} ${p.title}${p.pending ? ' — waits for a person' : ''}`)
