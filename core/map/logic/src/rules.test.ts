@@ -3,7 +3,7 @@ import { rootEvents } from './create.ts'
 import { foldEvents } from './fold.ts'
 import { createMapRegistry } from './rules.ts'
 
-test('a root card folds as a decided card with no parent and no words beyond its title', () => {
+test('a root card folds as a real decided card with no parent and no words beyond its title', () => {
   const map = foldEvents(rootEvents('shop', 'test', '2026-01-01T00:00:00Z'), createMapRegistry())
   expect(map.order).toEqual(['what', 'how'])
   expect(map.cards.get('what')).toEqual({
@@ -13,10 +13,29 @@ test('a root card folds as a decided card with no parent and no words beyond its
     why: '',
     body: '',
     status: 'decided',
+    who: null,
     parent: null,
+    ghost: false,
+    whyNot: '',
+    url: '',
+    finding: '',
+    noBasis: '',
+    unchallenged: '',
   })
 })
 
-test('the map registry holds a rule for each map event type', () => {
-  expect(createMapRegistry().types()).toEqual(['map:root-added'])
+test('the map registry holds a rule for each map event type, and every type starts with map:', () => {
+  const types = createMapRegistry().types()
+  expect(types).toEqual([
+    'map:root-added',
+    'map:node-added',
+    'map:linked',
+    'map:unlinked',
+    'map:moved',
+    'map:retitled',
+    'map:edited',
+    'map:accepted',
+    'map:discarded',
+  ])
+  expect(types.every((type) => type.startsWith('map:'))).toBe(true)
 })

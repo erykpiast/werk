@@ -16,7 +16,8 @@ export type HarnessEvent =
   | { type: 'usage'; outputTokens: number }
   | { type: 'tool_call'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; text: string; error: boolean }
-  | { type: 'ask'; id: string; tool: string; input: unknown }
+  /** A call the agent's engine cannot settle. The reason is the one the agent program gave, and the rules and folders are its suggestion. */
+  | { type: 'ask'; id: string; tool: string; input: unknown; reason?: string; rules?: string[]; directories?: string[] }
   /** The end of one turn. A session that dies without ending its turn gets an `end` with ok false and `exited` true. */
   | { type: 'end'; ok: boolean; costUsd: number | null; durationMs?: number; error?: string; exited?: boolean }
 
@@ -48,6 +49,16 @@ export interface StartOptions {
   permissionMode?: string
   /** Text streams while the agent writes it, when the adapter can. */
   partialMessages?: boolean
+  /** Folders the agent may use besides its own, when the adapter can. */
+  addDirs?: string[]
+}
+
+/** How an answer goes back to an ask. */
+export interface AnswerOptions {
+  /** The text of a refusal. A picked answer to a question travels here. */
+  message?: string
+  /** An allow that also applies the rules and folders the agent suggested, for the rest of the session. */
+  always?: boolean
 }
 
 export interface HarnessSession {
@@ -56,7 +67,7 @@ export interface HarnessSession {
   /** Sends a further message to the agent. */
   send(message: string): void
   /** Answers an ask. */
-  answer(id: string, allow: boolean): void
+  answer(id: string, allow: boolean, options?: AnswerOptions): void
   stop(): Promise<void>
 }
 

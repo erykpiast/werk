@@ -1,3 +1,5 @@
+import type { AskDecision, OpenAsk } from './ask.ts'
+
 /** The one conversation of a v0 project (#v0-chat-name). */
 export const DEFAULT_CONVERSATION = 'chat'
 
@@ -28,6 +30,10 @@ export type ChatUpdate =
   | { type: 'chat.token'; conversation: string; turn: string; id: string; text: string }
   | { type: 'chat.status'; conversation: string; turn: string; state: AgentState; seconds: number; tokens: number }
   | { type: 'chat.turn_end'; conversation: string; turn: string; ok: boolean; durationMs: number; costUsd: number | null; error?: string }
+  /** A question that waits for the person (#chat-approval). */
+  | { type: 'chat.ask'; conversation: string; ask: OpenAsk }
+  /** A question closed: answered by a page, or gone with its agent. Every page removes it. */
+  | { type: 'chat.ask_closed'; conversation: string; id: string; decision: AskDecision | 'expired' }
   /** The conversation is dead with the whole error output of its agent, or alive again when the error is null (#chat-dead-agent). */
   | { type: 'chat.dead'; conversation: string; error: string | null }
 

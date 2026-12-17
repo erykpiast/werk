@@ -27,7 +27,7 @@ function snapshot(): Record<string, string> {
   const hashes: Record<string, string> = {}
   for (const path of parsePorcelain(status)) {
     const file = join(cwd, path)
-    if (existsSync(file) && !statSync(file).isDirectory()) hashes[path] = String(Bun.hash(readFileSync(file)))
+    if (existsSync(file) && statSync(file).isFile()) hashes[path] = String(Bun.hash(readFileSync(file)))
   }
   return hashes
 }

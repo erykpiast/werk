@@ -13,3 +13,15 @@ export {
 export { nameProblem, turnNameProblem } from './name.ts'
 export { idleTurn, type Reduction, reduce, startTurn, type TurnState } from './reduce.ts'
 export { type AgentState, type ChatKind, type ChatLine, type ChatUpdate, DEFAULT_CONVERSATION, type OpenTurn } from './types.ts'
+export {
+  addAllowed,
+  type AllowChoices,
+  type AllowFile,
+  answerMessage,
+  type AskDecision,
+  askLogLine,
+  type OpenAsk,
+  parseAllowFile,
+  QUESTION_TOOL,
+  type QuestionAnswer,
+} from './ask.ts'

@@ -1,6 +1,29 @@
 export { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from './create.ts'
-export type { LogEvent, RootAdded } from './events.ts'
-export { foldEvents } from './fold.ts'
-export { createFoldRegistry, type FoldRegistry, type FoldRule } from './fold-registry.ts'
+export type { Accepted, Discarded, Edited, LogEvent, Linked, Moved, NewEvent, NodeAdded, Plan, Retitled, RootAdded, Unlinked } from './events.ts'
+export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
+export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
+export { type AddRequest, planAdd } from './plan/add.ts'
+export { planAccept, planDiscard } from './plan/carry.ts'
+export { type EditRequest, type MoveRequest, planEdit, planMove, planRetitle, type RetitleRequest } from './plan/edits.ts'
+export { type LinkRequest, planLink, planUnlink, type UnlinkRequest } from './plan/links.ts'
+export { normalizeId } from './plan/shared.ts'
+export { Refusal } from './refusal.ts'
 export { createMapRegistry, registerMapRules } from './rules.ts'
-export { type Card, type CardStatus, emptyMap, type MapState } from './state.ts'
+export {
+  type Card,
+  type CardStatus,
+  emptyMap,
+  isRoot,
+  newNode,
+  type Link,
+  LINK_TYPES,
+  type LinkType,
+  type MapState,
+  NODE_KINDS,
+  type NodeKind,
+  ROOT_IDS,
+  type SetAside,
+  type Who,
+  WHO,
+} from './state.ts'
+export { isHeld, linksOf } from './tree.ts'

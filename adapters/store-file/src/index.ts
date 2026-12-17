@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, readSync, writeSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { LogStore, ReadResult, StoredEvent } from '@werk/store-port'
+import { type LogStore, type ReadResult, type StoredEvent, UNREADABLE_EVENT } from '@werk/store-port'
 
 /** Where the last complete line ends. A crash in the middle of a write leaves a tail with no newline. */
 function completeLength(buf: Buffer): number {
@@ -17,11 +17,23 @@ function readLines(path: string): string[] {
     .filter((line) => line !== '')
 }
 
+/** One line as an event. A line that is not an event reads as an unreadable event at the same position. */
+function parseLine(line: string): StoredEvent {
+  let value: unknown
+  try {
+    value = JSON.parse(line)
+  } catch {
+    return { type: UNREADABLE_EVENT, error: 'the line is not valid JSON' }
+  }
+  const type = (value as { type?: unknown } | null)?.type
+  return typeof type === 'string' ? (value as StoredEvent) : { type: UNREADABLE_EVENT, error: 'the line is not a JSON object with an event type' }
+}
+
 /** A log store over one JSON-lines file. One line is one event. */
 export function createFileStore(path: string): LogStore {
   const read = async (from = 0): Promise<ReadResult> => {
     const lines = readLines(path)
-    return { events: lines.slice(from).map((line) => JSON.parse(line) as StoredEvent), next: lines.length }
+    return { events: lines.slice(from).map(parseLine), next: lines.length }
   }
 
   const append = async (events: StoredEvent[]): Promise<number> => {

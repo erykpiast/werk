@@ -1,13 +1,31 @@
 import { DEFAULT_CONVERSATION, nameProblem, turnNameProblem } from '@werk/chat'
-import type { Card, MapState } from '@werk/map'
+import type { Actor } from '@werk/identity-port'
+import {
+  isHeld,
+  linksOf,
+  type MapState,
+  normalizeId,
+  type Plan,
+  planAccept,
+  planAdd,
+  planDiscard,
+  planEdit,
+  planLink,
+  planMove,
+  planRetitle,
+  planUnlink,
+  Refusal,
+} from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
-import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
+import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 
 export interface OpContext {
   root: string
   folder: string
   readMap(): Promise<MapState>
+  /** Plans a write against the folded map, checks every event, then appends all of them or none. */
+  write(who: WhoCalls, plan: (state: MapState, actor: Actor) => Plan): Promise<{ lines: string[] }>
   board: BoardAccess
   chat: ChatService
 }
@@ -30,10 +48,29 @@ export const handlers: Handlers = {
 
   async 'map.show'(ctx, request) {
     if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('map.show needs the id of a card', 'bad-request')
-    const card: Card | undefined = (await ctx.readMap()).cards.get(request.id.replace(/^#/, ''))
-    if (!card) throw new OperationError(`no card #${request.id.replace(/^#/, '')} in the map`, 'not-found')
-    return { card }
+    const state = await ctx.readMap()
+    const id = normalizeId(request.id)
+    const card = state.cards.get(id)
+    if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
+    const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
+    return { card, links, warnings: state.setAside }
   },
+
+  'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
+  'map.link': (ctx, request) => ctx.write(request, (state) => planLink(state, request)),
+  'map.unlink': (ctx, request) => ctx.write(request, () => planUnlink(request)),
+  'map.move': (ctx, request) => ctx.write(request, () => planMove(request)),
+  'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
+  'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
+  'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
+
+  // Only the person accepts. The call is a claim that the person asked for it.
+  'map.accept': (ctx, request) =>
+    ctx.write(request, (state, actor) => {
+      if (actor.kind !== 'person')
+        throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
+      return planAccept(state, request)
+    }),
 
   async 'chat.send'(ctx, request) {
     const conversation = conversationOf(request)
@@ -50,6 +87,16 @@ export const handlers: Handlers = {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
+  },
+
+  async 'chat.asks'(ctx) {
+    return { asks: ctx.chat.asks() }
+  },
+
+  async 'chat.answer'(ctx, request) {
+    if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('chat.answer needs the id of a question', 'bad-request')
+    await ctx.chat.answer(request.id, request.decision, request.answers)
+    return { id: request.id, decision: request.decision }
   },
 
   async 'chat.read'(ctx, request) {

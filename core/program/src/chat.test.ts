@@ -489,3 +489,160 @@ test('an exit after a reply part is not retried, ends every open turn, and a new
   ).toEqual([true])
   expect((await call(core.url, 'chat.read', {})).dead).toBeNull()
 })
+
+const ask = (id: string, tool: string, input: unknown, extra: { reason?: string; suggestions?: unknown[] } = {}): Step => ({
+  ask: { id, tool, input, ...extra },
+})
+const askLog = () =>
+  readFileSync(mapPaths(dir).askLog, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+/** Waits until the core holds an open question, and returns it. */
+async function openAsk(core: Core) {
+  for (let i = 0; i < 400; i++) {
+    const [first] = (await call(core.url, 'chat.asks', {})).asks
+    if (first) return first
+    await Bun.sleep(25)
+  }
+  throw new Error('timed out waiting for an open question')
+}
+const answers = () => readRecords(scriptPath).filter((r) => r.kind === 'answer')
+
+test('an ask blocks the turn until an allow arrives, then the tool result comes through', async () => {
+  play([
+    init('s1'),
+    ask('q1', 'Bash', { command: 'rm x' }, { reason: 'not on the list' }),
+    { await: 'q1' },
+    assistant('m1', { type: 'text', text: 'done' }),
+    result(),
+  ])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'go')
+  await until(() => watching.updates.some((u) => u.type === 'chat.ask'), 'the question')
+  expect(watching.updates.find((u) => u.type === 'chat.ask')).toEqual({
+    type: 'chat.ask',
+    conversation: 'chat',
+    ask: { id: 'q1', conversation: 'chat', tool: 'Bash', input: { command: 'rm x' }, reason: 'not on the list', rules: [], directories: [] },
+  })
+  // The agent is blocked: nothing after the ask has played.
+  await Bun.sleep(150)
+  expect(watching.updates.some((u) => u.type === 'chat.turn_end' || (u.type === 'chat.block' && u.text === 'done'))).toBe(false)
+  expect((await call(core.url, 'chat.asks', {})).asks.map((a) => a.id)).toEqual(['q1'])
+
+  await call(core.url, 'chat.answer', { id: 'q1', decision: 'allow' })
+  const updates = await watching.finished
+  expect(updates.find((u) => u.type === 'chat.ask_closed')).toEqual({ type: 'chat.ask_closed', conversation: 'chat', id: 'q1', decision: 'allow' })
+  expect(updates.find((u) => u.type === 'chat.block' && u.kind === 'tool_result')).toMatchObject({ text: 'ok' })
+  expect(answers()).toMatchObject([{ ask: 'q1', allow: true }])
+  expect((await call(core.url, 'chat.asks', {})).asks).toEqual([])
+  expect(askLog()).toMatchObject([{ tool: 'Bash', call: { command: 'rm x' }, reason: 'not on the list', decision: 'allow', rules: [] }])
+})
+
+test('a second answer to the same question is refused, and an unknown question is not found', async () => {
+  play([init('s1'), ask('q1', 'Bash', {}), { await: 'q1' }, result()])
+  const core = await open()
+  await send(core, 'go')
+  await openAsk(core)
+  await call(core.url, 'chat.answer', { id: 'q1', decision: 'deny' })
+  const again = await call(core.url, 'chat.answer', { id: 'q1', decision: 'allow' }).catch((e) => e)
+  expect(again).toBeInstanceOf(WireError)
+  expect(again.code).toBe('closed')
+  const unknown = await call(core.url, 'chat.answer', { id: 'nope', decision: 'allow' }).catch((e) => e)
+  expect(unknown.code).toBe('not-found')
+  expect(answers()).toHaveLength(1)
+  expect(askLog()).toHaveLength(1)
+  expect(askLog()[0]?.decision).toBe('deny')
+})
+
+test('always allow stores the suggested rule once, and a restarted agent is launched with it', async () => {
+  const suggestions = [
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ls:*' }], behavior: 'allow', destination: 'localSettings' },
+    { type: 'addDirectories', directories: ['/extra'], destination: 'localSettings' },
+  ]
+  play([init('s1'), ask('q1', 'Bash', { command: 'ls' }, { suggestions }), { await: 'q1' }, result()], [init('s2'), result()])
+  const first = await open()
+  await send(first, 'go')
+  expect(await openAsk(first)).toMatchObject({ rules: ['Bash(ls:*)'], directories: ['/extra'] })
+  await call(first.url, 'chat.answer', { id: 'q1', decision: 'always' })
+  expect(answers()[0]).toMatchObject({ allow: true })
+  expect(((answers()[0]?.permissions ?? []) as { destination: string }[]).map((p) => p.destination)).toEqual(['session', 'session'])
+  expect(JSON.parse(readFileSync(mapPaths(dir).allow, 'utf8'))).toEqual({ chat: { rules: ['Bash(ls:*)'], directories: ['/extra'] } })
+  expect(askLog()).toMatchObject([{ decision: 'always', rules: ['Bash(ls:*)'], directories: ['/extra'] }])
+  await first.stop()
+
+  const second = await open()
+  await send(second, 'again')
+  await until(() => launches().length === 2, 'the second launch')
+  const args = launches()[1]?.args?.join(' ') ?? ''
+  expect(args).toContain('Bash(ls:*)')
+  expect(args).toContain('--add-dir /extra')
+})
+
+test('always allow with no suggested rule is refused and the question stays open', async () => {
+  play([init('s1'), ask('q1', 'Bash', {}), { await: 'q1' }, result()])
+  const core = await open()
+  await send(core, 'go')
+  await openAsk(core)
+  const refused = await call(core.url, 'chat.answer', { id: 'q1', decision: 'always' }).catch((e) => e)
+  expect(refused.code).toBe('bad-request')
+  expect((await call(core.url, 'chat.asks', {})).asks).toHaveLength(1)
+  expect(existsSync(mapPaths(dir).allow)).toBe(false)
+})
+
+test('a broken allow file counts as no choices', async () => {
+  play([init('s1'), result()])
+  writeFileSync(mapPaths(dir).allow, '{broken')
+  const core = await open()
+  await send(core, 'go')
+  await until(() => launches().length === 1, 'the launch')
+  expect(launches()[0]?.args).not.toContain('--add-dir')
+})
+
+test('a question answered with two picks reaches the agent as one line, and the ask log records answer', async () => {
+  const questions = {
+    questions: [
+      {
+        question: 'Which colours?',
+        header: 'Colours',
+        multiSelect: true,
+        options: [
+          { label: 'Red', description: 'r' },
+          { label: 'Blue', description: 'b' },
+        ],
+      },
+    ],
+  }
+  play([init('s1'), ask('q1', 'AskUserQuestion', questions), { await: 'q1' }, result()])
+  const core = await open()
+  await send(core, 'go')
+  await openAsk(core)
+  const refused = await call(core.url, 'chat.answer', { id: 'q1', decision: 'answer' }).catch((e) => e)
+  expect(refused.code).toBe('bad-request')
+  await call(core.url, 'chat.answer', { id: 'q1', decision: 'answer', answers: [{ question: 'Which colours?', picks: ['Red', 'Blue'] }] })
+  await until(() => answers().length === 1, 'the answer')
+  expect(answers()[0]).toMatchObject({ allow: false, text: 'For "Which colours?": Red, Blue' })
+  expect(askLog()).toMatchObject([{ tool: 'AskUserQuestion', call: questions, decision: 'answer' }])
+})
+
+test('an agent that exits closes its open questions for every page', async () => {
+  play([init('s1'), ask('q1', 'Bash', {}), { crash: 1 }])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.ask_closed')
+  await watching.ready
+  await send(core, 'go')
+  const updates = await watching.finished
+  expect(updates.at(-1)).toMatchObject({ type: 'chat.ask_closed', id: 'q1', decision: 'expired' })
+  expect((await call(core.url, 'chat.asks', {})).asks).toEqual([])
+  const late = await call(core.url, 'chat.answer', { id: 'q1', decision: 'allow' }).catch((e) => e)
+  expect(late.code).toBe('closed')
+  expect(existsSync(mapPaths(dir).askLog)).toBe(false)
+})
+
+test('an answer without the server token is refused', async () => {
+  const core = await open()
+  const raw = await fetch(`${core.url}/api/chat.answer`, { method: 'POST', body: JSON.stringify({ id: 'q1', decision: 'allow' }) })
+  expect(raw.status).toBe(403)
+})
