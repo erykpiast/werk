@@ -50,3 +50,9 @@ export async function createMap(dir: string, actor = 'person', now = new Date())
   // The log goes last: a map exists only once its log does, so an interrupted creation can run again.
   await createFileStore(paths.log).append(rootEvents(basename(root) || 'project', actor, now.toISOString()))
 }
+
+/** Where a subtree's ticket folder and spec sit, both under the subtree id in the map folder. The map's ignore file keeps them local (#build-board-local). */
+export function planPaths(root: string, subtree: string) {
+  const folder = join(mapPaths(root).folder, 'plan', subtree)
+  return { folder, tickets: join(folder, 'tickets'), spec: join(folder, 'spec.md') }
+}

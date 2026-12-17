@@ -10,6 +10,7 @@ export function changeRefusal(state: MapState, id: string, change: 'words' | 'se
   if (out) return out
   const node = state.cards.get(id)
   if (!node) return `no node #${id} in the map`
+  if (node.kind === 'excerpt') return `#${id} is an excerpt: its words are exact words of a conversation and never change`
   if (node.kind !== 'card')
     return `#${id} is ${node.kind === 'option' ? 'an option' : 'a source'}: its words do not change, so discard it and propose it again`
   if (node.ghost && change === 'words') return `#${id} is a ghost and its words are frozen: discard it with werk discard ${id}, then propose it again`

@@ -1,4 +1,4 @@
-export const NODE_KINDS = ['card', 'option', 'source'] as const
+export const NODE_KINDS = ['card', 'option', 'source', 'excerpt'] as const
 export const LINK_TYPES = ['refines', 'depends_on', 'supported_by', 'alternative_to'] as const
 export const WHO = ['you', 'me', 'prototype'] as const
 
@@ -7,11 +7,54 @@ export type LinkType = (typeof LINK_TYPES)[number]
 export type Who = (typeof WHO)[number]
 export type CardStatus = 'open' | 'proto' | 'decided'
 
+export const KILL_FORMS = ['metric', 'manual', 'no-metric', 'revisit'] as const
+export const KILL_REASONS = ['unclear', 'cheap', 'slow', 'values', 'constraint'] as const
+export const KILL_STATES = ['monitored', 'unmonitored', 'fired'] as const
+
+export type KillForm = (typeof KILL_FORMS)[number]
+export type KillReason = (typeof KILL_REASONS)[number]
+export type KillState = (typeof KILL_STATES)[number]
+
+/** What must become true to revisit a decision, in one of four forms. A field the form does not use is empty. */
+export interface KillCriterion {
+  form: KillForm
+  source: string
+  metric: string
+  threshold: string
+  window: string
+  /** The fewest samples that make a metric reading count, or 0 when the form has none. */
+  minSample: number
+  text: string
+  reason: KillReason | ''
+  reviewDate: string
+  /** The id of a rejected option that becomes the choice when the criterion fires, or an empty string. */
+  fallback: string
+  /** The recorded state of the criterion, or null before one is recorded. */
+  state: KillState | null
+  detail: string
+}
+
 /** A value of an event field is one of a fixed list. */
 export const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (list as readonly string[]).includes(value)
 
-/** A node of the map: a card, or an option or a source that sits beside the cards. */
+/** Where an excerpt's words sit in a conversation: one spoken message, and the span inside it (#map-excerpt-pointer). */
+export interface Pointer {
+  conversation: string
+  /** The agent session that heard the message. It leads to the raw transcript when that is still on disk. */
+  session: string
+  /** The message position among all lines of the chat log, counted from zero. */
+  message: number
+  /** The first character of the span inside the message. */
+  start: number
+  /** The character after the last one of the span. */
+  end: number
+  speaker: 'person' | 'agent'
+  /** When the message was written. */
+  time: string
+}
+
+/** A node of the map: a card, or an option, a source or an excerpt that sits beside the cards. */
 export interface Card {
   id: string
   kind: NodeKind
@@ -33,8 +76,12 @@ export interface Card {
   noBasis: string
   /** The written reason for weighing no option, or an empty string. */
   unchallenged: string
+  /** The kill criteria, in the order they were recorded. A criterion is named by its position, counting from 1. */
+  kills: KillCriterion[]
   /** A change that waits for the person on a real card. A card holds at most one. */
   pending: PendingChange | null
+  /** Where an excerpt's words were said. Every other node has none. */
+  pointer: Pointer | null
 }
 
 /** A removal that an agent proposed. The card stays in the map until the person accepts it. */
@@ -83,6 +130,27 @@ export interface Note {
   earlier: boolean
 }
 
+/** A change to a card that marks the next hop: a reopen as invalidated or rejected, or an amend (#map-marks). */
+export interface Change {
+  /** The card that changed. */
+  id: string
+  kind: 'invalidated' | 'rejected' | 'amended'
+  /** The text typed with the change. */
+  why: string
+  at: string
+  /** The position of the change in the log, counting from 1. */
+  line: number
+}
+
+/** A postponement in force on a card, from the reopen that made it. */
+export interface Postponement {
+  why: string
+  at: string
+  line: number
+}
+
+export const linkKey = (link: { from: string; to: string; type: string }) => `${link.type}\u0000${link.from}\u0000${link.to}`
+
 export interface MapState {
   cards: Map<string, Card>
   links: Link[]
@@ -105,6 +173,15 @@ export interface MapState {
   notes: Note[]
   /** The position in the log of the event being folded, counting from 1. */
   line: number
+  /** What the marks are derived from: the changes in log order, the postponements in force, and when each link and each parent was made (#map-marks). */
+  changes: Change[]
+  postponed: Map<string, Postponement>
+  /** The log position of each card's latest review, a confirm of its stale marks. */
+  reviews: Map<string, number>
+  /** The log position at which each live link was made. A link made again with a new reason keeps its position. */
+  linkLines: Map<string, number>
+  /** The log position at which each card got its current parent. */
+  parentLines: Map<string, number>
 }
 
 export function emptyMap(): MapState {
@@ -121,6 +198,11 @@ export function emptyMap(): MapState {
     setAside: [],
     notes: [],
     line: 0,
+    changes: [],
+    postponed: new Map(),
+    reviews: new Map(),
+    linkLines: new Map(),
+    parentLines: new Map(),
   }
 }
 
@@ -141,7 +223,9 @@ export function newNode(id: string, fields: Partial<Card> = {}): Card {
     finding: '',
     noBasis: '',
     unchallenged: '',
+    kills: [],
     pending: null,
+    pointer: null,
     ...fields,
   }
 }

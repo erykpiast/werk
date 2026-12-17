@@ -1,18 +1,26 @@
 import type { BoardView, Column, Ticket } from '@werk/board'
-import type { AskDecision, ChatLine, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
+import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 import type {
   AddRequest,
   Card,
   EditRequest,
+  KillRequest,
+  KillStateRequest,
   LinkRequest,
   Link,
   IndexNode,
+  MarkEntry,
   MoveRequest,
+  PausedTrace,
+  RederiveRequest,
+  ReopenRequest,
+  StaleTrace,
   Note,
   RemoveRequest,
   RemovedEntry,
   RetitleRequest,
   SetAside,
+  StatusRequest,
   UnlinkRequest,
 } from '@werk/map'
 
@@ -32,6 +40,13 @@ export interface ShownLink extends Link {
   held: boolean
 }
 
+/** The marks of one card, each with its trace (#map-trace). */
+export interface ShownMarks {
+  stale: StaleTrace[]
+  paused: PausedTrace[]
+  postponed: boolean
+}
+
 type Write<R> = { request: R & WhoCalls; response: WriteResult }
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
@@ -39,13 +54,20 @@ export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
   /** Every real node in map order, with no body. The header and the pages read it with each view. */
   'map.index': { request: Record<string, never>; response: { nodes: IndexNode[] } }
-  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[] } }
+  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; marks: ShownMarks } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
   'map.move': Write<MoveRequest>
   'map.retitle': Write<RetitleRequest>
   'map.edit': Write<EditRequest>
+  'map.status': Write<StatusRequest>
+  'map.reopen': Write<ReopenRequest>
+  'map.rederive': Write<RederiveRequest>
+  /** The marked cards in fix order, then each waiting card, for the whole map or for one card and its subtree. */
+  'map.stale': { request: { id?: string }; response: { entries: MarkEntry[] } }
+  'map.kill': Write<KillRequest>
+  'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
   /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */
@@ -56,12 +78,22 @@ export interface Operations {
   'map.say': Write<{ id: string; text: string }>
   /** The notes of every thread, oldest first, from a log position, cut to a count. */
   'map.inbox': { request: { since?: number; count?: number }; response: { notes: Note[] } }
+  /** Quotes exact words of a conversation as an excerpt that the citing card cites. Nothing is written unless the words occur once. */
+  'map.quote': Write<{ card: string; conversation: string; text: string }>
   'board.list': { request: Record<string, never>; response: BoardView }
   /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
   'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }
   'board.archive': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket; from: Column } }
   /** The ticket is a full id, or the number after the slash when exactly one archived ticket ends in it. */
   'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
+  /**
+   * Puts the ticket folder of a subtree on the board, or with `ticket` only that one ticket file. The answer holds the lines to print,
+   * and whether a check failed, which the command line turns into its exit code.
+   */
+  'board.place': {
+    request: { subtree: string; ticket?: string; actor: string }
+    response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
+  }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
@@ -71,6 +103,10 @@ export interface Operations {
     request: { conversation?: string }
     response: { conversation: string; messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
   }
+  /** Every conversation with its session, turn count and last activity. */
+  'chat.convos': { request: Record<string, never>; response: { convos: ConvoSummary[] } }
+  /** The conversation that a session id, a card id, a name or a session prefix names, with its messages. */
+  'chat.recall': { request: { reference: string }; response: { convo: ConvoSummary; messages: ChatLine[] } }
   /** Every question that waits for the person, so a page that opens later shows them. */
   'chat.asks': { request: Record<string, never>; response: { asks: OpenAsk[] } }
   /** Answers one open question. A question that is closed already is refused. Answers go with the decision answer only. */
@@ -90,10 +126,13 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.index',
   'map.show',
   'map.removed',
+  'map.stale',
   'map.inbox',
   'board.list',
   'board.target',
   'chat.read',
+  'chat.convos',
+  'chat.recall',
   'chat.asks',
 ]
 

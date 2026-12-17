@@ -14,6 +14,7 @@ const check: WriteCheck<NodeAdded> = (state, event) => {
   const old = state.cards.get(id)
   if (old?.ghost) return `#${id} is already proposed: a ghost's words are frozen, so discard it and propose it again`
   if (old) return `#${id} is already in the map: an id is added once`
+  if (kind === 'excerpt') return 'an excerpt is made only by werk quote, from the words of a conversation: a node is a card, an option or a source'
   if (!oneOf(NODE_KINDS, kind)) return `a node is a card, an option or a source, not ${JSON.stringify(kind)}`
   if (typeof event.title !== 'string' || event.title.trim() === '') return 'a node needs a title'
   const status = event.status ?? 'open'
@@ -28,7 +29,8 @@ const check: WriteCheck<NodeAdded> = (state, event) => {
   if (out) return out
   const above = state.cards.get(parent)
   if (!above) return `no card #${parent} to put the card under`
-  if (above.kind !== 'card') return `#${parent} is ${above.kind === 'option' ? 'an option' : 'a source'}, not a card: only a card has children`
+  if (above.kind !== 'card')
+    return `#${parent} is ${above.kind === 'option' ? 'an option' : above.kind === 'excerpt' ? 'an excerpt' : 'a source'}, not a card: only a card has children`
   return undefined
 }
 
@@ -56,6 +58,7 @@ export function registerNodeAdded(registry: FoldRegistry): void {
         }),
       )
       appendNode(state, event.id)
+      state.parentLines.set(event.id, state.line)
       // A proposal of an id that has a thread is the marker: the notes above it were about the earlier words.
       for (const note of state.notes) if (note.id === event.id) note.earlier = true
     },

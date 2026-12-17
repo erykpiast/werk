@@ -9,9 +9,11 @@ import {
   cardReminder,
   type ChatLine,
   type ChatUpdate,
+  type ConvoSummary,
   HOME_CARD,
   isNoSuchSession,
   isUnretryable,
+  nameProblem,
   type OpenAsk,
   type OpenCard,
   type OpenTurn,
@@ -22,6 +24,7 @@ import {
   reduce,
   serializeLine,
   startTurn,
+  summarize,
   turnText,
   type TurnState,
 } from '@werk/chat'
@@ -52,6 +55,8 @@ export interface ChatService {
   read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
   /** The questions that wait for the person, in the order they came (#chat-approval). */
   asks(): OpenAsk[]
+  /** Every conversation that has a chat log, by name (#agents-cli-convos). */
+  conversations(): ConvoSummary[]
   /** Answers one open question and closes it. A question that is closed already is refused (#chat-approval, #chat-question-form). */
   answer(id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<void>
   /** Whether an agent runs now. */
@@ -389,6 +394,12 @@ export function createChatService(
     if (dead.delete(name)) publish({ type: 'chat.dead', conversation: name, error: null })
   }
 
+  const readMessagesOf = (conversation: string): ChatLine[] => {
+    const stored = existsSync(logPath(conversation)) ? readMessages(readFileSync(logPath(conversation), 'utf8')) : []
+    const waiting = agents.get(conversation)?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
+    return [...stored, ...waiting]
+  }
+
   return {
     send(conversation, message, card, turn) {
       const run = (queues.get(conversation) ?? Promise.resolve()).then(async () => {
@@ -412,6 +423,13 @@ export function createChatService(
         turns: agent?.turns.map((t): OpenTurn => ({ turn: t.turn, started: t.started })) ?? [],
         dead: error === undefined ? null : { error },
       }
+    },
+    conversations() {
+      const names = new Set([...agents.keys()])
+      if (existsSync(folder))
+        for (const file of readdirSync(folder))
+          if (file.endsWith('.jsonl') && nameProblem(file.slice(0, -6)) === undefined) names.add(file.slice(0, -6))
+      return [...names].sort().map((name) => summarize(name, readMessagesOf(name), storedSession(name)))
     },
     asks: () => [...pending.values()].map((entry) => entry.ask),
     async answer(id, decision, answers) {

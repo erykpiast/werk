@@ -49,6 +49,7 @@ export function applyRemoval(state: MapState, id: string, reparent: boolean): vo
   for (const child of reparented) {
     const card = state.cards.get(child)
     if (card) card.parent = head.parent
+    state.parentLines.set(child, state.line)
   }
   state.removals.push({ id, nodes, reparented, parent: head.parent })
   const out = new Set(nodes)

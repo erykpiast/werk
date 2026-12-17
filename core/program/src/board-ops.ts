@@ -1,4 +1,7 @@
-import { type BoardEvent, boardView, type BoardState, resolveTicket, refusal, type Ticket } from '@werk/board'
+import { type BoardEvent, boardView, type BoardState, resolveTicket, type Ticket } from '@werk/board'
+import type { LogEvent, MapState } from '@werk/map'
+import { commit, event } from './board-write.ts'
+import { placeTickets } from './place.ts'
 import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
 import { targetRefusal } from './target-check.ts'
 
@@ -6,27 +9,19 @@ import { targetRefusal } from './target-check.ts'
 export interface BoardAccess {
   root: string
   read(): Promise<BoardState>
+  /** The decision log as it is now, and its fold: a place reads the subtree's cards and their versions from them. */
+  readMapEvents(): Promise<LogEvent[]>
+  readMap(): Promise<MapState>
   /** Runs `fn` after every earlier write has ended. `fn` reads the board, checks, and appends through the function it is given. */
   write<T>(fn: (state: BoardState, append: (event: BoardEvent) => Promise<void>) => Promise<T>): Promise<T>
 }
 
-type BoardOps = 'board.list' | 'board.move' | 'board.archive' | 'board.restore' | 'board.target' | 'board.set-target'
+type BoardOps = 'board.list' | 'board.place' | 'board.move' | 'board.archive' | 'board.restore' | 'board.target' | 'board.set-target'
 type Handlers = { [K in BoardOps]: (board: BoardAccess, request: Request<K>) => Promise<Response<K>> }
 
 const need = (value: unknown, what: string): string => {
   if (typeof value !== 'string' || value.trim() === '') throw new OperationError(`${what} is missing`, 'bad-request')
   return value
-}
-
-function event(type: string, actor: string, fields: Record<string, unknown>): BoardEvent {
-  return { type, at: new Date().toISOString(), actor, ...fields }
-}
-
-/** Appends one event, or throws the reason that the board refuses it. The refusal is the rule of the fold. */
-async function commit(state: BoardState, append: (e: BoardEvent) => Promise<void>, e: BoardEvent): Promise<void> {
-  const why = refusal(state, e)
-  if (why) throw new OperationError(why, 'refused')
-  await append(e)
 }
 
 const ticketOf = async (board: BoardAccess, id: string): Promise<Ticket> => (await board.read()).tickets.get(id) as Ticket
@@ -74,6 +69,11 @@ export const boardHandlers: Handlers = {
       return id
     })
     return { ticket: await ticketOf(board, id) }
+  },
+
+  async 'board.place'(board, request) {
+    const actor = need(request?.actor, 'the actor')
+    return placeTickets(board, need(request.subtree, 'the subtree'), actor, request.ticket)
   },
 
   async 'board.target'(board) {

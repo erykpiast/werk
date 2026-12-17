@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { BoardEvent } from './events.ts'
 import { boardView, foldBoard, refusal } from './fold.ts'
 
@@ -141,4 +141,36 @@ test('the view lists tickets in plan order with the target', () => {
   expect(view.tickets.map((t) => t.id)).toEqual(['w/02', 'w/01'])
   expect(view.target).toBe('/r')
   expect(boardView(foldBoard([])).target).toBeNull()
+})
+
+describe('a planned ticket with cites, touches and a block reason', () => {
+  const planned = (over: Record<string, unknown> = {}) => ({
+    type: 'board:planned',
+    at: 't',
+    actor: 'plan',
+    id: 'w/01',
+    title: 'One',
+    blockedBy: [],
+    ...over,
+  })
+  test('keeps the touches and the cited versions, and a replan replaces them', () => {
+    const state = foldBoard([planned({ touches: ['board'], cites: { a: 3 } }), planned({ title: 'Two', touches: ['map'], cites: { a: 5 } })])
+    expect(state.tickets.get('w/01')).toMatchObject({ title: 'Two', touches: ['map'], cites: { a: 5 }, column: 'ready' })
+  })
+  test('defaults to no touches and no versions', () => {
+    expect(foldBoard([planned()]).tickets.get('w/01')).toMatchObject({ touches: [], cites: {} })
+  })
+  test('a block reason starts a new ticket in blocked with that reason, and a replan ignores it', () => {
+    const state = foldBoard([planned({ blockedReason: 'blocked-by: x' }), planned({ title: 'Two', blockedReason: 'other' })])
+    expect(state.tickets.get('w/01')).toMatchObject({ column: 'blocked', reason: 'blocked-by: x', title: 'Two' })
+  })
+  test('refuses touches that are not names and versions that are not numbers', () => {
+    const state = foldBoard([planned({ touches: [1] }), planned({ cites: { a: -1 } }), planned({ cites: [] })])
+    expect(state.tickets.size).toBe(0)
+    expect(state.setAside.map((line) => line.why)).toEqual([
+      'touches is a list of module names',
+      'cites maps each card id to a version number',
+      'cites maps each card id to a version number',
+    ])
+  })
 })

@@ -1,12 +1,15 @@
 import type { BoardView, Column } from '@werk/board'
-import type { Card, Note, RemovedEntry, SetAside } from '@werk/map'
-import type { ShownLink } from '@werk/wire'
+import type { ConvoSummary } from '@werk/chat'
+import type { Card, KillCriterion, MarkEntry, Note, PausedTrace, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
+import type { ShownLink, ShownMarks } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
-export function formatCard(card: Card, links: ShownLink[] = []): string {
+export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = [], marks?: ShownMarks): string {
   const lines = [`#${card.id} — ${card.title}`]
   if (card.kind !== 'card') lines.push(`kind: ${card.kind}`)
   lines.push(`status: ${card.status}${card.ghost ? ' (proposed)' : ''}`)
+  if (waitsOn.length > 0) lines.push(`waits on: ${waitsOn.map((id) => `#${id}`).join(', ')}`)
+  if (marks) lines.push(...formatMarks(card.id, marks))
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
   if (card.pending) lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
@@ -19,8 +22,19 @@ export function formatCard(card: Card, links: ShownLink[] = []): string {
   ] as const) {
     if (value) lines.push(`${label}: ${value}`)
   }
+  if (card.pointer) {
+    const { conversation, message, start, end, speaker, time, session } = card.pointer
+    lines.push(
+      `quoted from: conversation ${conversation}, message ${message}, span ${start} to ${end}`,
+      `said by: ${speaker} at ${time}, session ${session}`,
+    )
+  }
   if (card.why) lines.push('', card.why)
   if (card.body) lines.push('', card.body)
+  if (card.kills.length > 0) {
+    lines.push('', 'kill criteria:')
+    for (const [index, kill] of card.kills.entries()) lines.push(`  ${index + 1}. ${formatKill(kill)}`)
+  }
   if (links.length > 0) {
     lines.push('', 'links:')
     for (const link of links) {
@@ -30,6 +44,66 @@ export function formatCard(card: Card, links: ShownLink[] = []): string {
     }
   }
   return `${lines.join('\n')}\n`
+}
+
+const day = (at: string) => at.slice(0, 10)
+
+/** The stale trace as the card page prints it: the change, the text typed with it, and the link with its reason (#map-trace). */
+export function staleLines(id: string, trace: StaleTrace): string[] {
+  const lines = [`STALE from #${trace.origin}, ${trace.kind}, ${day(trace.at)}`]
+  if (trace.why) lines.push(`  ${trace.why}`)
+  lines.push(`  #${id} -> #${trace.origin}${trace.link === 'refines' ? ' (its parent)' : `: ${trace.linkWhy}`}`)
+  return lines
+}
+
+/** The paused trace as the card page prints it: the postponed card, the cards between it and this one, and the last link. */
+export function pausedLines(trace: PausedTrace): string[] {
+  const lines = [`PAUSED from #${trace.origin}, postponed, ${day(trace.at)}`]
+  if (trace.why) lines.push(`  ${trace.why}`)
+  if (trace.via.length > 0) lines.push(`  via ${trace.via.map((card) => `#${card}`).join(', ')} (nearest to #${trace.origin} first)`)
+  lines.push(`  last hop: ${trace.last}`)
+  return lines
+}
+
+/** The marks of one card, each with its trace. A card with no mark prints nothing. */
+export function formatMarks(id: string, marks: ShownMarks): string[] {
+  const lines: string[] = []
+  if (marks.postponed) lines.push('postponed: its work waits, and every card downstream is paused')
+  for (const trace of marks.stale) lines.push(...staleLines(id, trace))
+  for (const trace of marks.paused) lines.push(...pausedLines(trace))
+  return lines
+}
+
+/** The marks list: two lines per mark, the kind with the card and its title, then the origin, the reason and the date. A waiting card names its basis. */
+export function formatMarkList(entries: MarkEntry[]): string {
+  if (entries.length === 0) return 'nothing is marked\n'
+  const lines: string[] = []
+  for (const entry of entries) {
+    lines.push(`${entry.kind} #${entry.id} — ${entry.title}`)
+    if (entry.stale) {
+      const { origin, kind, at, why } = entry.stale
+      lines.push(`  from #${origin}, ${kind}, ${day(at)}${why ? `: ${why}` : ''}`)
+    } else if (entry.paused) {
+      const { origin, at, via, last } = entry.paused
+      lines.push(
+        `  from #${origin}, postponed, ${day(at)}${via.length > 0 ? `, via ${via.map((card) => `#${card}`).join(', ')}` : ''}, last hop ${last}`,
+      )
+    } else lines.push(`  waits on ${entry.waitsOn.map((id) => `#${id}`).join(', ')}`)
+  }
+  return `${lines.join('\n')}\n`
+}
+
+/** One kill criterion on one line, with its state when one is recorded. */
+function formatKill(kill: KillCriterion): string {
+  const parts: string[] = [kill.form]
+  if (kill.form === 'metric')
+    parts.push(`${kill.metric} from ${kill.source}, threshold ${kill.threshold}, window ${kill.window}, minimum sample ${kill.minSample}`)
+  if (kill.reason) parts.push(kill.reason)
+  if (kill.text) parts.push(kill.text)
+  if (kill.reviewDate) parts.push(`review ${kill.reviewDate}`)
+  if (kill.fallback) parts.push(`fallback #${kill.fallback}`)
+  if (kill.state) parts.push(`[${kill.state}${kill.detail ? `: ${kill.detail}` : ''}]`)
+  return parts.join(' — ')
 }
 
 /** One warning per log line that the fold set aside, printed before the result of a reading verb. */
@@ -53,6 +127,12 @@ export function formatRemoved(removals: RemovedEntry[]): string {
 export function formatInbox(notes: Note[]): string {
   if (notes.length === 0) return 'no notes\n'
   return notes.map((note) => `${note.line}  #${note.id}  ${note.actor}${note.earlier ? '  (about earlier words)' : ''}\n${note.text}\n`).join('\n')
+}
+
+/** The conversations: one line each, with its name, session, turn count and last activity. */
+export function formatConvos(convos: ConvoSummary[]): string {
+  if (convos.length === 0) return 'no conversations\n'
+  return `${convos.map((c) => `${c.name}  session ${c.session || '-'}  ${c.turns} turns  last activity ${c.lastActivity || '-'}`).join('\n')}\n`
 }
 
 export interface VerbLine {

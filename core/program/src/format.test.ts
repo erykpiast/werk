@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { newNode } from '@werk/map'
-import { formatBoard, formatCard, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
+import { newNode, type PausedTrace, type StaleTrace } from '@werk/map'
+import { formatBoard, formatCard, formatMarkList, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
 
 const card = newNode('what', { title: 'What shop does', status: 'decided' })
 
@@ -59,7 +59,7 @@ test('the verb list aligns each usage with its summary', () => {
   expect(formatVerbList([])).toBe('werk verbs:\n')
 })
 
-const at = { id: 'w/01', title: 'One', blockedBy: [], column: 'ready' as const, reason: '' }
+const at = { id: 'w/01', title: 'One', blockedBy: [], touches: [], cites: {}, column: 'ready' as const, reason: '' }
 
 test('the board prints each column with its tickets, then the archived line with actor and reason, then each set-aside line', () => {
   const text = formatBoard({
@@ -100,6 +100,41 @@ test('the ticket operations are listed with their usage', () => {
   expect(formatSubverbList([{ name: 'list', usage: 'list', summary: 'Print' }])).toBe('werk ticket operations:\n  list  Print\n')
 })
 
+test('a card lists its kill criteria in the order they were recorded, each with its words and state, and names the basis it waits on', () => {
+  const base = {
+    form: 'revisit',
+    source: '',
+    metric: '',
+    threshold: '',
+    window: '',
+    minSample: 0,
+    text: '',
+    reason: '',
+    reviewDate: '',
+    fallback: '',
+    state: null,
+    detail: '',
+  } as const
+  const kills = [
+    { ...base, form: 'metric', source: 'billing', metric: 'churn', threshold: '5%', window: '30d', minSample: 100, state: 'monitored' },
+    { ...base, form: 'no-metric', reason: 'slow', text: 'A proxy.', reviewDate: '2027-01-01', fallback: 'o', state: 'fired', detail: 'seen' },
+    base,
+  ] as const
+  expect(formatCard({ ...card, kills: [...kills] }, [], ['t'])).toBe(
+    [
+      '#what — What shop does',
+      'status: decided',
+      'waits on: #t',
+      '',
+      'kill criteria:',
+      '  1. metric — churn from billing, threshold 5%, window 30d, minimum sample 100 — [monitored]',
+      '  2. no-metric — slow — A proxy. — review 2027-01-01 — fallback #o — [fired: seen]',
+      '  3. revisit',
+      '',
+    ].join('\n'),
+  )
+})
+
 test('a pending removal prints as one line, and the list of removals names what each took', () => {
   const card = newNode('x', { title: 'X', parent: 'what', pending: { kind: 'removal', reparent: true } })
   expect(formatCard(card)).toContain('pending: removal, its children move up\n')
@@ -111,4 +146,56 @@ test('a pending removal prints as one line, and the list of removals names what 
       { id: 'd', title: 'D', nodes: ['d'], reparented: [] },
     ]),
   ).toBe('#a — A (with #b), children moved up: #c\n#d — D\n')
+})
+
+const stale: StaleTrace = {
+  origin: 'x',
+  kind: 'invalidated',
+  why: 'Charging moves to usage.',
+  at: '2026-10-10T08:00:00Z',
+  line: 9,
+  link: 'depends_on',
+  linkWhy: 'Y takes the price.',
+}
+const paused: PausedTrace = { origin: 'p', why: 'Later.', at: '2026-10-10T08:00:00Z', via: ['q', 'r'], last: 'refines' }
+
+test('a card page prints each mark with its trace', () => {
+  const marks = { stale: [stale], paused: [paused], postponed: true }
+  const text = formatCard({ ...card, id: 'y' }, [], [], marks)
+  expect(text).toContain('postponed: its work waits')
+  expect(text).toContain('STALE from #x, invalidated, 2026-10-10\n  Charging moves to usage.\n  #y -> #x: Y takes the price.\n')
+  expect(text).toContain('PAUSED from #p, postponed, 2026-10-10\n  Later.\n  via #q, #r (nearest to #p first)\n  last hop: refines\n')
+  expect(
+    formatCard({ ...card, id: 'y' }, [], [], {
+      stale: [{ ...stale, why: '', link: 'refines' }],
+      paused: [{ ...paused, why: '', via: [] }],
+      postponed: false,
+    }),
+  ).toContain('STALE from #x, invalidated, 2026-10-10\n  #y -> #x (its parent)\nPAUSED from #p, postponed, 2026-10-10\n  last hop: refines\n')
+})
+
+test('the marks list prints two lines per entry, and says so when nothing is marked', () => {
+  expect(formatMarkList([])).toBe('nothing is marked\n')
+  const text = formatMarkList([
+    { kind: 'stale', id: 'y', title: 'Y', stale, waitsOn: [] },
+    { kind: 'stale', id: 'z', title: 'Z', stale: { ...stale, why: '' }, waitsOn: [] },
+    { kind: 'paused', id: 'q', title: 'Q', paused, waitsOn: [] },
+    { kind: 'paused', id: 'r', title: 'R', paused: { ...paused, via: [] }, waitsOn: [] },
+    { kind: 'waiting', id: 'w', title: 'W', waitsOn: ['y', 'q'] },
+  ])
+  expect(text).toBe(
+    [
+      'stale #y — Y',
+      '  from #x, invalidated, 2026-10-10: Charging moves to usage.',
+      'stale #z — Z',
+      '  from #x, invalidated, 2026-10-10',
+      'paused #q — Q',
+      '  from #p, postponed, 2026-10-10, via #q, #r, last hop refines',
+      'paused #r — R',
+      '  from #p, postponed, 2026-10-10, last hop refines',
+      'waiting #w — W',
+      '  waits on #y, #q',
+      '',
+    ].join('\n'),
+  )
 })

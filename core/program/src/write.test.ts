@@ -206,6 +206,74 @@ test('an accept writes one event per node, parents before children', async () =>
   ).toEqual(['p', 'c'])
 })
 
+test('deciding a bare card fails once with every missing fact, and the four fixes make the decide pass', async () => {
+  const { run, log } = await open()
+  await run(...add('p'))
+  await run('accept', 'p', '--actor', 'you')
+  await run(...add('x', '--parent', 'p'))
+  const before = log().length
+  const refused = await run('status', 'x', 'decided')
+  expect(refused.code).toBe(1)
+  for (const fact of ['- who:', '- basis:', '- option:', '- kill:']) expect(refused.err).toContain(fact)
+  expect(refused.err).toContain('werk edit x --who you')
+  expect(refused.err).toContain('werk kill x --form manual')
+  expect(log()).toHaveLength(before)
+
+  await run('status', 'p', 'proto')
+  await run('edit', 'p', '--who', 'me')
+  await run('kill', 'p', '--form', 'revisit')
+  expect((await run('status', 'p', 'decided')).code).toBe(0)
+  await run('edit', 'x', '--who', 'you')
+  await run(...add('x:opt0', '--kind', 'option', '--why_not', 'Too slow.'))
+  await run('link', 'x:opt0', 'x', '--type', 'alternative_to')
+  expect((await run('kill', 'x', '--form', 'manual')).code).toBe(1)
+  expect((await run('kill', 'x', '--form', 'manual', '--text', 'Try it by hand.', '--fallback', 'x:opt0')).code).toBe(0)
+  const decided = await run('status', 'x', 'decided')
+  expect(decided.code).toBe(0)
+  const shown = (await run('show', 'x')).out
+  expect(shown).toContain('status: decided (proposed)')
+  expect(shown).toContain('kill criteria:\n  1. manual — Try it by hand. — fallback #x:opt0')
+  expect((await run('kill-state', 'x', '1', 'fired', '--detail', 'seen once')).code).toBe(0)
+  expect((await run('show', 'x')).out).toContain('[fired: seen once]')
+  expect((await run('accept', 'x', '--actor', 'you')).code).toBe(0)
+  expect((await run('show', 'x')).out).toContain('status: decided\n')
+})
+
+test('a depends_on target that is open fails the decide and is named, and the card shows what it waits on', async () => {
+  const { run } = await open()
+  await run(...add('t'))
+  await run(...add('x', '--who', 'me'))
+  await run('link', 'x', 't', '--type', 'depends_on', '--why', 'X takes the rule of T.')
+  await run('kill', 'x', '--form', 'revisit')
+  const refused = await run('status', 'x', 'decided')
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('#t (open)')
+  expect((await run('show', 'x')).out).toContain('waits on: #t')
+})
+
+test('a waiver flag with no reason is refused with the form that works', async () => {
+  const { run } = await open()
+  await run(...add('x'))
+  const bare = await run('edit', 'x', '--unchallenged')
+  expect(bare.code).toBe(2)
+  expect(bare.err).toContain('[--unchallenged <why>]')
+  const empty = await run('edit', 'x', '--no-basis', '')
+  expect(empty.code).toBe(1)
+  expect(empty.err).toContain('werk edit x --no-basis "<the reason in words>"')
+})
+
+test('a kill call that lacks the words of its form is refused with the command that works', async () => {
+  const { run, log } = await open()
+  await run(...add('x'))
+  const before = log().length
+  const refused = await run('kill', 'x', '--form', 'metric', '--metric', 'churn')
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('werk kill x --form metric --source')
+  expect(log()).toHaveLength(before)
+  expect((await run('kill', 'x')).err).toContain('names its form')
+  expect((await run('kill', 'x', '--clear')).code).toBe(0)
+})
+
 test('a removal by the person takes the subtree, a restore brings it back, and removed lists what is out', async () => {
   const { run, log } = await open()
   for (const id of ['p', 'c']) await run(...add(id, ...(id === 'c' ? ['--parent', 'p'] : [])))
@@ -295,4 +363,69 @@ test('a note on an id that is not in the map is refused and appends nothing', as
   expect(refused.err).toContain('no node #nope')
   expect(log()).toHaveLength(before)
   expect((await run('inbox')).out).toBe('no notes\n')
+})
+
+/** A real decided card: added, linked to each target, decided and accepted. */
+async function settle(run: (...args: string[]) => Promise<{ out: string; err: string; code: number }>, id: string, ...targets: string[]) {
+  await run(...add(id, '--who', 'me'))
+  for (const target of targets) await run('link', id, target, '--type', 'depends_on', '--why', `${id} takes ${target}.`)
+  await run('kill', id, '--form', 'revisit')
+  expect((await run('status', id, 'decided')).code).toBe(0)
+  expect((await run('accept', id, '--actor', 'you')).code).toBe(0)
+}
+
+test('a reopen marks the next hop stale, stale lists it with its trace, and a confirm with every link clears it', async () => {
+  const { run, log } = await open()
+  await settle(run, 'a')
+  await settle(run, 'd')
+  await settle(run, 'b', 'a', 'd')
+  await settle(run, 'c', 'b')
+  const reopened = await run('reopen', 'a', '--why', 'Charging moves to usage.')
+  expect(reopened.out).toContain('#a is reopened as invalidated')
+  expect(reopened.out).toContain('marked stale: #b')
+  const list = (await run('stale')).out
+  expect(list).toContain('stale #b — B\n  from #a, invalidated, ')
+  expect(list).toContain('Charging moves to usage.')
+  expect(list).not.toContain('#c —')
+  expect((await run('show', 'b')).out).toContain('  #b -> #a: b takes a.')
+  expect((await run('rederive', 'b', '--confirm', 'a')).err).toContain('werk rederive b --confirm a,d')
+  expect((await run('rederive', 'b', '--confirm', 'a,d')).err).toContain('does not hold')
+  await run('status', 'a', 'decided')
+  const before = log().length
+  expect((await run('rederive', 'c')).out).toContain('no stale mark')
+  expect(log()).toHaveLength(before)
+  const confirmed = await run('rederive', 'b', '--confirm', 'a,d', '--status', 'decided')
+  expect(confirmed.code).toBe(0)
+  expect((await run('stale')).out).toBe('nothing is marked\n')
+})
+
+test('a card linked after the reopen carries no mark and waits, and the list names its basis', async () => {
+  const { run } = await open()
+  await settle(run, 'a')
+  await run('reopen', 'a')
+  await run(...add('n'))
+  await run('link', 'n', 'a', '--type', 'depends_on', '--why', 'N takes A.')
+  await run('accept', 'n', '--actor', 'you')
+  const list = (await run('stale')).out
+  expect(list).toBe('waiting #n — N\n  waits on #a\n')
+  expect((await run('stale', '--kind', 'stale')).out).toBe('nothing is marked\n')
+  expect((await run('stale', '--kind', 'other')).code).toBe(2)
+  expect((await run('show', 'n')).out).toContain('waits on: #a')
+})
+
+test('a postponement pauses a card two hops away, and deciding the card again clears the pause', async () => {
+  const { run } = await open()
+  await settle(run, 'p')
+  await settle(run, 'm', 'p')
+  await settle(run, 'q', 'm')
+  const postponed = await run('reopen', 'p', '--reason', 'postponed', '--why', 'Not now.')
+  expect(postponed.out).toContain('paused: #m, #q')
+  const list = (await run('stale', '--kind', 'paused')).out
+  expect(list).toContain('paused #q — Q\n  from #p, postponed, ')
+  expect(list).toContain('via #m')
+  expect((await run('show', 'p')).out).toContain('postponed: its work waits')
+  expect((await run('show', 'q')).out).toContain('PAUSED from #p, postponed')
+  expect((await run('status', 'p', 'decided')).code).toBe(0)
+  expect((await run('stale')).out).toBe('nothing is marked\n')
+  expect((await run('reopen', 'what')).code).toBe(1)
 })

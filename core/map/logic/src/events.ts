@@ -1,4 +1,4 @@
-import type { CardStatus, LinkType, NodeKind, Who } from './state.ts'
+import type { CardStatus, KillForm, KillReason, KillState, LinkType, NodeKind, Pointer, Who } from './state.ts'
 
 /** One line of the log. Every event type starts with its feature's name, as in `map:root-added`. */
 export interface LogEvent {
@@ -37,6 +37,16 @@ export interface NodeAdded extends LogEvent {
   obligation: string
 }
 
+/** The one event that makes an excerpt: the words, the pointer and the citing card's link, as one change (#map-excerpt-frozen). */
+export interface ExcerptQuoted extends LogEvent {
+  type: 'map:excerpt-quoted'
+  id: string
+  /** The card that cites the excerpt. */
+  cite: string
+  text: string
+  pointer: Pointer
+}
+
 export interface Linked extends LogEvent {
   type: 'map:linked'
   from: string
@@ -73,6 +83,62 @@ export interface Edited extends LogEvent {
   who?: Who
   noBasis?: string
   unchallenged?: string
+}
+
+/** A card moves to open, proto or decided. A move to decided passes the decide check first. */
+export interface StatusSet extends LogEvent {
+  type: 'map:status-set'
+  id: string
+  status: CardStatus
+}
+
+export const REOPEN_REASONS = ['postponed', 'invalidated', 'rejected'] as const
+export type ReopenReason = (typeof REOPEN_REASONS)[number]
+
+/** A decided or postponed card is open again, for a reason (#map-reopen). */
+export interface Reopened extends LogEvent {
+  type: 'map:reopened'
+  id: string
+  reason: ReopenReason
+  why: string
+}
+
+/** A review of a stale card ends in a confirm that names every link it read (#map-review-confirm). */
+export interface Rederived extends LogEvent {
+  type: 'map:rederived'
+  id: string
+  confirm: string[]
+}
+
+/** One kill criterion, added to the end of the card's list. A field the form does not use is empty. */
+export interface KillAdded extends LogEvent {
+  type: 'map:kill-added'
+  id: string
+  form: KillForm
+  source: string
+  metric: string
+  threshold: string
+  window: string
+  minSample: number
+  text: string
+  reason: KillReason | ''
+  reviewDate: string
+  fallback: string
+}
+
+/** Every kill criterion of the card is dropped. */
+export interface KillCleared extends LogEvent {
+  type: 'map:kill-cleared'
+  id: string
+}
+
+/** The state of one kill criterion, named by its position counting from 1. */
+export interface KillStateSet extends LogEvent {
+  type: 'map:kill-state-set'
+  id: string
+  n: number
+  state: KillState
+  detail: string
 }
 
 export interface Accepted extends LogEvent {

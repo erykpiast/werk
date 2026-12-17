@@ -12,8 +12,8 @@ registerVerb({
   maxArgs: 1,
   async run(ctx) {
     const { baseUrl } = await connectCore(ctx.cwd, ctx.env)
-    const { card, links, warnings } = await call(baseUrl, 'map.show', { id: ctx.args[0] as string })
-    ctx.out(formatWarnings(warnings) + formatCard(card, links))
+    const { card, links, warnings, waitsOn, marks } = await call(baseUrl, 'map.show', { id: ctx.args[0] as string })
+    ctx.out(formatWarnings(warnings) + formatCard(card, links, waitsOn, marks))
     return EXIT.ok
   },
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkTickets, formatFailure, inputProblem } from './check.ts'
+import { checkOwnTicket, checkTickets, formatFailure, inputProblem } from './check.ts'
 
 function text(over: { cites?: string; blocked_by?: string; stories?: string } = {}): string {
   const { cites = 'a', blocked_by = '', stories = '1' } = over
@@ -96,4 +96,11 @@ describe('inputProblem', () => {
 
 test('formatFailure', () => {
   expect(formatFailure({ file: 'f', check: 'c', field: 'x', message: 'm', blocks: [] })).toBe('f: c: x: m')
+})
+
+describe('checkOwnTicket', () => {
+  test('runs the own checks only, so a missing blocker is no failure of one file', () => {
+    expect(checkOwnTicket('01-a.md', text({ blocked_by: '9' }))).toEqual([])
+    expect(checkOwnTicket('01-a.md', 'nothing').map((failure) => failure.check)).toContain('shape')
+  })
 })

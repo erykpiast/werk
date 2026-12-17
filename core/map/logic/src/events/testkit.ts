@@ -35,3 +35,15 @@ export const fold = (...events: LogEvent[]) => foldEvents([...rootEvents('shop',
 
 /** The rules of the lines the fold set aside, by line number. */
 export const asideOf = (...events: LogEvent[]) => fold(...events).setAside.map((aside) => `${aside.line}: ${aside.rule}`)
+
+/** A real decided card. It depends on each card in `deps` with a reason, and the links are made before it is decided. */
+export const decided = (id: string, deps: string[] = [], fields: Record<string, unknown> = {}): LogEvent[] => [
+  add(id, fields),
+  ...deps.map((to) => link(id, to, 'depends_on', `${id} takes ${to}`)),
+  event('map:edited', { id, who: 'me' }),
+  event('map:kill-added', { id, form: 'revisit' }),
+  event('map:status-set', { id, status: 'decided' }),
+  accept(id),
+]
+
+export const reopen = (id: string, reason = 'invalidated', why = '') => event('map:reopened', { id, reason, why })

@@ -103,6 +103,7 @@
         "@werk/store-file": "workspace:*",
         "@werk/store-port": "workspace:*",
         "@werk/web": "workspace:*",
+        "@werk/tickets": "workspace:*",
         "@werk/wire": "workspace:*",
         "vite": "^8.3.0",
       },

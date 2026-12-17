@@ -1,9 +1,12 @@
-import { DEFAULT_CONVERSATION, nameProblem, turnNameProblem } from '@werk/chat'
+import { DEFAULT_CONVERSATION, findQuote, nameProblem, quoteProblem, resolveConvo, turnNameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
   headerIndex,
   inboxNotes,
+  deriveMarks,
   isHeld,
+  listMarks,
+  marksOf,
   listRemoved,
   linksOf,
   type MapState,
@@ -13,14 +16,21 @@ import {
   planAdd,
   planDiscard,
   planEdit,
+  planKill,
+  planKillState,
   planLink,
   planNote,
+  planQuote,
+  planRederive,
+  planReopen,
   planMove,
   planRemove,
   planRestore,
   planRetitle,
+  planStatus,
   planUnlink,
   Refusal,
+  waitsOn,
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import { type ChatService, TurnRefused } from './chat.ts'
@@ -68,7 +78,7 @@ export const handlers: Handlers = {
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
-    return { card, links, warnings: state.setAside }
+    return { card, links, warnings: state.setAside, waitsOn: waitsOn(state, id, deriveMarks(state)), marks: marksOf(state, id) }
   },
 
   'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
@@ -77,7 +87,40 @@ export const handlers: Handlers = {
   'map.move': (ctx, request) => ctx.write(request, () => planMove(request)),
   'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
   'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
+  'map.status': (ctx, request) => ctx.write(request, () => planStatus(request)),
+  'map.reopen': (ctx, request) => ctx.write(request, (state) => planReopen(state, request)),
+  'map.rederive': (ctx, request) => ctx.write(request, (state) => planRederive(state, request)),
+  async 'map.stale'(ctx, request) {
+    const state = await ctx.readMap()
+    const id = request?.id === undefined ? undefined : normalizeId(request.id)
+    if (id !== undefined && !state.cards.has(id)) throw new OperationError(`no card #${id} in the map`, 'not-found')
+    return { entries: listMarks(state, id) }
+  },
+  'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
+  'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
   'map.say': (ctx, request) => ctx.write(request, () => planNote(request)),
+  'map.quote': (ctx, request) => {
+    const conversation = conversationOf(request)
+    if (typeof request.card !== 'string' || request.card === '') throw new OperationError('map.quote needs the id of the citing card', 'bad-request')
+    if (typeof request.text !== 'string') throw new OperationError('map.quote needs the words', 'bad-request')
+    const match = findQuote(ctx.chat.read(conversation).messages, request.text)
+    return ctx.write(request, (state) => {
+      const problem = quoteProblem(match, conversation)
+      if (match.found !== 'one' || problem !== undefined) throw new Refusal(problem ?? 'the words were not found')
+      const { line } = match
+      return planQuote(state, {
+        card: request.card,
+        text: request.text,
+        conversation,
+        session: line.session,
+        message: match.message,
+        start: match.start,
+        end: match.end,
+        speaker: line.speaker,
+        time: line.at,
+      })
+    })
+  },
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
 
   'map.remove': (ctx, request) => ctx.write(request, (state, actor) => planRemove(state, request, actor.kind === 'person')),
@@ -121,6 +164,18 @@ export const handlers: Handlers = {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')
     }
+  },
+
+  async 'chat.convos'(ctx) {
+    return { convos: ctx.chat.conversations() }
+  },
+
+  async 'chat.recall'(ctx, request) {
+    if (typeof request?.reference !== 'string' || request.reference === '')
+      throw new OperationError('chat.recall needs a session, card or conversation', 'bad-request')
+    const found = resolveConvo(ctx.chat.conversations(), request.reference)
+    if (!found.ok) throw new OperationError(found.error, found.error.includes(' fits ') ? 'ambiguous' : 'not-found')
+    return { convo: found.convo, messages: ctx.chat.read(found.convo.name).messages }
   },
 
   async 'chat.asks'(ctx) {

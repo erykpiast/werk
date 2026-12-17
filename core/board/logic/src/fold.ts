@@ -15,6 +15,12 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 const isColumn = (value: unknown): value is Column => (COLUMNS as readonly unknown[]).includes(value)
 const isMaker = (value: unknown): value is Maker => (MAKERS as readonly unknown[]).includes(value)
 
+const isVersions = (value: unknown): value is Record<string, number> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((version) => Number.isInteger(version) && (version as number) >= 0)
+
 const openBlockers = (state: BoardState, blockedBy: string[]) => blockedBy.filter((id) => state.tickets.get(id)?.column !== 'done')
 
 function existing(state: BoardState, event: BoardEvent): Ticket | string {
@@ -32,6 +38,9 @@ export function refusal(state: BoardState, event: BoardEvent): string | undefine
       if (typeof event.id !== 'string' || !TICKET_ID.test(event.id)) return 'a ticket id is <subtree-id>/NN'
       if (!isText(event.title)) return 'a planned ticket needs a title'
       if (!Array.isArray(event.blockedBy) || !event.blockedBy.every((id) => typeof id === 'string')) return 'blockedBy is a list of ticket ids'
+      if (event.touches !== undefined && !(Array.isArray(event.touches) && event.touches.every((name) => typeof name === 'string')))
+        return 'touches is a list of module names'
+      if (event.cites !== undefined && !isVersions(event.cites)) return 'cites maps each card id to a version number'
       const old = state.tickets.get(event.id)
       if (old && old.column !== 'ready' && old.column !== 'blocked')
         return `${event.id} is in ${old.column}: a replan changes only a ready or blocked ticket`
@@ -79,19 +88,27 @@ function apply(state: BoardState, event: BoardEvent): void {
   switch (event.type) {
     case 'board:planned': {
       const blockedBy = event.blockedBy as string[]
+      const touches = (event.touches as string[] | undefined) ?? []
+      const cites = (event.cites as Record<string, number> | undefined) ?? {}
       const old = state.tickets.get(id)
       if (old) {
         old.title = event.title as string
         old.blockedBy = blockedBy
+        old.touches = touches
+        old.cites = cites
         return
       }
       const open = openBlockers(state, blockedBy)
+      // A failed set check that names the ticket starts it in blocked, with the check as the reason (#plan-ticket-checks).
+      const held = isText(event.blockedReason)
       state.tickets.set(id, {
         id,
         title: event.title as string,
         blockedBy,
-        column: open.length > 0 ? 'blocked' : 'ready',
-        reason: open.length > 0 ? `waits for ${open.join(', ')}` : '',
+        touches,
+        cites,
+        column: open.length > 0 || held ? 'blocked' : 'ready',
+        reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
       })
       state.order.push(id)
       return

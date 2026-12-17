@@ -25,3 +25,17 @@ export {
   QUESTION_TOOL,
   type QuestionAnswer,
 } from './ask.ts'
+export { findQuote, type QuoteMatch, quoteProblem, startsIn } from './quote.ts'
+export {
+  type ConvoSummary,
+  formatRecall,
+  type Numbered,
+  rawLines,
+  type RecallKind,
+  type RecallLine,
+  type RecallOptions,
+  recallLines,
+  type Resolved,
+  resolveConvo,
+  summarize,
+} from './recall.ts'

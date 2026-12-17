@@ -29,3 +29,7 @@ test('a one-letter flag that the verb declares reads with one dash, and an undec
   expect(parseArgs(['-n', '5', 'x'], { n: 'string' })).toEqual({ ok: true, positional: ['x'], flags: { n: '5' } })
   expect(parseArgs(['-n', '5'], {})).toEqual({ ok: true, positional: ['-n', '5'], flags: {} })
 })
+
+test('a list flag collects every value given, with a space or an equals sign', () => {
+  expect(parseArgs(['--grep', 'a', '--grep=b', 'x'], { grep: 'list' })).toEqual({ ok: true, positional: ['x'], flags: { grep: ['a', 'b'] } })
+})
