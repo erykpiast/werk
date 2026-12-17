@@ -1,6 +1,7 @@
 import { DEFAULT_CONVERSATION, nameProblem, turnNameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
+  headerIndex,
   inboxNotes,
   isHeld,
   listRemoved,
@@ -51,6 +52,10 @@ export const handlers: Handlers = {
     return { folder: ctx.folder, root: ctx.root, pid: process.pid }
   },
 
+  async 'map.index'(ctx) {
+    return { nodes: headerIndex(await ctx.readMap()) }
+  },
+
   async 'map.show'(ctx, request) {
     if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('map.show needs the id of a card', 'bad-request')
     const state = await ctx.readMap()
@@ -81,7 +86,10 @@ export const handlers: Handlers = {
   async 'map.inbox'(ctx, request) {
     const since = request?.since ?? 1
     const count = request?.count ?? 20
-    for (const [name, value] of [['since', since], ['count', count]] as const)
+    for (const [name, value] of [
+      ['since', since],
+      ['count', count],
+    ] as const)
       if (!Number.isInteger(value) || value < 1) throw new OperationError(`${name} is a whole number from 1`, 'bad-request')
     return { notes: inboxNotes(await ctx.readMap(), since, count) }
   },

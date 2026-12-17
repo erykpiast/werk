@@ -19,7 +19,7 @@ interface Context {
   ids: ReadonlySet<string>
 }
 
-const cardHref = (id: string) => `/card/${encodeURIComponent(id)}`
+const cardHref = (id: string) => `/map/${encodeURIComponent(id)}`
 
 /** A Markdown link target becomes a link only for a web, mail, in-site path or in-page address. */
 function safeHref(url: string): boolean {

@@ -8,6 +8,7 @@ test('the list is a set: comments and blanks are dropped, a repeat counts once, 
 
 test('the own test of a file has the same folder and base name with the test suffix', () => {
   expect(ownTestFor('core/map/logic/src/fold.ts')).toBe('core/map/logic/src/fold.test.ts')
+  expect(ownTestFor('client/src/ui/home.tsx')).toBe('client/src/ui/home.test.tsx')
 })
 
 test('an lcov report gives found and hit lines for each file', () => {

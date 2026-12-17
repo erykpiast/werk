@@ -31,10 +31,10 @@ test('a make target and a hook command exist for the end-of-turn hook', () => {
   expect(read('Makefile')).toMatch(/^hook:.*## /m)
 })
 
-test('the CI workflow installs the pinned Bun, runs every check and starts werk once', () => {
+test('the CI workflow installs the pinned Bun, the browser, runs every check and starts werk once', () => {
   const ci = read('.github/workflows/ci.yml')
   expect(ci).toContain('bun-version-file: .bun-version')
-  for (const target of ['lint', 'typecheck', 'test-coverage', 'smoke']) expect(ci).toContain(`make ${target}`)
+  for (const target of ['lint', 'typecheck', 'test-coverage', 'smoke', 'e2e']) expect(ci).toContain(`make ${target}`)
   expect(ci).toMatch(/push:\s+branches: \[main\]/)
   expect(ci).toContain('pull_request')
 })

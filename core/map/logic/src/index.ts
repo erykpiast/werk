@@ -18,6 +18,7 @@ export type {
   RootAdded,
   Unlinked,
 } from './events.ts'
+export { headerIndex, type IndexNode } from './header-index.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
 export { type AddRequest, planAdd } from './plan/add.ts'

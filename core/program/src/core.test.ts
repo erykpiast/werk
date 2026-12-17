@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { call, streamEvents, WireError } from './wire-client.ts'
 import { TOKEN_HEADER } from '@werk/wire'
 import { type Core, CoreLockedError, startCore } from './core.ts'
@@ -88,7 +89,7 @@ test('a call that changes state is refused without the token and runs with it', 
 test('the page holds the token in a meta tag, and the token differs between servers', async () => {
   const { core } = await open()
   const page = await (await fetchRaw(core, '/')).text()
-  expect(page).toContain(`<meta name="werk-token" content="${core.token}">`)
+  expect(page).toMatch(new RegExp(`<meta name="werk-token" content="${core.token}"\\s*/?>`))
   const other = tmpProject('other')
   cleanups.push(other.dispose)
   await createMap(other.dir)
@@ -212,4 +213,39 @@ test('the core names the actor from the request: a claim of you is the person, a
   expect(JSON.parse(lines[2] as string)).toMatchObject({ type: 'map:node-added', actor: 'agent', session: 's1' })
   expect(JSON.parse(lines[3] as string).actor).toStartWith('person:')
   expect(JSON.parse(lines[3] as string).session).toBeUndefined()
+})
+
+test('the core serves the map pages from the header index, with the token in the page, and answers an address of no built view not found', async () => {
+  const project = tmpProject('shop')
+  cleanups.push(project.dispose)
+  await createMap(project.dir)
+  // A built client, as the build writes it.
+  const dist = join(project.dir, 'built')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), '<meta name="werk-token" content="__WERK_TOKEN__"><title>__WERK_TITLE__</title><div>__WERK_APP__</div>')
+  const core = await startCore({ root: project.dir, ports: testPorts(), dist })
+  cleanups.push(() => core.stop())
+
+  const home = await fetchRaw(core, '/map')
+  expect(home.status).toBe(200)
+  const text = await home.text()
+  expect(text).toContain(`content="${core.token}"`)
+  expect(text).toContain('What shop does')
+  expect(text).toContain('How shop is built')
+  expect(text).toContain('<title>Map · werk</title>')
+  expect((await fetchRaw(core, '/map/what')).status).toBe(200)
+  expect((await fetchRaw(core, '/map/nothing')).status).toBe(404)
+  expect((await fetchRaw(core, '/board')).status).toBe(404)
+  expect((await fetchRaw(core, '/map/what/extra')).status).toBe(404)
+  // The token is in the page at the bare address too, which is where the command line reads it.
+  expect(await (await fetchRaw(core, '/')).text()).toContain(core.token)
+})
+
+test('the header index is a read that needs no token, with each real node and no body', async () => {
+  const { core } = await open('shop')
+  const { nodes } = await call(core.url, 'map.index', {})
+  expect(nodes.map((node) => node.id)).toEqual(['what', 'how'])
+  expect(nodes[0]).toMatchObject({ kind: 'card', title: 'What shop does', status: 'decided', stale: false, postponed: false, parent: null })
+  const raw = await fetchRaw(core, '/api/map.index', { method: 'POST', body: '{}' })
+  expect(raw.status).toBe(200)
 })

@@ -1,3 +1,4 @@
+export type { IndexNode } from '@werk/map'
 export {
   type Envelope,
   EVENTS_PATH,
