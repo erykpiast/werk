@@ -27,8 +27,11 @@ export function readLock(root: string): CoreLock | undefined {
 
 export type Acquired = { ok: true } | { ok: false; holder: CoreLock }
 
-/** Takes the lock in one step that fails when the file exists. A lock of a dead process is removed and taken. */
-export function acquireLock(root: string, pid: number): Acquired {
+/**
+ * Takes the lock in one step that fails when the file exists. A lock of a dead process is removed and taken.
+ * A lock that does not parse is stale when `unparsedIsStale` is set, and held otherwise.
+ */
+export function acquireLock(root: string, pid: number, unparsedIsStale = true): Acquired {
   const path = mapPaths(root).lock
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -39,12 +42,26 @@ export function acquireLock(root: string, pid: number): Acquired {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       const holder = readLock(root)
-      if (holder && isAlive(holder.pid)) return { ok: false, holder }
+      if (holder ? isAlive(holder.pid) : !unparsedIsStale) return { ok: false, holder: holder ?? { pid: 0, port: null } }
       rmSync(path, { force: true })
     }
   }
   const holder = readLock(root)
   return { ok: false, holder: holder ?? { pid: 0, port: null } }
+}
+
+/** The wait of a start that finds a live holder: it covers a server that is still stopping. */
+export const LOCK_WAIT_MS = 3000
+
+/** Like `acquireLock`, but a live holder is waited for until `waitMs` has passed. After the wait an unparsed lock is stale. */
+export async function acquireLockWaiting(root: string, pid: number, waitMs = LOCK_WAIT_MS, pollMs = 50): Promise<Acquired> {
+  const deadline = Date.now() + waitMs
+  for (;;) {
+    const taken = acquireLock(root, pid, false)
+    if (taken.ok) return taken
+    if (Date.now() >= deadline) return acquireLock(root, pid, true)
+    await Bun.sleep(pollMs)
+  }
 }
 
 export function setLockPort(root: string, pid: number, port: number): void {

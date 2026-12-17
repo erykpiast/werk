@@ -16,7 +16,7 @@
     "testing/*"
   ],
   "scripts": {
-    "dev": "WERK_DEV=1 bun --hot core/program/src/cli.ts serve",
+    "dev": "bun core/program/src/cli.ts serve",
     "test": "bun tools/test.ts",
     "test-coverage": "bun tools/test.ts && bun tools/coverage.ts",
     "typecheck": "tsc --noEmit",
