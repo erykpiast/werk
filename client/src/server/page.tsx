@@ -49,7 +49,9 @@ function trailTo(card: CardView, view: string): Crumb[] {
  */
 export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], card?: CardView, missing?: MissingCard): Page {
   const route = parseAddress(path, views)
-  if (route.kind === 'not-found') return NOT_FOUND
+  // An address under a built view that names no page keeps the header and its search box, as a missing card does.
+  const owner = route.kind === 'not-found' ? views.find((view) => path.startsWith(`/${view.id}/`)) : undefined
+  if (route.kind === 'not-found' && !owner) return NOT_FOUND
   if (route.kind === 'bare') {
     const app = '<p style="padding:1rem"><a href="/map">Open the map</a></p>'
     return { status: 200, title: 'werk', app, crumbs: '', counts: '', body: app }
@@ -61,11 +63,20 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
   let body: ReactNode
   let title: string
   let rollup: IndexNode['rollup'] = null
-  if (route.kind === 'home') {
+  if (route.kind === 'not-found' && owner) {
+    crumbs = [{ label: 'Home', href: addressOf(owner.id) }]
+    body = (
+      <main style={{ padding: '1rem' }}>
+        <h1>Not found</h1>
+        <p>This address is not a page of werk.</p>
+      </main>
+    )
+    title = 'Not found · werk'
+  } else if (route.kind === 'home') {
     crumbs = [{ label: 'Home' }]
     body = <Home what={byId.get(ROOT_IDS[0])} how={byId.get(ROOT_IDS[1])} ids={ids} view={route.view} />
     title = 'Map · werk'
-  } else {
+  } else if (route.kind === 'card') {
     if (card) {
       crumbs = trailTo(card, route.view)
       body = <CardPage card={card} view={route.view} />
@@ -77,9 +88,12 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
       body = <CardMissing missing={gone} view={route.view} />
       title = `${gone.kind === 'removed' ? gone.title : `No card #${route.id}`} · werk`
     }
+  } else {
+    return NOT_FOUND
   }
 
-  const tabs = { views, active: route.view }
+  const view = route.kind === 'not-found' ? (owner?.id ?? '') : route.view
+  const tabs = { views, active: view }
   const chat = route.kind === 'card' ? { card: route.id } : {}
   const search = { view: SEARCH_VIEW }
   const app = renderToString(
@@ -117,7 +131,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
     >
       <div
         data-live="body"
-        data-open-view={route.view}
+        data-open-view={view}
         data-open-card={route.kind === 'card' && card ? route.id : undefined}
         style={{ display: 'contents' }}
       >
@@ -126,7 +140,7 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], c
     </Frame>,
   )
   return {
-    status: card || route.kind !== 'card' ? 200 : 404,
+    status: route.kind === 'not-found' || (route.kind === 'card' && !card) ? 404 : 200,
     title,
     app,
     crumbs: renderToStaticMarkup(<Crumbs trail={crumbs} />),

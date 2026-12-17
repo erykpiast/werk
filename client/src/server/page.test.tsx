@@ -172,3 +172,12 @@ test('the right pane holds the chat island, with the open card as its prop and n
   expect(home).toContain('data-island="chat-pane"')
   expect(home).not.toContain('&quot;card&quot;')
 })
+
+test('an address with an extra path part is not found and keeps the header and its search box', () => {
+  const page = renderPage('/map/a/extra', nodes, views)
+  expect(page.status).toBe(404)
+  expect(page.app).toContain('This address is not a page of werk.')
+  expect(page.app).toContain('data-island="search-box"')
+  expect(page.app).not.toContain('data-card="a"')
+  expect(renderPage('/nowhere/a', nodes, views).app).not.toContain('data-island="search-box"')
+})
