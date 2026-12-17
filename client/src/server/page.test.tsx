@@ -68,6 +68,7 @@ const view = (id: string, title: string, trail: { id: string; title: string }[])
   subcards: [],
   options: [],
   ids: [id],
+  sections: { kills: [], links: [], targets: [], stale: [], paused: [], notes: [] },
 })
 const trailB = [
   { id: 'what', title: 'Requirements' },

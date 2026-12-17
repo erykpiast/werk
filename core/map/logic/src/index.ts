@@ -28,6 +28,7 @@ export type {
   StatusSet,
   Unlinked,
 } from './events.ts'
+export type { KillRow, LinkList, LinkListName, LinkRow, LinkSections, NoteView, TargetNote } from './card-links.ts'
 export { type CardView, cardView, type TileView } from './card-view.ts'
 export { headerIndex, type IndexNode } from './header-index.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'

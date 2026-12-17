@@ -35,6 +35,7 @@ const cardRead = async (id: string): Promise<CardView | undefined> => {
     subcards: [],
     options: [],
     ids: nodes.map((each) => each.id),
+    sections: { kills: [], links: [], targets: [], stale: [], paused: [], notes: [] },
   }
 }
 const readsOf = (count: () => void = () => {}): WebReads => ({
