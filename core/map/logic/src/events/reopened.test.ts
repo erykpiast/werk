@@ -39,9 +39,9 @@ test('a reopen refuses a top card, a missing card, a ghost, a bad reason and a r
   expect(asideOf(...decided('x'), event('map:removed', { id: 'x', reparent: false }), reopen('x'))[0]).toContain('is removed')
 })
 
-test('a link made again with a new reason keeps its place in the log', () => {
-  const first = fold(...decided('a'), ...decided('b'), link('b', 'a', 'depends_on', 'one'))
-  const state = fold(...decided('a'), ...decided('b'), link('b', 'a', 'depends_on', 'one'), link('b', 'a', 'depends_on', 'two'))
+test('a link of a ghost made again with a new reason keeps its place in the log', () => {
+  const first = fold(...decided('a'), add('b'), link('b', 'a', 'depends_on', 'one'))
+  const state = fold(...decided('a'), add('b'), link('b', 'a', 'depends_on', 'one'), link('b', 'a', 'depends_on', 'two'))
   expect(state.linkLines).toEqual(first.linkLines)
   expect(state.links.find((l) => l.from === 'b')?.why).toBe('two')
 })

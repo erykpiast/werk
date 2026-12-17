@@ -429,3 +429,59 @@ test('a postponement pauses a card two hops away, and deciding the card again cl
   expect((await run('stale')).out).toBe('nothing is marked\n')
   expect((await run('reopen', 'what')).code).toBe(1)
 })
+
+/** Q is decided by me with a body of two blocks, D depends on Q, and both are real. */
+async function decidedPair(run: (...args: string[]) => Promise<{ code: number; out: string; err: string }>) {
+  await run(...add('q', '--who', 'me', '--why', 'Old why.', '--body', 'one\n\ntwo'))
+  await run(...add('d', '--who', 'me'))
+  await run('link', 'd', 'q', '--type', 'depends_on', '--why', 'D takes Q.')
+  for (const id of ['q', 'd']) {
+    await run('kill', id, '--form', 'revisit')
+    await run('status', id, 'decided')
+    await run('accept', id, '--actor', 'you')
+  }
+}
+
+test('a decided card is frozen, a proposal shows as one inline diff, and its accept is an amend that marks the next hop', async () => {
+  const { run } = await open()
+  await decidedPair(run)
+
+  const retitle = await run('retitle', 'q', 'New')
+  expect(retitle.code).toBe(1)
+  expect(retitle.err).toContain('werk propose q')
+  expect((await run('link', 'd', 'q', '--type', 'depends_on', '--why', 'Another.')).err).toContain('werk propose d --depends-why q=')
+
+  const leaves = await run('propose', 'q', '--ops', '[{"tag":"kept","old":"one"}]')
+  expect(leaves.code).toBe(1)
+  expect(leaves.err).toContain('"two"')
+
+  const ops = '[{"tag":"kept","old":"one"},{"tag":"elaborated","old":"two","new":"two, said better"},{"tag":"new","new":"three"}]'
+  expect((await run('propose', 'q', '--why', 'New why.', '--ops', ops)).code).toBe(0)
+  expect((await run('propose', 'q', '--why', 'Again.')).err).toContain('already has a pending change')
+  const shown = (await run('show', 'q')).out
+  expect(shown).toContain('[-Old -]{+New +}why.')
+  expect(shown).toContain('one\n\n[-two-]{+two, said better+}\n\n{+three+}')
+
+  expect((await run('accept', 'q', '--actor', 'you')).out).toContain('an amend')
+  const after = (await run('show', 'q')).out
+  expect(after).toContain('status: decided')
+  expect(after).toContain('New why.')
+  expect(after).not.toContain('pending')
+  const stale = (await run('show', 'd')).out
+  expect(stale).toContain('STALE from #q, amended')
+  expect(stale).toContain('New why.')
+})
+
+test('a new reason on a link is staged, shown on the link, and replaces the reason on accept; a discard drops it', async () => {
+  const { run } = await open()
+  await decidedPair(run)
+  expect((await run('propose', 'd', '--depends-why', 'zz=Because.')).err).toContain('#d depends on #q')
+  expect((await run('propose', 'd', '--depends-why', 'q=')).err).toContain('is empty')
+  expect((await run('propose', 'd', '--depends-why', 'q=D takes the new rule of Q.')).code).toBe(0)
+  expect((await run('show', 'd')).out).toContain('link #d --depends_on--> #q\n  D takes {+the new rule of +}Q.')
+  expect((await run('discard', 'd')).out).toContain('the card keeps its words')
+  expect((await run('show', 'd')).out).not.toContain('pending')
+  await run('propose', 'd', '--depends-why', 'q=D takes the new rule of Q.')
+  await run('accept', 'd', '--actor', 'you')
+  expect((await run('show', 'd')).out).toContain('D takes the new rule of Q.')
+})

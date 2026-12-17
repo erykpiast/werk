@@ -86,3 +86,25 @@ test('a restore that comes before the removal of the parent keeps the child in p
   const map = fold(...tree(), remove('p', true), restore('p'))
   expect(map.cards.get('c')?.parent).toBe('p')
 })
+
+const withOption = (who = 'you', unchallenged = '') => [
+  add('q'),
+  add('o1', { kind: 'option', parent: null, whyNot: 'no' }),
+  link('o1', 'q', 'alternative_to'),
+  event('map:edited', { id: 'q', who }),
+  ...(unchallenged ? [event('map:edited', { id: 'q', unchallenged })] : []),
+  event('map:kill-added', { id: 'q', form: 'revisit' }),
+  event('map:status-set', { id: 'q', status: 'decided' }),
+  accept('o1'),
+  accept('q'),
+]
+
+test('a free change that takes away the last option of a decided card is refused, and an option goes while another remains', () => {
+  const lastRemoval = asideOf(...withOption(), remove('o1'))[0]
+  expect(lastRemoval).toContain('is its last option')
+  expect(asideOf(...withOption(), event('map:unlinked', { from: 'o1', to: 'q', link: 'alternative_to' }))[0]).toContain('is its last option')
+  const two = [...withOption(), add('o2', { kind: 'option', parent: null }), link('o2', 'q', 'alternative_to'), accept('o2')]
+  expect(asideOf(...two, remove('o1'))).toEqual([])
+  expect(asideOf(...withOption('you', 'None.'), remove('o1'))).toEqual([])
+  expect(asideOf(...withOption('me'), remove('o1'))).toEqual([])
+})

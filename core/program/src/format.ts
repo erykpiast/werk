@@ -1,6 +1,7 @@
 import type { BoardView, Column } from '@werk/board'
 import type { ConvoSummary } from '@werk/chat'
-import type { Card, KillCriterion, MarkEntry, Match, Note, PausedTrace, Proof, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
+import type { Card, KillCriterion, MarkEntry, Match, Note, PausedTrace, PendingWords, Proof, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
+import { bodyDiff, checkOps, inlineDiff } from '@werk/map'
 import type { ShownLink, ShownMarks } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
@@ -12,7 +13,7 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
   if (marks) lines.push(...formatMarks(card.id, marks))
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
-  if (card.pending) lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
+  if (card.pending?.kind === 'removal') lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
   for (const [label, value] of [
     ['no basis', card.noBasis],
     ['unchallenged', card.unchallenged],
@@ -29,8 +30,11 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
       `said by: ${speaker} at ${time}, session ${session}`,
     )
   }
-  if (card.why) lines.push('', card.why)
-  if (card.body) lines.push('', card.body)
+  if (card.pending?.kind === 'words') lines.push(...formatProposal(card, card.pending, links))
+  else {
+    if (card.why) lines.push('', card.why)
+    if (card.body) lines.push('', card.body)
+  }
   if (card.kills.length > 0) {
     lines.push('', 'kill criteria:')
     for (const [index, kill] of card.kills.entries()) lines.push(`  ${index + 1}. ${formatKill(kill)}`)
@@ -45,6 +49,28 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
   }
   if (proof) lines.push(...formatProof(proof))
   return `${lines.join('\n')}\n`
+}
+
+/** A pending change of words as one inline diff: removed text in [- -], added text in {+ +}, block by block. Words the proposal leaves alone print as they are. */
+function formatProposal(card: Card, pending: PendingWords, links: ShownLink[]): string[] {
+  const lines = ['pending: a change that the person accepts or discards']
+  if (pending.title !== undefined) lines.push(`title: ${inlineDiff(card.title, pending.title)}`)
+  if (pending.who !== undefined) lines.push(`who decides: ${inlineDiff(card.who ?? 'not set', pending.who)}`)
+  for (const [label, before, after] of [
+    ['no basis', card.noBasis, pending.noBasis],
+    ['unchallenged', card.unchallenged, pending.unchallenged],
+  ] as const)
+    if (after !== undefined) lines.push(`${label}: ${inlineDiff(before, after)}`)
+  const why = pending.why === undefined ? card.why : inlineDiff(card.why, pending.why)
+  if (why) lines.push('', why)
+  const checked = pending.ops === undefined ? undefined : checkOps(card.body, pending.ops)
+  const body = checked?.ok ? bodyDiff(checked.rows) : card.body
+  if (body) lines.push('', body)
+  for (const reason of pending.reasons) {
+    const old = links.find((link) => link.type === 'depends_on' && link.from === card.id && link.to === reason.to)?.why ?? ''
+    lines.push('', `link #${card.id} --depends_on--> #${reason.to}`, `  ${inlineDiff(old, reason.why)}`)
+  }
+  return lines
 }
 
 const proposed = (node: Card) => (node.ghost ? '  (proposed)' : '')

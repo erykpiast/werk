@@ -236,3 +236,34 @@ test('the marks list prints two lines per entry, and says so when nothing is mar
     ].join('\n'),
   )
 })
+
+test('a pending change of words prints as one inline diff of the title, who decides, the why, the body and each link reason', () => {
+  const x = newNode('x', {
+    title: 'We charge per seat',
+    why: 'Old why.',
+    body: 'one\n\ntwo',
+    who: 'you',
+    parent: 'what',
+    status: 'decided',
+    pending: {
+      kind: 'words',
+      title: 'We charge per user',
+      why: 'New why.',
+      ops: [
+        { tag: 'kept', old: 'one' },
+        { tag: 'removed', old: 'two' },
+        { tag: 'new', new: 'three' },
+      ],
+      who: 'me',
+      noBasis: 'A root.',
+      reasons: [{ to: 'q', why: 'X takes the rule of Q.' }],
+    },
+  })
+  const text = formatCard(x, [{ from: 'x', to: 'q', type: 'depends_on', why: 'X takes Q.', held: false }])
+  expect(text).toContain('title: We charge per [-seat-]{+user+}\n')
+  expect(text).toContain('who decides: [-you-]{+me+}\n')
+  expect(text).toContain('no basis: {+A root.+}\n')
+  expect(text).toContain('\n\n[-Old -]{+New +}why.\n\none\n\n[-two-]\n\n{+three+}\n')
+  expect(text).toContain('link #x --depends_on--> #q\n  X takes {+the rule of +}Q.')
+  expect(text).not.toContain('\n\nOld why.\n')
+})
