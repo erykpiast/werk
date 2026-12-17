@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FAKE_AGENT_BIN, readRecords, type Script } from './index.ts'
+import { FAKE_AGENT_BIN, readRecords, recordPathFor, type Script } from './index.ts'
 
 let dir: string
 let work: string
@@ -239,4 +239,10 @@ test('a run step runs a command in the work folder with the agent environment an
   const records = readRecords(scriptPath)
   expect(records.find((r) => r.kind === 'run')).toMatchObject({ code: 4, text: 'builder in work\noops\n' })
   expect(records.find((r) => r.kind === 'launch')?.env).toEqual({ WERK_ROLE: 'builder', WERK_FAKE_SCRIPT: scriptPath })
+})
+
+test('a record that a launch is still writing is not read yet, so a poll never fails on half a line', () => {
+  const record = { kind: 'launch', role: 'chat', launch: 1, at: '2026-01-01T00:00:00.000Z' } as const
+  writeFileSync(recordPathFor(scriptPath), `${JSON.stringify(record)}\n{"kind":"mess`)
+  expect(readRecords(scriptPath)).toEqual([record])
 })

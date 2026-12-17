@@ -37,10 +37,10 @@ export const recordPathFor = (scriptPath: string) => `${scriptPath}.launches.jso
 export function readRecords(scriptPath: string): LaunchRecord[] {
   const path = recordPathFor(scriptPath)
   if (!existsSync(path)) return []
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as LaunchRecord)
+  const lines = readFileSync(path, 'utf8').split('\n')
+  // The last piece is empty when the file ends in a newline. Otherwise a launch is still writing it, and a half line is not a record yet.
+  lines.pop()
+  return lines.filter(Boolean).map((line) => JSON.parse(line) as LaunchRecord)
 }
 
 export interface FakeIo {
