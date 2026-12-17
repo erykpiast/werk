@@ -1,9 +1,11 @@
 /** The class of a red pass. The first fact that fits decides it, in the order of this list (#build-failure-record). */
-export const FAILURE_CLASSES = ['infra', 'env', 'inherited', 'conflict', 'judge-defect', 'person-gap', 'looping', 'judge', 'code'] as const
+export const FAILURE_CLASSES = ['offline', 'infra', 'env', 'inherited', 'conflict', 'judge-defect', 'person-gap', 'looping', 'judge', 'code'] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
 /** What the program measured about a red pass. Each fact is true or absent; the classifier reads them in the order of the failure record. */
 export interface FailureFacts {
+  /** A model session that ended on a connection error, or went silent, while the connection status said down (#build-offline-class). */
+  offline?: boolean
   /** A check that could not run: it crashed, timed out or lacked its tool before the code ran. */
   infra?: boolean
   /** An error text of an exhausted machine: no processes, memory, disk or ports. */
@@ -26,6 +28,7 @@ export interface FailureFacts {
 
 /** The one class of a red pass: the first fact that fits, and code when none does (#build-failure-record). */
 export function classifyFailure(facts: FailureFacts): FailureClass {
+  if (facts.offline) return 'offline'
   if (facts.infra) return 'infra'
   if (facts.exhausted) return 'env'
   if (facts.inherited) return 'inherited'
@@ -63,6 +66,8 @@ export const showsExhaustion = (output: string): boolean => EXHAUSTED.some((patt
 /** The class a step names for its failure, as the fact it sets. A class that is not a fact (such as `code`) sets none. */
 export function factsOfStep(stepClass: string): FailureFacts {
   switch (stepClass) {
+    case 'offline':
+      return { offline: true }
     case 'infra':
       return { infra: true }
     case 'conflict':

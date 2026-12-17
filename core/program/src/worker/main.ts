@@ -1,9 +1,11 @@
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import { createLocalRunner } from '@werk/runner-local'
+import { readConnection } from '../connection.ts'
 import { call } from '../wire-client.ts'
 import { createBaseline } from './baseline.ts'
 import { CoreGone, createClient } from './client.ts'
 import type { WorkerContext } from './context.ts'
+import { gateHarness } from './gate.ts'
 import { runLoop } from './loop.ts'
 import { createPortRegistry, portSettings } from './ports.ts'
 import { mainLine } from './repo.ts'
@@ -42,7 +44,8 @@ export async function runWorker(options: {
       repo: target,
       main,
       client,
-      harness: createClaudeCodeHarness(),
+      harness: gateHarness(createClaudeCodeHarness(), () => readConnection(options.root), abort.signal),
+      connection: () => readConnection(options.root),
       runner,
       ports: registry,
       signal: abort.signal,

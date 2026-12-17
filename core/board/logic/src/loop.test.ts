@@ -275,3 +275,14 @@ test('the held-out result of a pass is kept for each step, and a later pass repl
   expect(bad.setAside.length).toBe(4)
   expect(bad.tickets.get('w/01')?.held).toBeUndefined()
 })
+
+test('an offline pass is free and stays outside the ceiling of free passes', () => {
+  const ticket = foldBoard([
+    ...building,
+    ev('board:build-started', { id: 'w/01', run: 'w-r1' }),
+    redPass(1, 'A', { class: 'offline' }),
+    redPass(2, 'B', { class: 'offline' }),
+    redPass(3, 'C', { class: 'infra' }),
+  ]).tickets.get('w/01')
+  expect(ticket).toMatchObject({ passes: 3, spent: 0, free: 1 })
+})

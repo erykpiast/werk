@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { REPEAT_WARNING } from '@werk/build'
-import { readRecords } from '@werk/fake-agent'
+import { readRecords, type Step } from '@werk/fake-agent'
+import { writeConnection } from './connection.ts'
+import { mapPaths } from './mapfolder.ts'
 import { edit, reply, result, runProject, ticketText } from './run-testkit.ts'
 import { call } from './wire-client.ts'
 
@@ -417,4 +418,87 @@ test('the same code and the same red check three times in a row warns the second
   expect(board.tickets[0]).toMatchObject({ passes: 3, spent: 3, repeat: 2, reason: expect.stringContaining('no progress') })
   expect(ran.out).toContain('## Parked tickets\n- app/01 One: stuck: no progress')
   expect(ran.out).toContain('waiting on it: app/02')
+})
+
+/** The error that a builder session ends on when the connection to the model provider is lost. */
+const lostConnection = (): Step[] => [
+  {
+    event: {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      result: 'API Error: Connection error. (ECONNRESET)',
+      total_cost_usd: 0,
+    },
+  },
+]
+const launches = (p: Project, role: string) => readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === role)
+
+test('a connection error while the status says down records an offline free pass, and the next session waits until the status says up, then starts fresh', async () => {
+  const p = await open({ tickets: { '01-one.md': ticketText('One') }, targets: GREEN, replies: [] })
+  // The probe finds the provider down while the first session runs: the session writes the status down, then ends on the lost connection.
+  const down = `printf '{"state":"down","at":%s}' "$(($(date +%s) * 1000))" > ${mapPaths(p.dir).connection}`
+  p.play([[{ run: down }, ...lostConnection()], reply({ 'one.txt': '1\n' })])
+  writeConnection(p.dir, 'up')
+  const ran = p.run(['run', 'app', '--wait'])
+  await p.until(async () => ((await p.board()).tickets[0]?.passes ?? 0) >= 1, 'the first pass')
+  expect((await p.board()).tickets[0]).toMatchObject({ column: 'building', passes: 1, spent: 0, free: 0 })
+  expect((await causes(p)).filter(([id]) => id === 'app-01.b1.p1')).toEqual([['app-01.b1.p1', 'red', 'offline']])
+  // The second session waits for the status: no builder starts while it says down.
+  await Bun.sleep(1200)
+  expect(launches(p, 'builder')).toHaveLength(1)
+  writeConnection(p.dir, 'up')
+  expect((await ran).code).toBe(0)
+  expect(launches(p, 'builder')).toHaveLength(2)
+  expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', passes: 2, spent: 0, free: 0 })
+})
+
+test('the same error while the status says up, or with no status, is classed by the other facts and not as offline', async () => {
+  for (const status of ['up', undefined] as const) {
+    const p = await open({
+      tickets: { '01-one.md': ticketText('One') },
+      targets: GREEN,
+      replies: [lostConnection(), reply({ 'one.txt': '1\n' })],
+    })
+    if (status) writeConnection(p.dir, status)
+    expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
+    expect((await causes(p)).filter(([id]) => id === 'app-01.b1.p1')).toEqual([['app-01.b1.p1', 'red', 'infra']])
+    expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', passes: 2, spent: 0, free: 1 })
+  }
+})
+
+test('a status that no probe refreshed for a minute holds no step back', async () => {
+  const p = await open({ tickets: { '01-one.md': ticketText('One') }, targets: GREEN, replies: [lostConnection(), reply({ 'one.txt': '1\n' })] })
+  writeConnection(p.dir, 'down', Date.now() - 2 * 60_000)
+  expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
+  expect((await causes(p)).filter(([id]) => id === 'app-01.b1.p1')).toEqual([['app-01.b1.p1', 'red', 'infra']])
+})
+
+test('with the status down, a ready grader step waits while the check runs, and it starts when the status says up', async () => {
+  const marks = mkdtempSync(join(tmpdir(), 'werk-offline-'))
+  try {
+    const running = join(marks, 'running')
+    const go = join(marks, 'go')
+    const p = await open({
+      tickets: { '01-one.md': ticketText('One') },
+      targets: { test: `touch ${running}; while [ ! -f ${go} ]; do sleep 0.05; done` },
+      replies: [reply({ 'one.txt': '1\n' })],
+    })
+    const ran = p.run(['run', 'app', '--wait'])
+    await p.until(async () => existsSync(running), 'the check to run')
+    writeConnection(p.dir, 'down')
+    writeFileSync(go, '')
+    await p.until(
+      async () => (await call(p.url, 'pipeline.read', {})).steps.some((s) => s.kind === 'check' && s.result === 'green'),
+      'the check to end',
+    )
+    await Bun.sleep(1200)
+    expect(launches(p, 'grader')).toHaveLength(0)
+    expect((await p.board()).tickets[0]?.column).toBe('building')
+    writeConnection(p.dir, 'up')
+    expect((await ran).code).toBe(0)
+    expect(launches(p, 'grader').length).toBeGreaterThan(0)
+  } finally {
+    rmSync(marks, { recursive: true, force: true })
+  }
 })

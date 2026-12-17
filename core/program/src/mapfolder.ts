@@ -27,6 +27,8 @@ export interface MapPaths {
   /** What the reviewer's process wrote, and the message it started from (#map-review-start). */
   reviewLog: string
   reviewInput: string
+  /** The connection status that the server's probe writes and every build process reads (#build-offline-status). */
+  connection: string
   ignore: string
   lock: string
 }
@@ -48,6 +50,7 @@ export function mapPaths(root: string): MapPaths {
     reviewLive: join(folder, 'review-live.json'),
     reviewLog: join(folder, 'review.log'),
     reviewInput: join(folder, 'review-input.jsonl'),
+    connection: join(folder, 'connection.json'),
     ignore: join(folder, IGNORE_FILE),
     lock: join(folder, 'core.json'),
   }

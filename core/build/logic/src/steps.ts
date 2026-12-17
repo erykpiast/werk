@@ -3,9 +3,9 @@ export type StepResult =
   | { result: 'green' }
   /**
    * `lines` names the judgement lines that failed the step, and `ids` the checks and tests that did, for the failure record's fingerprint.
-   * `exhausted` says the output shows an exhausted machine (#build-failure-record).
+   * `exhausted` says the output shows an exhausted machine, and `offline` that a model session ended on a lost connection while the status said down (#build-failure-record).
    */
-  | { result: 'red'; failure: string; class: string; lines?: string[]; ids?: string[]; exhausted?: boolean }
+  | { result: 'red'; failure: string; class: string; lines?: string[]; ids?: string[]; exhausted?: boolean; offline?: boolean }
 
 /** One step of a pass. A later step runs only when every step with a lower rank is green (#build-ticket). */
 export interface Step<Context> {
@@ -33,7 +33,7 @@ export interface PassOutcome {
   /** Each step that ran, in order, with its result. */
   ran: { name: string; result: StepResult }[]
   /** The first red step, or undefined when every step was green. */
-  red?: { name: string; failure: string; class: string; lines?: string[]; ids?: string[]; exhausted?: boolean }
+  red?: { name: string; failure: string; class: string; lines?: string[]; ids?: string[]; exhausted?: boolean; offline?: boolean }
 }
 
 /** Runs the steps in rank order and stops at the first red one. */
@@ -52,6 +52,7 @@ export async function runSteps<Context>(steps: Step<Context>[], context: Context
           ...(result.lines === undefined ? {} : { lines: result.lines }),
           ...(result.ids === undefined ? {} : { ids: result.ids }),
           ...(result.exhausted ? { exhausted: true } : {}),
+          ...(result.offline ? { offline: true } : {}),
         },
       }
   }

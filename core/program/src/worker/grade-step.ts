@@ -2,6 +2,7 @@ import {
   DIFF_LIMIT,
   GRADER_TOOLS,
   type GradeItem,
+  endedOffline,
   failureText,
   gradeFailure,
   gradeItems,
@@ -38,18 +39,19 @@ async function gradeStep(context: PassContext): Promise<StepResult> {
   const started = Date.now()
   let cost = 0
 
-  const defect = async (why: string): Promise<StepResult> => {
+  const defect = async (why: string, offline = false): Promise<StepResult> => {
     await client.stepEnd(gradeStepId, {
       wallMs: Date.now() - started,
       result: 'red',
       gate: 'grader',
-      cause: 'judge-defect',
+      cause: offline ? 'offline' : 'judge-defect',
       cost: { usd: cost, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
     })
     return {
       result: 'red',
       failure: failureText('the grader', `it gave no verdict that can be read: ${why}. The pass is judged again from its first step.`),
       class: 'judge-defect',
+      ...(offline ? { offline: true } : {}),
     }
   }
 
@@ -90,7 +92,7 @@ async function gradeStep(context: PassContext): Promise<StepResult> {
   }
 
   const first = await ask(items, 1, false)
-  if ('error' in first) return defect(first.error)
+  if ('error' in first) return defect(first.error, endedOffline(context.connection(), { error: first.error }))
   // An answer with no verdict at all is a judge defect. An answer that leaves out some items is asked once more for those only.
   if (first.verdicts.length === 0) return defect('the answer holds no line of verdict')
   const known = new Set(items.map((item) => item.id))

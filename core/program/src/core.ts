@@ -40,6 +40,7 @@ import { type Attachments, createAttachments } from './attachments.ts'
 import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, isAlive, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
+import { type ProbeOptions, startProbe } from './connection.ts'
 import { ticketDetail } from './board-detail.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { ensureIgnoreRules } from './pipeline-files.ts'
@@ -70,6 +71,8 @@ export interface CoreOptions {
   dist?: string
   /** How the reviewer of stale cards runs: the runner and the agent program. */
   review?: Pick<ReviewOptions, 'runner' | 'command'>
+  /** The probe of the model provider, whose answer the server writes to the shared connection status. Only a server that serves starts it (#build-offline-status). */
+  probe?: ProbeOptions
   /** The repository of the pipeline code that runs, for the stamp. It is werk's own repository unless a test names another. */
   codeRepo?: string
 }
@@ -478,6 +481,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const port = listening.port as number
   setLockPort(options.root, process.pid, port)
 
+  const probe = options.probe ? startProbe(options.root, options.probe) : undefined
   const releaseOnExit = () => releaseLock(options.root, process.pid)
   process.once('exit', releaseOnExit)
 
@@ -491,6 +495,7 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     stop() {
       stopped ??= (async () => {
         clearTimeout(idleTimer)
+        probe?.stop()
         // A worker stops first, while the board still takes the writes that put its tickets back.
         await state.workers.stopAll()
         await state.chat.stop()
