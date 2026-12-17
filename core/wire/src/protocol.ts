@@ -8,7 +8,12 @@ import type {
   KillStateRequest,
   LinkRequest,
   Link,
+  MarkEntry,
   MoveRequest,
+  PausedTrace,
+  RederiveRequest,
+  ReopenRequest,
+  StaleTrace,
   Note,
   RemoveRequest,
   RemovedEntry,
@@ -34,12 +39,19 @@ export interface ShownLink extends Link {
   held: boolean
 }
 
+/** The marks of one card, each with its trace (#map-trace). */
+export interface ShownMarks {
+  stale: StaleTrace[]
+  paused: PausedTrace[]
+  postponed: boolean
+}
+
 type Write<R> = { request: R & WhoCalls; response: WriteResult }
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
-  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[] } }
+  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; marks: ShownMarks } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
@@ -47,6 +59,10 @@ export interface Operations {
   'map.retitle': Write<RetitleRequest>
   'map.edit': Write<EditRequest>
   'map.status': Write<StatusRequest>
+  'map.reopen': Write<ReopenRequest>
+  'map.rederive': Write<RederiveRequest>
+  /** The marked cards in fix order, then each waiting card, for the whole map or for one card and its subtree. */
+  'map.stale': { request: { id?: string }; response: { entries: MarkEntry[] } }
   'map.kill': Write<KillRequest>
   'map.kill-state': Write<KillStateRequest>
   'map.accept': Write<{ id: string }>
@@ -98,6 +114,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'core.info',
   'map.show',
   'map.removed',
+  'map.stale',
   'map.inbox',
   'board.list',
   'board.target',

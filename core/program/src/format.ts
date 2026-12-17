@@ -1,14 +1,15 @@
 import type { BoardView, Column } from '@werk/board'
 import type { ConvoSummary } from '@werk/chat'
-import type { Card, KillCriterion, Note, RemovedEntry, SetAside } from '@werk/map'
-import type { ShownLink } from '@werk/wire'
+import type { Card, KillCriterion, MarkEntry, Note, PausedTrace, RemovedEntry, SetAside, StaleTrace } from '@werk/map'
+import type { ShownLink, ShownMarks } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
-export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = []): string {
+export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[] = [], marks?: ShownMarks): string {
   const lines = [`#${card.id} — ${card.title}`]
   if (card.kind !== 'card') lines.push(`kind: ${card.kind}`)
   lines.push(`status: ${card.status}${card.ghost ? ' (proposed)' : ''}`)
   if (waitsOn.length > 0) lines.push(`waits on: ${waitsOn.map((id) => `#${id}`).join(', ')}`)
+  if (marks) lines.push(...formatMarks(card.id, marks))
   if (card.who) lines.push(`who decides: ${card.who}`)
   if (card.parent) lines.push(`parent: #${card.parent}`)
   if (card.pending) lines.push(`pending: removal${card.pending.reparent ? ', its children move up' : ' with its subtree'}`)
@@ -41,6 +42,53 @@ export function formatCard(card: Card, links: ShownLink[] = [], waitsOn: string[
       lines.push(`  ${from} --${link.type}--> ${to}${link.held ? ' (held)' : ''}`)
       if (link.why) lines.push(`    ${link.why}`)
     }
+  }
+  return `${lines.join('\n')}\n`
+}
+
+const day = (at: string) => at.slice(0, 10)
+
+/** The stale trace as the card page prints it: the change, the text typed with it, and the link with its reason (#map-trace). */
+export function staleLines(id: string, trace: StaleTrace): string[] {
+  const lines = [`STALE from #${trace.origin}, ${trace.kind}, ${day(trace.at)}`]
+  if (trace.why) lines.push(`  ${trace.why}`)
+  lines.push(`  #${id} -> #${trace.origin}${trace.link === 'refines' ? ' (its parent)' : `: ${trace.linkWhy}`}`)
+  return lines
+}
+
+/** The paused trace as the card page prints it: the postponed card, the cards between it and this one, and the last link. */
+export function pausedLines(trace: PausedTrace): string[] {
+  const lines = [`PAUSED from #${trace.origin}, postponed, ${day(trace.at)}`]
+  if (trace.why) lines.push(`  ${trace.why}`)
+  if (trace.via.length > 0) lines.push(`  via ${trace.via.map((card) => `#${card}`).join(', ')} (nearest to #${trace.origin} first)`)
+  lines.push(`  last hop: ${trace.last}`)
+  return lines
+}
+
+/** The marks of one card, each with its trace. A card with no mark prints nothing. */
+export function formatMarks(id: string, marks: ShownMarks): string[] {
+  const lines: string[] = []
+  if (marks.postponed) lines.push('postponed: its work waits, and every card downstream is paused')
+  for (const trace of marks.stale) lines.push(...staleLines(id, trace))
+  for (const trace of marks.paused) lines.push(...pausedLines(trace))
+  return lines
+}
+
+/** The marks list: two lines per mark, the kind with the card and its title, then the origin, the reason and the date. A waiting card names its basis. */
+export function formatMarkList(entries: MarkEntry[]): string {
+  if (entries.length === 0) return 'nothing is marked\n'
+  const lines: string[] = []
+  for (const entry of entries) {
+    lines.push(`${entry.kind} #${entry.id} — ${entry.title}`)
+    if (entry.stale) {
+      const { origin, kind, at, why } = entry.stale
+      lines.push(`  from #${origin}, ${kind}, ${day(at)}${why ? `: ${why}` : ''}`)
+    } else if (entry.paused) {
+      const { origin, at, via, last } = entry.paused
+      lines.push(
+        `  from #${origin}, postponed, ${day(at)}${via.length > 0 ? `, via ${via.map((card) => `#${card}`).join(', ')}` : ''}, last hop ${last}`,
+      )
+    } else lines.push(`  waits on ${entry.waitsOn.map((id) => `#${id}`).join(', ')}`)
   }
   return `${lines.join('\n')}\n`
 }

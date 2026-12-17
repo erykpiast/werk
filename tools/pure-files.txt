@@ -70,3 +70,8 @@ core/map/logic/src/events/excerpt-quoted.ts
 core/map/logic/src/plan/quote.ts
 core/chat/logic/src/quote.ts
 core/chat/logic/src/recall.ts
+core/map/logic/src/marks.ts
+core/map/logic/src/plan/reopen.ts
+core/map/logic/src/plan/rederive.ts
+core/map/logic/src/events/reopened.ts
+core/map/logic/src/events/rederived.ts

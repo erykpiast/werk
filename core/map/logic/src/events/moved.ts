@@ -25,6 +25,7 @@ export function registerMoved(registry: FoldRegistry): void {
     (state, { id, parent }) => {
       const card = state.cards.get(id)
       if (card) card.parent = parent
+      state.parentLines.set(id, state.line)
       dropLineageLinks(state)
     },
     check,

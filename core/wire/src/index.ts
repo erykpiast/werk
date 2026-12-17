@@ -5,6 +5,7 @@ export {
   ok,
   type OperationName,
   type ShownLink,
+  type ShownMarks,
   type WhoCalls,
   type WriteResult,
   needsToken,

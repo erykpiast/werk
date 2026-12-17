@@ -1,7 +1,7 @@
 import type { Unlinked } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
 import { outRefusal } from '../removal.ts'
-import { LINK_TYPES, oneOf } from '../state.ts'
+import { LINK_TYPES, linkKey, oneOf } from '../state.ts'
 import { findLink } from '../tree.ts'
 
 const check: WriteCheck<Unlinked> = (state, { from, to, link }) => {
@@ -18,6 +18,7 @@ export function registerUnlinked(registry: FoldRegistry): void {
     'map:unlinked',
     (state, { from, to, link }) => {
       state.links = state.links.filter((l) => !(l.from === from && l.to === to && l.type === link))
+      state.linkLines.delete(linkKey({ from, to, type: link }))
     },
     check,
   )
