@@ -13,6 +13,7 @@ import type {
   MoveRequest,
   Match,
   PausedTrace,
+  ProposeRequest,
   RederiveRequest,
   ReopenRequest,
   StaleTrace,
@@ -74,6 +75,8 @@ export interface Operations {
   'map.stale': { request: { id?: string }; response: { entries: MarkEntry[] } }
   'map.kill': Write<KillRequest>
   'map.kill-state': Write<KillStateRequest>
+  /** Stages one pending change of words, who decides or a link reason on a real card. The accept commits it. */
+  'map.propose': Write<ProposeRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
   /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */

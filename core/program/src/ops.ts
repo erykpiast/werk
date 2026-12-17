@@ -20,6 +20,7 @@ import {
   planKillState,
   planLink,
   planNote,
+  planPropose,
   planQuote,
   planRederive,
   planReopen,
@@ -145,6 +146,7 @@ export const handlers: Handlers = {
       })
     })
   },
+  'map.propose': (ctx, request) => ctx.write(request, () => planPropose(request)),
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
 
   'map.remove': (ctx, request) => ctx.write(request, (state, actor) => planRemove(state, request, actor.kind === 'person')),

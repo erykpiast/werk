@@ -83,3 +83,9 @@ test('a card decided as a ghost is accepted after its ghost option, so the decid
     { type: 'map:accepted', id: 'x' },
   ])
 })
+
+test('an accept of a pending change of words is one accepted event, and a discard of it is one proposal-discarded event', () => {
+  const open = fold(add('a'), accept('a'), { type: 'map:proposed', at: 'x', actor: 'x', id: 'a', why: 'New.' })
+  expect(planAccept(open, { id: 'a' })).toEqual({ events: [{ type: 'map:accepted', id: 'a' }], lines: ['accepted the change to #a'] })
+  expect(planDiscard(open, { id: 'a' }).events).toEqual([{ type: 'map:proposal-discarded', id: 'a' }])
+})
