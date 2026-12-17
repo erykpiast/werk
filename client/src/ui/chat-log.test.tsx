@@ -4,10 +4,24 @@ import type { ChatUpdate } from '@werk/wire'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ChatLog, endLine, STARTERS } from './chat-log.tsx'
 
-const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({ type: 'update', update: { conversation: 'chat', ...update } as ChatUpdate, now })
+const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({
+  type: 'update',
+  update: { conversation: 'chat', ...update } as ChatUpdate,
+  now,
+})
 const thread = (...actions: ThreadAction[]): Thread => actions.reduce(reduceThread, { loaded: true, turns: [] } as Thread)
 const draw = (t: Thread, extra: { now?: number; failed?: string | null } = {}) =>
-  renderToStaticMarkup(<ChatLog thread={t} ids={new Set(['checkout-retry'])} now={extra.now ?? 0} failed={extra.failed ?? null} onRetry={() => {}} onStarter={() => {}} />)
+  renderToStaticMarkup(
+    <ChatLog
+      thread={t}
+      ids={new Set(['checkout-retry'])}
+      now={extra.now ?? 0}
+      failed={extra.failed ?? null}
+      onRetry={() => {}}
+      onStarter={() => {}}
+      onReply={() => {}}
+    />,
+  )
 const call = (turn: string, id: string, text: string, now = 1000) => up({ type: 'chat.block', turn, id, kind: 'tool_call', text }, now)
 
 test('a conversation that is being read shows placeholders in the shape of a message and a reply', () => {
@@ -52,10 +66,17 @@ test('a reply that streams renders an unclosed code fence, and the finished bloc
 })
 
 test('a second message shows the waiting mark while the reply above runs, and the mark goes when its turn starts', () => {
-  const two = thread({ type: 'sent', turn: 'ta', text: 'first' }, up({ type: 'chat.turn_start', turn: 'ta' }), { type: 'sent', turn: 'tb', text: 'second' })
+  const two = thread({ type: 'sent', turn: 'ta', text: 'first' }, up({ type: 'chat.turn_start', turn: 'ta' }), {
+    type: 'sent',
+    turn: 'tb',
+    text: 'second',
+  })
   expect(draw(two)).toContain('waits for the reply above')
   expect(draw(two).match(/data-waiting/g)).toHaveLength(1)
-  const started = reduceThread(reduceThread(two, up({ type: 'chat.turn_end', turn: 'ta', ok: true, durationMs: 1000, costUsd: 0 })), up({ type: 'chat.turn_start', turn: 'tb' }))
+  const started = reduceThread(
+    reduceThread(two, up({ type: 'chat.turn_end', turn: 'ta', ok: true, durationMs: 1000, costUsd: 0 })),
+    up({ type: 'chat.turn_start', turn: 'tb' }),
+  )
   expect(draw(started)).not.toContain('waits for the reply above')
 })
 
@@ -96,4 +117,29 @@ test('a turn ends with its duration and cost, or with its error', () => {
   const html = draw(thread(up({ type: 'chat.turn_end', turn: 'ta', ok: true, durationMs: 12_000, costUsd: 0.04 })))
   expect(html).toContain('data-turn-end')
   expect(html).toContain('12s · $0.04')
+})
+
+const reply = (turn: string, text: string, ok = true) => [
+  up({ type: 'chat.block', turn, id: `${turn}:0`, kind: 'spoken', text }),
+  up({ type: 'chat.turn_end', turn, ok, durationMs: 1000, costUsd: null }),
+]
+
+test('an offer in the Next line of a finished message draws one button per reply, only under the newest turn', () => {
+  const html = draw(thread({ type: 'sent', turn: 'ta', text: 'go' }, ...reply('ta', 'Done.\nNext: reply "go, 1" or "go, 2".')))
+  expect(html.match(/data-next-reply=""/g)).toHaveLength(2)
+  expect(html).toContain('go, 1</span>')
+  expect(html).toContain('go, 2</span>')
+  // The next message of the person makes a newer turn, so the buttons go.
+  const later = draw(
+    thread({ type: 'sent', turn: 'ta', text: 'go' }, ...reply('ta', 'Next: say "merge it"'), { type: 'sent', turn: 'tb', text: 'merge it' }),
+  )
+  expect(later).not.toContain('data-next-reply')
+})
+
+test('a running turn, a failed turn and a quote that is no offer draw no button', () => {
+  expect(
+    draw(thread({ type: 'sent', turn: 'ta', text: 'go' }, up({ type: 'chat.block', turn: 'ta', id: 'a', kind: 'spoken', text: 'Next: say "x"' }))),
+  ).not.toContain('data-next-reply')
+  expect(draw(thread({ type: 'sent', turn: 'ta', text: 'go' }, ...reply('ta', 'Next: say "x"', false)))).not.toContain('data-next-reply')
+  expect(draw(thread({ type: 'sent', turn: 'ta', text: 'go' }, ...reply('ta', 'the title should say "paused"')))).not.toContain('data-next-reply')
 })

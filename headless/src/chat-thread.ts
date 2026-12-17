@@ -1,11 +1,11 @@
 import type { AgentState, ChatLine, ChatUpdate, OpenTurn } from '@werk/wire'
+import { nextReplies } from './chat-next.ts'
 import { parseCallText, type ToolCall } from './chat-tools.ts'
 
 /** A part of a reply: a text block, or a run of tool calls that nothing but tool calls separates (#chat-tool-collapse). */
 export type Block =
   /** `done` is false while the block streams. The finished block replaces its streamed form under the same id (#chat-stream). */
-  | { type: 'text'; id: string; text: string; done: boolean; stored: boolean }
-  | { type: 'tools'; id: string; calls: ToolCall[]; stored: boolean }
+  { type: 'text'; id: string; text: string; done: boolean; stored: boolean } | { type: 'tools'; id: string; calls: ToolCall[]; stored: boolean }
 
 export interface TurnEnd {
   ok: boolean
@@ -61,7 +61,15 @@ const newTurn = (turn: string, message: string | null): ThreadTurn => ({
 const callKey = (call: ToolCall) => `${call.name} ${JSON.stringify(call.input)}`
 
 /** Adds a finished block to a turn's blocks. Consecutive tool calls join one run. */
-function addBlock(blocks: Block[], kind: 'spoken' | 'tool_call' | 'tool_result', id: string, text: string, stored: boolean, replay: boolean, now: number | undefined): Block[] {
+function addBlock(
+  blocks: Block[],
+  kind: 'spoken' | 'tool_call' | 'tool_result',
+  id: string,
+  text: string,
+  stored: boolean,
+  replay: boolean,
+  now: number | undefined,
+): Block[] {
   if (kind === 'spoken') {
     const at = blocks.findIndex((block) => block.type === 'text' && block.id === id)
     if (at >= 0) return blocks.map((block, i) => (i === at ? { type: 'text', id, text, done: true, stored: block.stored } : block))
@@ -71,7 +79,12 @@ function addBlock(blocks: Block[], kind: 'spoken' | 'tool_call' | 'tool_result',
   if (kind === 'tool_call') {
     const { name, input } = parseCallText(text)
     const call: ToolCall = { id, name, input, ...(now === undefined ? {} : { startedAt: now }) }
-    if (replay && blocks.some((block) => block.type === 'tools' && block.calls.some((other) => other.id !== id && callKey(other) === callKey(call) && block.stored)))
+    if (
+      replay &&
+      blocks.some(
+        (block) => block.type === 'tools' && block.calls.some((other) => other.id !== id && callKey(other) === callKey(call) && block.stored),
+      )
+    )
       return blocks
     const last = blocks.at(-1)
     if (last?.type === 'tools') return [...blocks.slice(0, -1), { ...last, calls: [...last.calls, call] }]
@@ -146,7 +159,10 @@ export function reduceThread(thread: Thread, action: ThreadAction): Thread {
   switch (action.type) {
     case 'loaded': {
       const waiting = thread.turns.filter((turn) => turn.sending)
-      return { loaded: true, turns: [...fromLog(action.messages, action.open).filter((turn) => !waiting.some((w) => w.turn === turn.turn)), ...waiting] }
+      return {
+        loaded: true,
+        turns: [...fromLog(action.messages, action.open).filter((turn) => !waiting.some((w) => w.turn === turn.turn)), ...waiting],
+      }
     }
     case 'sent':
       return { ...thread, turns: [...thread.turns, { ...newTurn(action.turn, action.text), sending: true }] }
@@ -171,7 +187,9 @@ export function reduceThread(thread: Thread, action: ThreadAction): Thread {
             if (at < 0) return { ...turn, blocks: [...turn.blocks, { type: 'text', id: update.id, text: update.text, done: false, stored: false }] }
             return {
               ...turn,
-              blocks: turn.blocks.map((block, i) => (i === at && block.type === 'text' && !block.done ? { ...block, text: block.text + update.text } : block)),
+              blocks: turn.blocks.map((block, i) =>
+                i === at && block.type === 'text' && !block.done ? { ...block, text: block.text + update.text } : block,
+              ),
             }
           })
         case 'chat.block': {
@@ -187,7 +205,12 @@ export function reduceThread(thread: Thread, action: ThreadAction): Thread {
           return withTurn(thread, update.turn, (turn) => ({
             ...turn,
             started: true,
-            end: { ok: update.ok, durationMs: update.durationMs, costUsd: update.costUsd, ...(update.error === undefined ? {} : { error: update.error }) },
+            end: {
+              ok: update.ok,
+              durationMs: update.durationMs,
+              costUsd: update.costUsd,
+              ...(update.error === undefined ? {} : { error: update.error }),
+            },
           }))
         default:
           return thread
@@ -215,4 +238,12 @@ export function callInProgress(turn: ThreadTurn): ToolCall | undefined {
 }
 
 /** The seconds of a running turn, from the moment its status anchored. */
-export const turnSeconds = (turn: ThreadTurn, now: number): number => (turn.status ? Math.max(0, Math.floor((now - turn.status.startedAt) / 1000)) : 0)
+export const turnSeconds = (turn: ThreadTurn, now: number): number =>
+  turn.status ? Math.max(0, Math.floor((now - turn.status.startedAt) / 1000)) : 0
+
+/** The replies that the newest turn offers as buttons: its last finished message, once the turn ended well. Any later message of the person makes a newer turn, so it removes them (#chat-next-button). */
+export function offeredReplies(thread: Thread, turn: ThreadTurn): string[] {
+  if (thread.turns.at(-1) !== turn || turn.end === null || !turn.end.ok) return []
+  const last = turn.blocks.findLast((block) => block.type === 'text' && block.done)
+  return last?.type === 'text' ? nextReplies(last.text) : []
+}

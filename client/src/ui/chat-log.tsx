@@ -1,4 +1,14 @@
-import { type Block, callInProgress, callSeconds, runLine, type Thread, type ThreadTurn, type ToolCall, waitsForReply } from '@werk/headless'
+import {
+  type Block,
+  callInProgress,
+  callSeconds,
+  offeredReplies,
+  runLine,
+  type Thread,
+  type ThreadTurn,
+  type ToolCall,
+  waitsForReply,
+} from '@werk/headless'
 import { Button } from '../components/ui/button.tsx'
 import { Markdown } from './markdown.tsx'
 
@@ -66,8 +76,21 @@ function Part({ block, ids, now, live }: { block: Block; ids: ReadonlySet<string
   )
 }
 
-function Turn({ thread, turn, ids, now }: { thread: Thread; turn: ThreadTurn; ids: ReadonlySet<string>; now: number }) {
+function Turn({
+  thread,
+  turn,
+  ids,
+  now,
+  onReply,
+}: {
+  thread: Thread
+  turn: ThreadTurn
+  ids: ReadonlySet<string>
+  now: number
+  onReply: (reply: string) => void
+}) {
   const live = callInProgress(turn)
+  const replies = offeredReplies(thread, turn)
   return (
     <section data-turn={turn.turn} className="space-y-2">
       {turn.message !== null && (
@@ -83,6 +106,15 @@ function Turn({ thread, turn, ids, now }: { thread: Thread; turn: ThreadTurn; id
       {turn.blocks.map((block) => (
         <Part key={block.id} block={block} ids={ids} now={now} live={live} />
       ))}
+      {replies.length > 0 && (
+        <div data-next-replies="" className="flex flex-wrap gap-1.5">
+          {replies.map((reply) => (
+            <Button key={reply} variant="outline" size="sm" data-next-reply="" className="max-w-full" onClick={() => onReply(reply)}>
+              <span className="truncate">{reply}</span>
+            </Button>
+          ))}
+        </div>
+      )}
       {turn.end !== null && (
         <p data-turn-end="" data-ok={turn.end.ok} className={turn.end.ok ? 'text-xs text-muted-foreground' : 'text-xs text-status-open'}>
           {endLine(turn.end)}
@@ -114,10 +146,12 @@ export interface ChatLogProps {
   onRetry: () => void
   /** A click on a starter fills the composer. */
   onStarter: (text: string) => void
+  /** A click on an offered reply sends it as a message (#chat-next-button). */
+  onReply: (reply: string) => void
 }
 
 /** The chat log: the turns in order, or the state that stands for them: loading, empty, or failed (#chat-pane-empty, #how-ui-states). */
-export function ChatLog({ thread, ids, now, failed, onRetry, onStarter }: ChatLogProps) {
+export function ChatLog({ thread, ids, now, failed, onRetry, onStarter, onReply }: ChatLogProps) {
   if (failed !== null && thread.turns.length === 0) {
     return (
       <div data-state="failed" role="alert" className="space-y-2">
@@ -148,7 +182,7 @@ export function ChatLog({ thread, ids, now, failed, onRetry, onStarter }: ChatLo
   return (
     <div data-state="turns" className="space-y-4">
       {thread.turns.map((turn) => (
-        <Turn key={turn.turn} thread={thread} turn={turn} ids={ids} now={now} />
+        <Turn key={turn.turn} thread={thread} turn={turn} ids={ids} now={now} onReply={onReply} />
       ))}
     </div>
   )

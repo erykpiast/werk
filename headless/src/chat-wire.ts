@@ -49,8 +49,8 @@ export interface ChatRead {
 export const readChat = (): Promise<ChatRead> => call<ChatRead>('chat.read', {})
 
 /** Sends the message with the card open in the address and a turn name. It answers once the agent has the message (#chat-open-card, #chat-turns). */
-export const sendChat = (message: string, card: string | undefined, turn: string): Promise<{ turn: string }> =>
-  call('chat.send', { message, turn, ...(card === undefined ? {} : { card }) })
+export const sendChat = (message: string, card: string | undefined, turn: string, via?: 'next-button'): Promise<{ turn: string }> =>
+  call('chat.send', { message, turn, ...(card === undefined ? {} : { card }), ...(via === undefined ? {} : { via }) })
 
 /** Stops the turn that runs. */
 export const interruptChat = (): Promise<{ stopped: boolean }> => call('chat.interrupt', {})

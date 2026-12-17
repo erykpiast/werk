@@ -215,12 +215,14 @@ export const handlers: Handlers = {
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
+    if (request.via !== undefined && request.via !== 'next-button')
+      throw new OperationError('the way a message was sent can only be next-button', 'bad-request')
     if (request.turn !== undefined) {
       const problem = turnNameProblem(request.turn)
       if (problem) throw new OperationError(problem, 'bad-request')
     }
     try {
-      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn) }
+      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn, request.via) }
     } catch (error) {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')

@@ -34,7 +34,10 @@ export function mainInput(input: unknown): string {
 export function runLine(calls: ToolCall[]): { call: string; count: string } {
   const latest = calls.at(-1)
   const main = latest ? mainInput(latest.input) : ''
-  return { call: latest ? (main === '' ? latest.name : `${latest.name} ${main}`) : '', count: `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}` }
+  return {
+    call: latest ? (main === '' ? latest.name : `${latest.name} ${main}`) : '',
+    count: `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`,
+  }
 }
 
 /** The seconds a call has run or took, or null when its start is not known. */

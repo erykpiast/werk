@@ -228,22 +228,27 @@ export function ChatPane({ card }: ChatPaneProps) {
     )
   }
 
-  const send = async () => {
-    const text = draft.trim()
-    if (text === '') return
+  // A typed message sends the draft. An offered reply sends its own words and leaves the draft and the images as they are (#chat-next-button).
+  const deliver = async (text: string, via?: 'next-button') => {
     const turn = newTurnName(Date.now(), ++sentCount.current)
-    setDraft('')
     follow.current = true
     dispatch({ type: 'sent', turn, text })
     try {
-      await sendChat(text, card, turn)
+      await sendChat(text, card, turn, via)
       dispatch({ type: 'accepted', turn })
     } catch (error) {
       // The message never entered the log: its words go back to the composer, and a toast gives the reason (#chat-pane-refused).
       dispatch({ type: 'refused', turn })
-      setDraft((now) => (now === '' ? text : `${text}\n${now}`))
+      if (via === undefined) setDraft((now) => (now === '' ? text : `${text}\n${now}`))
       showToast(`Message not sent: ${(error as ChatCallError).message}`)
     }
+  }
+
+  const send = async () => {
+    const text = draft.trim()
+    if (text === '') return
+    setDraft('')
+    await deliver(text)
   }
 
   return (
@@ -263,6 +268,7 @@ export function ChatPane({ card }: ChatPaneProps) {
           now={now}
           failed={failed}
           onRetry={() => void load()}
+          onReply={(reply) => void deliver(reply, 'next-button')}
           onStarter={(text) => {
             setDraft(text)
             composer.current?.focus()
