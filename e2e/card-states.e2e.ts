@@ -64,7 +64,8 @@ test('a deeper card with no children shows its detail alone, and a top card with
 
 test('with the card read held back, the page shows the target title and shimmering blocks, not the previous card', async ({ page, shop }) => {
   await page.goto(`${shop.url}/map/pay-retries`)
-  const before = await page.locator('[data-hero="pay-retries"] h2').boundingBox()
+  await expect(page.locator('[data-hero="pay-retries"]')).toBeVisible()
+  const before = await page.locator('[data-hero="pay-retries"] :is(h1,h2,h3,h4)').boundingBox()
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => {
     release = resolve
@@ -91,7 +92,7 @@ test('with the card read held back, the page shows the target title and shimmeri
   await expect(page.locator('[data-state="loading"]')).toHaveCount(0)
   await expect(page.getByText('The wait grows.')).toBeVisible()
   // The title row stays where the loading page drew it.
-  const after = await page.locator('[data-hero="pay-kid"] h3').boundingBox()
+  const after = await page.locator('[data-hero="pay-kid"] :is(h1,h2,h3,h4)').boundingBox()
   expect(Math.abs((after?.y ?? 0) - (during?.y ?? 99))).toBeLessThan(2)
   expect(before).not.toBeNull()
 })
