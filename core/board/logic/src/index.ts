@@ -1,4 +1,14 @@
 export type { BoardEvent } from './events.ts'
+export {
+  applyDecision,
+  DECISION_TYPES,
+  type DecideInput,
+  decideCall,
+  decisionFields,
+  decisionRefusal,
+  latestObligation,
+  runDecisions,
+} from './decisions.ts'
 export { boardView, emptyBoard, foldBoard, isBoardType, refusal, TICKET_ID } from './fold.ts'
 export { isLoopType, isPersonActor, LOOP_TYPES } from './loop.ts'
 export { canArchive, moveAllowed } from './moves.ts'
@@ -10,6 +20,8 @@ export {
   COLUMNS,
   COUNTED_CLASSES,
   type Column,
+  type Decision,
+  type DecisionOption,
   FREE_PASS_CAP,
   type Grade,
   type GradeLine,
@@ -19,6 +31,7 @@ export {
   type Maker,
   type Masked,
   REPEAT_STOP,
+  type Obligation,
   RETRY_CAP,
   type Run,
   type SetAside,

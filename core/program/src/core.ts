@@ -272,7 +272,7 @@ function makeFetch(state: CoreState) {
     write: writeThrough(state),
     board: boardAccess(state),
     pipeline: pipelineAccess(state),
-    run: { board: boardAccess(state), workers: state.workers },
+    run: { board: boardAccess(state), workers: state.workers, write: writeThrough(state) },
     chat: state.chat,
     attachments: state.attachments,
   }

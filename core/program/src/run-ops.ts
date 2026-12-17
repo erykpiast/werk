@@ -1,11 +1,36 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BoardState, Run, Ticket } from '@werk/board'
-import { buildDigest, followUpTicket, recoveryEvents, runIdFor, storyLines, ticketChecks, ticketWord } from '@werk/build'
+import { type BoardState, decisionFields, latestObligation, type Run, runDecisions, type Ticket } from '@werk/board'
+import {
+  buildDigest,
+  type CardStep,
+  decisionCardSteps,
+  followUpTicket,
+  type ReviewDigest,
+  recoveryEvents,
+  reviewTag,
+  runIdFor,
+  storyLines,
+  ticketChecks,
+  ticketWord,
+} from '@werk/build'
+import type { Actor } from '@werk/identity-port'
 import { createLocalIdentity } from '@werk/identity-local'
-import { dependencyClosure, normalizeId, proofOf } from '@werk/map'
+import {
+  dependencyClosure,
+  type LogEvent,
+  type MapState,
+  normalizeId,
+  type Plan,
+  planAdd,
+  planDiscard,
+  planKill,
+  planLink,
+  planStatus,
+  proofOf,
+} from '@werk/map'
 import { acceptanceCriteria, checkOwnTicket, parseNumbers, parseTicket, ticketFields, whatToBuild } from '@werk/tickets'
-import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
+import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 import type { BoardAccess } from './board-ops.ts'
 import { commit, event } from './board-write.ts'
 import { isAlive } from './lock.ts'
@@ -18,9 +43,22 @@ import type { WorkerHost } from './worker-host.ts'
 export interface RunAccess {
   board: BoardAccess
   workers: WorkerHost
+  /** The map's one write path: plans against the folded map, checks every event, then appends all of them or none. */
+  write(who: WhoCalls, plan: (state: MapState, actor: Actor) => Plan): Promise<{ lines: string[] }>
 }
 
-type RunOps = 'run.start' | 'run.stop' | 'run.record' | 'run.brief' | 'run.end' | 'run.gate' | 'run.follow-up'
+type RunOps =
+  | 'run.start'
+  | 'run.stop'
+  | 'run.record'
+  | 'run.brief'
+  | 'run.end'
+  | 'run.gate'
+  | 'run.follow-up'
+  | 'run.propose-decisions'
+  | 'run.review-accepted'
+  | 'run.decide'
+  | 'run.followed'
 type Handlers = { [K in RunOps]: (access: RunAccess, request: Request<K>) => Promise<Response<K>> }
 
 const identity = createLocalIdentity()
@@ -44,6 +82,7 @@ const RECORDABLE = new Set([
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
+  'board:obligation-opened',
   'board:moved',
 ])
 const LOOP_MAKERS = new Set(['builder-loop', 'merge-loop', 'trigger'])
@@ -70,7 +109,58 @@ async function settle(access: RunAccess, runId: string, reason: string): Promise
   return true
 }
 
-function digestOf(state: BoardState, run: Run): string {
+/** Why a card cannot be named by a decision or by a record of the cards a pass followed: it must be a real, decided card that is still in the map. */
+function cardProblem(map: MapState, id: string): string | undefined {
+  const card = map.cards.get(id)
+  if (card?.kind !== 'card') return `no card #${id} in the map`
+  if (map.removals.some((removal) => removal.nodes.includes(id))) return `#${id} is removed from the map`
+  if (card.ghost) return `#${id} is only proposed: name a decided card`
+  return card.status === 'decided' ? undefined : `#${id} is ${card.status}: name a decided card`
+}
+
+const cardsOf = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string' && id.trim() !== '').map((id) => normalizeId(id.trim()))
+
+/** The step as one plan of the map. */
+function stepPlan(step: CardStep): (state: MapState) => Plan {
+  switch (step.op) {
+    case 'add':
+      return () =>
+        planAdd({
+          id: step.id,
+          kind: step.kind,
+          title: step.title,
+          status: 'open',
+          ...(step.why === undefined ? {} : { why: step.why }),
+          ...(step.whyNot === undefined ? {} : { whyNot: step.whyNot }),
+          ...(step.parent === undefined ? {} : { parent: step.parent }),
+          ...(step.who === undefined ? {} : { who: step.who }),
+          ...(step.unchallenged === undefined ? {} : { unchallenged: step.unchallenged }),
+        })
+    case 'link':
+      return (state) => planLink(state, { from: step.from, to: step.to, type: step.type, why: step.why })
+    case 'kill':
+      return () => planKill({ id: step.id, form: 'manual', text: step.text })
+    case 'status':
+      return () => planStatus({ id: step.id, status: step.status })
+  }
+}
+
+/** What the session of the run's review wrote to the map, read from the log by its session tag: the cards it discarded and proposed, the cards it proposed an amend of, and whether an accept carried its tag. */
+function reviewFacts(events: LogEvent[], run: string): Omit<ReviewDigest, 'entries'> {
+  const tag = reviewTag(run)
+  const mine = events.filter((event) => event.session === tag)
+  const ids = (type: string, keep: (event: LogEvent) => boolean = () => true) =>
+    mine.filter((event) => event.type === type && keep(event)).map((event) => String(event.id))
+  return {
+    discarded: ids('map:discarded', (event) => event.id !== undefined && !String(event.id).includes(':opt')),
+    proposed: ids('map:node-added', (event) => event.kind === 'card'),
+    amended: ids('map:proposed'),
+    dropped: mine.some((event) => event.type === 'map:accepted'),
+  }
+}
+
+function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } = {}): string {
   const tickets = state.order
     .map((id) => state.tickets.get(id) as Ticket)
     .filter(inSubtree(run.subtree))
@@ -85,7 +175,10 @@ function digestOf(state: BoardState, run: Run): string {
       masked: t.masked,
       ...(t.held ? { held: t.held } : {}),
     }))
-  return buildDigest({ run: run.id, subtree: run.subtree, tickets, mainChecks: run.mainChecks })
+  const proposed = runDecisions(state, run.id)
+    .filter((decision) => run.proposed?.includes(decision.id))
+    .map((decision) => ({ id: decision.id, rule: decision.rule }))
+  return buildDigest({ run: run.id, subtree: run.subtree, tickets, proposed, mainChecks: run.mainChecks, ...(extra.review ? { review: extra.review } : {}) })
 }
 
 /** One start at a time, so two calls cannot both find the subtree free. */
@@ -192,6 +285,9 @@ export const runHandlers: Handlers = {
       ]
     }
     const cited = ticketFields(file.text).cites.map(normalizeId)
+    const index = [...map.cards.values()]
+      .filter((card) => card.kind === 'card' && cardProblem(map, card.id) === undefined)
+      .map((card) => ({ id: card.id, title: card.title }))
     const cards = cited.flatMap(briefCard)
     const closure = dependencyClosure(map, cited).flatMap(briefCard)
     return {
@@ -205,6 +301,7 @@ export const runHandlers: Handlers = {
       criteria: acceptanceCriteria(file.text),
       closure,
       checks: ticketChecks(file.text),
+      index,
     }
   },
 
@@ -218,7 +315,11 @@ export const runHandlers: Handlers = {
       throw refused(
         `run ${run.id} still has ${busy.map((t) => t.id).join(', ')} building or merging: a run ends when nothing more can build or merge`,
       )
-    const digest = digestOf(state, run)
+    // The review's own writes come from the log by its session tag, and an accept that carried the tag drops its report (#build-run-review).
+    const facts = reviewFacts(await access.board.readMapEvents(), run.id)
+    const entries = facts.dropped || !Array.isArray(request.review) ? [] : request.review
+    const hasReview = Array.isArray(request.review) || facts.dropped || facts.discarded.length + facts.proposed.length + facts.amended.length > 0
+    const digest = digestOf(state, run, hasReview ? { review: { ...facts, entries } } : {})
     await access.board.write((current, append) => commit(current, append, event('board:run-ended', actor, { run: run.id, digest })))
     return { run: run.id, digest }
   },
@@ -273,6 +374,101 @@ export const runHandlers: Handlers = {
     const placed = await placeTickets(access.board, subtree, actor, name, id)
     if (placed.failed || placed.placed.length === 0) throw refused(`the follow-up ${name} did not go on the board: ${placed.lines.join('; ')}`)
     return { id: (placed.placed[0] as { id: string }).id }
+  },
+  async 'run.propose-decisions'(access, request) {
+    need(request?.actor, 'the actor')
+    const state = await access.board.read()
+    const run = state.runs.get(need(request.run, 'the run'))
+    if (!run) throw refused(`no run ${request.run} on the board`)
+    if (run.endedAt) throw refused(`run ${run.id} ended already`)
+    const who = { actor: 'agent' }
+    // Each decision becomes one proposed card that is already decided. It happens once: a run that resumes after the cards were proposed proposes none again.
+    if (!run.proposed) {
+      const made: string[] = []
+      for (const decision of runDecisions(state, run.id)) {
+        const created: string[] = []
+        try {
+          for (const step of decisionCardSteps(decision)) {
+            await access.write(who, stepPlan(step))
+            if (step.op === 'add') created.push(step.id)
+          }
+          made.push(decision.id)
+        } catch (error) {
+          // A decision whose card the map refuses leaves no half card behind: what was proposed of it is discarded, and the digest lists the decision as it was.
+          if (!(error instanceof OperationError)) throw error
+          if (created[0] !== undefined) await access.write(who, (map) => planDiscard(map, { id: created[0] as string })).catch(() => {})
+        }
+      }
+      await access.board.write((current, append) => commit(current, append, event('board:cards-proposed', 'loop', { run: run.id, cards: made })))
+    }
+    const now = await access.board.read()
+    const decided = new Set(now.runs.get(run.id)?.proposed ?? [])
+    const map = await access.board.readMap()
+    const taggedGhosts = (await access.board.readMapEvents())
+      .filter((e) => e.type === 'map:node-added' && e.kind === 'card' && typeof e.session === 'string' && e.session.startsWith(`${run.id}.`))
+      .map((e) => String(e.id))
+    const ids = [...new Set([...decided, ...taggedGhosts])].filter((id) => map.cards.get(id)?.ghost === true)
+    return {
+      cards: ids.map((id) => {
+        const card = map.cards.get(id)
+        return { id, title: card?.title ?? '', why: card?.why ?? '', parent: card?.parent ?? '' }
+      }),
+    }
+  },
+
+  async 'run.review-accepted'(access, request) {
+    const run = need(request?.run, 'the run')
+    const tag = reviewTag(run)
+    return { accepted: (await access.board.readMapEvents()).some((e) => e.type === 'map:accepted' && e.session === tag) }
+  },
+
+  async 'run.decide'(access, request) {
+    const id = normalizeId(need(request?.ticket, 'the ticket'))
+    const state = await access.board.read()
+    if (!state.tickets.has(id)) throw refused(`no ticket ${id} on the board`)
+    const obligation = latestObligation(state, id)
+    if (!obligation) throw refused(`${id} has no card obligation: a decision belongs to a build that has started`)
+    const parsed = decisionFields({
+      ticket: id,
+      obligation: obligation.id,
+      question: need(request.question, 'the question'),
+      options: Array.isArray(request.options) ? request.options : [],
+      chosen: need(request.chosen, 'the chosen option'),
+      rule: need(request.rule, 'the rule'),
+      why: need(request.why, 'the why'),
+      review: need(request.review, 'the review condition'),
+      cards: cardsOf(request.cards),
+      basis: Array.isArray(request.basis) ? request.basis : [],
+      ...(typeof request.unchallenged === 'string' ? { unchallenged: request.unchallenged } : {}),
+    })
+    if (!parsed.ok) throw refused(parsed.error)
+    const map = await access.board.readMap()
+    const named = [parsed.fields.card as string, ...(parsed.fields.basis as { card: string }[]).map((b) => b.card)]
+    for (const card of named) {
+      const problem = cardProblem(map, card)
+      if (problem) throw refused(problem)
+    }
+    const who = identity.actorFor({ actor: request.actor })
+    await access.board.write((current, append) => commit(current, append, event('board:decided', who.id, parsed.fields)))
+    return { lines: [`recorded the decision on ${id}: it becomes a decided proposed card under #${parsed.fields.card as string} when the run ends`] }
+  },
+
+  async 'run.followed'(access, request) {
+    const obligationId = need(request?.obligation, 'the obligation')
+    const state = await access.board.read()
+    const obligation = state.obligations.get(obligationId)
+    if (!obligation) throw refused(`no obligation ${obligationId}: it is the id that the build's prompt names`)
+    const cards = cardsOf(request.cards)
+    const map = await access.board.readMap()
+    for (const card of cards) {
+      const problem = cardProblem(map, card)
+      if (problem) throw refused(problem)
+    }
+    const who = identity.actorFor({ actor: request.actor })
+    await access.board.write((current, append) =>
+      commit(current, append, event('board:followed', who.id, { id: obligation.ticket, obligation: obligation.id, cards })),
+    )
+    return { lines: [`closed ${obligation.id}: no new decision, ${cards.map((card) => `#${card}`).join(', ')} followed`] }
   },
 }
 

@@ -6,7 +6,7 @@ import { type BoardState, type BoardView, COLUMNS, type Column, MAKERS, type Mak
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
 export function emptyBoard(): BoardState {
-  return { tickets: new Map(), order: [], runs: new Map(), setAside: [], passedOver: 0 }
+  return { tickets: new Map(), obligations: new Map(), decisions: [], order: [], runs: new Map(), setAside: [], passedOver: 0 }
 }
 
 const KNOWN = new Set(['board:planned', 'board:moved', 'board:archived', 'board:restored', 'board:target-set'])
@@ -179,6 +179,8 @@ export function boardView(state: BoardState, alive: (pid: number) => boolean = (
   return {
     tickets,
     runs: [...state.runs.values()],
+    obligations: [...state.obligations.values()],
+    decisions: state.decisions,
     pulsing: tickets
       .filter((ticket) => ticket.column === 'building' && ticket.session !== undefined && alive(ticket.session.pid))
       .map((ticket) => ticket.id),

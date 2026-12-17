@@ -89,6 +89,8 @@ test('the board prints each column with its tickets, then the archived line with
     target: null,
     runs: [],
     pulsing: [],
+    obligations: [],
+    decisions: [],
   })
   expect(text).toBe(
     [
@@ -109,15 +111,31 @@ test('the board prints each column with its tickets, then the archived line with
 })
 
 test('an empty board prints empty columns and no set-aside section; a set-aside line with no ticket omits the id', () => {
-  expect(formatBoard({ tickets: [], setAside: [], target: null, runs: [], pulsing: [] })).not.toContain('set aside')
-  expect(formatBoard({ tickets: [], setAside: [{ line: 1, type: 'board:target-set', why: 'x' }], target: null, runs: [], pulsing: [] })).toContain(
-    '  line 1: board:target-set: x',
-  )
+  expect(formatBoard({ tickets: [], setAside: [], target: null, runs: [], pulsing: [], obligations: [], decisions: [] })).not.toContain('set aside')
+  expect(
+    formatBoard({
+      tickets: [],
+      setAside: [{ line: 1, type: 'board:target-set', why: 'x' }],
+      target: null,
+      runs: [],
+      pulsing: [],
+      obligations: [],
+      decisions: [],
+    }),
+  ).toContain('  line 1: board:target-set: x')
 })
 
 test('a building ticket whose session runs is marked running, and a building ticket whose session does not run is not', () => {
   const building = { ...at, column: 'building' as const }
-  const view = { tickets: [building, { ...building, id: 'w/02', title: 'Two' }], setAside: [], target: null, runs: [], pulsing: ['w/01'] }
+  const view = {
+    tickets: [building, { ...building, id: 'w/02', title: 'Two' }],
+    setAside: [],
+    target: null,
+    runs: [],
+    pulsing: ['w/01'],
+    obligations: [],
+    decisions: [],
+  }
   expect(formatBoard(view)).toContain('building (2)\n  w/01  One  [running]\n  w/02  Two\n')
 })
 

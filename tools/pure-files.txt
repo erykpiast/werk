@@ -140,3 +140,7 @@ core/build/logic/src/red-tests.ts
 core/build/logic/src/fingerprint.ts
 core/chat/logic/src/settings.ts
 core/build/logic/src/heldout.ts
+core/board/logic/src/decisions.ts
+core/build/logic/src/decisions.ts
+core/build/logic/src/decision-card.ts
+core/build/logic/src/run-review.ts

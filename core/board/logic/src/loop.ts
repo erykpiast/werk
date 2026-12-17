@@ -1,3 +1,4 @@
+import { applyDecision, DECISION_TYPES, decisionRefusal } from './decisions.ts'
 import type { BoardEvent } from './events.ts'
 import { COUNTED_CLASSES, type BoardState, type GradeLine, type HeldLine, type Masked, REPEAT_STOP, type Run, type Ticket } from './state.ts'
 
@@ -7,6 +8,7 @@ export const LOOP_TYPES = [
   'board:run-stopped',
   'board:run-ended',
   'board:gate-approved',
+  'board:cards-proposed',
   'board:build-started',
   'board:pass-ended',
   'board:graded',
@@ -14,6 +16,7 @@ export const LOOP_TYPES = [
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
+  ...DECISION_TYPES,
 ] as const
 
 export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
@@ -100,6 +103,13 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
         return run.gate === 'approved' ? `G2 of run ${run.id} is approved already` : `G2 of run ${run.id} is not open: the run has not ended`
       return undefined
     }
+    case 'board:cards-proposed': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (run.endedAt) return `run ${run.id} ended already`
+      if (run.proposed) return `the decisions of run ${run.id} became proposed cards already`
+      return isNames(event.cards) ? undefined : 'the proposed cards are a list of card ids'
+    }
     case 'board:build-started': {
       const ticket = buildingTicket(state, event)
       if (typeof ticket === 'string') return ticket
@@ -159,7 +169,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       return event.seen === 'base' || event.seen === 'held-out' ? undefined : 'a main-line check is seen by a base check or a held-out run'
     }
     default:
-      return `no rule for ${event.type}`
+      return (DECISION_TYPES as readonly string[]).includes(event.type) ? decisionRefusal(state, event) : `no rule for ${event.type}`
   }
 }
 
@@ -206,6 +216,9 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       run.approvedBy = event.actor
       return
     }
+    case 'board:cards-proposed':
+      ;(state.runs.get(event.run as string) as Run).proposed = event.cards as string[]
+      return
     case 'board:build-started': {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.builds++
@@ -265,6 +278,9 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       }
       // One entry for each commit, check and place, so a base result that serves several builds counts once (#build-main-red).
       if (!run.mainChecks.some((m) => m.commit === check.commit && m.check === check.check && m.seen === check.seen)) run.mainChecks.push(check)
+      return
     }
+    default:
+      applyDecision(state, event)
   }
 }

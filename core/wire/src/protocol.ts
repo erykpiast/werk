@@ -61,6 +61,16 @@ export interface RunBrief {
   closure: BriefCard[]
   /** The make targets that decide the ticket. */
   checks: string[]
+  /** Every decided card by id and title, so that a pass can see what the map holds before it decides (#build-missing-decision). */
+  index: { id: string; title: string }[]
+}
+
+/** One line of a run review's report: a card, its theme, one sentence and what the review did (#build-run-review). */
+export interface ReviewReportEntry {
+  group: string
+  card: string
+  sentence: string
+  change: string
 }
 
 /** One board event of the loop, as the worker sends it: the type and its fields. The core adds the time and the actor. */
@@ -197,8 +207,41 @@ export interface Operations {
   'run.record': { request: { run: string; event: LoopEvent; actor: string }; response: { recorded: true } }
   /** The brief of one ticket for a builder pass. */
   'run.brief': { request: { ticket: string }; response: RunBrief }
-  /** Ends a run that has nothing more to build or merge: the core builds the digest, writes the end, and G2 opens on it. */
-  'run.end': { request: { run: string; actor: string }; response: { run: string; digest: string } }
+  /**
+   * Ends a run that has nothing more to build or merge: the core builds the digest, writes the end, and G2 opens on it. The review's report, when the run had
+   * a review, goes into the digest as thematic groups, and the core adds the review's own writes from the log. An accept that carried the review's session tag drops the report.
+   */
+  'run.end': { request: { run: string; actor: string; review?: ReviewReportEntry[] }; response: { run: string; digest: string } }
+  /**
+   * Turns every decision of the run into a proposed card that is already decided, once, and answers the cards the run proposed: those cards and every card that an agent of
+   * the run proposed. The review reads them (#build-decision-card, #build-run-review).
+   */
+  'run.propose-decisions': {
+    request: { run: string; actor: string }
+    response: { cards: { id: string; title: string; why: string; parent: string }[] }
+  }
+  /** Whether an accept that carries the session tag of the run's review is in the log. The program ends the review then (#build-run-review). */
+  'run.review-accepted': { request: { run: string }; response: { accepted: boolean } }
+  /** Records one decision that a builder made for a choice no card gives, on the board, for the ticket it names (#agents-cli-decide). */
+  'run.decide': {
+    request: {
+      ticket: string
+      question: string
+      options: string[]
+      chosen: string
+      rule: string
+      why: string
+      review: string
+      cards: string[]
+      basis: string[]
+      unchallenged?: string
+      actor?: string
+      session?: string
+    }
+    response: WriteResult
+  }
+  /** Closes a card obligation with the record of no new decision, naming the decided cards the pass followed (#agents-cli-followed). */
+  'run.followed': { request: { obligation: string; cards: string[]; actor?: string; session?: string }; response: WriteResult }
   /** Reads G2 of a run, or with `approve` passes it. Only the person approves: the call must carry the person as the actor and no builder session tag. */
   'run.gate': {
     request: { run: string; approve?: boolean; actor?: string; session?: string }
@@ -269,6 +312,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'board.list',
   'board.target',
   'run.brief',
+  'run.review-accepted',
   'pipeline.read',
   'chat.read',
   'chat.commands',
