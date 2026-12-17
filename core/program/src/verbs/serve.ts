@@ -13,13 +13,15 @@ const PARENT_CHECK_MS = 500
 
 interface Serving {
   stop(): void
+  /** A stop signal that came before a core was live: the core stops as soon as it is. */
+  stopAsked: boolean
   signals: boolean
   watching: boolean
 }
 /** Kept on the global object: a hot reload runs the verb again and must not stack a second set of handlers. */
 const serving = (): Serving => {
   const g = globalThis as { __werkServing?: Serving }
-  g.__werkServing ??= { stop() {}, signals: false, watching: false }
+  g.__werkServing ??= { stop() {}, stopAsked: false, signals: false, watching: false }
   return g.__werkServing
 }
 
@@ -61,6 +63,17 @@ registerVerb({
       if (n === undefined) throw new UsageError(`--${name} needs a whole number`)
       return n
     }
+    // The handlers come before the core starts, so a signal that arrives while it starts stops it and never kills the process with the default action.
+    const live = serving()
+    if (!live.signals) {
+      live.signals = true
+      live.stop = () => {
+        live.stopAsked = true
+      }
+      const stopAll = () => live.stop()
+      process.on('SIGINT', stopAll)
+      process.on('SIGTERM', stopAll)
+    }
     const port = asked('port')
     const idleExitMs = asked('idle-exit-ms')
 
@@ -99,16 +112,10 @@ registerVerb({
       if (error instanceof CoreLockedError) throw new CliError(error.message)
       throw error
     }
-    say(`werk serving ${basename(root)} at ${core.url}`)
-
-    // The handlers and the watch are set once per process: a hot reload runs this verb again and only points them at the live core.
-    const live = serving()
+    // The handlers are set once per process: a hot reload runs this verb again and only points them at the live core.
     live.stop = () => void core.stop()
-    if (!live.signals) {
-      live.signals = true
-      process.on('SIGINT', () => live.stop())
-      process.on('SIGTERM', () => live.stop())
-    }
+    if (live.stopAsked) live.stop()
+    say(`werk serving ${basename(root)} at ${core.url}`)
     if (parent !== undefined && !live.watching) {
       live.watching = true
       const watch = setInterval(() => {
