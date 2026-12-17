@@ -10,6 +10,10 @@ export interface MapPaths {
   board: string
   /** The folder of the chat logs and stored sessions. The map's ignore file keeps it out of version control. */
   chat: string
+  /** What each conversation may do with no question, chosen with Always allow. */
+  allow: string
+  /** One line for each question that the person answered. */
+  askLog: string
   ignore: string
   lock: string
 }
@@ -22,6 +26,8 @@ export function mapPaths(root: string): MapPaths {
     pipelineLog: join(folder, PIPELINE_LOG_FILE),
     board: join(folder, BOARD_LOG_FILE),
     chat: join(folder, 'chat'),
+    allow: join(folder, 'allow.json'),
+    askLog: join(folder, 'ask-log.jsonl'),
     ignore: join(folder, IGNORE_FILE),
     lock: join(folder, 'core.json'),
   }

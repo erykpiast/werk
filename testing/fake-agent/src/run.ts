@@ -16,12 +16,16 @@ import {
 } from './script.ts'
 
 export interface LaunchRecord {
-  kind: 'launch' | 'message'
+  kind: 'launch' | 'message' | 'answer'
   role: string
   launch: number
   at: string
   args?: string[]
   text?: string
+  /** For an answer: the ask it settled, whether it allowed, and what came with it. */
+  ask?: string
+  allow?: boolean
+  permissions?: unknown
 }
 
 export const recordPathFor = (scriptPath: string) => `${scriptPath}.launches.jsonl`
@@ -120,12 +124,22 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
   const open = new Set<string>()
   const isChat = role === 'chat'
 
-  const settle = async (id: string, allow: boolean) => {
+  const settle = async (id: string, allow: boolean, message?: string, permissions?: unknown, answered = true) => {
     if (!open.delete(id)) return
-    await io.out(JSON.stringify(toolResultEvent(id, !allow)))
+    if (answered)
+      record({
+        kind: 'answer',
+        role,
+        launch,
+        ask: id,
+        allow,
+        ...(message === undefined ? {} : { text: message }),
+        ...(permissions === undefined ? {} : { permissions }),
+      })
+    await io.out(JSON.stringify(toolResultEvent(id, !allow, message)))
   }
   const denyAll = async () => {
-    for (const id of [...open]) await settle(id, false)
+    for (const id of [...open]) await settle(id, false, undefined, undefined, false)
   }
 
   const playReply = async (choice: ReplyChoice): Promise<number | undefined> => {
@@ -141,6 +155,13 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
       } else if ('ask' in step) {
         open.add(step.ask.id)
         await io.out(JSON.stringify(askEvent(step.ask)))
+      } else if ('await' in step) {
+        while (open.has(step.await)) {
+          const next = await io.lines.next()
+          if (next.done) break
+          const line = parseInputLine(next.value)
+          if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
+        }
       } else if ('stderr' in step) io.err(`${step.stderr}\n`)
       else return step.crash
     }
@@ -153,7 +174,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
       const next = await io.lines.next()
       if (next.done) return undefined
       const line = parseInputLine(next.value)
-      if (line.kind === 'answer') await settle(line.id, line.allow)
+      if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
       else if (line.kind === 'message') return line.text
     }
   }
@@ -183,7 +204,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
     const next = await io.lines.next()
     if (next.done) break
     const line = parseInputLine(next.value)
-    if (line.kind === 'answer') await settle(line.id, line.allow)
+    if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
   }
   await denyAll()
   return 'reply' in choice ? choice.exit : 0

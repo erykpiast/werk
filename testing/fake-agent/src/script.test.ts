@@ -25,7 +25,7 @@ test('a script that is not a roles object or has a bad step is refused', () => {
   expect(() => parseScript('{}')).toThrow('roles')
   expect(() => parseScript('{"roles":{"a":{}}}')).toThrow('replies')
   expect(() => parseScript('{"roles":{"a":{"replies":["x"]}}}')).toThrow('not a list')
-  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask, crash or stderr')
+  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask, await, crash or stderr')
   expect(() => parseScript('{"roles":{"a":{"replies":[[null]]}}}')).toThrow('no event')
 })
 
@@ -87,4 +87,15 @@ test('a path is inside a folder only when it is the folder or under it', () => {
   expect(isInside('/a/b', '/a/bc')).toBe(false)
   expect(isInside('/a/b', '/a')).toBe(false)
   expect(isInside('/', '/x')).toBe(true)
+})
+
+test('an ask with a reason and suggestions prints them, and an answer line keeps its message and permissions', () => {
+  const event = askEvent({ id: 'a1', tool: 'Bash', reason: 'why', suggestions: [{ type: 'addRules' }] })
+  expect(event.request).toMatchObject({ decision_reason: 'why', permission_suggestions: [{ type: 'addRules' }] })
+  expect(toolResultEvent('a1', true, 'For "Q?": x')).toMatchObject({ message: { content: [{ content: 'For "Q?": x', is_error: true }] } })
+  const line = JSON.stringify({
+    type: 'control_response',
+    response: { request_id: 'a1', response: { behavior: 'deny', message: 'm', updatedPermissions: [1] } },
+  })
+  expect(parseInputLine(line)).toEqual({ kind: 'answer', id: 'a1', allow: false, message: 'm', permissions: [1] })
 })

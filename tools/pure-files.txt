@@ -59,3 +59,4 @@ core/map/logic/src/events/kill-cleared.ts
 core/map/logic/src/events/kill-state-set.ts
 core/map/logic/src/plan/kill.ts
 core/map/logic/src/plan/status.ts
+core/chat/logic/src/ask.ts

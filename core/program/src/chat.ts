@@ -1,10 +1,29 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type ChatLine, type ChatUpdate, isNoSuchSession, readMessages, reduce, serializeLine, startTurn, turnText, type TurnState } from '@werk/chat'
+import {
+  addAllowed,
+  type AskDecision,
+  askLogLine,
+  answerMessage,
+  type ChatLine,
+  type ChatUpdate,
+  isNoSuchSession,
+  type OpenAsk,
+  parseAllowFile,
+  QUESTION_TOOL,
+  type QuestionAnswer,
+  readMessages,
+  reduce,
+  serializeLine,
+  startTurn,
+  turnText,
+  type TurnState,
+} from '@werk/chat'
 import { createClaudeCodeHarness } from '@werk/harness-claude-code'
 import type { Harness, HarnessSession } from '@werk/harness-port'
 import { createLocalRunner } from '@werk/runner-local'
 import type { Runner } from '@werk/runner-port'
+import { OperationError } from '@werk/wire'
 import { mapPaths } from './mapfolder.ts'
 
 /** The tools the chat's agent may use with no question: the file tools, werk's own command and a few interpreters (#chat-permissions). */
@@ -24,6 +43,10 @@ export interface ChatService {
   send(conversation: string, message: string, card: string | undefined): Promise<void>
   /** The messages of a conversation: the file's lines, then the lines that wait for a session. */
   read(conversation: string): ChatLine[]
+  /** The questions that wait for the person, in the order they came (#chat-approval). */
+  asks(): OpenAsk[]
+  /** Answers one open question and closes it. A question that is closed already is refused (#chat-approval, #chat-question-form). */
+  answer(id: string, decision: AskDecision, answers?: QuestionAnswer[]): Promise<void>
   /** Whether an agent runs now. */
   busy(): boolean
   /** Stops every agent on purpose. */
@@ -49,11 +72,15 @@ interface Agent {
 
 /** Runs the live agent of each conversation, writes its chat log, and keeps its session id (#chat-live-agent, #chat-log, #chat-resume). */
 export function createChatService(root: string, publish: (update: ChatUpdate) => void, options: ChatOptions = {}): ChatService {
-  const folder = mapPaths(root).chat
+  const paths = mapPaths(root)
+  const folder = paths.chat
   const harness = options.harness ?? createClaudeCodeHarness()
   const runner = options.runner ?? createLocalRunner()
   const allowedTools = options.allow ?? DEFAULT_ALLOWED_TOOLS
   const agents = new Map<string, Agent>()
+  /** The questions that wait, and the ids of those that closed. Closed ids tell a second answer from an unknown one. */
+  const pending = new Map<string, { ask: OpenAsk; agent: Agent }>()
+  const closedIds = new Set<string>()
   // One send at a time for each conversation, so two quick messages never start two agents.
   const queues = new Map<string, Promise<unknown>>()
 
@@ -84,9 +111,22 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
     for (const line of agent.waiting.splice(0)) store(name, { ...line, session })
   }
 
+  const readAllow = () => parseAllowFile(existsSync(paths.allow) ? readFileSync(paths.allow, 'utf8') : undefined)
+
   async function startAgent(name: string, text: string, waiting: Waiting[], resume: string | undefined): Promise<Agent> {
+    // A restarted agent starts with what the person chose with Always allow (#chat-always-allow).
+    const chosen = readAllow()[name]
     const session = await harness.start(
-      { role: 'chat', cwd: root, prompt: text, resume, permissionMode: 'auto', partialMessages: true, allowedTools },
+      {
+        role: 'chat',
+        cwd: root,
+        prompt: text,
+        resume,
+        permissionMode: 'auto',
+        partialMessages: true,
+        allowedTools: [...new Set([...allowedTools, ...(chosen?.rules ?? [])])],
+        ...(chosen && chosen.directories.length > 0 ? { addDirs: chosen.directories } : {}),
+      },
       runner,
     )
     const agent: Agent = {
@@ -121,9 +161,19 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
           agent.restart = true
           continue
         }
-        // No ask has a place to be answered yet, so an ask is refused at once and the turn goes on.
+        // The agent stays blocked until the person answers (#chat-approval).
         if (event.type === 'ask') {
-          agent.session.answer(event.id, false)
+          const ask: OpenAsk = {
+            id: event.id,
+            conversation: name,
+            tool: event.tool,
+            input: event.input,
+            rules: event.rules ?? [],
+            directories: event.directories ?? [],
+          }
+          if (event.reason !== undefined) ask.reason = event.reason
+          pending.set(ask.id, { ask, agent })
+          publish({ type: 'chat.ask', conversation: name, ask })
           continue
         }
         const reduced = reduce(agent.turn, event, name, Date.now(), new Date().toISOString())
@@ -132,6 +182,13 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
         for (const update of reduced.updates) publish(update)
       }
     } finally {
+      // The questions of an agent that exited have no one to answer to.
+      for (const [id, entry] of [...pending]) {
+        if (entry.agent !== agent) continue
+        pending.delete(id)
+        closedIds.add(id)
+        publish({ type: 'chat.ask_closed', conversation: name, id, decision: 'expired' })
+      }
       // An agent that exits before it names a session leaves its lines with an empty session, so no message is lost.
       if (!agent.restart) flush(name, agent, agent.sessionId ?? '')
       if (agents.get(name) === agent && !(agent.restart && !agent.stopped)) agents.delete(name)
@@ -190,6 +247,41 @@ export function createChatService(root: string, publish: (update: ChatUpdate) =>
       const stored = existsSync(logPath(conversation)) ? readMessages(readFileSync(logPath(conversation), 'utf8')) : []
       const waiting = agents.get(conversation)?.waiting.map((line): ChatLine => ({ ...line, session: '' })) ?? []
       return [...stored, ...waiting]
+    },
+    asks: () => [...pending.values()].map((entry) => entry.ask),
+    async answer(id, decision, answers) {
+      const entry = pending.get(id)
+      if (!entry)
+        throw new OperationError(
+          closedIds.has(id) ? `the question ${id} is closed already` : `no open question ${id}`,
+          closedIds.has(id) ? 'closed' : 'not-found',
+        )
+      const { ask, agent } = entry
+      const added = decision === 'always' ? { rules: ask.rules, directories: ask.directories } : { rules: [], directories: [] }
+      // Everything is checked before the question closes, so a refused answer leaves it open.
+      if (decision === 'always' && added.rules.length === 0 && added.directories.length === 0)
+        throw new OperationError('the question carries no suggested rule, so there is nothing to always allow', 'bad-request')
+      if (decision === 'answer') {
+        const valid =
+          ask.tool === QUESTION_TOOL &&
+          Array.isArray(answers) &&
+          answers.length > 0 &&
+          answers.every((a) => typeof a?.question === 'string' && Array.isArray(a.picks))
+        if (!valid) throw new OperationError('an answer needs a question of the agent and the picks for each of its questions', 'bad-request')
+      } else if (decision !== 'allow' && decision !== 'always' && decision !== 'deny')
+        throw new OperationError(`no decision ${String(decision)}`, 'bad-request')
+
+      pending.delete(id)
+      closedIds.add(id)
+      if (decision === 'answer') agent.session.answer(id, false, { message: answerMessage(answers as QuestionAnswer[]) })
+      else if (decision === 'deny') agent.session.answer(id, false)
+      else agent.session.answer(id, true, { always: decision === 'always' })
+      if (decision === 'always') {
+        mkdirSync(paths.folder, { recursive: true })
+        writeFileSync(paths.allow, `${JSON.stringify(addAllowed(readAllow(), ask.conversation, added.rules, added.directories), null, 2)}\n`)
+      }
+      appendFileSync(paths.askLog, askLogLine(ask, decision, new Date().toISOString(), added))
+      publish({ type: 'chat.ask_closed', conversation: ask.conversation, id, decision })
     },
     busy: () => agents.size > 0,
     async stop() {

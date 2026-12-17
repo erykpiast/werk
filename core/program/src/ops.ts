@@ -92,6 +92,16 @@ export const handlers: Handlers = {
     return { conversation }
   },
 
+  async 'chat.asks'(ctx) {
+    return { asks: ctx.chat.asks() }
+  },
+
+  async 'chat.answer'(ctx, request) {
+    if (typeof request?.id !== 'string' || request.id === '') throw new OperationError('chat.answer needs the id of a question', 'bad-request')
+    await ctx.chat.answer(request.id, request.decision, request.answers)
+    return { id: request.id, decision: request.decision }
+  },
+
   async 'chat.read'(ctx, request) {
     const conversation = conversationOf(request)
     return { conversation, messages: ctx.chat.read(conversation) }

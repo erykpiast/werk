@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { answerLine, claudeArgs, newParseContext, parseLine, splitLines, userMessageLine } from './parse.ts'
+import { answerLine, claudeArgs, newParseContext, parseLine, sessionPermissions, splitLines, suggestionsOf, userMessageLine } from './parse.ts'
 
 test('complete lines come out and the unfinished tail waits for the next chunk', () => {
   expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })
@@ -120,4 +120,45 @@ test('the arguments turn on partial messages and the permission mode when asked'
   const args = claudeArgs({ partialMessages: true, permissionMode: 'auto' })
   expect(args).toContain('--include-partial-messages')
   expect(args.join(' ')).toContain('--permission-mode auto')
+})
+
+const suggestions = [
+  {
+    type: 'addRules',
+    rules: [{ toolName: 'Bash', ruleContent: 'ls:*' }, { toolName: 'Read' }, { ruleContent: 'x' }],
+    behavior: 'allow',
+    destination: 'localSettings',
+  },
+  { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'rm:*' }], behavior: 'deny', destination: 'localSettings' },
+  { type: 'addDirectories', directories: ['/extra', 4], destination: 'localSettings' },
+  { type: 'setMode', mode: 'plan' },
+]
+
+test('an ask carries the reason and the suggested allow rules and folders, and leaves out what it lacks', () => {
+  const line = JSON.stringify({
+    type: 'control_request',
+    request_id: 'r1',
+    request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {}, decision_reason: 'needs a person', permission_suggestions: suggestions },
+  })
+  expect(parseLine(line)).toEqual([
+    { type: 'ask', id: 'r1', tool: 'Bash', input: {}, reason: 'needs a person', rules: ['Bash(ls:*)', 'Read'], directories: ['/extra'] },
+  ])
+  expect(suggestionsOf(undefined)).toEqual({ rules: [], directories: [] })
+})
+
+test('suggestions go back as session updates, and a refusal carries its message', () => {
+  expect(sessionPermissions(['Bash(ls:*)', 'Read'], ['/extra'])).toEqual([
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ls:*' }, { toolName: 'Read' }], behavior: 'allow', destination: 'session' },
+    { type: 'addDirectories', directories: ['/extra'], destination: 'session' },
+  ])
+  expect(sessionPermissions([], [])).toEqual([])
+  const permissions = sessionPermissions(['Read'], [])
+  expect(JSON.parse(answerLine('r1', true, {}, { always: true, permissions })).response.response.updatedPermissions).toEqual(permissions)
+  expect(JSON.parse(answerLine('r1', true, {}, { permissions })).response.response.updatedPermissions).toBeUndefined()
+  expect(JSON.parse(answerLine('r1', false, {}, { message: 'For "Q?": a' })).response.response).toEqual({ behavior: 'deny', message: 'For "Q?": a' })
+})
+
+test('added folders become one add-dir flag', () => {
+  expect(claudeArgs({ addDirs: ['/a', '/b'] }).join(' ')).toContain('--add-dir /a /b')
+  expect(claudeArgs({ addDirs: [] })).not.toContain('--add-dir')
 })
