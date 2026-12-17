@@ -3,6 +3,7 @@ import { buildTicket } from './builder.ts'
 import { CoreGone } from './client.ts'
 import { LoopStop, type WorkerContext } from './context.ts'
 import { mergeTicket } from './merge.ts'
+import { reviewRun } from './run-review.ts'
 
 export type LoopEnd = 'ended' | 'stopped'
 
@@ -92,7 +93,9 @@ export async function runLoop(outer: WorkerContext): Promise<LoopEnd> {
       await Promise.race([...running.values(), Bun.sleep(WATCH_MS)])
     }
 
-    const digest = await client.end()
+    // Before G2 opens, the run's decisions become proposed cards and a review agent reworks them (#build-run-review).
+    const report = await reviewRun(ctx)
+    const digest = await client.end(report)
     ctx.log(digest)
     return 'ended'
   } catch (error) {

@@ -31,6 +31,7 @@ export {
   READ_ONLY_OPERATIONS,
   type Request,
   type Response,
+  type ReviewReportEntry,
   type RunBrief,
   TOKEN_HEADER,
   TOKEN_META,

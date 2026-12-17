@@ -1,4 +1,5 @@
-import type { Grade, GradeLine } from '@werk/board'
+import type { Decision, Grade, GradeLine } from '@werk/board'
+import { decisionsSection } from './decisions.ts'
 import { failureText } from './failure.ts'
 import type { PromptCard } from './prompt.ts'
 
@@ -104,6 +105,8 @@ export interface GraderPromptInput {
   earlier?: Grade
   /** True when an earlier answer of this grade left out the items. */
   reask?: boolean
+  /** The decisions that the builders of the run recorded. The grader holds the diff to each as if it were a decided card (#build-agent-decisions). */
+  decisions?: Decision[]
 }
 
 function cardText(card: PromptCard): string[] {
@@ -146,6 +149,7 @@ export function graderPrompt(input: GraderPromptInput): string {
   )
   if (brief.closure.length === 0) lines.push('The closure holds no card.')
   for (const card of brief.closure) lines.push(...cardText(card), '')
+  lines.push(...decisionsSection(input.decisions ?? []))
   if (input.earlier) lines.push(...earlierText(input.earlier, items))
   lines.push(
     '## Items to judge',

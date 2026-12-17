@@ -1,4 +1,5 @@
-import { RETRY_CAP } from '@werk/board'
+import { type Decision, RETRY_CAP } from '@werk/board'
+import { decisionsSection, type IndexCard, indexSection, obligationSection } from './decisions.ts'
 import type { PortRange } from './env.ts'
 
 export interface PromptCard {
@@ -19,6 +20,14 @@ export interface PromptInput {
   checks: string[]
   /** The range of ports of the builder's tree. Absent when the tree has none. */
   ports?: PortRange
+  /** The ticket's id, which a decision names. */
+  ticketId?: string
+  /** The id of the card obligation of this build. Absent when the build has none. */
+  obligation?: string
+  /** Every decision that earlier builders of the run recorded. */
+  decisions?: Decision[]
+  /** Every decided card by id and title. */
+  index?: IndexCard[]
   /** The pass number within the build, counting from 1. */
   pass: number
   /** The end of the last failure, already cut. Absent on the first pass. */
@@ -83,6 +92,11 @@ export function builderPrompt(input: PromptInput): string {
     ...input.checks.map((c) => `- \`make ${c}\``),
     '',
     ...portLines(input.ports),
+    ...(input.index === undefined ? [] : indexSection(input.index)),
+    ...(input.obligation === undefined || input.ticketId === undefined
+      ? []
+      : obligationSection({ ticket: input.ticketId, obligation: input.obligation })),
+    ...decisionsSection(input.decisions ?? []),
     '## Last failure',
     '',
   )

@@ -12,6 +12,19 @@ export {
   withoutProject,
   withPortRange,
 } from './env.ts'
+export { type CardStep, decisionCardSteps, optionId } from './decision-card.ts'
+export { decisionLabel, decisionsSection, type IndexCard, indexSection, obligationSection } from './decisions.ts'
+export {
+  parseReviewReport,
+  RUN_REVIEW_ROLE,
+  type ReviewCard,
+  type ReviewDigest,
+  type ReviewEntry,
+  type ReviewPromptInput,
+  reviewLines,
+  reviewTag,
+  runReviewPrompt,
+} from './run-review.ts'
 export {
   buildDigest,
   createDigestRegistry,
@@ -20,6 +33,7 @@ export {
   type DigestSection,
   type DigestTicket,
   digestSections,
+  proposedCardsSection,
 } from './digest.ts'
 export { type FollowUpInput, followUpTicket, scrubPaths } from './followup.ts'
 export {
