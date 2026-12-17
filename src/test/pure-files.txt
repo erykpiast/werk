@@ -65,3 +65,4 @@ src/connection-text.ts
 src/proposers.ts
 web/proposer-told.js
 src/commit-message.ts
+src/pass-history.ts

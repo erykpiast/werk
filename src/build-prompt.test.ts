@@ -250,10 +250,18 @@ describe('buildPrompt', () => {
 
   test('a later pass, or a resumed first pass, reads the history from git', () => {
     for (const p of [brief({ pass: 2 }), brief({ pass: 1, resumed: true })]) {
-      expect(p).toContain('The repository is the only memory')
+      expect(p).toContain('The repository holds their work')
       expect(p).toContain('git log --oneline abc123..HEAD')
       expect(p).not.toContain('You are the first pass')
+      expect(p).not.toContain('Earlier passes of this ticket')
     }
+  })
+
+  test('the history of earlier passes sits right before the last failure, and the intro points at it (#build-stateless)', () => {
+    const earlier = '## Earlier passes of this ticket\n\n| P1 | red |'
+    const p = brief({ pass: 2, earlier })
+    expect(p).toContain('is in the section "Earlier passes of this ticket" below.')
+    expect(p).toContain(`${earlier}\n\n## Last failure`)
   })
 
   test('the stories fall back to the numbers, then to none; rejected options carry their reason', () => {

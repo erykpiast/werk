@@ -26,7 +26,7 @@
  * The main line, the worktree and the branch belong to the target repository; the ticket
  * text, the board and the logs to the map's (#st-build-target).
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
@@ -59,6 +59,8 @@ import { arbitrate } from './arbiter.ts'
 import { decisionsSection, nextDecisionId } from './decisions.ts'
 import type { AgentDecision } from './decisions.ts'
 import { finalReview } from './review.ts'
+import { checkRuns, flakyRunFiles, historySection } from './pass-history.ts'
+import type { HistoryPass, RunFolder } from './pass-history.ts'
 import { freshShotsDir, SHOTS_ENV, visualJudge } from './visual.ts'
 import { freshReportDir } from './build-report.ts'
 import { globalCards } from './visual-parse.ts'
@@ -159,6 +161,8 @@ export type PassRecord = {
   /** Each check that was red, then green when it ran again on the same commit. Its rerun is
    *  its verdict, so it does not fail the pass (#ms-fail-cause). */
   flakyChecks?: string[]
+  /** The red tests of the first run of each flaky check, for the history later passes read. */
+  flakyTests?: string[]
   /** Passing tests that used over a third of their time limit alone (#ms-test-runs-slow). */
   slowTests?: string[]
   /** The red check could not judge the code, and why (#ms-fail-cause). */
@@ -754,6 +758,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           lastFailure,
           resumed,
           proposed,
+          earlier: ticketHistory(cwd, pipeline, id, loopRun),
           decision,
           repeat,
           ticketId: id,
@@ -855,6 +860,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       else if (tipClash) failure = tipClash
       else {
         const flakyChecks: string[] = []
+        const flakyTests: string[] = []
         // One check, by its place in the ticket's list.
         const runOne = async (i: number): Promise<CheckResult> => {
           const cmd = brief.checks[i]
@@ -869,6 +875,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
             const rerun = await checkStep(worktree, cmd, pass, `check-${pass}-${i + 1}-rerun.txt`, shots, true)
             if (rerun.ok) {
               flakyChecks.push(cmd)
+              flakyTests.push(...redTestsIn(c.output ?? ''))
               c = rerun
             }
           }
@@ -974,6 +981,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         record.checks = all.map((c) => ({ cmd: c.cmd, ok: c.ok, code: c.code, ms: c.ms }))
         if (masked.length) record.masked = masked
         if (flakyChecks.length) record.flakyChecks = flakyChecks
+        if (flakyTests.length) record.flakyTests = flakyTests
         // #ms-test-runs-slow: a green test near its time limit is a warning on the pass record.
         const slow = all.flatMap((c) => slowTestsIn(c.output ?? ''))
         if (slow.length) {
@@ -1180,6 +1188,35 @@ function priorFingerprints(events: ReturnType<typeof readBoard>, id: string): st
       ? [(e.payload as { fingerprint: string }).fingerprint]
       : [],
   )
+}
+
+/**
+ * #build-stateless: the history of every earlier pass of the ticket, in every build of it, as a
+ * section of the builder prompt. Read fresh before each pass from the pipeline log, and from the
+ * builds' folders under .werk/runs, so the builder can open any earlier log. Empty before the
+ * ticket's first pass. A pass recorded before its record held the red tests of a flaky check has
+ * them read from the check's output file.
+ */
+export function ticketHistory(cwd: string, pipelinePath: string, id: string, current: string): string {
+  const events = readPipeline(pipelinePath)
+  const passes: HistoryPass[] = foldPasses(events).filter((p) => p.ticket === id)
+  if (!passes.length) return ''
+  const builds = [...new Set([...passes.map((p) => p.loopRun), current])]
+  const runs = checkRuns(events, new Set(builds))
+  for (const p of passes) {
+    if (p.flakyTests || !p.flakyChecks?.length) continue
+    const files = flakyRunFiles(p, runs)
+      .map((f) => join(cwd, f))
+      .filter((f) => existsSync(f))
+    if (files.length) p.flakyTests = files.flatMap((f) => redTestsIn(readFileSync(f, 'utf8')))
+  }
+  const folders: RunFolder[] = builds.flatMap((b) => {
+    const dir = resolve(cwd, '.werk', 'runs', b)
+    if (!existsSync(dir)) return []
+    const files = readdirSync(dir, { recursive: true }).map(String)
+    return files.length ? [{ loopRun: b, dir, files }] : []
+  })
+  return historySection({ passes, current, folders, runs })
 }
 
 /** #build-findings-ledger: the last grade any earlier build of the ticket recorded, from the

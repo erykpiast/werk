@@ -1,0 +1,419 @@
+[
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1793179975809",
+  "pass": 1,
+  "green": false,
+  "failure": "grade",
+  "gate": {
+   "gate": "grader",
+   "cards": [
+    "unrecorded-decision"
+   ]
+  },
+  "grade": [
+   {
+    "card": "unrecorded-decision",
+    "score": 2
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1793179975809",
+  "pass": 2,
+  "green": false,
+  "failure": "grade",
+  "gate": {
+   "gate": "grader",
+   "cards": [
+    "unrecorded-decision"
+   ]
+  },
+  "causeOfLast": {
+   "cause": "spec-gap",
+   "why": "the cited cards fix the live signal as bare but leave its address and wire form open, so that choice needed its own card."
+  },
+  "grade": [
+   {
+    "card": "unrecorded-decision",
+    "score": 2
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1793179975809",
+  "pass": 3,
+  "green": true,
+  "causeOfLast": {
+   "cause": "spec-gap",
+   "why": "the cited cards fix that a token, a lock, a parent marker and an error answer exist, but leave their names, places and status codes open."
+  }
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1793266442057",
+  "pass": 1,
+  "green": true,
+  "flakyChecks": [
+   "make test"
+  ],
+  "flakyTests": [
+   "a reopen marks the next hop, a later link waits, and a stale list reads in fix order"
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1793480626450",
+  "pass": 1,
+  "green": true
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1794017626265",
+  "pass": 1,
+  "green": false,
+  "failure": "check",
+  "gate": {
+   "gate": "check",
+   "name": "held-out step 12.1, 12.5"
+  },
+  "failureRecord": {
+   "class": "code",
+   "charged": true,
+   "why": "the check is red: held-out step 12.1, 12.5 (exit 1)",
+   "fingerprint": "a1c42dbd3e6c"
+  },
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "fail"
+   },
+   {
+    "id": "12.2",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.3",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.4",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.5",
+    "result": "fail"
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1794017626265",
+  "pass": 2,
+  "green": true,
+  "causeOfLast": {
+   "cause": "builder-error",
+   "why": "the show verb printed the child's rollup nowhere on the parent card's child lines, though #map-rollup says it appears again on each child; the four-entry step assumes a parentless card, which the cards do not allow."
+  },
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "fail",
+    "out": "repeated"
+   },
+   {
+    "id": "12.2",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.3",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.4",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.5",
+    "result": "fail",
+    "out": "repeated"
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797474149687",
+  "pass": 1,
+  "green": true,
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.2",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.3",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.4",
+    "result": "pass",
+    "proven": true
+   },
+   {
+    "id": "12.5",
+    "result": "pass",
+    "proven": true
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 1,
+  "green": false,
+  "failure": "merge",
+  "gate": {
+   "gate": "merge",
+   "name": "git merge main"
+  },
+  "failureRecord": {
+   "class": "conflict",
+   "charged": false,
+   "why": "the main line's tip clashed with the branch: git merge main",
+   "fingerprint": "298319db0a3f"
+  }
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 2,
+  "green": false,
+  "failure": "check",
+  "gate": {
+   "gate": "check",
+   "name": "make e2e"
+  },
+  "failureRecord": {
+   "class": "code",
+   "charged": true,
+   "why": "red tests: e2e/home.e2e.ts:94:1 › a page that reconnects after a server restart shows a card added while the server was down",
+   "fingerprint": "d2646edb912a",
+   "redTests": [
+    "e2e/home.e2e.ts:94:1 › a page that reconnects after a server restart shows a card added while the server was down"
+   ]
+  },
+  "causeOfLast": {
+   "cause": "conflict",
+   "why": "Main added the proto status and the read verbs after this ticket was built, so the exports, the client reads and the home counts clashed."
+  }
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 3,
+  "green": false,
+  "failure": "check",
+  "gate": {
+   "gate": "check",
+   "name": "held-out step 12.5"
+  },
+  "failureRecord": {
+   "class": "code",
+   "charged": true,
+   "why": "the check is red: held-out step 12.5 (exit 1)",
+   "fingerprint": "29b77a8d7835"
+  },
+  "causeOfLast": {
+   "cause": "builder-error",
+   "why": "The reconnect test restarted the server before the old serve child freed the port; the harness now retries."
+  },
+  "flakyChecks": [
+   "make test"
+  ],
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "pass"
+   },
+   {
+    "id": "12.2",
+    "result": "pass"
+   },
+   {
+    "id": "12.3",
+    "result": "pass"
+   },
+   {
+    "id": "12.4",
+    "result": "pass"
+   },
+   {
+    "id": "12.5",
+    "result": "fail"
+   }
+  ],
+  "flakyTests": [
+   "serve > the lock goes when the server is stopped"
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 4,
+  "green": false,
+  "failure": "merge",
+  "gate": {
+   "gate": "merge",
+   "name": "git merge main"
+  },
+  "failureRecord": {
+   "class": "conflict",
+   "charged": false,
+   "why": "the main line's tip clashed with the branch: git merge main",
+   "fingerprint": "a540e3578020"
+  },
+  "causeOfLast": {
+   "cause": "builder-error",
+   "why": "The lock refused a server that started right after a command's auto core held it; the server now takes the lock from that core."
+  }
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 5,
+  "green": false,
+  "failure": "check",
+  "gate": {
+   "gate": "check",
+   "name": "make test"
+  },
+  "failureRecord": {
+   "class": "code",
+   "charged": true,
+   "why": "red tests: serve > the lock goes when the server is stopped",
+   "fingerprint": "4db74d039034",
+   "redTests": [
+    "serve > the lock goes when the server is stopped"
+   ]
+  },
+  "causeOfLast": {
+   "cause": "conflict",
+   "why": "The main line's removal ticket changed the same imports in the headless client after this ticket was built."
+  }
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 6,
+  "green": false,
+  "failure": "review",
+  "gate": {
+   "gate": "review",
+   "findings": [
+    {
+     "area": "visual",
+     "severity": "HIGH"
+    }
+   ]
+  },
+  "failureRecord": {
+   "class": "judge",
+   "charged": true,
+   "why": "the review found 1 blocking issue(s)",
+   "fingerprint": "f237a7c6892c"
+  },
+  "causeOfLast": {
+   "cause": "builder-error",
+   "why": "The serve child printed its listening line before it installed its stop handlers, so an early SIGTERM left the lock behind."
+  },
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "pass"
+   },
+   {
+    "id": "12.2",
+    "result": "pass"
+   },
+   {
+    "id": "12.3",
+    "result": "pass"
+   },
+   {
+    "id": "12.4",
+    "result": "pass"
+   },
+   {
+    "id": "12.5",
+    "result": "pass"
+   }
+  ]
+ },
+ {
+  "ticket": "v0/12",
+  "loopRun": "v0-12-1797539307334",
+  "pass": 7,
+  "green": false,
+  "failure": "check",
+  "gate": {
+   "gate": "check",
+   "name": "held-out step 12.5"
+  },
+  "failureRecord": {
+   "class": "code",
+   "charged": true,
+   "why": "the check is red: held-out step 12.5 (exit 1)",
+   "fingerprint": "d01d22f3cf13"
+  },
+  "causeOfLast": {
+   "cause": "false-finding",
+   "why": "The Map tab is a themed pill at 800 px in both themes in the current code; the old frame was caught half-styled, so only a test guard was added.",
+   "lines": [
+    "ui-tabs"
+   ]
+  },
+  "flakyChecks": [
+   "make e2e"
+  ],
+  "ownSteps": [
+   {
+    "id": "12.1",
+    "result": "pass"
+   },
+   {
+    "id": "12.2",
+    "result": "pass"
+   },
+   {
+    "id": "12.3",
+    "result": "pass"
+   },
+   {
+    "id": "12.4",
+    "result": "pass"
+   },
+   {
+    "id": "12.5",
+    "result": "fail"
+   }
+  ],
+  "flakyTests": [
+   "e2e/home.e2e.ts:99:1 › a page that reconnects after a server restart shows a card added while the server was down"
+  ]
+ }
+]

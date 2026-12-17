@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
@@ -342,6 +342,34 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(passesOf(repo).map((x) => x.rung)).toEqual([undefined, 'fresh', 'stop'])
     const pass3 = fake.calls().find((c) => c.prompt.includes('You are pass 3 of'))!
     expect(pass3.prompt).toContain('ended on the same code tree with the same failure as an earlier pass')
+  })
+
+  test('a fresh pass reads every earlier pass of its ticket, the patterns across them, and where their logs are (#build-stateless)', async () => {
+    const { repo, id } = setup()
+    const fake = judged([
+      { match: 'You are pass 1 of', result: 'started' },
+      { match: 'You are pass 2 of', files: { 'a.txt': 'a\n' } },
+      { match: 'You are pass 3 of', files: { 'done.txt': 'ok\n' } },
+    ])
+    const r = await buildTicket(repo, fake, id)
+    expect(r).toMatchObject({ result: 'green', passes: 3 })
+    const [p1, p2, p3] = fake
+      .calls()
+      .filter((c) => c.role === 'builder')
+      .map((c) => c.prompt)
+    // Still a fresh agent per pass: the history is in the prompt, not in a kept session.
+    expect(p1).not.toContain('## Earlier passes of this ticket')
+    expect(p2).toContain('| P1 | red | check `make test` | code, charged |')
+    expect(p2).not.toContain('| P2 |')
+    expect(p3).toContain('| P1 | red | check `make test` | code, charged |')
+    expect(p3).toContain('| P2 | red | check `make test` | code, charged |')
+    expect(p3).toContain('- Check `make test` failed 2 passes: P1, P2.')
+    // The logs of the build, by absolute path, with the red runs named.
+    expect(p3).toContain(
+      `- \`${join(realpathSync(repo), '.werk', 'runs', 'B1')}\` — red runs: check-1-1.txt (P1, \`make test\`), check-2-1.txt (P2, \`make test\`); reruns: check-1-1-rerun.txt red`,
+    )
+    // The history comes before the last failure, which keeps its place at the end.
+    expect(p3.indexOf('## Earlier passes of this ticket')).toBeLessThan(p3.indexOf('## Last failure'))
   })
 
   test('a ticket over the budget line is flagged once and builds on to green (#build-budget-money)', async () => {
@@ -1451,7 +1479,10 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
 
     test('an arbiter answer that is unreadable twice records no decision, and the next pass decides the gap (#build-arbiter-unreadable)', async () => {
       const { repo, id } = setup()
-      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: 'I am not sure.' }, ...JUDGES])
+      const fake = judged(
+        [{ files: { 'done.txt': 'ok\n' } }],
+        [asks('criterion-1'), { role: 'arbiter', result: 'I am not sure.' }, ...JUDGES],
+      )
       const r = await buildTicket(repo, fake, id, { cap: 1 })
       expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(fake.calls().filter((c) => c.role === 'arbiter')).toHaveLength(2)

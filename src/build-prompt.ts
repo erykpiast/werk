@@ -268,12 +268,14 @@ export function buildPrompt(p: {
   ticketId?: string
   /** This pass's report folder, and the folder of the last report written (#build-report-local). */
   report?: { dir: string; previous?: string }
+  /** The history of the ticket's earlier passes, as a section (#build-stateless). */
+  earlier?: string
 }): string {
   const t = p.ticket
   const history =
     p.pass === 1 && !p.resumed
       ? 'You are the first pass. Nothing has been done yet.'
-      : `Earlier passes worked on this ticket. You do not have their conversation. The repository is the only memory: run \`git log --oneline ${p.base}..HEAD\` and \`git diff ${p.base} HEAD\` to see what they did.`
+      : `Earlier passes worked on this ticket. You do not have their conversation. The repository holds their work: run \`git log --oneline ${p.base}..HEAD\` and \`git diff ${p.base} HEAD\` to see what they did.${p.earlier ? ' What each pass ended with, and where its logs are, is in the section "Earlier passes of this ticket" below.' : ''}`
   // #werk-cli-name: the plain name, on the PATH of every agent werk starts.
   const cli = 'werk'
   // The pass runs the /implement skill — #st-build-implement. The skill's own tests and
@@ -348,7 +350,7 @@ B. When every choice in your diff came from a cited card, a card your search fou
     ${cli} followed ${p.obligation} --cards <card-id>,<card-id>
 
 WERK_LOG and WERK_BOARD are already set, so the decision or the record lands in the project's board and map, not in this worktree.
-${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}
+${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}${p.earlier ? `\n${p.earlier}\n` : ''}
 ## Last failure
 
 ${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure, cli, p.ticketId ?? '<ticket-id>')}` : ''}`
