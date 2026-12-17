@@ -133,6 +133,17 @@
   text-underline-offset: 2px;
 }
 
+/* A toast shows for four seconds and fades out in the last of them (#chat-pane-refused). */
+@keyframes werk-toast {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* A postponed card, and every card it pauses: faint grey diagonal stripes over the box, status icon kept (#ui-marks). */
 .mark-stripes {
   background-image: repeating-linear-gradient(

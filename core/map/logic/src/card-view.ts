@@ -1,3 +1,4 @@
+import { type LinkSections, linkSections } from './card-links.ts'
 import { deriveMarks } from './marks.ts'
 import { proofOf } from './read.ts'
 import { NO_ROLLUP, type Rollup, rollups } from './rollup.ts'
@@ -45,6 +46,8 @@ export interface CardView {
   options: TileView[]
   /** Every id the map can open, for the references in the card's text. */
   ids: string[]
+  /** The kill criteria, the neighbours with their link reasons, the explanation of each mark and the thread of notes. */
+  sections: LinkSections
 }
 
 const reasonOf = (card: Card): string => (card.kind === 'option' ? card.whyNot : card.kind === 'source' ? card.finding : card.why)
@@ -106,5 +109,6 @@ export function cardView(state: MapState, id: string): CardView | undefined {
     ),
     options: realFirst(proofOf(state, id).options.map(tile)),
     ids: [...state.cards.keys()],
+    sections: linkSections(state, open),
   }
 }

@@ -34,6 +34,7 @@ function writeShop(dir: string) {
     ...decided('base', 'Base decision'),
     ...decided('user', 'A card that uses the base', ['base']),
     event('map:reopened', { id: 'base', reason: 'invalidated', why: 'It was wrong.' }),
+    event('map:noted', { id: 'user', text: 'Check this after the base is decided again.' }),
   ])
 }
 
@@ -86,6 +87,32 @@ test('a stale card spells stale in its tag row and is tinted red', async ({ page
   await expect(page.locator('[data-hero="user"] [data-tag="stale"]')).toHaveText('stale')
   await expect(page.locator('[data-hero="user"] [data-tag="status"]')).toContainText('decided')
   await shoot(page, 'card page of a stale card')
+})
+
+test('a card page lists its kill row, its neighbours with the link reason, the trace of its mark and its note, in that order', async ({
+  page,
+  shop,
+}) => {
+  await page.goto(`${shop.url}/map/user`)
+  const kill = page.locator('[data-section="kills"] [data-kill="1"]')
+  await expect(kill).toContainText('revisit at any time')
+  await expect(kill.locator('button')).toHaveCount(0)
+  const row = page.locator('[data-links="depends_on"] [data-link-row="base"]')
+  await expect(row).toContainText('Base decision')
+  await expect(row).toContainText('user takes base')
+  const trace = page.locator('[data-trace="stale"]')
+  await expect(trace).toContainText('STALE from #base, invalidated')
+  await expect(trace).toContainText('It was wrong.')
+  await expect(trace).toContainText('user -> base: user takes base')
+  await expect(page.locator('[data-section="notes"]')).toContainText('Check this after the base is decided again.')
+  const order = await page
+    .locator('[data-hero], [data-section], [data-links]')
+    .evaluateAll((all) =>
+      all.map((el) => (el as HTMLElement).dataset.hero ?? (el as HTMLElement).dataset.section ?? (el as HTMLElement).dataset.links),
+    )
+  expect(order.indexOf('kills')).toBeLessThan(order.indexOf('depends_on'))
+  expect(order.at(-1)).toBe('notes')
+  await shoot(page, 'card page with kill rows, links, trace and notes')
 })
 
 test('the proposed sub-card shows as a tile after the real tiles, and the options use the same tile', async ({ page, shop }) => {

@@ -203,6 +203,33 @@ test('an await step holds the reply until its ask is answered, and the answer is
   expect(readRecords(scriptPath).find((r) => r.kind === 'answer')).toMatchObject({ ask: 'q1', allow: false, text: 'For "Q?": a' })
 })
 
+const interrupt = () => `${JSON.stringify({ type: 'control_request', request_id: 'i1', request: { subtype: 'interrupt' } })}\n`
+
+test('an interrupt during a wait ends the reply with an error result, and the next message gets the next reply', async () => {
+  writeScript({
+    roles: {
+      chat: {
+        replies: [
+          [{ event: { type: 'system', subtype: 'init', session_id: 's1' } }, { wait: 20_000 }, { event: { type: 'system', subtype: 'never' } }],
+          [{ event: { type: 'system', subtype: 'second' } }],
+        ],
+      },
+    },
+  })
+  const result = await launch({ role: 'chat', input: [user('m1'), interrupt(), user('m2')] })
+  expect(result.code).toBe(0)
+  expect(result.out.map((o) => o.subtype)).toEqual(['init', 'error_during_execution', 'second'])
+  expect(result.out[1]).toMatchObject({ type: 'result', is_error: true })
+})
+
+test('a wait that nothing interrupts plays out, and a closed input does not end it early', async () => {
+  writeScript({ roles: { chat: { replies: [[{ wait: 60 }, { event: { type: 'system', subtype: 'late' } }]] } } })
+  const started = Date.now()
+  const result = await launch({ role: 'chat', input: [user('m1')] })
+  expect(result.out.map((o) => o.subtype)).toEqual(['late'])
+  expect(Date.now() - started).toBeGreaterThanOrEqual(60)
+})
+
 test('a run step runs a command in the work folder with the agent environment and records its exit code and output', async () => {
   writeScript({
     roles: { builder: { replies: [[{ run: 'echo "$WERK_ROLE in $(basename "$PWD")"; echo oops 1>&2; exit 4' }, { event: { type: 'result' } }]] } },

@@ -4,4 +4,22 @@ export { type ClickFacts, cardLinkTarget, createNewestOnly, isPlainClick } from 
 export { addressOf, parseAddress, type Route } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'
+export { DRAFT_KEY, type DraftStore, newTurnName, stashDraft, takeDraft } from './chat-draft.ts'
+export {
+  type Block,
+  callInProgress,
+  emptyThread,
+  reduceThread,
+  runningTurn,
+  type Thread,
+  type ThreadAction,
+  type ThreadTurn,
+  type TurnEnd,
+  turnSeconds,
+  waitsForReply,
+} from './chat-thread.ts'
+export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
+export { type ChatRead, ChatCallError, interruptChat, pageToken, readChat, sendChat } from './chat-wire.ts'
+export { type LiveKind, subscribeLive } from './live.ts'
+export type { ChatUpdate } from '@werk/wire'
 export { MAX_RESULTS, searchNodes } from './search.ts'

@@ -7,6 +7,7 @@ export function Frame({
   search,
   counts,
   handle,
+  chat,
   children,
 }: {
   /** Header row 1: the scope, the breadcrumbs alone. */
@@ -19,6 +20,8 @@ export function Frame({
   counts?: ReactNode
   /** The drag handle on the border between the panes. */
   handle: ReactNode
+  /** The chat pane, which fills the right pane (#chat-pane-layout). */
+  chat: ReactNode
   children: ReactNode
 }) {
   return (
@@ -46,8 +49,10 @@ export function Frame({
       <aside
         data-pane="right"
         aria-label="Chat"
-        className="h-full w-[var(--chat-width,384px)] max-w-[calc(100vw-480px)] min-w-[320px] shrink-0 border-l bg-card"
-      />
+        className="h-full w-[var(--chat-width,384px)] max-w-[calc(100vw-480px)] min-w-[320px] relative shrink-0 border-l bg-card"
+      >
+        {chat}
+      </aside>
     </div>
   )
 }

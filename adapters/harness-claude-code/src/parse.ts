@@ -180,6 +180,11 @@ export function userMessageLine(text: string): string {
   return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`
 }
 
+/** The request that stops the turn Claude Code works on. The session stays open and the turn ends with a result. */
+export function interruptLine(id: string): string {
+  return `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'interrupt' } })}\n`
+}
+
 /** The answer to a permission request. An allow echoes the call's input, as Claude Code expects. */
 export function answerLine(id: string, allow: boolean, input: unknown, options: AnswerOptions & { permissions?: unknown[] } = {}): string {
   const permissions = options.always && options.permissions && options.permissions.length > 0 ? { updatedPermissions: options.permissions } : {}

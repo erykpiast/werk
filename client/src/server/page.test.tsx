@@ -69,6 +69,7 @@ const view = (id: string, title: string, trail: { id: string; title: string }[])
   subcards: [],
   options: [],
   ids: [id],
+  sections: { kills: [], links: [], targets: [], stale: [], paused: [], notes: [] },
 })
 const trailB = [
   { id: 'what', title: 'Requirements' },
@@ -128,4 +129,15 @@ test('header row 2 shows the counts of the open card on the left, and the home s
   expect(page.counts).toContain('data-count="decided"')
   expect(page.app.indexOf('data-live="counts"')).toBeLessThan(page.app.indexOf('role="tablist"'))
   expect(renderPage('/map', counted, views).counts).toBe('')
+})
+
+test('the right pane holds the chat island, with the open card as its prop and none on the home', () => {
+  const card = renderPage('/map/b', nodes, views, view('b', 'Child B', trailB)).app
+  expect(card).toContain('data-island="chat-pane"')
+  expect(card).toContain('data-props="{&quot;card&quot;:&quot;b&quot;}"')
+  expect(card).toContain('data-slot="chat-log"')
+  expect(card).toContain('data-state="loading"')
+  const home = renderPage('/map', nodes, views).app
+  expect(home).toContain('data-island="chat-pane"')
+  expect(home).not.toContain('&quot;card&quot;')
 })

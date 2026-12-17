@@ -108,3 +108,38 @@ test('a card page carries the rollup of its subtree, and an option page carries 
   expect(cardView(state, 'a')?.hero.rollup).toMatchObject({ cards: 3, open: 3 })
   expect(cardView(state, 'o')?.hero.rollup.cards).toBe(0)
 })
+
+test('the page holds the kill rows, the links with their reasons, the target reopen, the traces and the thread of notes', () => {
+  const state = fold(
+    ...decided('base'),
+    ...decided('user', ['base']),
+    event('map:kill-added', { id: 'user', form: 'manual', text: 'Try it.' }),
+    add('user:opt0', { kind: 'option', parent: null, whyNot: 'It lost.' }),
+    accept('user:opt0'),
+    link('user:opt0', 'user', 'alternative_to'),
+    event('map:noted', { id: 'user', text: 'A note.' }),
+    reopen('base', 'invalidated', 'It was wrong.'),
+  )
+  const { sections } = cardView(state, 'user') ?? { sections: undefined }
+  expect(sections?.kills.map((row) => row.criterion.form)).toEqual(['revisit', 'manual'])
+  expect(sections?.links.map((list) => list.name)).toEqual(['refines', 'options', 'depends_on'])
+  expect(sections?.links[2]?.rows[0]).toMatchObject({ id: 'base', reason: 'user takes base', held: false })
+  expect(sections?.targets[0]).toMatchObject({ target: 'base', kind: 'invalidated', why: 'It was wrong.' })
+  expect(sections?.stale[0]).toMatchObject({ origin: 'base', linkWhy: 'user takes base' })
+  expect(sections?.notes.map((note) => note.text)).toEqual(['A note.'])
+  expect(cardView(state, 'base')?.sections.links.map((list) => list.name)).toEqual(['refines', 'depended_on'])
+})
+
+test('a link of a proposed card is held, and a source lists the cards that cite it', () => {
+  const state = fold(
+    ...decided('a'),
+    add('s', { kind: 'source', parent: null, finding: 'Found.' }),
+    accept('s'),
+    link('a', 's', 'supported_by'),
+    add('g'),
+    link('g', 'a', 'depends_on', 'g takes a'),
+  )
+  expect(cardView(state, 'a')?.sections.links.find((list) => list.name === 'depended_on')?.rows[0]).toMatchObject({ id: 'g', held: true })
+  expect(cardView(state, 'a')?.sections.links.find((list) => list.name === 'evidence')?.rows[0]).toMatchObject({ id: 's', text: 'Found.' })
+  expect(cardView(state, 's')?.sections.links.find((list) => list.name === 'cited_by')?.rows[0]).toMatchObject({ id: 'a' })
+})
