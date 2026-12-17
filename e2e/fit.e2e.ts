@@ -35,6 +35,8 @@ async function strayControls(page: Page): Promise<string[]> {
     const panes = [...document.querySelectorAll<HTMLElement>('[data-pane]')].map((pane) => ({ pane, rect: pane.getBoundingClientRect() }))
     const frame = document.querySelector('[data-frame]')?.getBoundingClientRect()
     for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [role="tab"], [role="separator"]')) {
+      // A control that the page does not draw now, such as a link of the hover overlay, has nothing to cover or to leave.
+      if (!el.checkVisibility({ visibilityProperty: true })) continue
       const rect = el.getBoundingClientRect()
       const name = `${el.tagName.toLowerCase()}[${el.getAttribute('role') ?? el.getAttribute('href') ?? ''}]`
       // The drag handle sits on the border, so it belongs to the frame, not to one pane.

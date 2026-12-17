@@ -49,6 +49,8 @@ export function writeFixtureProject(dir: string): void {
     accepted('checkout-retry'),
     added('long-card', LONG_CARD_TITLE, 'checkout-retry', { why: 'A card with a long title.', status: 'proto' }),
     accepted('long-card'),
+    added('deep-card', 'A card four levels deep', 'long-card', { why: 'A card at the bottom of a deep path.' }),
+    accepted('deep-card'),
     added('ghost-card', 'A proposed card that nobody accepted', 'what'),
   ])
 }

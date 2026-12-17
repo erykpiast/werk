@@ -4,3 +4,4 @@ export { type ClickFacts, cardLinkTarget, createNewestOnly, isPlainClick } from 
 export { addressOf, parseAddress, type Route } from './route.ts'
 export { createViewRegistry, type ViewDef, type ViewRegistry, viewPath } from './views.ts'
 export { readHeaderIndex } from './wire.ts'
+export { MAX_RESULTS, searchNodes } from './search.ts'
