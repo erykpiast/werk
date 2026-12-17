@@ -1,9 +1,10 @@
 import type { Ticket } from '@werk/board'
 
-/** At most one ticket builds at a time in this loop. A second ticket builds beside it only when a later change raises this cap (#build-parallel). */
-export const BUILD_CAP = 1
+/** Up to three tickets build at once, a first guess (#build-parallel). */
+export const BUILD_CAP = 3
 
-export type Action = { kind: 'merge'; id: string } | { kind: 'build'; id: string } | { kind: 'end' }
+/** A ticket whose merge conflicts this many times in a row is parked as stuck (#build-conflict). */
+export const CONFLICT_LIMIT = 10
 
 const inSubtree = (subtree: string) => (ticket: Ticket) => ticket.id.startsWith(`${subtree}/`) && ticket.archived === undefined
 const names = (ticket: Ticket) => ticket.touches.map((name) => name.trim().toLowerCase())
@@ -39,17 +40,46 @@ export function startable(tickets: Ticket[], subtree: string, cap: number = BUIL
   return chosen.map((t) => t.id)
 }
 
+export interface Plan {
+  /** The one ticket that merges now: a ticket that came back green from a conflict goes before the others (#build-conflict). */
+  merge?: string
+  /** The tickets whose build starts now. */
+  build: string[]
+  /** The triggered tickets that the cap or a shared module refuses: they go back to ready. */
+  refuse: string[]
+  /** Nothing is left to merge, to start or to refuse. The run ends when no build is running either. */
+  end: boolean
+}
+
 /**
- * What the merge loop does next. A merging ticket merges before any new build, and a ticket that came back to building from the merge queue builds again
- * before any other ticket starts (#build-conflict). The run ends when nothing is merging, building or startable:
- * every ticket is merged, parked, or waits on a parked one (#build-run-digest).
+ * What the merge loop does next (#build-merge). A merging ticket merges before any new build starts. A ticket in building that no build runs is either one the
+ * merge queue sent back, which builds again first (#build-conflict), or one a person triggered, which starts only when the cap and the modules allow, like any
+ * other ticket (#build-parallel). The run ends when every ticket is merged, parked, or waits on a parked one (#build-run-digest).
  */
-export function nextAction(tickets: Ticket[], subtree: string): Action {
+export function plan(
+  tickets: Ticket[],
+  subtree: string,
+  running: ReadonlySet<string>,
+  returned: ReadonlySet<string>,
+  front: ReadonlySet<string>,
+  cap: number = BUILD_CAP,
+): Plan {
   const mine = tickets.filter(inSubtree(subtree))
-  const merging = mine.find((t) => t.column === 'merging')
-  if (merging) return { kind: 'merge', id: merging.id }
-  const returned = mine.find((t) => t.column === 'building')
-  if (returned) return { kind: 'build', id: returned.id }
-  const next = startable(tickets, subtree)[0]
-  return next === undefined ? { kind: 'end' } : { kind: 'build', id: next }
+  const merging = mine.filter((t) => t.column === 'merging')
+  const merge = (merging.find((t) => front.has(t.id)) ?? merging[0])?.id
+  const building = mine.filter((t) => t.column === 'building')
+  const idle = building.filter((t) => !running.has(t.id))
+  const build = idle.filter((t) => returned.has(t.id)).map((t) => t.id)
+  const holding = building.filter((t) => running.has(t.id) || returned.has(t.id))
+  const accepted: Ticket[] = []
+  const refuse: string[] = []
+  for (const ticket of idle.filter((t) => !returned.has(t.id))) {
+    const others = [...holding, ...accepted]
+    if (others.length >= cap || others.some((other) => sharesModule(ticket, other))) refuse.push(ticket.id)
+    else accepted.push(ticket)
+  }
+  build.push(...accepted.map((t) => t.id))
+  if (refuse.length === 0) build.push(...startable(tickets, subtree, cap))
+  const end = merge === undefined && build.length === 0 && refuse.length === 0 && building.length === 0
+  return merge === undefined ? { build, refuse, end } : { merge, build: [], refuse, end: false }
 }

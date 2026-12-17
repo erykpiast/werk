@@ -1,3 +1,4 @@
+export { mergeAddOnly } from './addonly.ts'
 export { PRODUCTION_CHECKS, ticketChecks } from './checks.ts'
 export {
   type AgentEnvInput,
@@ -42,7 +43,7 @@ export { branchName, runIdFor, sessionTag, ticketWord } from './naming.ts'
 export { builderPrompt, type PromptCard, type PromptInput } from './prompt.ts'
 export { freeRange, type PortPool, poolRanges } from './ports.ts'
 export { type RecoveryEvent, recoveryEvents } from './recover.ts'
-export { type Action, BUILD_CAP, nextAction, sharesModule, startable, unblocked } from './schedule.ts'
+export { BUILD_CAP, CONFLICT_LIMIT, type Plan, plan, sharesModule, startable, unblocked } from './schedule.ts'
 export { createStepRegistry, type PassOutcome, runSteps, type Step, type StepRegistry, type StepResult } from './steps.ts'
 export { storyLines } from './stories.ts'
 export {

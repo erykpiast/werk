@@ -45,6 +45,7 @@ export async function runWorker(options: {
       log: (line) => options.out(`${line}\n`),
       returned: new Map(),
       breaks: new Map(),
+      conflicts: new Map(),
     }
     return (await runLoop(ctx)) === 'ended' ? 0 : 1
   } catch (error) {

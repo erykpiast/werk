@@ -24,6 +24,8 @@ export interface WorkerContext {
   returned: Map<string, string>
   /** How many times the build of a ticket broke for a reason outside its passes, in this run of the loop. */
   breaks: Map<string, number>
+  /** How many times the merge of a ticket conflicted since it last merged. A ticket with a conflict merges before the others when it is green again (#build-conflict). */
+  conflicts: Map<string, number>
 }
 
 /** The loop ends here without ending the run: its tickets go back to ready, and a start of the run resumes it (#build-column-live). */
