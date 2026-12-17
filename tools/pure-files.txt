@@ -46,3 +46,8 @@ core/board/logic/src/resolve.ts
 core/chat/logic/src/lines.ts
 core/chat/logic/src/name.ts
 core/chat/logic/src/reduce.ts
+core/tickets/logic/src/paths.ts
+core/tickets/logic/src/parse.ts
+core/tickets/logic/src/own.ts
+core/tickets/logic/src/set.ts
+core/tickets/logic/src/check.ts
