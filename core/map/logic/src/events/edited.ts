@@ -17,7 +17,9 @@ const check: WriteCheck<Edited> = (state, event) => {
   if (refusal) return refusal
   if (event.who !== undefined && !oneOf(WHO, event.who)) return `who decides is you, me or prototype, not ${JSON.stringify(event.who)}`
   const bare = (['noBasis', 'unchallenged'] as const).find((name) => event[name] !== undefined && event[name]?.trim() === '')
-  return bare ? 'a waiver needs its reason as the value' : undefined
+  if (!bare) return undefined
+  const flag = bare === 'noBasis' ? '--no-basis' : '--unchallenged'
+  return `a waiver needs its reason as the value, so the form that works is: werk edit ${event.id} ${flag} "<the reason in words>"`
 }
 
 /** An edit changes the body or the why of an open or proto card, or sets who decides or a waiver, with one event. */

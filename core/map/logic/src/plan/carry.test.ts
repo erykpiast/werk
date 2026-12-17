@@ -73,3 +73,13 @@ test('a source stays when a real card cites it, and goes when the only card left
   expect(ids(planDiscard(state, { id: 'c' }))).toEqual(['c'])
   expect(planDiscard(state, { id: 'c' }).lines).toEqual(['discarded #c'])
 })
+
+test('a card decided as a ghost is accepted after its ghost option, so the decide check sees the option as real', () => {
+  const state = fold(add('x', { who: 'you' }), add('o', { kind: 'option', parent: null }), link('o', 'x', 'alternative_to'))
+  const card = state.cards.get('x')
+  if (card) card.status = 'decided'
+  expect(planAccept(state, { id: 'x' }).events).toEqual([
+    { type: 'map:accepted', id: 'o' },
+    { type: 'map:accepted', id: 'x' },
+  ])
+})

@@ -99,3 +99,38 @@ test('an empty board prints empty columns and no set-aside section; a set-aside 
 test('the ticket operations are listed with their usage', () => {
   expect(formatSubverbList([{ name: 'list', usage: 'list', summary: 'Print' }])).toBe('werk ticket operations:\n  list  Print\n')
 })
+
+test('a card lists its kill criteria in the order they were recorded, each with its words and state, and names the basis it waits on', () => {
+  const base = {
+    form: 'revisit',
+    source: '',
+    metric: '',
+    threshold: '',
+    window: '',
+    minSample: 0,
+    text: '',
+    reason: '',
+    reviewDate: '',
+    fallback: '',
+    state: null,
+    detail: '',
+  } as const
+  const kills = [
+    { ...base, form: 'metric', source: 'billing', metric: 'churn', threshold: '5%', window: '30d', minSample: 100, state: 'monitored' },
+    { ...base, form: 'no-metric', reason: 'slow', text: 'A proxy.', reviewDate: '2027-01-01', fallback: 'o', state: 'fired', detail: 'seen' },
+    base,
+  ] as const
+  expect(formatCard({ ...card, kills: [...kills] }, [], ['t'])).toBe(
+    [
+      '#what — What shop does',
+      'status: decided',
+      'waits on: #t',
+      '',
+      'kill criteria:',
+      '  1. metric — churn from billing, threshold 5%, window 30d, minimum sample 100 — [monitored]',
+      '  2. no-metric — slow — A proxy. — review 2027-01-01 — fallback #o — [fired: seen]',
+      '  3. revisit',
+      '',
+    ].join('\n'),
+  )
+})

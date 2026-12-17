@@ -51,3 +51,11 @@ core/tickets/logic/src/parse.ts
 core/tickets/logic/src/own.ts
 core/tickets/logic/src/set.ts
 core/tickets/logic/src/check.ts
+core/map/logic/src/decide.ts
+core/map/logic/src/wait.ts
+core/map/logic/src/events/status-set.ts
+core/map/logic/src/events/kill-added.ts
+core/map/logic/src/events/kill-cleared.ts
+core/map/logic/src/events/kill-state-set.ts
+core/map/logic/src/plan/kill.ts
+core/map/logic/src/plan/status.ts

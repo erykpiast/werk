@@ -10,11 +10,15 @@ import {
   planAdd,
   planDiscard,
   planEdit,
+  planKill,
+  planKillState,
   planLink,
   planMove,
   planRetitle,
+  planStatus,
   planUnlink,
   Refusal,
+  waitsOn,
 } from '@werk/map'
 import { type BoardAccess, boardHandlers } from './board-ops.ts'
 import type { ChatService } from './chat.ts'
@@ -53,7 +57,7 @@ export const handlers: Handlers = {
     const card = state.cards.get(id)
     if (!card) throw new OperationError(`no card #${id} in the map`, 'not-found')
     const links = linksOf(state, id).map((link) => ({ ...link, held: isHeld(state, link) }))
-    return { card, links, warnings: state.setAside }
+    return { card, links, warnings: state.setAside, waitsOn: waitsOn(state, id) }
   },
 
   'map.add': (ctx, request) => ctx.write(request, () => planAdd(request)),
@@ -62,6 +66,9 @@ export const handlers: Handlers = {
   'map.move': (ctx, request) => ctx.write(request, () => planMove(request)),
   'map.retitle': (ctx, request) => ctx.write(request, () => planRetitle(request)),
   'map.edit': (ctx, request) => ctx.write(request, () => planEdit(request)),
+  'map.status': (ctx, request) => ctx.write(request, () => planStatus(request)),
+  'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
+  'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
 
   // Only the person accepts. The call is a claim that the person asked for it.
