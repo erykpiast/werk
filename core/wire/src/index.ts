@@ -21,6 +21,8 @@ export {
   type LoopEvent,
   type OperationName,
   type ShownLink,
+  type DrawerBuild,
+  type DrawerStep,
   type TicketDecision,
   type TicketDetail,
   type ShownMarks,

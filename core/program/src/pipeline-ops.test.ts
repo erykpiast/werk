@@ -246,3 +246,14 @@ test('a write with no actor is refused, and the read needs no token', async () =
   const write = await fetch(`${core.url}/api/pipeline.start`, { method: 'POST', body: '{}' })
   expect(write.status).toBe(403)
 })
+
+test('a started step that a builder pass starts carries the number of that pass, and a pass number that is not a whole number from 1 is refused', async () => {
+  const { core, lines } = await open()
+  await call(core.url, 'pipeline.start', { run: 'b1', step: 'w-01.b1.p2.check-lint', kind: 'check', pass: 2, actor })
+  await call(core.url, 'pipeline.start', { run: 'b1', step: 'w-01.b1.call', kind: 'overseer', actor })
+  const view = await call(core.url, 'pipeline.read', {})
+  expect(view.steps.map((step) => step.pass)).toEqual([2, undefined])
+  expect(lines()[0]).toMatchObject({ pass: 2 })
+  const error = await call(core.url, 'pipeline.start', { run: 'b1', step: 'x', kind: 'check', pass: 0, actor }).catch((e) => e)
+  expect(error.code).toBe('refused')
+})

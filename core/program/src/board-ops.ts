@@ -1,6 +1,7 @@
 import { type BoardEvent, boardView, type BoardState, resolveTicket, type Ticket } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
 import type { LogEvent, MapState } from '@werk/map'
+import type { PipelineState } from '@werk/pipeline'
 import { ticketDetail } from './board-detail.ts'
 import { commit, event } from './board-write.ts'
 import { isAlive } from './lock.ts'
@@ -18,6 +19,8 @@ export interface BoardAccess {
   /** The decision log as it is now, and its fold: a place reads the subtree's cards and their versions from them. */
   readMapEvents(): Promise<LogEvent[]>
   readMap(): Promise<MapState>
+  /** The pipeline log as it is now, folded: the drawer draws the steps of a ticket's builds from it. */
+  readPipeline(): Promise<PipelineState>
   /** Runs `fn` after every earlier write has ended. `fn` reads the board, checks, and appends through the function it is given. */
   write<T>(fn: (state: BoardState, append: (event: BoardEvent) => Promise<void>) => Promise<T>): Promise<T>
 }
@@ -61,7 +64,7 @@ export const boardHandlers: Handlers = {
     const state = await board.read()
     const ticket = state.tickets.get(need(request?.id, 'the ticket'))
     if (!ticket) throw new OperationError(`no ticket ${request.id} on the board`, 'not-found')
-    return ticketDetail(board.root, state, await board.readMap(), ticket)
+    return ticketDetail(board.root, state, await board.readMap(), await board.readPipeline(), ticket)
   },
 
   async 'board.reorder'(board, request) {

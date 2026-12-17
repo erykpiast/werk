@@ -26,7 +26,7 @@ import {
 import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
 import { runAgent } from './agent.ts'
-import { CoreGone } from './client.ts'
+import { CoreGone, withPass } from './client.ts'
 import type { WorkerContext } from './context.ts'
 import './grade-step.ts'
 import './review-step.ts'
@@ -202,14 +202,16 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         const tag = sessionTag(ctx.run, id, build, pass)
         const passStep = `${buildStep}.p${pass}`
         const passStarted = Date.now()
-        await client.stepStart(passStep, 'pass', `pass ${pass}`, buildStep)
+        // Every step that this pass starts carries its number.
+        const passClient = withPass(client, pass)
+        await passClient.stepStart(passStep, 'pass', `pass ${pass}`, buildStep)
 
         // The first repeat of a failure tells the pass to take a different approach (#build-no-progress).
         const failureForPass = withRepeatWarning(failure, now.repeat)
         const log = join('transcripts', `${tag}.jsonl`)
         await client.record({ type: 'board:session-started', id, session: tag, pid: process.pid, log })
         const agentStep = `${passStep}.agent`
-        await client.stepStart(agentStep, 'agent', `builder pass ${pass}`, passStep)
+        await passClient.stepStart(agentStep, 'agent', `builder pass ${pass}`, passStep)
         const agentStarted = Date.now()
         // Every decision that a builder of the run recorded binds this pass and its grader (#build-agent-decisions).
         const decisions = (await client.board()).decisions.filter((decision) => decision.run === ctx.run)
@@ -305,7 +307,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           const shots = join(shotsRoot, `p${pass}`)
           mkdirSync(shots)
           const outcome = await runSteps(passSteps.list(), {
-            client,
+            client: passClient,
             runner: ctx.runner,
             cwd: worktree,
             checks: brief.checks,

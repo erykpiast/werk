@@ -47,6 +47,8 @@ export function refusal(state: PipelineState, event: PipelineEvent): string | un
       if (!isText(event.kind)) return 'a started step needs a kind'
       if (event.parent !== undefined && !isId(event.parent)) return 'the parent is a step id'
       if (event.label !== undefined && typeof event.label !== 'string') return 'the label is text'
+      if (event.pass !== undefined && !(Number.isInteger(event.pass) && (event.pass as number) >= 1))
+        return 'the pass number is a whole number from 1'
       if (state.steps.has(stepKey(event.run, event.step))) return `step ${event.step} of run ${event.run} started already`
       return undefined
     }
@@ -92,6 +94,7 @@ function apply(state: PipelineState, event: PipelineEvent): void {
         kind: event.kind as string,
         ...(typeof event.label === 'string' ? { label: event.label } : {}),
         ...(typeof event.parent === 'string' ? { parent: event.parent } : {}),
+        ...(typeof event.pass === 'number' ? { pass: event.pass } : {}),
         startedAt: event.at,
       })
       state.order.push(key)

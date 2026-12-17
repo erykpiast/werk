@@ -217,8 +217,21 @@ export interface Obligation {
   decisions: number
 }
 
+/** What the drawer reads of one build of a ticket beyond the pipeline log: the grade of each of its passes (#ui-board-pipeline). */
+export interface BuildHistory {
+  grades: Map<number, { lines: GradeLine[]; missing: string[] }>
+}
+
+/** When a ticket last moved, and its builds in order. The board's own log holds these; no column of the board needs them. */
+export interface TicketHistory {
+  since: string
+  builds: BuildHistory[]
+}
+
 export interface BoardState {
   tickets: Map<string, Ticket>
+  /** The history of each ticket that is on the board, by ticket id. */
+  history: Map<string, TicketHistory>
   obligations: Map<string, Obligation>
   /** Every decision of every run, in order. */
   decisions: Decision[]

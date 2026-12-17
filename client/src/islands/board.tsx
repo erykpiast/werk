@@ -26,6 +26,7 @@ export interface BoardIslandProps {
 /** How often the board reads itself again, so that the pulse of a builder that died stops (#ui-board). */
 export const POLL_MS = 3000
 const RAIL_KEY = 'werk:board-rail'
+const LOG_KEY = 'werk:board-log'
 
 /** The ticket that the address in the browser names, or undefined for the board alone. */
 function addressedTicket(): string | undefined {
@@ -33,9 +34,9 @@ function addressedTicket(): string | undefined {
   return route.kind === 'ticket' ? route.id : undefined
 }
 
-const stored = (): boolean => {
+const stored = (key: string, on: string): boolean => {
   try {
-    return localStorage.getItem(RAIL_KEY) === 'folded'
+    return localStorage.getItem(key) === on
   } catch {
     return false
   }
@@ -51,11 +52,15 @@ export function BoardIsland(props: BoardIslandProps) {
   const [detail, setDetail] = useState<TicketDetail | undefined>(props.detail ?? undefined)
   const [message, setMessage] = useState(props.openId !== undefined && props.detail === null ? `The ticket ${props.openId} is not there.` : undefined)
   const [railFolded, setRailFolded] = useState(false)
+  const [logWide, setLogWide] = useState(false)
   const latest = useRef({ openId, board })
   latest.current = { openId, board }
 
   // The stored choice is read after the first draw, so the draw of the server and of the browser agree.
-  useEffect(() => setRailFolded(stored()), [])
+  useEffect(() => {
+    setRailFolded(stored(RAIL_KEY, 'folded'))
+    setLogWide(stored(LOG_KEY, 'wide'))
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
@@ -125,6 +130,7 @@ export function BoardIsland(props: BoardIslandProps) {
       detail={detail}
       message={message}
       railFolded={railFolded}
+      logWide={logWide}
       actions={{
         onOpen: open,
         onClose: close,
@@ -135,6 +141,15 @@ export function BoardIsland(props: BoardIslandProps) {
           setRailFolded(next)
           try {
             localStorage.setItem(RAIL_KEY, next ? 'folded' : 'open')
+          } catch {
+            // A browser that refuses storage keeps no choice.
+          }
+        },
+        onWideLog: () => {
+          const next = !logWide
+          setLogWide(next)
+          try {
+            localStorage.setItem(LOG_KEY, next ? 'wide' : 'normal')
           } catch {
             // A browser that refuses storage keeps no choice.
           }

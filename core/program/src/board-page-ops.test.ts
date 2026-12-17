@@ -154,3 +154,70 @@ test('every board write tells the open event streams with a bare board signal', 
   await reader.cancel()
   expect(seen).toContain('event: board\ndata: {}')
 })
+
+test('the drawer read holds each build of the ticket with its steps, the output of a red check, the findings of a review and the grade of each pass', async () => {
+  const { core, dir } = await open([
+    planned('w/01', 'One'),
+    planned('w/02', 'Two'),
+    { type: 'board:moved', at: '2026-01-01T00:00:01Z', actor: 'x', id: 'w/01', to: 'building', maker: 'trigger', reason: '' },
+    { type: 'board:build-started', at, actor: 'loop', id: 'w/01', run: 'r1', cap: 5 },
+    {
+      type: 'board:graded',
+      at,
+      actor: 'loop',
+      id: 'w/01',
+      pass: 1,
+      lines: [{ item: 'scope', score: 2, gap: 'too much', decision: false, regression: false, passed: false }],
+      missing: [],
+    },
+  ])
+  const pipeline = createFileStore(mapPaths(dir).pipelineLog)
+  const ev = (type: string, fields: Record<string, unknown>) => ({ type, at, actor: 'agent', run: 'r1', ...fields })
+  mkdirSync(join(mapPaths(dir).folder, 'checks'), { recursive: true })
+  mkdirSync(mapPaths(dir).transcripts, { recursive: true })
+  writeFileSync(join(mapPaths(dir).folder, 'checks', 'r1.w-01.b1.p1.check-lint.txt'), 'x'.repeat(7000) + '\n3 issues')
+  writeFileSync(
+    join(mapPaths(dir).folder, 'transcripts', 'r1.w-01.b1.p1.review.txt'),
+    `${JSON.stringify({ area: 'design', severity: 'HIGH', file: 'a.ts', line: 3, impact: 'It breaks.', fix: 'Fix it.' })}\nnot a finding`,
+  )
+  await pipeline.append([
+    ev('pipeline:started', { step: 'w-01.b1', kind: 'build', label: 'build 1 of w/01' }),
+    ev('pipeline:started', { step: 'w-01.b1.p1', kind: 'pass', parent: 'w-01.b1', pass: 1 }),
+    ev('pipeline:started', { step: 'w-01.b1.p1.check-lint', kind: 'check', label: 'make lint', parent: 'w-01.b1.p1', pass: 1 }),
+    ev('pipeline:ended', {
+      step: 'w-01.b1.p1.check-lint',
+      wallMs: 5,
+      result: 'red',
+      gate: 'check',
+      cause: 'code',
+      detail: 'checks/r1.w-01.b1.p1.check-lint.txt',
+    }),
+    ev('pipeline:started', { step: 'w-01.b1.p1.review', kind: 'review', parent: 'w-01.b1.p1', pass: 1 }),
+    ev('pipeline:ended', { step: 'w-01.b1.p1.review', wallMs: 5, result: 'green', detail: 'transcripts/r1.w-01.b1.p1.review.txt' }),
+    ev('pipeline:started', { step: 'w-01.b1.p1.check-test', kind: 'check', label: 'make test', parent: 'w-01.b1.p1', pass: 1 }),
+    ev('pipeline:ended', { step: 'w-01.b1.p1.check-test', wallMs: 5, result: 'red', gate: 'check', cause: 'code', detail: '../outside.txt' }),
+    ev('pipeline:ended', { step: 'w-01.b1.p1', wallMs: 9, result: 'red', gate: 'check', cause: 'code' }),
+    ev('pipeline:ended', { step: 'w-01.b1', wallMs: 10, result: 'red', gate: 'build', cause: 'code' }),
+    ev('pipeline:started', { step: 'w-01.b2', kind: 'build' }),
+    ev('pipeline:started', { step: 'w-010.b1', kind: 'build' }),
+  ] as never)
+
+  const { builds, since } = await call(core.url, 'board.ticket', { id: 'w/01' })
+  expect(since).toBe('2026-01-01T00:00:01Z')
+  expect(builds.map((build) => [build.n, build.result, build.steps.length])).toEqual([
+    [1, 'red', 4],
+    [2, undefined, 0],
+  ])
+  const steps = builds[0]?.steps ?? []
+  expect(steps.find((step) => step.id.endsWith('p1'))).toMatchObject({ kind: 'pass', pass: 1, result: 'red' })
+  const lint = steps.find((step) => step.id.endsWith('check-lint'))
+  expect(lint?.output?.length).toBe(6000)
+  expect(lint?.output?.endsWith('3 issues')).toBe(true)
+  expect(steps.find((step) => step.id.endsWith('review'))?.findings).toEqual(['- [HIGH] design, a.ts:3: It breaks. Fix: Fix it.'])
+  // A detail path outside the map folder is not read.
+  expect(steps.find((step) => step.id.endsWith('check-test'))?.output).toBeUndefined()
+  expect(builds[0]?.grades).toEqual([
+    { pass: 1, lines: [{ item: 'scope', score: 2, gap: 'too much', decision: false, regression: false, passed: false }], missing: [] },
+  ])
+  expect((await call(core.url, 'board.ticket', { id: 'w/02' })).builds).toEqual([])
+})

@@ -157,3 +157,6 @@ tools/test-record-lib.ts
 core/build/logic/src/load.ts
 core/build/logic/src/died.ts
 core/build/logic/src/git-transient.ts
+core/board/logic/src/history.ts
+headless/src/pass-columns.ts
+headless/src/ticket-view.ts
