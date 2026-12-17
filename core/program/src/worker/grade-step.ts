@@ -18,12 +18,13 @@ import {
 import { arbitrateDispute, arbitrateGaps } from './arbiter.ts'
 import { runAgent } from './agent.ts'
 import { type PassContext, passSteps } from './pass-steps.ts'
-import { gitIn, tipOf } from './repo.ts'
+import { gitMust, tipOf } from './repo.ts'
 
 /** The diff of the branch against the main line's tip, cut to the limit. The grader reads the rest with git. */
 export function diffOf(context: PassContext): string {
   const tip = tipOf(context.repo, context.main)
-  const diff = gitIn(context.cwd, ['diff', '--no-color', `${tip}...HEAD`]).out
+  // A failed call must not read as an empty diff: the grader and the reviewer would judge a change they were never shown.
+  const diff = gitMust(context.cwd, ['diff', '--no-color', `${tip}...HEAD`])
   if (diff.length <= DIFF_LIMIT) return diff
   return `${diff.slice(0, DIFF_LIMIT)}\n[the diff is cut here: read the rest with git diff ${tip}...HEAD]`
 }
