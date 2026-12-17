@@ -18,6 +18,7 @@ interface ViewRead {
   status: number
   title: string
   crumbs: string
+  counts: string
   body: string
 }
 
@@ -75,6 +76,8 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
     if (!body || !crumbs) return
     body.innerHTML = read.body
     crumbs.innerHTML = read.crumbs
+    const counts = slot('counts')
+    if (counts) counts.innerHTML = read.counts
     document.title = read.title
     if (read.status === 200 && route.kind === 'card') {
       body.dataset.openCard = route.id

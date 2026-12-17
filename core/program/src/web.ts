@@ -108,8 +108,8 @@ export async function createWeb(options: WebOptions): Promise<Web> {
 
   /** What a page redraws when it moves to an address inside the page: the title, the crumbs and the view. A read changes nothing, so it carries no token. */
   async function viewRead(url: URL, reads: WebReads): Promise<Response> {
-    const { status, title, crumbs, body } = await draw(url.searchParams.get('path') ?? '', reads)
-    return Response.json({ status, title, crumbs, body }, { status, headers: { 'cache-control': 'no-store' } })
+    const { status, title, crumbs, counts, body } = await draw(url.searchParams.get('path') ?? '', reads)
+    return Response.json({ status, title, crumbs, counts, body }, { status, headers: { 'cache-control': 'no-store' } })
   }
 
   /** A built file of the client, by its path under the output folder. A path that leaves the folder is not served. */

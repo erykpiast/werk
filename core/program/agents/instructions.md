@@ -95,7 +95,7 @@ Reply on a card with `werk say <id> "..."`. Run `werk inbox` to read the notes t
 
 Another conversation is read on demand with `werk convos` and `werk recall <card|session|name>`. To cite words from a conversation as evidence, use `werk quote <card-id> <conversation> "<exact words>"`. It finds the words once in the conversation's log and proposes an excerpt. Never write a quote from memory.
 
-To find a card before you decide something, run `werk search "<term>"` and `werk show <id>`. A decided card that answers the question binds you.
+To find a card before you decide something, run `werk search "<term>"` and `werk show <id>`. A decided card that answers the question binds you. To find a card you can work on now, run `werk find [<id>]`: it lists the open and proto cards of a subtree that carry no mark, and never a decided card.
 
 ## The board and builds
 

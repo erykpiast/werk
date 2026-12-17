@@ -15,6 +15,7 @@ test('the index lists each real node in map order with its words and its parent,
     stale: false,
     postponed: false,
     parent: 'what',
+    rollup: { cards: 2, open: 2, proto: 0, decided: 0, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 },
   })
   expect(nodes[3]?.parent).toBe('a')
   expect(nodes[0]?.parent).toBeNull()

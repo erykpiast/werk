@@ -128,3 +128,6 @@ core/map/logic/src/missing.ts
 client/src/ui/card-missing.tsx
 client/src/ui/card-loading.tsx
 client/src/loading.tsx
+core/map/logic/src/rollup.ts
+core/map/logic/src/find.ts
+client/src/ui/counts.tsx

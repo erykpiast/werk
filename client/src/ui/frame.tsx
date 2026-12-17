@@ -5,6 +5,7 @@ export function Frame({
   crumbs,
   tabs,
   search,
+  counts,
   handle,
   chat,
   children,
@@ -15,6 +16,8 @@ export function Frame({
   tabs: ReactNode
   /** The right side of header row 2, after the tabs: the search box. */
   search: ReactNode
+  /** The left side of header row 2: the counts of the open card. */
+  counts?: ReactNode
   /** The drag handle on the border between the panes. */
   handle: ReactNode
   /** The chat pane, which fills the right pane (#chat-pane-layout). */
@@ -29,7 +32,9 @@ export function Frame({
             {crumbs}
           </div>
           <div data-header-row="2" className="flex h-9 items-center gap-2 border-t px-3">
-            <div data-header-side="left" className="min-w-0 flex-1" />
+            <div data-header-side="left" className="min-w-0 flex-1">
+              {counts}
+            </div>
             <div data-header-side="right" className="flex shrink-0 items-center gap-2">
               {tabs}
               {search}

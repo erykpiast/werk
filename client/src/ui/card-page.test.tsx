@@ -27,6 +27,7 @@ const card = (fields: Partial<CardView> = {}, hero: Partial<CardView['hero']> = 
     body: 'The **body**.',
     proposed: false,
     depth: 1,
+    rollup: { cards: 1, open: 1, proto: 0, decided: 0, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 },
     ...hero,
   },
   trail: [{ id: 'a', title: 'A' }],
@@ -117,6 +118,14 @@ test('a panel that a later part registers shows in its slot with no edit of the 
   expect(page).toContain('data-extra="action"')
   expect(page.indexOf('data-extra="action"')).toBeLessThan(page.indexOf('data-row="tags"'))
   expect(page.indexOf('data-section="subcards"')).toBeLessThan(page.indexOf('data-extra="section"'))
+})
+
+test('a card with children shows the rollup bar and the labelled line under the body, and a leaf shows neither', () => {
+  const withKids = html(card({}, { rollup: { cards: 3, open: 1, proto: 0, decided: 2, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 } }))
+  expect(withKids.indexOf('data-text="body"')).toBeLessThan(withKids.indexOf('data-bar'))
+  expect(withKids).toContain('this card and everything below it')
+  expect(withKids).toContain('2 decided')
+  expect(html(card())).not.toContain('data-bar')
 })
 
 const killRow = (n: number, fields: Partial<KillRow['criterion']> = {}): KillRow => ({

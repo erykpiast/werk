@@ -51,3 +51,48 @@ test('search refuses a term that is not a pattern', async () => {
   const run = await open()
   expect((await run('search', 'a(')).code).toBe(1)
 })
+
+/** A decided card under `what`, decided by me with a revisit criterion. */
+async function decide(run: Awaited<ReturnType<typeof open>>, id: string, parent: string) {
+  await run('add', id, '--title', id, '--why', `Why ${id}`, '--parent', parent, '--who', 'me')
+  await run('accept', id, '--actor', 'you')
+  await run('kill', id, '--form', 'revisit')
+  expect((await run('status', id, 'decided')).code).toBe(0)
+}
+
+test('show prints a rollup line for the card and again after each incoming refines row, and none for a leaf', async () => {
+  const run = await open()
+  await run('accept', 'price', '--actor', 'you')
+  await run('edit', 'price', '--who', 'me')
+  await run('kill', 'price', '--form', 'revisit')
+  expect((await run('status', 'price', 'decided')).code).toBe(0)
+  await decide(run, 'a', 'price')
+  await decide(run, 'b', 'price')
+  await run('add', 'c', '--title', 'c', '--why', 'Why c', '--parent', 'price')
+  await run('accept', 'c', '--actor', 'you')
+  await run('add', 'a1', '--title', 'a1', '--why', 'Why a1', '--parent', 'a')
+  await run('accept', 'a1', '--actor', 'you')
+  const out = (await run('show', 'price')).out
+  expect(out).toContain('rollup: 5 cards, 2 open, 3 decided')
+  expect(out).toContain('#a --refines--> #price\n    rollup: 2 cards, 1 open, 1 decided')
+  expect(out).not.toContain('#b --refines--> #price\n    rollup')
+  expect((await run('show', 'c')).out).not.toContain('rollup:')
+})
+
+test('a proposed card prints no rollup', async () => {
+  const run = await open()
+  expect((await run('show', 'price')).out).not.toContain('rollup:')
+})
+
+test('find lists the open cards of a subtree, the card first, and refuses an id that is not in the map', async () => {
+  const run = await open()
+  await run('accept', 'price', '--actor', 'you')
+  await run('add', 'c', '--title', 'Child', '--why', 'Why c', '--parent', 'price')
+  await run('accept', 'c', '--actor', 'you')
+  expect((await run('find', 'price')).out).toBe('#price  open  We charge per seat\n#c  open  Child\n')
+  expect((await run('find')).out).toContain('#price  open')
+  expect((await run('find')).out).not.toContain('#what')
+  const refused = await run('find', 'nothing')
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('no card #nothing')
+})
