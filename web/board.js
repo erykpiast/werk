@@ -25,8 +25,10 @@ import { drawLines } from './ticket-lines.js'
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
 const MAX_LOG_LINES = 500
 
-let opts = null // { root, drawer, md, knows, openCard, titleOf }
+let opts = null // { root, drawer, md, knows, openCard, titleOf, onSelect }
 let data = null // the last /api/board
+/** A ticket the address named before the board was read (#ui-board-address). */
+let wanted = null
 let byId = new Map()
 let selected = null
 let selectedPlan = null // the subtree whose plan card is open in the drawer (#vi-board-plan)
@@ -61,7 +63,7 @@ export function initBoard(o) {
   opts.root.addEventListener('dragleave', onDragLeave)
   opts.root.addEventListener('drop', onDrop)
   document.addEventListener('keydown', (e) => {
-    if (mounted && e.key === 'Escape' && (selected || selectedPlan) && !document.activeElement?.matches('input, textarea')) select(null)
+    if (mounted && e.key === 'Escape' && (selected || selectedPlan) && !document.activeElement?.matches('input, textarea')) pick(null)
   })
 }
 
@@ -88,6 +90,38 @@ export async function refreshBoard() {
   if (selectedPlan && !plansByRun.has(selectedPlan)) selectedPlan = null
   renderBoard()
   renderDrawer()
+  if (wanted) {
+    const id = wanted
+    wanted = null
+    showTicket(id)
+  }
+}
+
+/**
+ * #ui-board-address: the address names the open ticket, or none. A ticket the board does not
+ * hold opens the board with a message, and `onMissing` drops it from the address.
+ */
+export function showTicket(id) {
+  if (!id) {
+    if (selected) select(null)
+    return
+  }
+  if (!data) {
+    wanted = id
+    return
+  }
+  if (!byId.has(id)) {
+    say(`Ticket ${id} is not on the board.`)
+    opts.onMissing?.()
+    return
+  }
+  if (id !== selected) select(id)
+}
+
+/** A person opened or closed a ticket: the address follows, and the address opens it. */
+function pick(id) {
+  if (opts.onSelect) opts.onSelect(id)
+  else select(id)
 }
 
 /** The decision log changed: the open ticket's Decisions section reads it. */
@@ -918,7 +952,7 @@ function onClick(e) {
     return
   }
   if (e.target.closest('[data-close]')) {
-    select(null)
+    pick(null)
     return
   }
   if (e.target.closest('[data-log-big]')) {
@@ -973,7 +1007,7 @@ function onClick(e) {
   const card = e.target.closest('[data-ticket]')
   if (card) {
     const id = card.dataset.ticket
-    if (byId.has(id)) select(id === selected && card.classList.contains('tcard') ? null : id)
+    if (byId.has(id)) pick(id === selected && card.classList.contains('tcard') ? null : id)
     else say(`${id} is not on the board`)
   }
 }

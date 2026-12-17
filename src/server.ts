@@ -27,7 +27,7 @@ import {
   useProject,
   type Project,
 } from './projects.ts'
-import { amendRefusal, pendingChange } from './amend.ts'
+import { acceptRefusal, amendRefusal, pendingChange } from './amend.ts'
 import { pendingProposals } from './proposers.ts'
 import { acceptClosure, ancestorsOf, discardClosure, planRemoval } from './stage.ts'
 import { WHAT } from './tops.ts'
@@ -473,7 +473,8 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     const m = /^\/p\/([^/]+)(\/.*)?$/.exec(url.pathname)
     const rest = m ? (m[2] ?? '/') : url.pathname
     const project = m ? findProject(decodeURIComponent(m[1])) : url.pathname.startsWith('/api/') ? lastProject() : undefined
-    const isView = rest === '/' || /^\/(map|flow|measure|graph|diagram|board)(\/[^/]*)?$/.test(rest)
+    // #ui-board-address: an open ticket adds two segments to the board's address.
+    const isView = rest === '/' || /^\/(map|flow|measure|graph|diagram|board)(\/[^/]*)?$/.test(rest) || /^\/board\/[^/]+\/[^/]+$/.test(rest)
 
     if (rest.startsWith('/api/')) {
       if (!project) return send(res, 404, { ok: false, error: 'no such project' })
@@ -999,14 +1000,15 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           }
           // The ✓ on a change to a decided card is an amend: every fact must hold after it —
           // #werk-contract-amend-scope.
-          const refusal = node.proposed ? undefined : amendRefusal(g, id, pendingChange(node.pending), true)
+          const ids = node.proposed ? acceptClosure(g, id) : [id]
+          // #map-contract-at-accept: a decided ghost is checked again on what is real after.
+          const refusal = node.proposed ? acceptRefusal(g, id, ids) : amendRefusal(g, id, pendingChange(node.pending), true)
           // #ui-accept-refusal: a refusal for a missing fact is flagged, so the page sends it
           // to the chat. Every other error of this route stays a plain error for the warning.
           if (refusal) {
             res.writeHead(400, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: false, error: refusal, refusal: true }))
             return
           }
-          const ids = node.proposed ? acceptClosure(g, id) : [id]
           const events = readEvents(paths.log)
           const fromSeq = events.at(-1)?.seq ?? 0
           // #chat-proposer-told: the page tells each conversation that proposed an accepted

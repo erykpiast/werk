@@ -8,7 +8,7 @@ import { JUDGES, SPEC, ticket } from './testing/samples.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 import { UI_PRINCIPLES } from './visual-parse.ts'
 
-const FAST = ['--timeout', '20', '--silence', '5', '--check-timeout', '20']
+const FAST = ['--wait', '--timeout', '20', '--silence', '5', '--check-timeout', '20']
 
 /** A check that takes the screenshot of one screen: the builder's done.txt stands in for it.
  *  With no folder named, as in the merge queue, it takes none. */

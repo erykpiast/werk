@@ -92,9 +92,9 @@ export { lastHeldout, mergeFailure } from './run-state.ts'
 
 /** How many tickets build at the same time — #st-build-parallel. A first guess. */
 export const RUN_PARALLEL = 3
-/** #build-watchdog: the builds of one ticket that may end on failures outside its code before
- *  the ticket is parked. */
-export const MAX_OUTSIDE_ENDS = 2
+/** #build-watchdog: the builds of one ticket that may end on a git failure under load in one
+ *  run before the ticket is parked. */
+export const MAX_GIT_ENDS = 1
 /** How often a run with builds in flight looks at the board for a trigger or a stop. */
 const POLL_MS = 1000
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -573,13 +573,15 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       result.costUsd += r.costUsd
       result.builds.push({ ticket: r.ticket, result: r.result, passes: r.passes, branch: r.branch, loopRun: r.loopRun })
       // Stopped: the whole run, or a person's stop on this ticket. Neither is stuck.
-      // #build-watchdog: a build that ended on failures outside its code — the machine, git, a
-      // silent session — is built again once the machine is healthy. Only a ticket that keeps
-      // ending that way is parked. The run never stops for it.
-      if (r.outside) {
+      // #build-watchdog: a build that spent its free passes parks at once: built again, the
+      // same loop would repeat the same failures. A git failure under load is built again once
+      // the machine is healthy, and a second one in the run parks the ticket. The run never
+      // stops for either.
+      if (r.outside === 'passes') park(next.id, `the build spent its free passes on failures outside its code: ${r.detail ?? r.error ?? r.result}`)
+      else if (r.outside === 'git') {
         const n = (outsideEnds.get(next.id) ?? 0) + 1
         outsideEnds.set(next.id, n)
-        if (n > MAX_OUTSIDE_ENDS) park(next.id, `${n} builds ended on failures outside its code, the last: ${r.error ?? r.result}`)
+        if (n > MAX_GIT_ENDS) park(next.id, `${n} builds ended on a git failure under load, the last: ${r.error ?? r.result}`)
         else {
           console.error(
             `  ${next.id}: the build ended on failures outside its code (${r.error ?? r.result}); it builds again on a healthy machine`,

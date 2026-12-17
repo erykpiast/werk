@@ -180,7 +180,8 @@ export function classify(facts: FailureFacts): FailureRecord {
         `the ${f.step} step could not judge: ${f.detail}`,
       )
     case 'grade':
-      if (f.lines.some((l) => l.person))
+      // #build-failure-record-person-gap: one line the builder can fix makes the pass count.
+      if (f.lines.length > 0 && f.lines.every((l) => l.person))
         return make(
           'person-gap',
           `the grader says a decision must close: ${f.lines

@@ -17,6 +17,7 @@ import {
   refreshBoard,
   restartSubtree,
   resumeSubtree,
+  showTicket,
   unmountBoard,
 } from './board.js'
 import { flowScope, initFlow, mountFlow, refreshFlow, setFlowScope, unmountFlow } from './flow.js'
@@ -62,15 +63,23 @@ function decodeId(s) {
 
 function parseRoute() {
   // #vi-routes: the address starts with the project, `/p/<name>`. The view and card follow.
-  const [, v = '', id = ''] = location.pathname.slice(BASE.length).split('/')
+  const [, v = '', id = '', nn = ''] = location.pathname.slice(BASE.length).split('/')
   // A bare map address is the home (#vi-home-howwhat). A bare Flow address is the whole map.
   const view = VIEWS.includes(v) ? v : null
-  return { view, id: decodeId(id) || (view === 'flow' ? WHAT : HOME) }
+  // #ui-board-address: an open ticket adds its subtree id and number to the board's address.
+  const ticket = view === 'board' && id && nn ? `${decodeId(id)}/${decodeId(nn)}` : null
+  return { view, id: (view !== 'board' && decodeId(id)) || (view === 'flow' ? WHAT : HOME), ticket }
 }
 const routeView = () => parseRoute().view ?? 'map'
 // #vi-routes: the id is URL-encoded, so any id makes a valid address.
 const bare = (view, id) => id === HOME || (view === 'flow' && id === WHAT) || !['map', 'flow'].includes(view)
 const pathFor = (view, id = HOME) => BASE + (bare(view, id) ? `/${view}` : `/${view}/${encodeURIComponent(id)}`)
+/** #ui-board-address: the board with one ticket open, or with none. */
+function ticketPath(ticket) {
+  if (!ticket) return pathFor('board')
+  const cut = ticket.lastIndexOf('/')
+  return `${pathFor('board')}/${encodeURIComponent(ticket.slice(0, cut))}/${encodeURIComponent(ticket.slice(cut + 1))}`
+}
 /** The card the chat's next message carries: the Flow scope in Flow, else the map card. */
 const chatCard = () => (routeView() === 'flow' ? flowScope() : mapCard)
 
@@ -3370,6 +3379,10 @@ initBoard({
   knows,
   titleOf: (id) => titleOf(node(id)),
   openCard: go,
+  // #ui-board-address: opening or closing a ticket is a move between addresses, so Back
+  // closes it; an address that names a missing ticket falls back to the bare board.
+  onSelect: (ticket) => navigate(ticketPath(ticket)),
+  onMissing: () => history.replaceState(null, '', ticketPath(null)),
   // #vi-board-ticket-decisions-2: what the builds of one ticket gave the map, read from its
   // card obligations, which the board holds (#build-card-obligation); the cards that answer them
   // are on the map. Undefined while no build of the ticket has started.
@@ -3419,6 +3432,7 @@ function applyRoute() {
   }
   if (v === 'flow') setFlowScope(id)
   if (v !== shownView) showView(v)
+  if (v === 'board') showTicket(parseRoute().ticket)
   if (G) render()
   else paintLoadingCard()
 }
@@ -3825,11 +3839,12 @@ fetch('/api/diagram-sync')
 stream.addEventListener('board', refreshBoard)
 stream.addEventListener('ticket-log', (e) => onTicketLog(JSON.parse(e.data)))
 stream.addEventListener('plan-log', (e) => onPlanLog(JSON.parse(e.data)))
-// #vi-board-plan: a subtree with a running plan carries a marker on the map.
+// #vi-board-plan, #ui-board-plan-marker: a subtree whose plan or run still works carries a
+// marker on the map.
 async function refreshLivePlans() {
   let next
   try {
-    next = new Set(((await (await fetch('/api/board')).json()).plans ?? []).filter((p) => p.live).map((p) => p.run))
+    next = new Set(((await (await fetch('/api/board')).json()).plans ?? []).filter((p) => p.marker).map((p) => p.run))
   } catch {
     return
   }

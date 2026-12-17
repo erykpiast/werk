@@ -169,6 +169,33 @@ describe('cli.ts', () => {
     expect(r.graph().nodes.get('k')!.kill).toBeUndefined()
   })
 
+  test('the accept of a decided ghost checks again what is real after it (#map-contract-at-accept)', () => {
+    const r = repo()
+    expect(r.run('add', 'g', '--title', 'g', '--who', 'you', '--no-basis', 'a test card').code).toBe(0)
+    expect(r.run('add', 'g:opt0', '--kind', 'option', '--title', 'o', '--why_not', 'no').code).toBe(0)
+    expect(r.run('link', 'g:opt0', 'g', '--type', 'alternative_to').code).toBe(0)
+    expect(r.run('kill', 'g', '--form', 'revisit').code).toBe(0)
+    expect(r.run('status', 'g', 'decided').code).toBe(0)
+    expect(r.run('discard', 'g:opt0').code).toBe(0)
+    const refused = r.run('accept', 'g', '--actor', 'you')
+    expect(refused.code).toBe(1)
+    expect(refused.stderr).toContain('no alternative_to option is linked')
+    expect(r.events().some((e) => e.type === 'change.accepted')).toBe(false)
+    expect(r.run('add', 'g:opt1', '--kind', 'option', '--title', 'o', '--why_not', 'no').code).toBe(0)
+    expect(r.run('link', 'g:opt1', 'g', '--type', 'alternative_to').code).toBe(0)
+    expect(r.run('accept', 'g', '--actor', 'you').code).toBe(0)
+  })
+
+  test('an unlink of a refines link is refused and names the move (#map-tree)', () => {
+    const r = repo()
+    r.card('p')
+    r.card('c', '--parent', 'p')
+    const out = r.run('unlink', 'c', 'p', '--type', 'refines')
+    expect(out.code).toBe(1)
+    expect(out.stderr).toContain('werk move c --parent <new-parent>')
+    expect(r.events().some((e) => e.type === 'edge.removed')).toBe(false)
+  })
+
   test('4. link and unlink fail when either end does not exist', () => {
     const r = repo()
     r.card('a')

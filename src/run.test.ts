@@ -11,7 +11,7 @@ import { foldPasses } from './pipeline.ts'
 import type { BuildStepEnded, PipelineEvent } from './pipeline.ts'
 import { JUDGES, SPEC, ticket } from './testing/samples.ts'
 
-export const FAST = ['--timeout', '20', '--silence', '5', '--check-timeout', '20']
+export const FAST = ['--wait', '--timeout', '20', '--silence', '5', '--check-timeout', '20']
 
 /** `make test` passes once done.txt exists. `make merged` fails in a merge-queue tree until
  *  the file named by $FLAG exists, so a ticket can be green alone and red on the main line. */
@@ -172,26 +172,17 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'gate' } })
   })
 
-  test('a build that ends on failures outside its code is built again, and parked only after it keeps ending that way (#build-watchdog)', async () => {
+  test('a build that spends its free passes parks its ticket at once, with no wait and no second build (#build-watchdog)', async () => {
     const { repo, first } = setupRun({ checks: '- `exit 127`' })
     const fake = judged([{ result: 'done' }])
-    // #how-test-limit-fixed: the ceiling of free passes is one, not six, so the three builds start
-    // nine agents, not thirty-six. The rule under test is the same at any ceiling: a build that
-    // reaches it ends outside its code, and the run builds the ticket again.
+    // #how-test-limit-fixed: the ceiling of free passes is one, not six. The rule under test is
+    // the same at any ceiling: a build that reaches it parks its ticket.
     const r = await runCli(repo, fake, ['run', 'r1', '--cap', '1', ...FAST], { WERK_MAX_UNCHARGED: '1' })
     const out = JSON.parse(r.stdout)
-    // Three builds of one free pass each: two requeues, then the park.
-    expect(out.builds.map((b: { result: string; passes: number }) => [b.result, b.passes])).toEqual([
-      ['cap', 1],
-      ['cap', 1],
-      ['cap', 1],
-    ])
+    expect(out.builds.map((b: { result: string; passes: number }) => [b.result, b.passes])).toEqual([['cap', 1]])
     expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'blocked', heldBy: 'stuck' })
-    expect(boardOf(repo).tickets.get(first)!.reason).toContain('3 builds ended on failures outside its code')
-    // #build-machine-healthy: each requeue waits for a healthy machine on the board, and the wait ends.
-    const waits = boardEvents(repo).filter((e) => e.type.startsWith('run.machine.'))
-    expect(waits.map((e) => e.type)).toEqual(['run.machine.waiting', 'run.machine.healthy', 'run.machine.waiting', 'run.machine.healthy'])
-    expect(boardOf(repo).runs.get('r1')!.machineWaits).toEqual([])
+    expect(boardOf(repo).tickets.get(first)!.reason).toContain('the build spent its free passes on failures outside its code')
+    expect(boardEvents(repo).filter((e) => e.type.startsWith('run.machine.'))).toEqual([])
   })
 
   test('past its budget a run starts no new build, and ends at G2 with the rest not built (#build-run-budget)', async () => {
@@ -804,5 +795,70 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     expect(JSON.parse(r.stdout).end).toBe('gate')
     expect(reviewerCalls(fake)).toEqual([])
     expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('Proposed cards')
+  })
+})
+
+describe('werk run returns once the loop has started (#agents-cli-run)', () => {
+  /** The builder goes silent for a minute, so the detached loop is still building when a test looks. */
+  const SLOW = ['--timeout', '120', '--silence', '120', '--check-timeout', '20']
+  const isAlive = (pid: number) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const until = async (ok: () => boolean, ms = 15_000) => {
+    const end = Date.now() + ms
+    while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 100))
+    return ok()
+  }
+
+  test('without a flag it returns at once and leaves a detached loop; --stop stops that loop', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([{ match: 'Ticket: First', hangMs: 60_000, result: 'done' }])
+    const started = Date.now()
+    const r = await runCli(repo, fake, ['run', 'r1', ...SLOW])
+    let pid: number | undefined
+    try {
+      expect(r.code).toBe(0)
+      const out = JSON.parse(r.stdout) as { run: string; pid: number; log: string }
+      pid = out.pid
+      expect(out.run).toBe('r1')
+      expect(out.log).toBe(join(repo, '.werk', 'runs', 'run-r1.log'))
+      expect(Date.now() - started).toBeLessThan(30_000)
+      // The loop outlives the command, and it holds the run.
+      expect(isAlive(pid)).toBe(true)
+      expect(boardOf(repo).runs.get('r1')?.pid).toBe(pid)
+      expect(await until(() => boardOf(repo).tickets.get(first)?.column === 'building')).toBe(true)
+
+      const s = await runCli(repo, fake, ['run', 'r1', '--stop'])
+      expect(s.code).toBe(0)
+      expect(JSON.parse(s.stdout)).toEqual({ run: 'r1', pid, stopped: true })
+      expect(isAlive(pid)).toBe(false)
+      // The stop moved the ticket back to ready (#st-build-stop-ready), and the loop's own
+      // output is in its log.
+      expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'ready' })
+      expect(boardEvents(repo).findLast((e) => e.type === 'run.ended')).toMatchObject({ payload: { run: 'r1', end: 'stopped' } })
+      expect(readFileSync(out.log, 'utf8')).toContain('"end": "stopped"')
+    } finally {
+      if (pid !== undefined && isAlive(pid)) process.kill(-pid, 'SIGKILL')
+    }
+  })
+
+  test('--stop with no run in progress fails and stops nothing', async () => {
+    const { repo } = setupRun()
+    const r = await runCli(repo, fakeClaude([]), ['run', 'r1', '--stop'])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('no run of r1 is in progress. Nothing stopped.')
+    expect(boardEvents(repo).some((e) => e.type === 'run.started' || e.type === 'build.ended')).toBe(false)
+  })
+
+  test('a loop that ends before it holds the run prints its output and passes on its exit code', async () => {
+    const { repo } = setupRun()
+    const r = await runCli(repo, fakeClaude([]), ['run', 'nope', ...SLOW])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('"end": "error"')
   })
 })

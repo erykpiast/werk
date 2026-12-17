@@ -234,10 +234,9 @@ export type BuildResult = {
   /** The pipeline log that holds every step of this build (#ms-store). */
   pipeline?: string
   error?: string
-  /** #build-watchdog: the build ended on failures outside the ticket — the machine, git, a
-   *  silent session — not on its own code. The run waits for a healthy machine and builds it
-   *  again, instead of parking it. */
-  outside?: true
+  /** #build-watchdog: the build ended on failures outside the ticket, not on its own code:
+   *  `passes` when it spent its free passes, `git` when git failed under load. */
+  outside?: 'passes' | 'git'
   /** Why the build ended where it did, in words: the budget it used up, or the question it met. */
   detail?: string
 }
@@ -313,7 +312,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       passes: 0,
       costUsd: 0,
       error: e instanceof Error ? e.message : String(e),
-      ...(e instanceof GitFailure ? { outside: true as const } : {}),
+      ...(e instanceof GitFailure ? { outside: 'git' as const } : {}),
     }
   }
 
@@ -364,6 +363,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     id,
     loopRun,
     log: relative(cwd, live),
+    // #pipe-builder-running-loop: the loop starts, watches and stops the session, so its
+    // process is the one the board checks.
+    pid: process.pid,
     ...(stamp ? { stamp } : {}),
   })
   const buildSince = started('build', { cap: opts.cap })
@@ -424,7 +426,13 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         cards: brief.cards,
         made: runDecisions(),
       })
-      const { fallback: _f, ...ruling } = r
+      const { fallback, ...ruling } = r
+      // #build-arbiter-unreadable: no readable answer twice is no decision; the next pass is a
+      // decision pass for this gap, and the ticket does not park on it.
+      if (fallback) {
+        console.error('  arbiter: no readable answer; the next pass decides')
+        continue
+      }
       board('ticket.decision', { id, decision: nextDecisionId(made), ...ruling, by: 'arbiter', source: 'grader', pass })
       console.error(`  arbiter: ${ruling.blocking ? 'cannot answer' : ruling.rule}`)
       if (ruling.blocking) return gap
@@ -1102,7 +1110,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     if (end === 'green' && archived()) end = 'stopped'
     if (end === 'cap' && lastFailure?.kind === 'silence') end = 'silence'
     if (end === 'cap' && question) end = 'question'
-    if ((end === 'cap' || end === 'silence') && !stopWhy && uncharged >= maxUncharged()) result.outside = true
+    if ((end === 'cap' || end === 'silence') && !stopWhy && uncharged >= maxUncharged()) result.outside = 'passes'
     if (end === 'cap' || end === 'question')
       detail =
         stopWhy ??
@@ -1113,7 +1121,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     end = 'error'
     detail = e instanceof Error ? e.message : String(e)
     result.error = detail
-    if (e instanceof GitFailure || isTransientGit({ code: 128, stderr: detail })) result.outside = true
+    if (e instanceof GitFailure || isTransientGit({ code: 128, stderr: detail })) result.outside = 'git'
   } finally {
     // The worktree goes, the branch stays: it is the record of what the passes did.
     const removed = await runGit(repo, ['worktree', 'remove', '--force', worktree])

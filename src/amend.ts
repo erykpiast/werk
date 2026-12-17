@@ -20,12 +20,19 @@ export function pendingChange(p: Pending | undefined): Change {
  * decide runs it on the card as it is. A change to a decided card runs it on the card as it
  * would be, and compares — see `amendRefusal`.
  */
-export function contractProblems(g: Graph, id: string, change: Change = {}): string[] {
+export function contractProblems(g: Graph, id: string, change: Change = {}, live?: Set<string>): string[] {
   const node = { ...g.nodes.get(id)!, ...change.patch }
   const problems: string[] = []
   // A ghost's own edges are held, not live. The contract still has to see them, or a
   // card could only be proposed as open and would need a second turn to become decided.
-  const held = node.proposed ? [...g.edges, ...g.ghostEdges] : g.edges
+  // #map-contract-at-accept: at its accept, a held edge counts only when both its ends are
+  // real once the accept commits, the ghosts in `live` included.
+  const real = (n: string) => !g.proposed.has(n) || !!live?.has(n)
+  const held = !node.proposed
+    ? g.edges
+    : live
+      ? [...g.edges, ...g.ghostEdges.filter((e) => real(e.from) && real(e.to))]
+      : [...g.edges, ...g.ghostEdges]
   const drop = change.dropEdge
   const visible = drop ? held.filter((e) => !(e.from === drop.from && e.to === drop.to && e.type === drop.type)) : held
   if (!node.who) {
@@ -74,4 +81,17 @@ export function amendRefusal(g: Graph, id: string, change: Change, all: boolean)
   const lost = contractProblems(g, id, change).filter((p) => !before.includes(p))
   if (lost.length === 0) return undefined
   return `this change would leave the decided card "${id}" missing a fact:\n  - ${lost.join('\n  - ')}`
+}
+
+/**
+ * #map-contract-at-accept: a ghost decided with held facts runs the decide check again at its
+ * accept, counting only what is real once the accept commits, `ids` included (the ghosts the
+ * accept takes along). An open or proto ghost needs no check. Returns the refusal, if any.
+ */
+export function acceptRefusal(g: Graph, id: string, ids: string[]): string | undefined {
+  const node = g.nodes.get(id)
+  if (node?.kind !== 'card' || !node.proposed || node.status !== 'decided') return undefined
+  const missing = contractProblems(g, id, {}, new Set(ids))
+  if (missing.length === 0) return undefined
+  return `"${id}" is decided, but once accepted it would miss a fact:\n  - ${missing.join('\n  - ')}`
 }

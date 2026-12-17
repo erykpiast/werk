@@ -14,7 +14,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { extractJson } from './grade-parse.ts'
-import { askPrompt, descendants, progressPrompt } from './overseer-text.ts'
+import { ASK_INPUT_MAX, askInput, askPrompt, descendants, progressPrompt } from './overseer-text.ts'
 import type { ProcessSample } from './overseer-text.ts'
 import { runHeadless } from './prototype.ts'
 import type { HeadlessResult } from './prototype.ts'
@@ -71,7 +71,16 @@ async function classify(prompt: string, name: string, role: AgentRole, o: Classi
 
 /** #lp-overseer-asks: allow or deny one ask. No verdict is a deny: nobody judged it safe. */
 export async function classifyAsk(o: Classify & { brief: string; tool: string; input: unknown; name: string }): Promise<{ allow: boolean; comment: string; costUsd: number }> {
-  const r = await classify(askPrompt(o), o.name, 'ask-classifier', o)
+  // #build-overseer-asks-input: an allow on part of an input runs code nobody judged.
+  const length = askInput(o.input).length
+  if (length > ASK_INPUT_MAX) {
+    return {
+      allow: false,
+      comment: `The input is ${length} characters, too long to judge whole (the limit is ${ASK_INPUT_MAX}), so it is denied. Retry with a smaller call.`,
+      costUsd: 0,
+    }
+  }
+  const r =await classify(askPrompt(o), o.name, 'ask-classifier', o)
   if (!r.value || typeof r.value.allow !== 'boolean') {
     return { allow: false, comment: `The overseer could not judge this call (${r.error ?? 'no "allow" in the answer'}), so it is denied. Continue without it.`, costUsd: r.costUsd }
   }

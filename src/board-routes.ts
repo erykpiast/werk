@@ -163,21 +163,22 @@ export function alive(pid: number): boolean {
 }
 
 /** The argv a trigger spawns: the merge loop over the ticket's run. It builds in the project's
- *  target (#st-build-target), and refuses when none is set. */
+ *  target (#st-build-target), and refuses when none is set. Every argv here passes --wait, so
+ *  the spawned process is the loop and lives as long as it (#agents-cli-run). */
 export function runCommand(b: Board, id: string): string[] {
   const run = b.tickets.get(id)?.run ?? id.split('/')[0]
-  return ['bun', CLI, 'run', run]
+  return ['bun', CLI, 'run', run, '--wait']
 }
 
 /** The argv the Build button spawns: plan the subtree, and run it only when the plan ended ok. */
 export function subtreeCommand(id: string): string[] {
-  return ['sh', '-c', 'bun "$0" plan "$1" && bun "$0" run "$1"', CLI, id]
+  return ['sh', '-c', 'bun "$0" plan "$1" && bun "$0" run "$1" --wait', CLI, id]
 }
 
 /** The argv Resume spawns: the merge loop over the subtree's tickets, which builds the tickets
  *  a stopped loop left first (#st-build-run-mechanics). */
 export function resumeCommand(id: string): string[] {
-  return ['bun', CLI, 'run', id]
+  return ['bun', CLI, 'run', id, '--wait']
 }
 
 export function boardRoutes(opts: BoardRoutesOptions = {}) {
@@ -198,7 +199,9 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
 
   /** A session runs while the board log says so and its process is alive (#vi-board-session-file). */
   function isLive(b: Board, t: Ticket): boolean {
-    const pid = b.runs.get(t.run)?.pid
+    // #pipe-builder-running-loop: the session's own start names its loop; an older start
+    // falls back to the run's process.
+    const pid = t.livePid ?? b.runs.get(t.run)?.pid
     return t.live && (children.has(t.id) || pid === undefined || alive(pid))
   }
 
@@ -236,9 +239,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /** A plan whose process died without plan.ended would pulse forever: it shows as stopped. */
-  function planView(p: Plan): Plan & { building: boolean; inProgress: boolean; unfinished: number; blockedBy: string | null } {
+  function planView(p: Plan): Plan & { building: boolean; marker: boolean; inProgress: boolean; unfinished: number; blockedBy: string | null } {
     // #werk-board-build-subtree: a Build-button build that is alive shows its stop.
     const building = p.buildPid !== undefined && alive(p.buildPid)
+    // #ui-board-plan-marker: the map's planning marker stays while the plan or the process
+    // that one press started (the plan, then its run) still works.
+    const marker = building || (p.live && (p.pid === undefined || alive(p.pid)))
     // #vi-board-plan-controls: the plan card offers Resume and Restart while the subtree has
     // unfinished work and no run is in progress on it; a run above it disables them.
     const b = board()
@@ -247,11 +253,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     if (!p.live || p.pid === undefined || alive(p.pid)) {
       // #ui-board-plan: every ticket is done, but the run still works on its final held-out run.
       const state = p.state === 'done' && controls.inProgress ? 'validating' : p.state
-      return { ...p, state, building, ...controls }
+      return { ...p, state, building, marker, ...controls }
     }
     return {
       ...p,
       building,
+      marker,
       ...controls,
       live: false,
       state: 'stopped',
@@ -384,7 +391,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     for (const t of b.tickets.values()) {
       if (!t.live || children.has(t.id)) continue
       // A build runs only under `werk run` (#build-run-only): the run's process is its process.
-      const pid = b.runs.get(t.run)?.pid
+      const pid = t.livePid ?? b.runs.get(t.run)?.pid
       if (pid === undefined || alive(pid)) continue
       const ended = appendBoard(
         'ticket.build.ended',

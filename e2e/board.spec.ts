@@ -52,6 +52,22 @@ test('a click opens the drawer: the slice left, the relations right', async ({ p
   await expect(drawer.locator('.td-side')).toContainText('Follow-up of')
 })
 
+test('an open ticket has its own address, Back closes it, and a missing ticket says so (#ui-board-address)', async ({ page }) => {
+  const drawer = page.locator('#ticket-drawer')
+  await card(page, 'demo/01').click()
+  await expect(drawer.locator('.td-head h2')).toBeVisible()
+  await expect(page).toHaveURL(/\/board\/demo\/01$/)
+  await page.reload()
+  await expect(drawer.locator('.td-slice')).toContainText('The board lists every ticket in its column.')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/board$/)
+  await expect(drawer.locator('.td-head')).toHaveCount(0)
+  await page.goto(page.url() + '/demo/99')
+  await expect(page.locator('#board-msg')).toContainText('Ticket demo/99 is not on the board.')
+  await expect(page).toHaveURL(/\/board$/)
+  await evidence(page, 'board-ticket-address')
+})
+
 test('the full view: the rail on the left, the status line and the build on the right', async ({ page }) => {
   await card(page, 'demo/01').click()
   const drawer = page.locator('#ticket-drawer')

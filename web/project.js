@@ -28,9 +28,12 @@ if (PROJECT !== null) {
 const scoped = (url) => (typeof url === 'string' && url.startsWith('/api/') && !url.startsWith('/api/projects') ? BASE + url : url)
 const nativeFetch = window.fetch.bind(window)
 window.fetch = (url, init) => nativeFetch(scoped(url), init)
+// A window with no EventSource, such as the DOM of the unit tests, has nothing to scope.
 const NativeSource = window.EventSource
-window.EventSource = class extends NativeSource {
-  constructor(url, init) {
-    super(scoped(url), init)
+if (NativeSource) {
+  window.EventSource = class extends NativeSource {
+    constructor(url, init) {
+      super(scoped(url), init)
+    }
   }
 }

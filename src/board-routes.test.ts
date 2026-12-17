@@ -187,7 +187,18 @@ describe('plans (#vi-board-plan)', () => {
   test('a live plan whose process is gone shows as stopped', async () => {
     appendBoard('plan.started', { run: 'r', pid: 2 ** 22 + 12345 }, { path: boardPath })
     const data = (await (await fetch(base + '/api/board')).json()) as any
-    expect(data.plans[0]).toMatchObject({ live: false, state: 'stopped', result: 'error' })
+    expect(data.plans[0]).toMatchObject({ live: false, state: 'stopped', result: 'error', marker: false })
+  })
+
+  test('the planning marker stays after the plan ends while the press that started it still runs, and goes with it (#ui-board-plan-marker)', async () => {
+    appendBoard('build.started', { run: 'r', pid: process.pid }, { path: boardPath })
+    appendBoard('plan.started', { run: 'r', pid: process.pid }, { path: boardPath })
+    const marker = async () => ((await (await fetch(base + '/api/board')).json()) as any).plans[0].marker
+    expect(await marker()).toBe(true)
+    appendBoard('plan.ended', { run: 'r', result: 'ok' }, { path: boardPath })
+    expect(await marker()).toBe(true)
+    appendBoard('build.ended', { run: 'r', detail: 'done' }, { path: boardPath })
+    expect(await marker()).toBe(false)
   })
 
   test('the tail pushes plan-log when a live plan log grows, and not when it does not', () => {
@@ -702,6 +713,19 @@ describe('trigger, and archive as the stop', () => {
     expect([board().tickets.get('r/01')!.live, board().tickets.get('r/03')!.live]).toEqual([true, true])
   })
 
+  test('a session pulses only while the loop its start names is alive, whatever the run says (#pipe-builder-running-loop)', async () => {
+    const dead = Bun.spawn(['true'])
+    await dead.exited
+    // The run's process lives, but the loop named by each session's start decides.
+    appendBoard('run.started', { run: 'r', pid: process.pid }, { path: boardPath })
+    for (const id of ['r/01', 'r/03']) appendBoard('ticket.moved', { id, to: 'building' }, { path: boardPath })
+    appendBoard('ticket.build.started', { id: 'r/01', loopRun: 'L8', pid: dead.pid }, { path: boardPath })
+    appendBoard('ticket.build.started', { id: 'r/03', loopRun: 'L9', pid: process.pid }, { path: boardPath })
+    const data = (await (await fetch(base + '/api/board')).json()) as any
+    const of = (id: string) => data.tickets.find((t: any) => t.id === id)
+    expect([of('r/01').live, of('r/03').live]).toEqual([false, true])
+  })
+
   test('a session with no end whose run process is alive shows as live (#vi-board-session-file)', async () => {
     // The test runner itself is a live process: it stands in for the holding `werk run`.
     appendBoard('run.started', { run: 'r', pid: process.pid }, { path: boardPath })
@@ -899,7 +923,7 @@ describe('the live log: backfill and push meet at a byte offset', () => {
 
   test("the trigger's merge loop names no repository: the run reads the project's target (#st-build-target)", () => {
     appendBoard('project.target', { repo: '/target' }, { path: boardPath })
-    expect(runCommand(foldBoard(readBoard(boardPath)), 'r/01').slice(2)).toEqual(['run', 'r'])
+    expect(runCommand(foldBoard(readBoard(boardPath)), 'r/01').slice(2)).toEqual(['run', 'r', '--wait'])
   })
 
   test('a half-written last line waits for its newline', () => {

@@ -85,6 +85,16 @@ describe('a decision becomes a decided card when the run ends (#build-decision-c
     expect(p.tickets()[0].decisions[0].unchallenged).toBe('No other answer came up: an undo exists.')
   })
 
+  test('a decision with several options and the statement that no other was weighed is refused (#build-decision-card-builder-decision-only-one)', () => {
+    const p = project()
+    const call = ['decide', p.id, '--question', 'Ask before a removal?', '--rule', 'A removal asks for no confirmation.', '--why', 'It can be undone.', '--review', 'A person loses work to a removal.', '--option', 'Confirm — safer', '--chosen', 'No confirmation', '--card', 'kid']
+    const refused = p.werk([...call, '--unchallenged', 'No other answer came up.'])
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toContain('--unchallenged says no other option was weighed, but the call gives 2 options')
+    expect(p.tickets()[0].decisions).toEqual([])
+    expect(p.werk(call).status).toBe(0)
+  })
+
   test('an older record with one option and no statement gets none from the conversion, so no card is left (#build-decision-card-builder-decision-only-one)', () => {
     const p = project()
     p.oldRecord({ question: 'Where?', rule: 'One file.', reason: 'Smallest.', review: 'It grows.', chosen: 'One file', options: [{ label: 'One file', why: '' }], cards: ['kid'] })

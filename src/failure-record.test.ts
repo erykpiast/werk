@@ -76,6 +76,9 @@ describe('the failure record (#build-failure-record)', () => {
     expect(classify({ failure: { kind: 'step', step: 'grader', detail: 'no JSON' } }).class).toBe('judge-defect')
     expect(classify({ failure: { kind: 'step', step: 'held-out', detail: 'x' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x', person: true }] } }).class).toBe('person-gap')
+    // #build-failure-record-person-gap: one line the builder can fix makes the grade a judge failure.
+    const mixed = [{ card: 'kid', score: 2, gap: 'x', person: true as const }, { card: 'kid2', score: 2, gap: 'y' }]
+    expect(classify({ failure: { kind: 'grade', lines: mixed } })).toMatchObject({ class: 'judge', charged: true })
     expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x' }] }, named })).toMatchObject({
       class: 'judge',
       charged: true,

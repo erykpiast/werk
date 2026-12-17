@@ -70,6 +70,15 @@ describe('the permission classifier (#lp-overseer-asks)', () => {
     expect(await ask()).toEqual({ allow: false, comment: 'The overseer could not judge this call (no "allow" in the answer), so it is denied. Continue without it.', costUsd: 0.01 })
   })
 
+  test('an input too long to judge whole is denied with no classifier call (#build-overseer-asks-input)', async () => {
+    const fake = use([{ match: 'You are the permission classifier', result: '{"allow": true, "comment": "fine"}' }])
+    const v = await classifyAsk({ timeoutMs: 10_000, sessionDir, brief: 'b', tool: 'Write', input: { content: 'x'.repeat(9000) }, name: 'ask-1' })
+    expect(v.allow).toBe(false)
+    expect(v.comment).toContain('too long to judge whole')
+    expect(v.costUsd).toBe(0)
+    expect(fake.calls()).toHaveLength(0)
+  })
+
   test('a classifier that times out denies the call, and says why', async () => {
     use([{ hangMs: 5000, result: '{"allow": true, "comment": "too late"}' }])
     const start = Date.now()

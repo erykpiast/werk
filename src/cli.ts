@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ago, findQuote, listConvos, rawPath, recall, resolveConvo } from './convos.ts'
@@ -21,7 +21,17 @@ import { foldPasses, readPipeline } from './pipeline.ts'
 import { RUN_PARALLEL, runPlan } from './run.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { setTarget, targetFor } from './target.ts'
-import { appendBoard, endUnfinishedWork, foldBoard, readBoard, restartLines, restartPlan, startRefusal } from './board.ts'
+import {
+  appendBoard,
+  buildHolder,
+  endUnfinishedWork,
+  foldBoard,
+  readBoard,
+  restartLines,
+  restartPlan,
+  runHolder,
+  startRefusal,
+} from './board.ts'
 import { markChosen, nextDecisionId, splitOption } from './decisions.ts'
 import { alive } from './board-routes.ts'
 import { planBlockers } from './plan-tickets.ts'
@@ -30,7 +40,7 @@ import { psProbe } from './overseer.ts'
 import { renderOpsMarkdown, splitBlocks } from '../web/diff.js'
 import { buildCriterion, describe as describeKill, type KillInput } from './kill.ts'
 import { startReviewAfterAccept } from './mark-review.ts'
-import { amendRefusal, contractProblems, pendingChange, type Change } from './amend.ts'
+import { acceptRefusal, amendRefusal, contractProblems, pendingChange, type Change } from './amend.ts'
 import { acceptClosure, ancestorsOf, discardClosure, planRemoval } from './stage.ts'
 import { MARK_KINDS, markList, renderMarks, type MarkKind } from './stale-list.ts'
 import { importMissingSessions, importPipelineCosts, importPlanTurns, importTurnSettings } from './cost-history.ts'
@@ -237,6 +247,15 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        when the path is not a directory, has no main line, or
                                        holds or lies inside werk's store. There is no default
   werk run <plan-run>                 the merge loop over one planned run — see #st-build-run.
+       [--wait | --stop]               It returns once the loop has started or resumed, in a
+                                       detached process with its output in
+                                       .werk/runs/run-<plan-run>.log, and prints the run, its
+                                       pid and that file (#agents-cli-run). --wait runs the
+                                       loop in the foreground until the run ends or stops.
+                                       --stop sends SIGTERM to the run's loop (the Build
+                                       button's process group, or the werk run that holds the
+                                       run) and waits for it to end; exit 1 when no run is in
+                                       progress.
        [--cap 5] [--timeout 600]       Every build, merge and held-out run happens in the
        [--silence 60]                  target's main line (werk target). A ticket builds only
        [--check-timeout 300]           inside a run (#build-run-only): fresh passes in a
@@ -488,6 +507,77 @@ function graph() {
 function refuseWhileRunInProgress(subtree: string) {
   const busy = startRefusal(foldBoard(readBoard()), subtree, ancestorsOf(graph(), subtree), alive, [process.pid, process.ppid])
   if (busy) fail(`${busy.why}. Nothing started.`)
+}
+
+/** How long `werk run` waits for the detached loop to take its run before it returns anyway. */
+const RUN_START_WAIT_MS = 60_000
+
+/**
+ * #agents-cli-run: start the merge loop as a detached process that leads its own group, with
+ * --wait and every other argument of this command, and return once it holds the run (its
+ * `run.started`). Its output goes to a file under .werk/runs/, so it is not lost. A loop that
+ * ends before this returns has its output printed and its exit code passed on.
+ */
+async function startRunDetached(run: string): Promise<number> {
+  const dir = join(paths.werk, 'runs')
+  mkdirSync(dir, { recursive: true })
+  const log = join(dir, `run-${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}.log`)
+  const fd = openSync(log, 'a')
+  let child: ChildProcess
+  try {
+    child = spawn(process.execPath, [process.argv[1], ...process.argv.slice(2), '--wait'], {
+      cwd: process.cwd(),
+      detached: true,
+      stdio: ['ignore', fd, fd],
+    })
+  } finally {
+    closeSync(fd)
+  }
+  let exited: number | undefined
+  child.on('exit', (code, signal) => (exited = code ?? (signal ? 128 : 1)))
+  const pid = child.pid ?? fail(`the run did not start; see ${log}`)
+  const deadline = Date.now() + RUN_START_WAIT_MS
+  while (exited === undefined && Date.now() < deadline && foldBoard(readBoard()).runs.get(run)?.pid !== pid) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  child.unref()
+  if (exited !== undefined) {
+    process.stderr.write(readFileSync(log, 'utf8'))
+    return exited
+  }
+  console.error(`running ${run} in the background, pid ${pid}. Output: ${log}. Stop it with "werk run ${run} --stop".`)
+  console.log(JSON.stringify({ run, pid, log }))
+  return 0
+}
+
+/**
+ * #agents-cli-run: stop the run's loop. The live holder is the Build button's process group
+ * when it has one, else the `werk run` that took the run. SIGTERM goes to the group, or to the
+ * process when it leads none; the loop moves what it left in building or merging back to
+ * ready (#st-build-stop-ready). Waits for the process to end. Fails when no run is in progress.
+ */
+async function stopRun(run: string, who: 'you' | 'agent'): Promise<number> {
+  const b = foldBoard(readBoard())
+  const build = buildHolder(b, run, alive)
+  const pid = build ?? runHolder(b, run, alive)
+  if (pid === undefined) fail(`no run of ${run} is in progress. Nothing stopped.`)
+  try {
+    process.kill(-pid, 'SIGTERM')
+  } catch {
+    process.kill(pid, 'SIGTERM')
+  }
+  if (build !== undefined)
+    appendBoard('build.ended', { run, detail: `stopped by ${who === 'you' ? 'the person' : 'an agent'}` }, { actor: who })
+  const deadline = Date.now() + RUN_START_WAIT_MS
+  while (alive(pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100))
+  const gone = !alive(pid)
+  console.error(
+    gone
+      ? `stopped ${run}: pid ${pid} ended. Its tickets left in building or merging are back in ready.`
+      : `sent SIGTERM to ${run}, pid ${pid}; it is still ending.`,
+  )
+  console.log(JSON.stringify({ run, pid, stopped: gone }))
+  return 0
 }
 
 /**
@@ -788,6 +878,10 @@ switch (command) {
     requireNode(from)
     requireNode(to)
     const type = edgeType(flags, 2)
+    // #map-tree: a card always keeps one parent, so only a move changes it.
+    if (command === 'unlink' && type === 'refines') {
+      fail(`"${from}" would be left with no parent, so a refines link cannot be unlinked. Move the card instead:\n    werk move ${from} --parent <new-parent>`)
+    }
     // #vi-prop-linkwhy: a depends_on link says what `from` takes from `to`. Without it, the
     // reader of a stale mark sees a path but cannot judge if the reopen reaches this card.
     const why = command === 'link' ? str(flags, 'why')?.trim() : undefined
@@ -1134,6 +1228,8 @@ switch (command) {
     // after it — #werk-contract-amend-scope. A ghost's accept is not a change of a decided card.
     if (!node.proposed) amendCheck(id, pendingChange(node.pending), true)
     const ids = node.proposed ? acceptClosure(g, id) : [id]
+    const atAccept = acceptRefusal(g, id, ids)
+    if (atAccept) fail(atAccept)
     const fromSeq = readEvents(paths.log).at(-1)?.seq ?? 0
     // One write: a failure leaves none of the events in the log — #werk-propose-new-node-events.
     appendMany(ids.map((each) => ({ type: 'change.accepted' as const, payload: { id: each }, actor: 'you' as const })))
@@ -1787,10 +1883,26 @@ switch (command) {
 
   case 'run': {
     const run = positional[0] ?? fail('run needs <plan-run>, the run name "werk plan" printed')
-    const o = buildFlags(flags)
+    // #agents-cli-run: a run lasts hours and an agent's shell call has a time limit, so the
+    // command returns once the loop has started. --wait blocks until the run ends or stops;
+    // --stop stops the run's loop.
+    if (flags.wait === true && flags.stop === true) fail('run takes --wait or --stop, not both')
+    if (flags.stop === true) {
+      stopRun(run, actor(flags)).then((code) => {
+        process.exitCode = code
+      })
+      break
+    }
     const t = targetFor()
     if ('error' in t) fail(t.error)
     refuseWhileRunInProgress(run)
+    if (flags.wait !== true) {
+      startRunDetached(run).then((code) => {
+        process.exitCode = code
+      })
+      break
+    }
+    const o = buildFlags(flags)
     // #build-run-budget: no new build starts once the run's finished builds cost this much.
     const budget = Number(str(flags, 'budget'))
     const budgetUsd = Number.isFinite(budget) && budget > 0 ? budget : undefined
@@ -1829,9 +1941,10 @@ switch (command) {
     for (const x of ended.archived) console.error(`  archived ${x}; "werk ticket restore ${x} --reason \\"...\\"" puts it back`)
     // The plan and the run are this command's children, so the start guard does not see this
     // process as a run in progress.
+    // The run gets --wait, so the restart ends when the run does (#agents-cli-run).
     const self = [process.execPath, process.argv[1]]
-    const step = (verb: string) => spawnSync(self[0], [self[1], verb, id], { stdio: 'inherit' }).status ?? 1
-    process.exitCode = step('plan') === 0 ? step('run') : 1
+    const step = (...args: string[]) => spawnSync(self[0], [self[1], ...args], { stdio: 'inherit' }).status ?? 1
+    process.exitCode = step('plan', id) === 0 ? step('run', id, '--wait') : 1
     break
   }
 
@@ -2016,6 +2129,13 @@ switch (command) {
       fail(
         `the only option is the chosen one, so the call needs --unchallenged: why no other option was weighed. Add another --option, or run:\n` +
           `    werk decide ${quoted.join(' ')} --unchallenged "<why no other option was weighed>"`,
+      )
+    }
+    // The statement says no other option was weighed, and the options say there were others.
+    if (options.length > 1 && unchallenged) {
+      fail(
+        `--unchallenged says no other option was weighed, but the call gives ${options.length} options. ` +
+          'Drop --unchallenged, or drop every --option except the chosen one.',
       )
     }
     const cards = multi(rest, 'card').map(unhash).filter(Boolean)

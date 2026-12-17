@@ -91,10 +91,10 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       ['ticket.build.ended', 'green'],
       ['ticket.moved', 'merging'],
     ])
-    // A build runs only inside a run (#build-run-only): its start names no process of its own,
-    // since the run's process is its process.
+    // #pipe-builder-running-loop: the start names the process of the loop that runs the
+    // session, which is the process that ran this build.
     const started = boardEvents(repo).find((e) => e.type === 'ticket.build.started')!
-    expect(started.payload).not.toHaveProperty('pid')
+    expect(typeof (started.payload as { pid?: number }).pid).toBe('number')
     const t = boardOf(repo).tickets.get(id)!
     expect(t).toMatchObject({ column: 'merging', passes: 2, lastEnd: 'green', live: false, log: '.werk/runs/B1/live.jsonl' })
 
@@ -1447,6 +1447,18 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
       const grade = second.calls().find((c) => c.prompt.includes('You are the grader'))!.prompt
       expect(grade).toContain('## The earlier grade of this ticket')
       expect(grade).toContain('- kid (score 2): the list is lost')
+    })
+
+    test('an arbiter answer that is unreadable twice records no decision, and the next pass decides the gap (#build-arbiter-unreadable)', async () => {
+      const { repo, id } = setup()
+      const fake = judged([{ files: { 'done.txt': 'ok\n' } }], [asks('criterion-1'), { role: 'arbiter', result: 'I am not sure.' }, ...JUDGES])
+      const r = await buildTicket(repo, fake, id, { cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      expect(fake.calls().filter((c) => c.role === 'arbiter')).toHaveLength(2)
+      expect(boardOf(repo).tickets.get(id)!.decisions).toEqual([])
+      expect(passesOf(repo).map((p) => p.failureRecord?.class)).toEqual(['person-gap', undefined])
+      const pass2 = fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt
+      expect(pass2).toContain('because the grader said a person must settle: the ticket asks for what #kid forbids')
     })
 
     test('a question the arbiter can rank no option for ends the build on that question (#build-arbiter)', async () => {

@@ -105,7 +105,8 @@ export type BoardEventMap = {
   /** A builder session started. `log` is the path of its live event stream, for the preview.
    *  A build runs only inside a run (#build-run-only), so its process is the run's, which
    *  run.started names. */
-  'ticket.build.started': { id: string; loopRun: string; log?: string; stamp?: Stamp }
+  /** `pid`: the process of the loop that runs the session (#pipe-builder-running-loop). */
+  'ticket.build.started': { id: string; loopRun: string; log?: string; stamp?: Stamp; pid?: number }
   /** One builder pass finished. Retries are counted from these. */
   /** `free`: this pass ended on a spec gap. `freed`: this pass named the pass before it a spec
    *  gap. Neither counts against the cap (#st-build-cap-spec-gap). */
@@ -234,6 +235,8 @@ export type Ticket = {
   live: boolean
   /** When the live session started. Cleared with live. */
   liveSince?: string
+  /** The loop process that runs the live session, from its start (#pipe-builder-running-loop). */
+  livePid?: number
   loopRun?: string
   log?: string
   /** Builder passes across every session of this ticket. A retry is every pass after the first. */
@@ -501,6 +504,7 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         if (p.to !== 'building') {
           t.live = false
           t.liveSince = undefined
+          t.livePid = undefined
         }
         break
       }
@@ -609,6 +613,7 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         if (!t) break
         t.live = true
         t.liveSince = e.at
+        t.livePid = p.pid
         t.loopRun = p.loopRun
         t.log = p.log
         break
@@ -627,6 +632,7 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         if (!t) break
         t.live = false
         t.liveSince = undefined
+        t.livePid = undefined
         t.lastEnd = p.result
         // #build-died: the pass that died wrote no ticket.pass. A death is a free pass: it does
         // not count against the cap (#build-retry-cap).
