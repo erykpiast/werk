@@ -55,6 +55,18 @@ describe('agent instructions', () => {
     }
   })
 
+  test('a chat agent gets a conversation tag only from its caller, never one the process inherited (#chat-proposer-told)', () => {
+    const was = process.env.WERK_CONVO
+    try {
+      process.env.WERK_CONVO = 'inherited'
+      expect(agentEnv('chat').WERK_CONVO).toBeUndefined()
+      expect(agentEnv('chat', { WERK_CONVO: 'tab-a' }).WERK_CONVO).toBe('tab-a')
+    } finally {
+      if (was === undefined) delete process.env.WERK_CONVO
+      else process.env.WERK_CONVO = was
+    }
+  })
+
   test('an agent gets the board only together with a log', () => {
     const was = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD }
     try {
@@ -146,9 +158,13 @@ describe('a subagent file', () => {
 })
 
 describe('the model of each pipeline role (#st-model-per-role)', () => {
-  test('the planners and the grader run on Opus', () => {
-    for (const role of ['spec-writer', 'ticket-writer', 'grader', 'card-reviewer'] as const)
+  test('the planners, the ticket reviewer and the grader run on Opus', () => {
+    for (const role of ['spec-writer', 'outline-writer', 'ticket-reviewer', 'grader', 'card-reviewer'] as const)
       expect(modelArgs(role)).toEqual(['--model', 'claude-opus-5-5'])
+  })
+
+  test('a ticket body writer runs on Sonnet, because the ticket reviewer judges its work (#pipe-model-per-role)', () => {
+    expect(modelArgs('body-writer')).toEqual(['--model', 'claude-sonnet-5-5'])
   })
 
   test('the builder runs on Sonnet with an Opus advisor', () => {

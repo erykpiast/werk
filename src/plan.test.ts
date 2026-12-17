@@ -6,45 +6,188 @@ import { fold } from './fold.ts'
 import { fakeClaude, git, makeRepo, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 import { SPEC, ticket } from './testing/samples.ts'
+import { parseTicket } from './ticket.ts'
 
-const DECISION = JSON.stringify([{ id: 'root-store', title: 'Items are kept in one JSON file', why: 'No card says where.', body: 'One file.' }])
+const DECISION = JSON.stringify([
+  { id: 'root-store', title: 'Items are kept in one JSON file', why: 'No card says where.', body: 'One file.' },
+])
+const DIR = '.werk/tickets/root'
+const SPEC_RULE: FakeRule = {
+  match: 'You are the spec writer',
+  files: { '.werk/specs/root.md': SPEC, '.werk/specs/root.decisions.json': DECISION },
+}
+const REVIEW_OK: FakeRule = { role: 'ticket-reviewer', result: '[]' }
 
-function plannerRules(tickets: Record<string, string>): FakeRule[] {
-  return [
-    { match: 'You are the spec writer', files: { '.werk/specs/root.md': SPEC, '.werk/specs/root.decisions.json': DECISION } },
-    { match: 'You are the ticket writer', files: { ...Object.fromEntries(Object.entries(tickets).map(([n, t]) => [`.werk/tickets/root/${n}.md`, t])), '.werk/specs/root.ticket-decisions.json': '[]' } },
-  ]
+/** The outline that a set of ticket files implies, as the outline writer writes it. */
+function outlineOf(tickets: Record<string, string>): string {
+  return JSON.stringify(
+    Object.entries(tickets).flatMap(([n, text]) => {
+      const t = parseTicket(`${n}.md`, text)
+      return t
+        ? [
+            {
+              num: Number(n),
+              title: t.title,
+              cites: t.cites,
+              blocked_by: t.blockedBy,
+              stories: t.stories,
+              touches: t.touches,
+              delivers: t.whatToBuild,
+            },
+          ]
+        : []
+    }),
+  )
 }
 
+const outlineRule = (tickets: Record<string, string>, more: Partial<FakeRule> = {}): FakeRule => ({
+  role: 'outline-writer',
+  files: { [`${DIR}/outline.json`]: outlineOf(tickets), '.werk/specs/root.ticket-decisions.json': '[]' },
+  ...more,
+})
+const bodyRule = (tickets: Record<string, string>, more: Partial<FakeRule> = {}): FakeRule => ({
+  role: 'body-writer',
+  files: Object.fromEntries(Object.entries(tickets).map(([n, t]) => [`${DIR}/${n}.md`, t])),
+  ...more,
+})
+
+/** The spec writer, an outline of `tickets`, one body writer that writes them, and a reviewer
+ *  that finds no conflict. */
+function plannerRules(tickets: Record<string, string>): FakeRule[] {
+  return [SPEC_RULE, outlineRule(tickets), bodyRule(tickets), REVIEW_OK]
+}
+
+const nums = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1).padStart(2, '0'))
+
 describe('werk plan', () => {
-  test('a plan whose chain of blocked_by is too deep goes back to the writer with what is wrong, and the reshaped plan goes on the board (#plan-shape)', async () => {
+  test('an outline whose chain of blocked_by is too deep goes back to a fresh outline writer with what is wrong, and the reshaped plan goes on the board (#plan-shape)', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
     // Seven tickets in one chain, then the same seven in two short chains.
-    const deep = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [String(i + 1).padStart(2, '0'), ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i ? String(i).padStart(2, '0') : '' })]))
-    const shallow = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [String(i + 1).padStart(2, '0'), ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i > 0 && i < 4 ? String(i).padStart(2, '0') : '' })]))
-    const [spec, writer] = plannerRules(deep)
-    const fake = fakeClaude([spec, { ...plannerRules(shallow)[1], match: "The plan's shape must change" }, writer])
+    const deep = Object.fromEntries(
+      nums(7).map((n, i) => [
+        n,
+        ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i ? nums(i)[i - 1] : '' }),
+      ]),
+    )
+    const shallow = Object.fromEntries(
+      nums(7).map((n, i) => [
+        n,
+        ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i > 0 && i < 4 ? nums(i)[i - 1] : '' }),
+      ]),
+    )
+    const fake = fakeClaude([
+      SPEC_RULE,
+      outlineRule(shallow, { match: 'The outline must change' }),
+      outlineRule(deep),
+      bodyRule(shallow),
+      REVIEW_OK,
+    ])
     const r = await runCli(repo, fake, ['plan', 'root'])
     const out = JSON.parse(r.stdout)
     expect(out.ok).toBe(true)
-    const rounds = fake.calls().filter((c) => c.prompt.includes("The plan's shape must change"))
+    const rounds = fake.calls().filter((c) => c.prompt.includes('The outline must change'))
     expect(rounds).toHaveLength(1)
     expect(rounds[0].prompt).toContain('The longest chain of blocked_by holds 7 tickets (01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 07)')
-    const planned = readJsonl(join(repo, '.werk', 'board.jsonl')).filter((e) => e.type === 'ticket.planned').map((e) => e.payload as { id: string; blockedBy: string[] })
+    // No body writer starts before the outline passes.
+    expect(fake.calls().map((c) => c.role)).toEqual([
+      'spec-writer',
+      'outline-writer',
+      'outline-writer',
+      'body-writer',
+      'body-writer',
+      'ticket-reviewer',
+    ])
+    const planned = readJsonl(join(repo, '.werk', 'board.jsonl'))
+      .filter((e) => e.type === 'ticket.planned')
+      .map((e) => e.payload as { id: string; blockedBy: string[] })
     expect(planned.find((t) => t.id === 'root/05')!.blockedBy).toEqual([])
   })
 
-  test('a ticket file that fails its own check goes back to the writer, so no ticket waits on one that never reaches the board (#plan-shape)', async () => {
+  test('the outline writer is told every limit the program checks, so it need not look one up (#plan-tickets-outline)', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
-    const good = { '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked: '01' }) }
-    const [spec, writer] = plannerRules({ ...good, '02': 'no title here' })
-    const fake = fakeClaude([spec, { ...plannerRules(good)[1], match: "The plan's shape must change" }, writer])
+    const fake = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }))
+    await runCli(repo, fake, ['plan', 'root'])
+    const outline = fake.calls().find((c) => c.role === 'outline-writer')!
+    expect(outline.prompt).toContain('The longest chain of blocked_by holds at most 6 tickets.')
+    expect(outline.prompt).toContain('no ticket below a root holds back more than half of the others')
+    expect(outline.prompt).toContain('never by a file path: no slash, no file extension')
+  })
+
+  test('bodies are written in batches at once, and each body writer reads the whole outline but only the cards its batch cites (#plan-tickets-body-input)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [
+      { id: 'root', body: 'the root body' },
+      { id: 'kid', parent: 'root', body: 'the kid body' },
+    ])
+    const tickets = Object.fromEntries(
+      nums(7).map((n, i) => [n, ticket({ title: `T${i + 1}`, cites: i === 6 ? 'kid' : 'root', stories: i === 0 ? '1, 2' : '1' })]),
+    )
+    const late = { '07': tickets['07'] }
+    const early = Object.fromEntries(nums(6).map((n) => [n, tickets[n]]))
+    const fake = fakeClaude([SPEC_RULE, outlineRule(tickets), bodyRule(late, { match: 'tickets 07 only' }), bodyRule(early), REVIEW_OK])
+    const r = await runCli(repo, fake, ['plan', 'root'])
+    expect(JSON.parse(r.stdout).planned).toEqual(nums(7).map((n) => `root/${n}`))
+    const bodies = fake.calls().filter((c) => c.role === 'body-writer')
+    expect(bodies).toHaveLength(2)
+    const first = bodies.find((c) => c.prompt.includes('tickets 01, 02, 03, 04, 05, 06 only'))!
+    const second = bodies.find((c) => c.prompt.includes('tickets 07 only'))!
+    for (const c of [first, second]) expect(c.prompt).toContain('- 07 T7 — delivers: T7, end to end.')
+    expect(first.prompt).toContain('the root body')
+    expect(first.prompt).not.toContain('the kid body')
+    expect(second.prompt).toContain('the kid body')
+    expect(second.prompt).not.toContain('the root body')
+    // #build-overseer-silence-tool-stream: every session streams its tool calls' input.
+    expect(fake.calls().map((c) => c.toolStream)).toEqual(fake.calls().map(() => '1'))
+    // The cost panel counts every body writer as one stage.
+    const sessions = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
+      .filter((e) => e.payload.step === 'session')
+      .map((e) => e.payload.name)
+    expect(sessions.sort()).toEqual(['body-writer-1', 'body-writer-2', 'outline-writer', 'spec-writer', 'ticket-reviewer'])
+  })
+
+  test('a body that fails its own check goes once to a fresh body writer with what is wrong, under the outline header (#plan-tickets-outline)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const good = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked: '01' }),
+    }
+    const bad = { ...good, '02': ticket({ title: 'Something else', cites: 'other', stories: '2', checks: '- `bun test`' }) }
+    const fake = fakeClaude([SPEC_RULE, outlineRule(good), bodyRule(good, { match: 'These bodies must change' }), bodyRule(bad), REVIEW_OK])
     const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
-    const round = fake.calls().find((c) => c.prompt.includes("The plan's shape must change"))!
-    expect(round.prompt).toContain('- 02.md: the title check failed: no title line')
+    const again = fake.calls().find((c) => c.prompt.includes('These bodies must change'))!
+    expect(again.prompt).toContain('- 02: the make-targets check failed: not a make target')
     expect(out.planned).toEqual(['root/01', 'root/02'])
+    // The header is the outline's, whatever a body writer put above its sections.
+    expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toStartWith('title: Add\ncites: root\nblocked_by: 01\n')
+  })
+
+  test('a reviewer finding sends the later ticket of a conflict to a fresh body writer with the finding (#plan-tickets-review)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2' }),
+    }
+    const fixed = { '02': ticket({ title: 'Add', cites: 'root', stories: '2' }).replace('Add, end to end.', 'Add by card id, end to end.') }
+    const finding = JSON.stringify([{ tickets: [2, 1], finding: '01 lists by card id, 02 adds by title' }])
+    const fake = fakeClaude([
+      SPEC_RULE,
+      outlineRule(tickets),
+      bodyRule(fixed, { match: 'These bodies must change' }),
+      bodyRule(tickets),
+      { role: 'ticket-reviewer', result: finding },
+    ])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    const review = fake.calls().find((c) => c.role === 'ticket-reviewer')!
+    expect(review.argv.slice(review.argv.indexOf('--allowedTools') + 1)).toEqual(['Read', 'Grep', 'Glob'])
+    const again = fake.calls().find((c) => c.prompt.includes('These bodies must change'))!
+    expect(again.prompt).toContain('tickets 02 only')
+    expect(again.prompt).toContain('- 02: 01 lists by card id, 02 adds by title')
+    expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toContain('Add by card id, end to end.')
   })
 
   test('a new ticket starts with no held-out steps, even when an earlier board left some under its number', async () => {
@@ -82,26 +225,33 @@ describe('werk plan', () => {
       { id: 'root/02', run: 'root', file: '.werk/tickets/root/02.md', title: 'Add', blockedBy: ['root/01'] },
     ])
     // #vi-board-plan: the plan's start, each step with its agent log, and its end.
-    expect(board.filter((e) => e.type.startsWith('plan.')).map((e) => [e.type, (e.payload as { step?: string; result?: string; log?: string })])).toEqual([
+    expect(
+      board.filter((e) => e.type.startsWith('plan.')).map((e) => [e.type, e.payload as { step?: string; result?: string; log?: string }]),
+    ).toEqual([
       ['plan.started', expect.objectContaining({ run: 'root' })],
       ['plan.step', { run: 'root', step: 'spec', log: '.werk/plans/root/1/spec-writer.jsonl' }],
-      ['plan.step', { run: 'root', step: 'tickets', log: '.werk/plans/root/1/ticket-writer.jsonl' }],
+      ['plan.step', { run: 'root', step: 'tickets', log: '.werk/plans/root/1/outline-writer.jsonl' }],
       ['plan.step', { run: 'root', step: 'checks' }],
       ['plan.ended', { run: 'root', result: 'ok', planned: ['root/01', 'root/02'], archived: [] }],
     ])
     // #st-ticket-watch: each ticket's cited cards, as the plan read them.
-    const cites = board.filter((e) => e.type === 'ticket.cites').map((e) => e.payload as { id: string; cards: Record<string, { deps: string[] }> })
-    expect(cites.map((c) => [c.id, Object.keys(c.cards)])).toEqual([['root/01', ['root']], ['root/02', ['kid']]])
+    const cites = board
+      .filter((e) => e.type === 'ticket.cites')
+      .map((e) => e.payload as { id: string; cards: Record<string, { deps: string[] }> })
+    expect(cites.map((c) => [c.id, Object.keys(c.cards)])).toEqual([
+      ['root/01', ['root']],
+      ['root/02', ['kid']],
+    ])
     expect(cites[1].cards.kid.deps).toEqual(['root'])
 
-    // The ticket writer works from the spec, with the story numbers it must cover.
+    // The outline writer works from the spec, with the story numbers it must cover.
     const [specCall, ticketCall] = fake.calls()
     expect(specCall.prompt).toContain('<spec-template>')
     expect(ticketCall.prompt).toContain('People lose track.')
     expect(ticketCall.prompt).toContain('delivered by at least one ticket: 1, 2')
     // #st-build-parallel, #werk-stack-modules: the writer names the modules, small ones, and
     // knows that a shared one keeps two tickets from building at once.
-    expect(ticketCall.prompt).toContain('touches: <comma-separated names of the modules this ticket changes')
+    expect(ticketCall.prompt).toContain('"touches": ["<module name>"]')
     expect(ticketCall.prompt).toContain('Two tickets that share a module never build at the same time')
     expect(ticketCall.prompt).toContain('small, single-purpose modules')
 
@@ -128,18 +278,24 @@ describe('werk plan', () => {
     ])
   })
 
-  test('checks.json records a failed ticket too; one with no title has only the title result', async () => {
+  test('checks.json records a ticket that failed its own checks too', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
     const fake = fakeClaude(
-      plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) + 'Edit src/list.ts.\n', '02': 'no title\n' }),
+      plannerRules({
+        '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) + 'Edit src/list.ts.\n',
+        '02': ticket({ title: 'Add', cites: 'root', stories: '' }),
+      }),
     )
     const r = await runCli(repo, fake, ['plan', 'root'])
     expect(r.code).toBe(1)
     const record = JSON.parse(readFileSync(join(repo, '.werk', 'tickets', 'root', 'checks.json'), 'utf8'))
-    expect(record[0].checks.find((c: { check: string }) => c.check === 'no-file-paths')).toMatchObject({ ok: false, detail: expect.stringContaining('src/list.ts (line') })
-    expect(record[1]).toEqual({ file: '02.md', chars: 9, checks: [{ check: 'title', ok: false, detail: 'no title line' }] })
-    expect(JSON.parse(r.stdout).planned).toEqual([])
+    expect(record[0].checks.find((c: { check: string }) => c.check === 'no-file-paths')).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining('src/list.ts (line'),
+    })
+    expect(record[1].checks.every((c: { ok: boolean }) => c.ok)).toBe(true)
+    expect(JSON.parse(r.stdout).planned).toEqual(['root/02'])
   })
 
   test('a second plan of the subtree extends the first: open tickets in place, a started one untouched, an unneeded one archived (#st-plan-extend)', async () => {
@@ -157,18 +313,23 @@ describe('werk plan', () => {
     appendBoard('ticket.moved', { id: 'root/01', to: 'building' }, { path: boardPath })
     const started = readFileSync(join(repo, '.werk', 'tickets', 'root', '01.md'), 'utf8')
 
+    // The outline rewrites 02, adds 04 and leaves 03 out. A body writer also writes over 01.
+    const next = {
+      '02': ticket({ title: 'Add an item', cites: 'kid', stories: '2' }),
+      '04': ticket({ title: 'Edit', cites: 'kid', blocked: '02', stories: '' }),
+    }
     const second = fakeClaude([
       { match: 'You are the spec writer', files: { '.werk/specs/root.md': SPEC, '.werk/specs/root.decisions.json': '[]' } },
-      {
-        match: 'You are the ticket writer',
+      // 03 is dropped with a reason; 01 is listed too, but it started to build, so it stays.
+      outlineRule(next, {
         files: {
+          [`${DIR}/outline.json`]: outlineOf(next),
           '.werk/specs/root.ticket-decisions.json': '[]',
-          '.werk/tickets/root/01.md': ticket({ title: 'Changed while building', cites: 'root', stories: '1' }),
-          '.werk/tickets/root/02.md': ticket({ title: 'Add an item', cites: 'kid', stories: '2' }),
-          '.werk/tickets/root/04.md': ticket({ title: 'Edit', cites: 'kid', blocked: '02', stories: '' }),
-          '.werk/tickets/root/archive.json': '[3, 1]',
+          [`${DIR}/archive.json`]: JSON.stringify([{ num: 3, reason: 'Adding an item covers it.' }, 1]),
         },
-      },
+      }),
+      bodyRule({ ...next, '01': ticket({ title: 'Changed while building', cites: 'root', stories: '1' }) }),
+      REVIEW_OK,
     ])
     const r = await runCli(repo, second, ['plan', 'root'])
     expect(r.code).toBe(0)
@@ -178,21 +339,23 @@ describe('werk plan', () => {
     expect(out.archived).toEqual(['root/03'])
 
     // Both writers saw what the first plan left.
-    const [specCall, ticketCall] = second.calls()
+    const [specCall, ticketCall, bodyCall] = second.calls()
     expect(specCall.prompt).toContain('## The current spec of this subtree')
     expect(ticketCall.prompt).toContain('Started to build (building, merging, done): 01.')
     expect(ticketCall.prompt).toContain('Open (ready, blocked): 02, 03.')
     expect(ticketCall.prompt).toContain('from 04 up')
+    // The body writer of a rewritten open ticket reads its current text.
+    expect(bodyCall.prompt).toContain('## The current text of tickets you rewrite\n\n### 02.md\n\ntitle: Add')
 
     // The ticket that started to build keeps its text; the archive list is consumed.
     expect(readFileSync(join(repo, '.werk', 'tickets', 'root', '01.md'), 'utf8')).toBe(started)
-    expect(existsSync(join(repo, '.werk', 'tickets', 'root', 'archive.json'))).toBe(false)
+    expect(existsSync(join(repo, DIR, 'archive.json'))).toBe(false)
 
     const b = foldBoard(readBoard(boardPath))
     expect([...b.tickets.keys()]).toEqual(['root/01', 'root/02', 'root/03', 'root/04'])
     expect(b.tickets.get('root/01')).toMatchObject({ title: 'List', column: 'building' })
     expect(b.tickets.get('root/02')).toMatchObject({ title: 'Add an item', column: 'ready' })
-    expect(b.tickets.get('root/03')).toMatchObject({ archived: true, reason: 'the current spec of #root no longer needs it' })
+    expect(b.tickets.get('root/03')).toMatchObject({ archived: true, reason: 'Adding an item covers it.' })
     expect(b.tickets.get('root/04')).toMatchObject({ column: 'blocked', blockedBy: ['root/02'] })
 
     // #ms-store-scope: each plan's start lists the cards it read, with tier and log position.
@@ -200,16 +363,25 @@ describe('werk plan', () => {
     expect(pipeline.map((e) => [e.seq, e.type, e.payload.step, e.payload.name])).toEqual([
       [1, 'step.started', 'plan', undefined],
       [2, 'step.ended', 'session', 'spec-writer'],
-      [3, 'step.ended', 'session', 'ticket-writer'],
-      [4, 'step.ended', 'plan', undefined],
-      [5, 'step.started', 'plan', undefined],
-      [6, 'step.ended', 'session', 'spec-writer'],
-      [7, 'step.ended', 'session', 'ticket-writer'],
-      [8, 'step.ended', 'plan', undefined],
+      [3, 'step.ended', 'session', 'outline-writer'],
+      [4, 'step.ended', 'session', 'body-writer-1'],
+      [5, 'step.ended', 'session', 'ticket-reviewer'],
+      [6, 'step.ended', 'plan', undefined],
+      [7, 'step.started', 'plan', undefined],
+      [8, 'step.ended', 'session', 'spec-writer'],
+      [9, 'step.ended', 'session', 'outline-writer'],
+      [10, 'step.ended', 'session', 'body-writer-1'],
+      [11, 'step.ended', 'session', 'ticket-reviewer'],
+      [12, 'step.ended', 'plan', undefined],
     ])
     // #ms-cost, #ms-store-files: each writer session names its own transcript and the spec.
-    expect(pipeline[5].payload).toMatchObject({ build: 'root@5', ticket: 'root', result: 'ok', file: '.werk/plans/root/5/spec-writer.jsonl' })
-    expect(pipeline[4].payload).toMatchObject({
+    expect(pipeline[7].payload).toMatchObject({
+      build: 'root@7',
+      ticket: 'root',
+      result: 'ok',
+      file: '.werk/plans/root/7/spec-writer.jsonl',
+    })
+    expect(pipeline[6].payload).toMatchObject({
       subtree: 'root',
       scope: [
         { id: 'root', tier: 1, seq: expect.any(Number) },
@@ -218,12 +390,18 @@ describe('werk plan', () => {
       size: { tier1: 2, tier2: 0, chars: expect.any(Number) },
     })
     // #ms-store-plancopy: each plan's end names its copy, which holds only what it changed.
-    expect(pipeline[3].payload).toMatchObject({ plan: 1, result: 'ok', file: '.werk/plans/root/1' })
-    expect(pipeline[7].payload).toMatchObject({ plan: 5, result: 'ok', file: '.werk/plans/root/5' })
+    expect(pipeline[5].payload).toMatchObject({ plan: 1, result: 'ok', file: '.werk/plans/root/1' })
+    expect(pipeline[11].payload).toMatchObject({ plan: 7, result: 'ok', file: '.werk/plans/root/7' })
     const first1 = join(repo, '.werk', 'plans', 'root', '1')
-    expect(JSON.parse(readFileSync(join(first1, 'copy.json'), 'utf8'))).toEqual({ spec: 'new', tickets: { '01': 'new', '02': 'new', '03': 'new' } })
-    const copy3 = join(repo, '.werk', 'plans', 'root', '5')
-    expect(JSON.parse(readFileSync(join(copy3, 'copy.json'), 'utf8'))).toEqual({ spec: 'kept', tickets: { '02': 'changed', '03': 'archived', '04': 'new' } })
+    expect(JSON.parse(readFileSync(join(first1, 'copy.json'), 'utf8'))).toEqual({
+      spec: 'new',
+      tickets: { '01': 'new', '02': 'new', '03': 'new' },
+    })
+    const copy3 = join(repo, '.werk', 'plans', 'root', '7')
+    expect(JSON.parse(readFileSync(join(copy3, 'copy.json'), 'utf8'))).toEqual({
+      spec: 'kept',
+      tickets: { '02': 'changed', '03': 'archived', '04': 'new' },
+    })
     expect(readFileSync(join(copy3, '02.md'), 'utf8')).toContain('Add an item')
     expect(existsSync(join(copy3, 'spec.md'))).toBe(false)
     expect(existsSync(join(copy3, '01.md'))).toBe(false)
@@ -235,9 +413,15 @@ describe('werk plan', () => {
     const target = makeRepo({ 'src/list.ts': 'export const list = []\n' })
     git(target, 'checkout', '-q', '-b', 'side')
     appendBoard('project.target', { repo: realpathSync(target) }, { path: join(repo, '.werk', 'board.jsonl') })
-    const first = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'kid', stories: '2' }) }))
+    const first = fakeClaude(
+      plannerRules({
+        '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+        '02': ticket({ title: 'Add', cites: 'kid', stories: '2' }),
+      }),
+    )
     expect((await runCli(repo, first, ['plan', 'root'])).code).toBe(0)
-    for (const to of ['building', 'merging', 'done'] as const) appendBoard('ticket.moved', { id: 'root/01', to }, { path: join(repo, '.werk', 'board.jsonl') })
+    for (const to of ['building', 'merging', 'done'] as const)
+      appendBoard('ticket.moved', { id: 'root/01', to }, { path: join(repo, '.werk', 'board.jsonl') })
 
     const second = fakeClaude(plannerRules({ '02': ticket({ title: 'Add', cites: 'kid', stories: '2' }) }))
     expect((await runCli(repo, second, ['plan', 'root'])).code).toBe(0)
@@ -288,7 +472,12 @@ describe('werk plan', () => {
     const moved = readJsonl(join(repo, '.werk', 'board.jsonl')).filter((e) => e.type === 'ticket.moved')
     // Only the ticket with the blocker that is not in the set: the others are not wrong.
     expect(moved.map((e) => e.payload)).toEqual([
-      { id: 'root/02', to: 'blocked', reason: expect.stringContaining('set check blocked_by failed: no such ticket: 02.md → 7'), check: 'blocked_by' },
+      {
+        id: 'root/02',
+        to: 'blocked',
+        reason: expect.stringContaining('set check blocked_by failed: no such ticket: 02.md → 7'),
+        check: 'blocked_by',
+      },
     ])
   })
 
@@ -296,7 +485,16 @@ describe('werk plan', () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
     const plan = (blocked: string) =>
-      runCli(repo, fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1' }), '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked }) })), ['plan', 'root'])
+      runCli(
+        repo,
+        fakeClaude(
+          plannerRules({
+            '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+            '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked }),
+          }),
+        ),
+        ['plan', 'root'],
+      )
     await plan('7')
     expect(foldBoard(readBoard(join(repo, '.werk', 'board.jsonl'))).tickets.get('root/02')!.heldBy).toBe('blocked_by')
     await plan('01')
@@ -329,7 +527,12 @@ describe('werk plan', () => {
     const fake = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }))
     const r = await runCli(repo, fake, ['plan', 'root'])
     expect(r.code).toBe(0)
-    expect(JSON.parse(r.stdout).checks).toContainEqual({ file: '(coverage)', check: 'cards-cited', ok: true, detail: 'every decided card is cited' })
+    expect(JSON.parse(r.stdout).checks).toContainEqual({
+      file: '(coverage)',
+      check: 'cards-cited',
+      ok: true,
+      detail: 'every decided card is cited',
+    })
     const [specCall] = fake.calls()
     expect(specCall.prompt).not.toContain('the stale body')
     expect(specCall.prompt).not.toContain('the postponed body')
@@ -341,7 +544,12 @@ describe('werk plan', () => {
     const fake = fakeClaude([{ match: 'You are the spec writer', hangMs: 5000 }])
     const r = await runCli(repo, fake, ['plan', 'root', '--silence', '0.3'])
     expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, reason: 'agent-error', step: 'spec', error: expect.stringContaining('no event') })
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      ok: false,
+      reason: 'agent-error',
+      step: 'spec',
+      error: expect.stringContaining('no event'),
+    })
   })
 
   test('an undelivered story fails the run, but a valid ticket still goes on the board', async () => {
@@ -378,7 +586,12 @@ describe('werk plan', () => {
   test('a spec with no user stories stops the run before the ticket writer', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
-    const fake = fakeClaude([{ match: 'You are the spec writer', files: { '.werk/specs/root.md': '## Problem Statement\n\nx\n', '.werk/specs/root.decisions.json': '[]' } }])
+    const fake = fakeClaude([
+      {
+        match: 'You are the spec writer',
+        files: { '.werk/specs/root.md': '## Problem Statement\n\nx\n', '.werk/specs/root.decisions.json': '[]' },
+      },
+    ])
     const r = await runCli(repo, fake, ['plan', 'root'])
     expect(r.code).toBe(1)
     expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, reason: 'spec-invalid' })
@@ -422,7 +635,10 @@ describe('werk plan', () => {
 
   test('an open card the subtree links stops the run before any agent call', async () => {
     const repo = makeRepo()
-    writeLog(repo, [{ id: 'root', dependsOn: ['dep'] }, { id: 'dep', status: 'open' }])
+    writeLog(repo, [
+      { id: 'root', dependsOn: ['dep'] },
+      { id: 'dep', status: 'open' },
+    ])
     const fake = fakeClaude([])
     const r = await runCli(repo, fake, ['plan', 'root'])
     expect(JSON.parse(r.stdout)).toEqual({ ok: false, reason: 'blocked', blockedBy: ['dep'] })
@@ -440,21 +656,24 @@ describe('werk plan', () => {
     // #vi-board-plan: the board shows the plan stopped, with the failed step. No ticket.
     const board = readJsonl(join(repo, '.werk', 'board.jsonl'))
     expect(board.filter((e) => !e.type.startsWith('plan.'))).toEqual([])
-    expect(board.at(-1)).toMatchObject({ type: 'plan.ended', payload: { run: 'root', result: 'agent-error', step: 'spec', detail: 'spec writer crashed' } })
+    expect(board.at(-1)).toMatchObject({
+      type: 'plan.ended',
+      payload: { run: 'root', result: 'agent-error', step: 'spec', detail: 'spec writer crashed' },
+    })
   })
 
   test('an agent error at the ticket step puts nothing on the board', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
     const fake = fakeClaude([
-      plannerRules({})[0],
-      { match: 'You are the ticket writer', files: { '.werk/tickets/root/01.md': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }, exitCode: 1, stderr: 'ticket writer crashed' },
+      SPEC_RULE,
+      outlineRule({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }, { exitCode: 1, stderr: 'outline writer crashed' }),
     ])
     const r = await runCli(repo, fake, ['plan', 'root'])
     expect(r.code).toBe(1)
-    expect(JSON.parse(r.stdout)).toEqual({ ok: false, reason: 'agent-error', step: 'tickets', error: 'ticket writer crashed' })
+    expect(JSON.parse(r.stdout)).toEqual({ ok: false, reason: 'agent-error', step: 'tickets', error: 'outline writer crashed' })
     expect(fake.calls()).toHaveLength(2)
-    // The ticket it wrote before it failed is not planned.
+    // The outline it wrote before it failed is not planned.
     const board = readJsonl(join(repo, '.werk', 'board.jsonl'))
     expect(board.filter((e) => !e.type.startsWith('plan.'))).toEqual([])
     expect(board.at(-1)).toMatchObject({ type: 'plan.ended', payload: { result: 'agent-error', step: 'tickets' } })
@@ -475,12 +694,15 @@ describe('werk plan', () => {
     expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).proposed.size).toBe(0)
   })
 
-  test('a ticket writer that writes no answers file fails the plan, and an empty list does not', async () => {
+  test('an outline writer that writes no answers file fails the plan, and an empty list does not', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
+    const one = { '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }
     const fake = fakeClaude([
       { match: 'You are the spec writer', files: { '.werk/specs/root.md': SPEC, '.werk/specs/root.decisions.json': '[]' } },
-      { match: 'You are the ticket writer', files: { '.werk/tickets/root/01.md': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) } },
+      outlineRule(one, { files: { [`${DIR}/outline.json`]: outlineOf(one) } }),
+      bodyRule(one),
+      REVIEW_OK,
     ])
     await runCli(repo, fake, ['plan', 'root'])
     const board = readJsonl(join(repo, '.werk', 'board.jsonl'))

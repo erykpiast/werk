@@ -55,14 +55,16 @@ describe('buildRuleTitles', () => {
   })
 
   test('a map with no build rule gives no text at all', () => {
-    expect(buildRuleTitles(fold(events.filter((e) => e.payload.to !== 'how' && e.payload.to !== 'db' && e.payload.to !== 'words')))).toBe('')
+    expect(buildRuleTitles(fold(events.filter((e) => e.payload.to !== 'how' && e.payload.to !== 'db' && e.payload.to !== 'words')))).toBe(
+      '',
+    )
   })
 })
 
 describe('buildRulesFor', () => {
   test('a stage agent gets the titles from the map it is given', () => {
     const path = mapFile(events)
-    for (const role of ['chat', 'builder', 'spec-writer', 'ticket-writer'] as const) {
+    for (const role of ['chat', 'builder', 'spec-writer', 'outline-writer', 'body-writer'] as const) {
       expect(buildRulesFor(role, path)).toContain('#db')
     }
   })

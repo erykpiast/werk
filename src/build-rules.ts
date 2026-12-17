@@ -17,7 +17,7 @@ export { HOW }
 /** The roles of the agents that get the werk agent instructions: the chat agent, each build
  *  pass and the plan writers (#st-build-howto-titles-sample). A judge, a classifier, a sampler,
  *  a prototyper and the diagram agents have narrow contracts that no build rule changes. */
-const STAGE_ROLES = new Set<string>(['chat', 'builder', 'spec-writer', 'ticket-writer'])
+const STAGE_ROLES = new Set<string>(['chat', 'builder', 'spec-writer', 'outline-writer', 'body-writer'])
 const isStageRole = (role: AgentRole) => STAGE_ROLES.has(role)
 
 /** The title list, one line per decided card under the build-rules card, indented by depth.

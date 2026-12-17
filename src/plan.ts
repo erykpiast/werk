@@ -13,11 +13,13 @@
  * check on the far side could not tell a filled hole from a real answer. The second tier is
  * context: it never stops a run, and no ticket must cite it.
  *
- * Two headless agents run in order. The spec writer follows the to-spec template, the ticket
- * writer the to-tickets rules; both templates are prompt text here, and every step around them
- * is code (#pr-logic). Both skills stop to ask a person. Here an agent answers instead, and an
- * answer that no card gives comes back as data, which this file proposes as a card under the
- * subtree with `werk add` — never only in the spec (#st-spec).
+ * The spec writer runs first and follows the to-spec template. The ticket step follows the
+ * to-tickets rules: an outline, then the bodies in parallel batches, then a review — see
+ * src/plan-ticket-step.ts (#plan-tickets-outline). The templates are prompt text, and every step
+ * around them is code (#pr-logic). Both skills stop to ask a person. Here an agent answers
+ * instead, and an answer that no card gives comes back as data, which this file proposes as a
+ * card under the subtree with `werk add` — never only in the spec (#st-spec). In the ticket
+ * step only the outline writer gives such answers (#plan-tickets-answers).
  *
  * The subtree id is the key of everything a plan writes: the spec, the ticket directory and the
  * ticket ids. There is no run of its own. A second plan of the same subtree extends the first
@@ -43,11 +45,9 @@ import { placeTickets, priorTickets, type Prior } from './ticket-place.ts'
 import { builtCards } from './ticket-watch.ts'
 import { mainLineTip } from './merge.ts'
 import { runGit, runHeadless, type HeadlessResult } from './prototype.ts'
-import { CHECK_TARGETS } from './rubric.ts'
+import { CODE, DECISIONS, HEADLESS } from './plan-prompts.ts'
+import { writeTickets } from './plan-ticket-step.ts'
 import { specProblem, specStories } from './spec-text.ts'
-import { checkTicketFiles, parseTicket, TICKET_FORMAT } from './ticket.ts'
-import { planShape, shapeFeedback, shapeProblems } from './plan-shape.ts'
-import type { ShapeTicket } from './plan-shape.ts'
 import type { TicketCheck } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
 
@@ -79,22 +79,10 @@ export type PlanResult =
     }
 
 const SPEC_TOOLS = ['Read', 'Grep', 'Glob', 'Write']
-const TICKET_TOOLS = ['Read', 'Grep', 'Glob', 'Write']
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 /** #lp-overseer-silence: the same limit the builder gets by default (`werk run --silence`). */
 const DEFAULT_SILENCE_MS = 60 * 1000
 const CLI_PATH = join(import.meta.dirname, 'cli.ts')
-
-const HEADLESS = `You run headless. No person reads your questions, so you may not ask one and you may not use AskUserQuestion. Where the skill you follow would stop to ask a person, you answer the question yourself, from the decided cards of the subtree and the map index.`
-
-const DECISIONS = (
-  path: string,
-  subtreeId: string,
-) => `**An answer that no card gives is a new decision.** When the decided cards do not settle a question and you pick an answer, that answer must not live only in your output. Write every such answer to ${path} as a JSON array, one object per decision:
-
-[{"id": "${subtreeId}-<short-slug>", "title": "<the decision, as a statement>", "why": "<one line: why this answer>", "body": "<the decision in full>"}]
-
-The program proposes each one as a card under #${subtreeId}, so a person can see it and reopen it. Write \`[]\` if you made no such decision. Do not invent a decision a card already gives.`
 
 /** The to-spec template, inlined. #st-spec: one spec per subtree. */
 const SPEC_CONTRACT = (
@@ -149,45 +137,6 @@ Anything else.
 
 </spec-template>`
 
-/** The to-tickets rules, inlined. #st-ticket: tracer bullets from the spec. */
-const TICKET_CONTRACT = (
-  dir: string,
-  decisionsPath: string,
-  subtreeId: string,
-  ids: string[],
-  stories: number[],
-) => `You are the ticket writer for a decision map. You are given a spec, the decided subtree and the cards it links that the spec came from, the further decided cards they rest on as context, and an index of every other card in the map. A card marked built exists in the code already: no ticket must cite it.
-
-${HEADLESS}
-
-Break the spec into tickets: one file per ticket, at ${dir}/NN.md (NN = 01, 02, ...), numbered in dependency order, blockers first.
-
-<vertical-slice-rules>
-- Each ticket is a tracer bullet: a narrow but COMPLETE path through every layer the change touches — vertical, not a horizontal slice of one layer.
-- A finished ticket can be shown working on its own.
-- Each ticket fits one fresh context window.
-- Any prefactoring comes first, in its own ticket. "Make the change easy, then make the easy change."
-- A wide refactor — one mechanical change whose blast radius crosses the codebase — is the exception: sequence it as expand, migrate in batches, contract, each its own ticket.
-</vertical-slice-rules>
-
-The skill would ask a person three questions: is the granularity right, are the blocking edges right, should a ticket be merged or split. Answer them yourself, from the cards and the spec.
-
-${DECISIONS(decisionsPath, subtreeId)}
-
-Every ticket file has this exact shape:
-
-${TICKET_FORMAT}
-
-Rules:
-- Every one of these card ids must be cited by at least one ticket: ${ids.join(', ')}.
-- Every one of the spec's user stories must be delivered by at least one ticket: ${stories.join(', ')}. One story can need more than one ticket. A prefactor, a refactor or an internal fix delivers no story: leave its stories line empty, do not invent one.
-- blocked_by is the delivery order, and you decide it: a ticket waits for each ticket whose code it builds on. The depends_on edges between the cited cards are a hint, not the rule. Add no blocker the build does not need: an extra blocker makes a ticket wait for nothing.
-- A ticket names no file paths. They go out of date before the build reaches the ticket.
-- The touches line names every module the ticket changes, by the concept it is for ("merge queue", "ticket board"), never by a file path. Two tickets that share a module never build at the same time, so a missing name lets two builds edit one module at once, and an extra name makes a ticket wait for nothing.
-- Shape the work as small, single-purpose modules, one per behaviour. Put a behaviour that two tickets need into its own module, and let a shared list (of commands, routes, views) hold only the entries, so tickets that do not depend on each other touch different modules.
-- Every check is \`make <target>\`, one of: ${CHECK_TARGETS.map((t) => `make ${t}`).join(', ')}.
-- Write files only under ${dir}, and the decisions file. Do not write, edit, or delete anything else.`
-
 const nn = (num: number) => String(num).padStart(2, '0')
 
 const EXTEND_SPEC = (specPath: string, spec: string) => `## The current spec of this subtree
@@ -196,12 +145,8 @@ An earlier plan wrote this spec to ${specPath}. Update it in place: keep what th
 
 ${spec}`
 
-/** #plan-reads-target: where the writers read the code that the main line holds now. */
-const CODE = (path: string) => `## The code that exists now
-
-The project's main line is checked out at ${path}. Read it with Read, Grep and Glob, and never write there. The cards and the tickets say what should exist. This code says what does exist.`
-
-function extendTickets(dir: string, prior: Prior, read: (num: number) => string, code: boolean): string {
+/** #st-plan-extend: what the outline writer is told about the tickets an earlier plan left. */
+function extendTickets(prior: Prior, read: (num: number) => string, code: boolean, archivePath: string): string {
   const list = (nums: Iterable<number>) =>
     [...nums]
       .sort((a, b) => a - b)
@@ -216,25 +161,33 @@ function extendTickets(dir: string, prior: Prior, read: (num: number) => string,
     .map((num) => `### ${nn(num)}.md (${(prior.fixed.get(num) ?? prior.open.get(num))!.column})\n\n${read(num)}`)
   return `## Tickets that already exist for this subtree
 
-An earlier plan wrote these tickets. Extend them. Do not write a second set.
+An earlier plan wrote these tickets. Extend them in the outline. Do not plan a second set.
 
-- Started to build (building, merging, done): ${list(prior.fixed.keys())}. Do not write, change or delete these files. ${cover}
-- Open (ready, blocked): ${list(prior.open.keys())}. Rewrite each one in place, under its own number, so that it fits the spec.
-- Archived, or a follow-up of a failed held-out step: ${list(prior.reserved)}. Do not reuse these numbers, and do not touch these files.
+- Started to build (building, merging, done): ${list(prior.fixed.keys())}. Leave them out of the outline: they stay as they are, and a new ticket may wait on one. ${cover}
+- Open (ready, blocked): ${list(prior.open.keys())}. Give each one an outline entry under its own number, so that it fits the spec. Its body is written again from your entry.
+- Archived, or a follow-up of a failed held-out step: ${list(prior.reserved)}. Leave them out of the outline, and do not reuse these numbers.
 - A new ticket takes the next free number, from ${nn(prior.next)} up.
-- An open ticket that the spec no longer needs: do not delete its file. Write its number to ${dir}/archive.json, in a JSON array of numbers. The program archives it.
+- An open ticket that the spec no longer needs: leave it out of the outline, and list it in ${archivePath} as a JSON array of {"num": <number>, "reason": "<one sentence: why the spec no longer needs it>"}. The program archives it.
 
 ${texts.join('\n\n')}`
 }
 
-/** The numbers the ticket writer asked to archive. Anything else in the file is ignored. */
-function readArchive(path: string): number[] {
-  if (!existsSync(path)) return []
+/** #plan-archive: the open tickets the outline writer dropped, each with its reason. A bare
+ *  number is kept with no reason; anything else in the file is ignored. */
+function readArchive(path: string): Map<number, string | undefined> {
+  if (!existsSync(path)) return new Map()
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8'))
-    return Array.isArray(raw) ? raw.map(Number).filter(Number.isInteger) : []
+    if (!Array.isArray(raw)) return new Map()
+    return new Map(
+      raw.flatMap((r): Array<[number, string | undefined]> => {
+        const num = Number(typeof r === 'object' && r ? r.num : r)
+        const reason = typeof r?.reason === 'string' && r.reason.trim() ? r.reason.trim() : undefined
+        return Number.isInteger(num) ? [[num, reason]] : []
+      }),
+    )
   } catch {
-    return []
+    return new Map()
   }
 }
 
@@ -306,25 +259,6 @@ async function checkoutTarget(repo: string | undefined): Promise<{ path: string;
       await runGit(repo, ['worktree', 'prune'])
     },
   }
-}
-
-/** #plan-shape: the feedback rounds a plan's shape may take. */
-const MAX_SHAPE_ROUNDS = 2
-
-/** #plan-shape: the ticket files in `dir`, as written. */
-function writtenFiles(dir: string): Array<{ name: string; text: string }> {
-  return readdirSync(dir)
-    .filter((f) => /^\d+\.md$/.test(f))
-    .sort()
-    .map((f) => ({ name: f, text: readFileSync(join(dir, f), 'utf8') }))
-}
-
-/** #plan-shape: the ticket numbers and blockers of the ticket files in `dir`, as written. */
-function writtenShape(dir: string): ShapeTicket[] {
-  return writtenFiles(dir).flatMap((f) => {
-    const t = parseTicket(f.name, f.text)
-    return t ? [{ num: t.num, blockedBy: t.blockedBy }] : []
-  })
 }
 
 /**
@@ -490,9 +424,10 @@ async function planSubtree(
   const specPath = join(specDir, `${run}.md`)
   const specDecisions = join(specDir, `${run}.decisions.json`)
   const ticketDecisions = join(specDir, `${run}.ticket-decisions.json`)
+  const outlinePath = join(dir, 'outline.json')
   const archivePath = join(dir, 'archive.json')
   // An earlier plan's output files would be read again as this plan's answers.
-  for (const p of [specDecisions, ticketDecisions, archivePath]) rmSync(p, { force: true })
+  for (const p of [specDecisions, ticketDecisions, outlinePath, archivePath]) rmSync(p, { force: true })
   const priorSpec = existsSync(specPath) ? readFileSync(specPath, 'utf8') : ''
   // #ms-store-plancopy: what the writers are given, to tell what they changed.
   rec.copy = {
@@ -515,7 +450,7 @@ async function planSubtree(
   mkdirSync(sessionDir, { recursive: true })
   const specLog = join(sessionDir, 'spec-writer.jsonl')
   step('spec', specLog)
-  let since = Date.now()
+  const since = Date.now()
   const spec = await runHeadless(
     cwd,
     `${SPEC_CONTRACT(specPath, specDecisions, subtreeId)}${extendSpec}${codeText}\n\n${subtree}\n\n${index}`,
@@ -539,52 +474,39 @@ async function planSubtree(
   if (problem) return { ok: false, reason: 'spec-invalid', spec: specPath, error: problem }
   const stories = specStories(specText)
 
-  // 2. Tickets from the spec (#st-ticket).
-  // #st-spec-decisions: each writer's decisions file sits beside the spec.
+  // 2. Tickets from the spec (#st-ticket): an outline, then the bodies, then a review
+  // (#plan-tickets-outline). Only the outline writer writes an answers file, beside the spec
+  // (#plan-tickets-answers).
   const hasPrior = prior.open.size + prior.fixed.size + prior.reserved.size > 0
-  const extend = hasPrior ? `\n\n${extendTickets(dir, prior, readTicketText, !!code)}` : ''
-  const prompt = `${TICKET_CONTRACT(dir, ticketDecisions, subtreeId, ids, stories)}${extend}${codeText}\n\n## Spec\n\n${specText}\n\n${subtree}\n\n${index}`
-  const ticketLog = join(sessionDir, 'ticket-writer.jsonl')
-  step('tickets', ticketLog)
-  since = Date.now()
-  const tickets = await runHeadless(cwd, prompt, {
-    timeoutMs,
-    silenceMs,
-    tools: TICKET_TOOLS,
-    role: 'ticket-writer',
-    logPath: ticketLog,
-    instructions: true,
-    ...readCode,
+  const extend = hasPrior ? `\n\n${extendTickets(prior, readTicketText, !!code, archivePath)}` : ''
+  step('tickets', join(sessionDir, 'outline-writer.jsonl'))
+  const tickets = await writeTickets({
+    dir,
+    outlinePath,
+    decisionsPath: ticketDecisions,
+    subtreeId,
+    ids,
+    stories,
+    spec: specText,
+    outlineBrief: `${extend.trim()}${codeText}\n\n## Spec\n\n${specText}\n\n${subtree}\n\n${index}`.trim(),
+    codeText: codeText.trim(),
+    open: new Set(prior.open.keys()),
+    fixed: new Set([...prior.fixed.keys(), ...prior.reserved]),
+    card: (id) => {
+      const n = g.nodes.get(id)
+      return n ? show(n) : undefined
+    },
+    session: async (name, prompt, o) => {
+      const log = join(sessionDir, `${name}.jsonl`)
+      const since = Date.now()
+      const r = await runHeadless(cwd, prompt, { timeoutMs, silenceMs, logPath: log, ...readCode, ...o })
+      sessionEnded(cwd, subtreeId, rec, name, log, r, since)
+      return r
+    },
   })
-  sessionEnded(cwd, subtreeId, rec, 'ticket-writer', ticketLog, tickets, since)
-  if (tickets.error) return { ok: false, reason: 'agent-error', step: 'tickets', error: tickets.error }
+  if (!tickets.ok) return { ok: false, reason: 'agent-error', step: 'tickets', error: tickets.error }
   const ticketAnswers = answersProblem(ticketDecisions)
   if (ticketAnswers) return { ok: false, reason: 'agent-error', step: 'tickets', error: ticketAnswers }
-  // #plan-shape: a plan one stuck ticket would stop, or a ticket that fails its own checks or a
-  // set check, goes back to a fresh writer with what is wrong, at most twice. Whatever the plan
-  // then is goes on the board: nothing waits for a person.
-  for (let round = 1; round <= MAX_SHAPE_ROUNDS; round++) {
-    const failed = checkTicketFiles(writtenFiles(dir), { cardIds: ids, stories }).filter((c) => !c.ok)
-    const problems = [
-      ...shapeProblems(planShape(writtenShape(dir))),
-      ...failed.map((c) => `${c.file}: the ${c.check} check failed: ${c.detail}`),
-    ]
-    if (!problems.length) break
-    console.error(`  plan shape, round ${round}: ${problems.join(' ')}`)
-    const roundLog = join(sessionDir, `ticket-writer-shape-${round}.jsonl`)
-    since = Date.now()
-    const again = await runHeadless(cwd, `${prompt}\n\n${shapeFeedback(problems)}`, {
-      timeoutMs,
-      silenceMs,
-      tools: TICKET_TOOLS,
-      role: 'ticket-writer',
-      logPath: roundLog,
-      instructions: true,
-      ...readCode,
-    })
-    sessionEnded(cwd, subtreeId, rec, 'ticket-writer', roundLog, again, since)
-    if (again.error) break
-  }
   step('checks')
   proposed.push(...propose(cwd, logPath, subtreeId, ticketDecisions))
 
@@ -592,15 +514,17 @@ async function planSubtree(
   // change (#st-plan-extend): whatever a writer did to their files is undone.
   for (const [num, text] of kept) if (text && readTicketText(num) !== text) writeFileSync(ticketPath(num), text)
 
-  // #st-plan-archive: an open ticket the spec no longer needs, or whose file the writer
-  // deleted, goes off the board with the reason. A restore puts it back.
-  const retire = new Set(readArchive(archivePath).filter((num) => prior.open.has(num)))
-  for (const num of prior.open.keys()) if (!existsSync(ticketPath(num))) retire.add(num)
+  // #plan-archive: an open ticket the outline writer listed as dropped, and left out of the
+  // outline, goes off the board with its reason. A restore puts it back.
+  const outlined = new Set(tickets.entries.map((e) => e.num))
+  const dropped = readArchive(archivePath)
+  const retire = new Set([...dropped.keys()].filter((num) => prior.open.has(num) && !outlined.has(num)))
   rmSync(archivePath, { force: true })
   const archived: string[] = []
   for (const num of [...retire].sort((a, b) => a - b)) {
     const id = prior.open.get(num)!.id
-    appendBoard('ticket.archived', { id, reason: `the current spec of #${subtreeId} no longer needs it` }, { path: boardPath })
+    const reason = dropped.get(num) ?? `the current spec of #${subtreeId} no longer needs it`
+    appendBoard('ticket.archived', { id, reason }, { path: boardPath })
     archived.push(id)
   }
 

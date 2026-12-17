@@ -106,7 +106,9 @@ export type AgentRole =
   | 'ask-classifier'
   | 'progress-classifier'
   | 'spec-writer'
-  | 'ticket-writer'
+  | 'outline-writer'
+  | 'body-writer'
+  | 'ticket-reviewer'
   | 'step-author'
   | 'binder'
   | 'prototyper'
@@ -137,9 +139,11 @@ export function modelArgs(role: AgentRole): string[] {
   // #build-arbiter: the arbiter's answer becomes a rule every later ticket holds to, so it is judged work.
   // #build-run-review: the card reviewer decides what a person reads at G2, and discards and proposes cards, so it is judged work.
   // #pipe-visual-review: the visual judge's verdict is a judgement of the look, from images.
+  // #plan-tickets-review: the ticket reviewer judges every body, so a body writer can be cheaper.
   if (
     role === 'spec-writer' ||
-    role === 'ticket-writer' ||
+    role === 'outline-writer' ||
+    role === 'ticket-reviewer' ||
     role === 'grader' ||
     role === 'arbiter' ||
     role === 'visual-judge' ||
@@ -147,7 +151,8 @@ export function modelArgs(role: AgentRole): string[] {
   )
     return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
-  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author') return ['--model', SONNET]
+  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer')
+    return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]
   // #chat-title: a few words from two messages is the smallest job werk has.
   if (role === 'titler') return ['--model', HAIKU]
@@ -162,9 +167,16 @@ export function backgroundBrowserEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv 
 }
 
 /** The environment for an agent child process: the parent's, with `extra`, the role, and the
- *  `werk` command first on PATH (#werk-cli-name). */
-export function agentEnv(role: AgentRole, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+ *  `werk` command first on PATH (#werk-cli-name). With `werkBin`, the session's own `werk`
+ *  command comes first, and the environment names no map and no board (#build-session-werk). */
+export function agentEnv(role: AgentRole, extra: Record<string, string> = {}, werkBin?: string): NodeJS.ProcessEnv {
   const env = { ...process.env, ...extra }
+  if (werkBin) {
+    delete env.WERK_LOG
+    delete env.WERK_BOARD
+    const out = backgroundBrowserEnv(env)
+    return { ...out, PATH: [werkBin, out.PATH].filter(Boolean).join(delimiter), [ROLE_ENV]: role }
+  }
   // A board with no log of its own is the board of whoever started this process. An agent that
   // runs a scratch project would write that project's log against it, so the two come together
   // or not at all.
@@ -172,5 +184,7 @@ export function agentEnv(role: AgentRole, extra: Record<string, string> = {}): N
   // #agents-cli-args: a session tag names one session. A child gets the tag its caller passes in
   // `extra`, never one that this process inherited, so an agent's events do not carry another's tag.
   if (!extra.WERK_SESSION) delete env.WERK_SESSION
+  // #chat-proposer-told: the same holds for the conversation tag of a chat agent.
+  if (!extra.WERK_CONVO) delete env.WERK_CONVO
   return { ...backgroundBrowserEnv(env), [ROLE_ENV]: role }
 }

@@ -21,6 +21,10 @@ import type { Event } from './types.ts'
  * binder is named by its label (`heldout-binder-own-10-1`, `-gate-51`, `-final-<time>`), one per
  * ticket and run, so every binder is the one stage `heldout-binder`.
  */
+/** The stages of a plan's sessions: each names its plan run (#plan-tickets-outline). The ticket
+ *  writer is the one session of the ticket step in plans written before the outline. */
+const PLAN_ROLES = new Set(['spec-writer', 'ticket-writer', 'outline-writer', 'body-writer', 'ticket-reviewer'])
+
 export function stageOf(name: string): string {
   if (name.startsWith('heldout-binder')) return 'heldout-binder'
   const base = name.replace(/-\d+$/, '')
@@ -31,7 +35,18 @@ export function stageOf(name: string): string {
  * One finished build of one ticket (#vi-flow-ms-effort). `ms` is the time its passes ran, and
  * `tokens` what its sessions spent, so the panel can switch unit (#vi-flow-ms-effort-unit).
  */
-export type EffortPoint = { ticket: string; build: string; at: string; costUsd: number; tokens: Tokens; ms: number; passes: number; size: number; sized: boolean; effort: number }
+export type EffortPoint = {
+  ticket: string
+  build: string
+  at: string
+  costUsd: number
+  tokens: Tokens
+  ms: number
+  passes: number
+  size: number
+  sized: boolean
+  effort: number
+}
 
 /**
  * The cost of one stage in one hour, UTC, as `2026-10-21T14` (#vi-flow-ms-stage), in each unit
@@ -65,7 +80,17 @@ export type Spend = {
 
 export type SessionTokens = (file: string) => Tokens | undefined
 
-export type StopKind = 'gate' | 'check' | 'stuck' | 'cited-changed' | 'blocked' | 'loop-stopped' | 'main-red' | 'main-conflict' | 'retry-cap' | 'restart'
+export type StopKind =
+  | 'gate'
+  | 'check'
+  | 'stuck'
+  | 'cited-changed'
+  | 'blocked'
+  | 'loop-stopped'
+  | 'main-red'
+  | 'main-conflict'
+  | 'retry-cap'
+  | 'restart'
 
 /**
  * One stop of the build: work that cannot go on until a person acts (#vi-flow-ms-waits). `end` is
@@ -114,17 +139,30 @@ export function stops(board: BoardEvent[], pipeline: PipelineEvent[]): Stop[] {
       const p = e.payload as BoardEventMap['ticket.merge']
       if (p.green) continue
       const end = moves.get(p.id)?.find((m) => m.at > e.at && m.to !== 'building')?.at ?? null
-      out.push({ kind: p.conflict ? 'main-conflict' : 'main-red', item: p.id, at: e.at, end, reason: p.cmd ? `${p.cmd} (exit ${p.code})` : (p.detail ?? '') })
+      out.push({
+        kind: p.conflict ? 'main-conflict' : 'main-red',
+        item: p.id,
+        at: e.at,
+        end,
+        reason: p.cmd ? `${p.cmd} (exit ${p.code})` : (p.detail ?? ''),
+      })
     } else if (e.type === 'ticket.archived') {
       // #ms-outcome-interv: one stop per restart, not per ticket it ended. It lasts until the
       // subtree's next plan starts.
       const p = e.payload as BoardEventMap['ticket.archived']
       if (!p.restart || out.some((s) => s.kind === 'restart' && s.item === p.restart && s.at === e.at)) continue
-      const end = board.find((x) => x.type === 'plan.started' && x.at >= e.at && (x.payload as { run: string }).run === p.restart)?.at ?? null
+      const end =
+        board.find((x) => x.type === 'plan.started' && x.at >= e.at && (x.payload as { run: string }).run === p.restart)?.at ?? null
       out.push({ kind: 'restart', item: p.restart, at: e.at, end, reason: p.reason ?? '' })
     } else if (e.type === 'gate.waiting') {
       const p = e.payload as { run: string; gate: string; tip: string; reason: string }
-      const passed = board.find((x) => x.type === 'gate.passed' && x.at > e.at && (x.payload as { run: string; gate: string; tip: string }).run === p.run && (x.payload as { gate: string }).gate === p.gate)
+      const passed = board.find(
+        (x) =>
+          x.type === 'gate.passed' &&
+          x.at > e.at &&
+          (x.payload as { run: string; gate: string; tip: string }).run === p.run &&
+          (x.payload as { gate: string }).gate === p.gate,
+      )
       out.push({ kind: 'gate', item: `${p.run} ${p.gate}`, at: e.at, end: passed?.at ?? null, reason: p.reason })
     }
   }
@@ -136,7 +174,14 @@ export function stops(board: BoardEvent[], pipeline: PipelineEvent[]): Stop[] {
   for (const e of pipeline) {
     if (e.type !== 'step.ended') continue
     const p = e.payload as { step: string; result?: string; ticket: string }
-    if (p.step === 'build' && p.result === 'cap') out.push({ kind: 'retry-cap', item: p.ticket, at: e.at, end: next(starts.get(p.ticket), e.at), reason: 'the build reached its retry cap' })
+    if (p.step === 'build' && p.result === 'cap')
+      out.push({
+        kind: 'retry-cap',
+        item: p.ticket,
+        at: e.at,
+        end: next(starts.get(p.ticket), e.at),
+        reason: 'the build reached its retry cap',
+      })
   }
   return out.sort((a, b) => a.at.localeCompare(b.at))
 }
@@ -187,7 +232,8 @@ export function measures(
   const buildTokens = new Map<string, Tokens>()
   for (const e of events) {
     const p = e.payload as BuildStepEnded
-    if (e.type === 'step.ended' && p.step === 'session') buildTokens.set(p.build, addTokens(buildTokens.get(p.build) ?? ZERO_TOKENS, tokensOf(p)))
+    if (e.type === 'step.ended' && p.step === 'session')
+      buildTokens.set(p.build, addTokens(buildTokens.get(p.build) ?? ZERO_TOKENS, tokensOf(p)))
   }
   const effort: EffortPoint[] = []
   for (const [build, list] of builds) {
@@ -232,24 +278,43 @@ export function measures(
   const stages = [...cells.values()].sort((a, b) => a.hour.localeCompare(b.hour) || a.stage.localeCompare(b.stage))
 
   const specOf = new Map<string, string>()
-  for (const e of board) if (e.type === 'ticket.planned') specOf.set((e.payload as BoardEventMap['ticket.planned']).id, (e.payload as BoardEventMap['ticket.planned']).run)
+  for (const e of board)
+    if (e.type === 'ticket.planned')
+      specOf.set((e.payload as BoardEventMap['ticket.planned']).id, (e.payload as BoardEventMap['ticket.planned']).run)
   const spend: Spend[] = []
   for (const e of events) {
     if (e.type !== 'step.ended') continue
     const p = e.payload as BuildStepEnded | PlanTurnEnded
     if (p.step === 'turn') {
       const t = p as PlanTurnEnded
-      spend.push({ at: e.at, kind: t.card ? 'chat' : 'terminal', role: t.card ? 'plan chat' : 'terminal turn', chat: t.session, card: t.card ?? undefined, costUsd: t.costUsd ?? 0, tokens: t.tokens ?? ZERO_TOKENS, ms: t.ms ?? 0 })
+      spend.push({
+        at: e.at,
+        kind: t.card ? 'chat' : 'terminal',
+        role: t.card ? 'plan chat' : 'terminal turn',
+        chat: t.session,
+        card: t.card ?? undefined,
+        costUsd: t.costUsd ?? 0,
+        tokens: t.tokens ?? ZERO_TOKENS,
+        ms: t.ms ?? 0,
+      })
     } else if (p.step === 'session') {
       const b = p as BuildStepEnded
       const role = stageOf(b.name ?? 'session')
-      const spec = specOf.get(b.ticket) ?? (role === 'spec-writer' || role === 'ticket-writer' ? b.ticket : undefined)
+      const spec = specOf.get(b.ticket) ?? (PLAN_ROLES.has(role) ? b.ticket : undefined)
       spend.push({ at: e.at, kind: 'pipeline', role, ticket: b.ticket, spec, costUsd: b.costUsd ?? 0, tokens: tokensOf(b), ms: b.ms ?? 0 })
     }
   }
 
   const report = failReport(passes)
-  return { stops: stops(board, events), effort, stages, gates: report.byGate, fails: report.fails, falseShare: THRESHOLDS.falseShare, falseMinFails: THRESHOLDS.falseMinFails, signals: report.signals,
+  return {
+    stops: stops(board, events),
+    effort,
+    stages,
+    gates: report.byGate,
+    fails: report.fails,
+    falseShare: THRESHOLDS.falseShare,
+    falseMinFails: THRESHOLDS.falseMinFails,
+    signals: report.signals,
     columns: columnTimes(board),
     followUps: followUps(board),
     escapes: escapes(board),

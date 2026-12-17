@@ -51,6 +51,8 @@ src/failure-record.ts
 src/decisions.ts
 src/digest.ts
 src/plan-shape.ts
+src/plan-outline.ts
+src/plan-prompts.ts
 web/next-offers.js
 src/next-answers.ts
 src/visual-parse.ts
@@ -60,3 +62,6 @@ src/retry-share.ts
 src/card-review.ts
 src/end-of-turn.ts
 src/connection-text.ts
+src/proposers.ts
+web/proposer-told.js
+src/commit-message.ts
