@@ -20,7 +20,12 @@ export function readMachine(env: Record<string, string | undefined> = process.en
       : 0
   const limit = Bun.spawnSync(['sh', '-c', 'ulimit -u'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' })
   const asked = Number(limit.stdout.toString().trim())
-  return { load1: Number.isFinite(given) ? given : (loadavg()[0] ?? 0), cpus: Math.max(1, cpus().length), processes, processLimit: Number.isFinite(asked) && asked > 0 ? asked : null }
+  return {
+    load1: Number.isFinite(given) ? given : (loadavg()[0] ?? 0),
+    cpus: Math.max(1, cpus().length),
+    processes,
+    processLimit: Number.isFinite(asked) && asked > 0 ? asked : null,
+  }
 }
 
 export interface MachineDeps {

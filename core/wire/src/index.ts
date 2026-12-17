@@ -11,15 +11,17 @@ export {
 } from '@werk/chat'
 export type { AgentState, AskDecision, ChatKind, ChatLine, ChatUpdate, OpenAsk, OpenTurn, QuestionAnswer } from '@werk/chat'
 export type { IndexNode } from '@werk/map'
-export type { BoardView, Column, Run, Ticket } from '@werk/board'
+export type { BoardView, Column, Plan, Run, Ticket } from '@werk/board'
 export {
   ATTACHMENTS_PATH,
+  type BuildOffer,
   type Envelope,
   EVENTS_PATH,
   fail,
   ok,
   type LoopEvent,
   type OperationName,
+  type PlanDetail,
   type ShownLink,
   type DrawerBuild,
   type DrawerStep,

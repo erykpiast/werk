@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { BoardView } from '@werk/board'
 import type { CardView, IndexNode, MissingCard } from '@werk/map'
-import type { TicketDetail } from '@werk/wire'
+import type { BuildOffer, TicketDetail } from '@werk/wire'
 import { bootScript, builtViews, fillShell, NOT_FOUND, type Page, ownerOf, renderPage, routeOf } from '@werk/web/server'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
@@ -34,6 +34,8 @@ export interface WebReads {
   missing(id: string): Promise<MissingCard>
   /** The board as it is now, for a page of the board view. */
   board(): Promise<BoardView>
+  /** What the Build control of a decided card offers, or undefined for a card that is not a decided card (#ui-build-button). */
+  build(id: string): Promise<BuildOffer | undefined>
   /** The drawer of one ticket, or undefined when the board holds no such ticket. */
   ticket(id: string): Promise<TicketDetail | undefined>
 }
@@ -110,7 +112,15 @@ export async function createWeb(options: WebOptions): Promise<Web> {
     if (route.kind !== 'card') return renderPage(path, await reads.index(), views)
     const nodes = await reads.index()
     const card = await reads.card(route.id)
-    return renderPage(path, nodes, views, card, card ? undefined : await reads.missing(route.id))
+    return renderPage(
+      path,
+      nodes,
+      views,
+      card,
+      card ? undefined : await reads.missing(route.id),
+      undefined,
+      card ? await reads.build(route.id) : undefined,
+    )
   }
 
   async function page(path: string, token: string, reads: WebReads): Promise<Response> {

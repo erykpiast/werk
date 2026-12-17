@@ -173,6 +173,8 @@ export interface Ticket {
   held?: HeldLine[]
   /** The held-out steps as the final run of the merged tree left them: green, red or not run (#val-heldout-g2). */
   heldFinal?: HeldLine[]
+  /** The plan that placed the ticket (#ui-board-plan-id). */
+  plan?: string
   /** The run of the latest build, so a pass's cost counts toward that run's budget (#build-run-budget). */
   run?: string
   /** The cause the builder of the latest pass named for the failure before it (#build-dispute-builder-names-cause-last). */
@@ -211,6 +213,8 @@ export interface Run {
   /** G2 opens when the run ends, and the person passes it. */
   gate?: 'open' | 'approved'
   approvedBy?: string
+  /** The plan whose process started the run, when a Build press did (#ui-board-plan-id). */
+  plan?: string
   /** The cards that the decisions of the run became when it ended. Set once (#build-decision-card). */
   proposed?: string[]
   /** The budget in dollars that the run started with, if it has one (#build-run-budget). */
@@ -221,6 +225,29 @@ export interface Run {
   arbiter: ArbiterCount
   /** Set when the run withheld a new build because its cost was past the budget: the cost then. */
   budgetSpent?: number
+}
+
+/** The steps a plan reaches (#ui-board-plan-events). */
+export const PLAN_STEPS = ['spec writer', 'ticket writer', 'placing'] as const
+export type PlanStep = (typeof PLAN_STEPS)[number]
+export const PLAN_RESULTS = ['ok', 'failed', 'stopped'] as const
+export type PlanResult = (typeof PLAN_RESULTS)[number]
+
+/** One plan of a subtree: its start, the step it reached and its end (#ui-board-plan-events). A second plan of the same subtree reuses the id (#ui-board-plan-id). */
+export interface Plan {
+  id: string
+  subtree: string
+  /** The process that holds the plan until its end, or null once it ended. */
+  pid: number | null
+  /** The commit of the pipeline code that runs it, and a hash of its uncommitted changes (#pipe-stamp). */
+  stamp: { commit: string; changes?: string }
+  startedAt: string
+  /** The step the plan reached last, and every step with its time, oldest first. */
+  step?: PlanStep
+  steps: { step: PlanStep; at: string }[]
+  endedAt?: string
+  result?: PlanResult
+  reason?: string
 }
 
 /** A board log line that the fold read and refused, with the reason. */
@@ -297,6 +324,7 @@ export interface BoardState {
   /** The latest recorded target repository. */
   target?: string
   runs: Map<string, Run>
+  plans: Map<string, Plan>
   setAside: SetAside[]
   /** How many log lines have a type that no rule knows. The fold keeps them in the log and passes over them. */
   passedOver: number
@@ -306,6 +334,10 @@ export interface BoardState {
 export interface BoardView {
   tickets: Ticket[]
   runs: Run[]
+  plans: Plan[]
+  /** The runs and the plans whose process lives now: whether a process lives is a fact of the machine, so the server says which (#build-run-guard). */
+  liveRuns: string[]
+  livePlans: string[]
   /** The card obligation of every build, and every decision that a builder recorded (#build-card-obligation, #build-agent-decisions). */
   obligations: Obligation[]
   decisions: Decision[]

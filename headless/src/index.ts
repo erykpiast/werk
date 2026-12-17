@@ -104,3 +104,17 @@ export {
 export { type Box, type BoxState, passColumns, passOf, passStarts, stageName, stagesOf } from './pass-columns.ts'
 export { ago, failureOf, type PassTab, passTabs, selectedTab, type Status, type TabState, type Tone, ticketStatus, wallText } from './ticket-view.ts'
 export { archiveTicket, readBoard, readTicket, reorderTicket, triggerTicket } from './board-wire.ts'
+export {
+  canStop,
+  gateLine,
+  planAddress,
+  planCard,
+  planCards,
+  type PlanCard,
+  type PlanLogLine,
+  planLog,
+  planOfHash,
+  planOfTicket,
+  type PlanState,
+} from './plan.ts'
+export { buildSubtree, pressBuild, readOffer, readOffers, readPlanDetail, resumeSubtree, stopPlan } from './plan-wire.ts'

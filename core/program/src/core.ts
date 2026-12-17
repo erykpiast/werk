@@ -45,6 +45,7 @@ import { ticketDetail } from './board-detail.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { ensureIgnoreRules } from './pipeline-files.ts'
 import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
+import { isPlanOperation, buildOffer, planHandlers } from './plan-ops.ts'
 import { isRunOperation, type RunAccess, recoverDeadBuilds, runHandlers } from './run-ops.ts'
 import { createTicketWatch, type TicketWatch } from './ticket-watch.ts'
 import { createWorkerHost, type WorkerHost } from './worker-host.ts'
@@ -346,6 +347,12 @@ function makeFetch(state: CoreState) {
         card: async (id) => withReview(state, cardView(await readMap(state.store), id), await readMap(state.store)),
         missing: async (id) => missingCard(await readMap(state.store), id),
         board: async () => boardView(await ctx.board.read(), isAlive),
+        build: async (id) => {
+          const map = await readMap(state.store)
+          const card = map.cards.get(id)
+          if (card?.kind !== 'card' || card.ghost || card.status !== 'decided') return undefined
+          return buildOffer(ctx.run, id).catch(() => undefined)
+        },
         ticket: async (id) => {
           const board = await ctx.board.read()
           const ticket = board.tickets.get(id)
@@ -373,7 +380,9 @@ function makeFetch(state: CoreState) {
           ? (c: OpContext, r: unknown) => (pipelineHandlers[name] as (p: PipelineAccess, r: unknown) => Promise<unknown>)(c.pipeline, r)
           : isRunOperation(name)
             ? (c: OpContext, r: unknown) => (runHandlers[name] as (a: RunAccess, r: unknown) => Promise<unknown>)(c.run, r)
-            : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
+            : isPlanOperation(name)
+              ? (c: OpContext, r: unknown) => (planHandlers[name] as (a: RunAccess, r: unknown) => Promise<unknown>)(c.run, r)
+              : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
       return json(ok(await handler(ctx, request)))
     } catch (error) {
       if (error instanceof OperationError) return json(fail(error.message, error.code), error.code === 'not-found' ? 404 : 400)

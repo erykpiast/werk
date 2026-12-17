@@ -63,7 +63,19 @@ const readsOf = (count: () => void = () => {}): WebReads => ({
     id === 'gone'
       ? { kind: 'removed', id, title: 'A removed card', at: '2026-11-03T10:00:00Z' }
       : { kind: 'unknown', id, nearest: nodes.slice(0, 3) },
-  board: async () => ({ tickets: [], runs: [], obligations: [], decisions: [], pulsing: [], setAside: [], target: null }),
+  board: async () => ({
+    tickets: [],
+    runs: [],
+    plans: [],
+    liveRuns: [],
+    livePlans: [],
+    obligations: [],
+    decisions: [],
+    pulsing: [],
+    setAside: [],
+    target: null,
+  }),
+  build: async () => undefined,
   ticket: async () => undefined,
 })
 
