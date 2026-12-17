@@ -1,0 +1,22 @@
+# Runs every check again on a clean machine after each merge to the main line (#how-ci).
+# It does not gate the merge loop. A pull request gets the same run.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: make deps
+      - run: make lint
+      - run: make typecheck
+      - run: make test-coverage
+      - run: make smoke

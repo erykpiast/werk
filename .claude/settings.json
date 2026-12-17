@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": ["Bash(make:*)", "Bash(werk:*)"],
+    "ask": ["Bash(werk accept:*)", "Bash(werk remove:*)", "Bash(werk restore:*)"]
+  },
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "make -s hook" }] }]
+  }
+}

@@ -22,7 +22,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome lint && bun tools/boundaries.ts",
     "fix": "biome check --write --no-errors-on-unmatched",
-    "check": "bun run lint && bun run typecheck && bun run test-coverage"
+    "check": "bun run lint && bun run typecheck && bun run test-coverage",
+    "hook": "bun tools/hook.ts",
+    "smoke": "bun tools/smoke.ts"
   },
   "engines": {
     "bun": "1.4.1"
@@ -33,5 +35,11 @@
     "typescript": "^7.0.2",
     "@werk/fake-agent": "workspace:*",
     "@werk/test-env": "workspace:*"
+  },
+  "hook": {
+    "fast": [
+      "lint",
+      "typecheck"
+    ]
   }
 }

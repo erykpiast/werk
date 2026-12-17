@@ -2,7 +2,7 @@
 # `make` with no target lists the targets: each `## ` comment is the line it prints.
 
 .DEFAULT_GOAL := help
-.PHONY: help bun-version deps dev test test-coverage typecheck lint fix check
+.PHONY: help bun-version deps dev test test-coverage typecheck lint fix check hook smoke
 
 BUN_WANT := $(shell cat .bun-version)
 
@@ -50,3 +50,10 @@ test-coverage: deps ## Run the unit tests, then judge each listed pure file on i
 
 check: deps ## Run every check, fastest first
 	bun run check
+
+# Claude Code runs this when an agent ends its turn (#how-cc-hooks). It reads the hook input on stdin.
+hook: deps ## Run the fixes and the fast checks on the files that changed since the last run
+	@bun run hook
+
+smoke: deps ## Start werk once and check that it serves its map
+	bun run smoke
