@@ -1,17 +1,57 @@
 import { basename, join } from 'node:path'
 import { CoreLockedError, startCore } from '../core.ts'
+import { isAlive } from '../lock.ts'
 import { createMap, findMapRoot } from '../mapfolder.ts'
 import { portCandidates, wholeNumber } from '../net.ts'
 import { CliError, EXIT, UsageError } from '../registry.ts'
 import { registerVerb } from '../verbs.ts'
 
+/** The child that serve starts carries the process id of its parent in this setting, so it never starts a child of its own. */
+const PARENT_MARKER = 'WERK_SERVE_PARENT'
+const PARENT_CHECK_MS = 500
+
+interface Serving {
+  stop(): void
+  signals: boolean
+  watching: boolean
+}
+/** Kept on the global object: a hot reload runs the verb again and must not stack a second set of handlers. */
+const serving = (): Serving => {
+  const g = globalThis as { __werkServing?: Serving }
+  g.__werkServing ??= { stop() {}, signals: false, watching: false }
+  return g.__werkServing
+}
+
+/** Runs this same call again under hot reload, passes the stop signals to it, and returns its exit code (#how-runtime-serve-child). */
+async function runUnderHotReload(env: Record<string, string | undefined>): Promise<number> {
+  const childEnv = Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  childEnv[PARENT_MARKER] = String(process.pid)
+  const child = Bun.spawn([process.execPath, '--hot', process.argv[1] as string, ...process.argv.slice(2)], {
+    env: childEnv,
+    stdin: 'ignore',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  })
+  const pass = (signal: NodeJS.Signals) => () => child.kill(signal)
+  process.on('SIGINT', pass('SIGINT'))
+  process.on('SIGTERM', pass('SIGTERM'))
+  return (await child.exited) ?? EXIT.failed
+}
+
 registerVerb({
   name: 'serve',
   summary: 'Serve the map, and create it in this folder when no map exists at or above it',
-  usage: 'serve [--port <n>] [--quiet] [--idle-exit-ms <n>]',
-  flags: { port: 'string', quiet: 'boolean', 'idle-exit-ms': 'string' },
+  usage: 'serve [--port <n>] [--allow <tools>] [--quiet] [--idle-exit-ms <n>]',
+  // The allow flag narrows the tools of the chat's agent, which a later ticket builds. No flag sets the permission mode.
+  flags: { port: 'string', allow: 'string', quiet: 'boolean', 'idle-exit-ms': 'string' },
   maxArgs: 0,
   async run(ctx) {
+    const parent = wholeNumber(ctx.env[PARENT_MARKER])
+    // A person who starts the verb under hot reload by hand, and the compiled executable, serve in their own process.
+    if (parent === undefined && !process.execArgv.includes('--hot') && basename(process.execPath).startsWith('bun')) {
+      return runUnderHotReload(ctx.env)
+    }
+
     const say = (text: string) => (ctx.flags.quiet ? undefined : ctx.out(`${text}\n`))
     const asked = (name: string) => {
       const value = ctx.flags[name]
@@ -38,16 +78,30 @@ registerVerb({
     })
     let core: Awaited<ReturnType<typeof startCore>>
     try {
-      core = await startCore({ root, ports, idleExitMs })
+      core = await startCore({ root, ports, idleExitMs, lockWaitMs: wholeNumber(ctx.env.WERK_LOCK_WAIT_MS) })
     } catch (error) {
       if (error instanceof CoreLockedError) throw new CliError(error.message)
       throw error
     }
     say(`werk serving ${basename(root)} at ${core.url}`)
 
-    const stop = () => void core.stop()
-    process.once('SIGINT', stop)
-    process.once('SIGTERM', stop)
+    // The handlers and the watch are set once per process: a hot reload runs this verb again and only points them at the live core.
+    const live = serving()
+    live.stop = () => void core.stop()
+    if (!live.signals) {
+      live.signals = true
+      process.on('SIGINT', () => live.stop())
+      process.on('SIGTERM', () => live.stop())
+    }
+    if (parent !== undefined && !live.watching) {
+      live.watching = true
+      const watch = setInterval(() => {
+        if (isAlive(parent) && process.ppid === parent) return
+        clearInterval(watch)
+        live.stop()
+        setTimeout(() => process.exit(0), 300).unref()
+      }, PARENT_CHECK_MS)
+    }
     await core.closed
     return EXIT.ok
   },

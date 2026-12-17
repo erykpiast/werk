@@ -2,10 +2,10 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFileStore } from '@werk/store-file'
+import { isAlive, readLock } from './lock.ts'
 import { call } from './wire-client.ts'
-import { readLock } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
-import { serve, tmpProject, werk } from './testkit.ts'
+import { appCopy, serve, tmpProject, werk } from './testkit.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -81,10 +81,11 @@ test('a second serve on a served map fails and names the first server', async ()
   const { dir } = project()
   const server = await serve(dir)
   cleanups.push(server.stop)
-  const second = await werk(dir, ['serve'])
+  const second = await werk(dir, ['serve'], { WERK_LOCK_WAIT_MS: '300' })
   expect(second.code).toBe(1)
   expect(second.err).toContain('already serves this map')
   expect(second.err).toContain(server.url)
+  expect(second.err).toContain(`process ${readLock(dir)?.pid}`)
 })
 
 test('every verb but serve fails in a folder with no map at or above it, and creates nothing', async () => {
@@ -150,4 +151,80 @@ test('serve stops on a terminate signal and frees the lock', async () => {
   await server.stop()
   expect(server.proc.exitCode).toBe(0)
   expect(readLock(dir)).toBeUndefined()
+})
+
+test('a second serve waits a few seconds for the holder by default, then refuses', async () => {
+  const { dir } = project()
+  const server = await serve(dir)
+  cleanups.push(server.stop)
+  const started = Date.now()
+  const second = await werk(dir, ['serve'])
+  expect(Date.now() - started).toBeGreaterThanOrEqual(2900)
+  expect(second.code).toBe(1)
+})
+
+test('a second serve takes the map once the first has stopped within the wait', async () => {
+  const { dir } = project()
+  const server = await serve(dir)
+  const second = serve(dir)
+  await Bun.sleep(300)
+  await server.stop()
+  const taken = await second
+  cleanups.push(taken.stop)
+  expect(taken.output()).toContain('werk serving')
+})
+
+test('a lock left by a dead process is taken over by the next serve', async () => {
+  const { dir } = project()
+  const first = await serve(dir)
+  const childPid = readLock(dir)?.pid as number
+  // Killing the child at once leaves its lock behind.
+  process.kill(childPid, 'SIGKILL')
+  await first.proc.exited
+  expect(readLock(dir)?.pid).toBe(childPid)
+  const second = await serve(dir)
+  cleanups.push(second.stop)
+  expect(readLock(dir)?.pid).not.toBe(childPid)
+})
+
+test('killing the parent of the serve child stops the child within a second and frees the lock', async () => {
+  const { dir } = project()
+  const server = await serve(dir)
+  const child = readLock(dir)?.pid as number
+  expect(child).not.toBe(server.proc.pid)
+  server.proc.kill('SIGKILL')
+  const killed = Date.now()
+  while (isAlive(child) && Date.now() - killed < 5000) await Bun.sleep(10)
+  // A second of margin for a busy machine on top of the half-second check.
+  expect(Date.now() - killed).toBeLessThan(1500)
+  expect(isAlive(child)).toBe(false)
+  expect(readLock(dir)).toBeUndefined()
+})
+
+test('an edit of a route handler goes live after the reload with the same process and port', async () => {
+  const { dir } = project()
+  const app = appCopy()
+  cleanups.push(app.dispose)
+  const server = await serve(dir, [], { cli: app.cli })
+  cleanups.push(server.stop)
+  const before = await call(server.url, 'core.info', {})
+  const ops = join(app.src, 'ops.ts')
+  await Bun.write(ops, (await Bun.file(ops).text()).replace('folder: ctx.folder,', "folder: 'edited',"))
+  let after = before
+  for (let i = 0; i < 100 && after.folder === before.folder; i++) {
+    await Bun.sleep(50)
+    after = await call(server.url, 'core.info', {})
+  }
+  expect(after.folder).toBe('edited')
+  expect(after.pid).toBe(before.pid)
+  expect(readLock(dir)?.port).toBe(Number(new URL(server.url).port))
+  expect(server.proc.exitCode).toBeNull()
+})
+
+test('a served process refuses a changing request that carries no token', async () => {
+  const { dir } = project()
+  const server = await serve(dir)
+  cleanups.push(server.stop)
+  const refused = await fetch(`${server.url}/api/map.write`, { method: 'POST', body: '{}' })
+  expect(refused.status).toBe(403)
 })

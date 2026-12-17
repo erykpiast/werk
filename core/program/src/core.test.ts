@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { call, streamEvents, WireError } from './wire-client.ts'
+import { TOKEN_HEADER } from '@werk/wire'
 import { type Core, CoreLockedError, startCore } from './core.ts'
 import { readLock } from './lock.ts'
 import { createMap, mapPaths } from './mapfolder.ts'
+import { handlers } from './ops.ts'
 import { testPorts, tmpProject } from './testkit.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -46,7 +48,7 @@ test('a call with a bad body, an unknown operation or a wrong method is refused 
   expect(((await bad.json()) as { code: string }).code).toBe('bad-request')
   const noId = await fetchRaw(core, '/api/map.show', { method: 'POST', body: '{}' })
   expect(noId.status).toBe(400)
-  const unknown = await fetchRaw(core, '/api/nothing.here', { method: 'POST', body: '{}' })
+  const unknown = await fetchRaw(core, '/api/nothing.here', { method: 'POST', body: '{}', headers: { [TOKEN_HEADER]: core.token } })
   expect(unknown.status).toBe(404)
   expect(((await unknown.json()) as { code: string }).code).toBe('no-operation')
   expect((await fetchRaw(core, '/api/core.info')).status).toBe(404)
@@ -59,6 +61,41 @@ test('a request whose Host is not a name of this machine is refused, a read incl
   const refused = await fetchRaw(core, '/', { headers: { host: 'evil.example' } })
   expect(refused.status).toBe(403)
   expect((await fetchRaw(core, '/')).status).toBe(200)
+})
+
+test('a call that changes state is refused without the token and runs with it', async () => {
+  const { core } = await open()
+  let changed = 0
+  const table = handlers as unknown as Record<string, () => Promise<unknown>>
+  table['test.change'] = async () => ++changed
+  cleanups.push(() => void delete table['test.change'])
+
+  const post = (headers: Record<string, string> = {}) => fetchRaw(core, '/api/test.change', { method: 'POST', body: '{}', headers })
+  expect((await post()).status).toBe(403)
+  expect((await post({ [TOKEN_HEADER]: 'wrong' })).status).toBe(403)
+  expect((await post({ [TOKEN_HEADER]: `${core.token}x` })).status).toBe(403)
+  expect(changed).toBe(0)
+  const done = await post({ [TOKEN_HEADER]: core.token })
+  expect(done.status).toBe(200)
+  expect(changed).toBe(1)
+  // The call helper reads the token from the page, like the page does.
+  expect((await call(core.url, 'test.change' as 'core.info', {})) as unknown).toBe(2)
+  // Other methods that are not reads need it too, and a read needs none.
+  expect((await fetchRaw(core, '/', { method: 'PUT' })).status).toBe(403)
+  expect((await fetchRaw(core, '/api/map.show', { method: 'POST', body: '{"id":"what"}' })).status).toBe(200)
+})
+
+test('the page holds the token in a meta tag, and the token differs between servers', async () => {
+  const { core } = await open()
+  const page = await (await fetchRaw(core, '/')).text()
+  expect(page).toContain(`<meta name="werk-token" content="${core.token}">`)
+  const other = tmpProject('other')
+  cleanups.push(other.dispose)
+  await createMap(other.dir)
+  const second = await startCore({ root: other.dir, ports: testPorts() })
+  cleanups.push(() => second.stop())
+  expect(second.token).not.toBe(core.token)
+  expect(core.token).toMatch(/^[0-9a-f]{48}$/)
 })
 
 test('the event stream sends every logged event with the position after it, and resumes from a position', async () => {
@@ -104,7 +141,9 @@ test('an append reaches an open stream at once, and the map folds it', async () 
 
 test('a second core on the same map is refused and names the holder, and a stopped core frees the lock', async () => {
   const { core, dir } = await open()
-  const second = await startCore({ root: dir, ports: testPorts() }).catch((e) => e)
+  const waited = Date.now()
+  const second = await startCore({ root: dir, ports: testPorts(), lockWaitMs: 300 }).catch((e) => e)
+  expect(Date.now() - waited).toBeGreaterThanOrEqual(250)
   expect(second).toBeInstanceOf(CoreLockedError)
   expect(second.message).toContain(`${core.port}`)
   expect(second.message).toContain(`${process.pid}`)

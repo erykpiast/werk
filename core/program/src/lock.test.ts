@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
-import { acquireLock, isAlive, readLock, releaseLock, setLockPort } from './lock.ts'
+import { acquireLock, acquireLockWaiting, isAlive, readLock, releaseLock, setLockPort } from './lock.ts'
 import { createMap, mapPaths } from './mapfolder.ts'
 import { tmpProject } from './testkit.ts'
 
@@ -62,4 +62,29 @@ test('only the holder releases the lock', async () => {
 test('a process id is alive only while its process runs', async () => {
   expect(isAlive(process.pid)).toBe(true)
   expect(isAlive(await deadPid())).toBe(false)
+})
+
+test('a start waits for a live holder, takes the lock once it goes, and refuses after the wait', async () => {
+  const root = await mapFolder()
+  const holder = Bun.spawn(['sleep', '30'])
+  try {
+    writeFileSync(mapPaths(root).lock, JSON.stringify({ pid: holder.pid, port: 4100 }))
+    const started = Date.now()
+    expect(await acquireLockWaiting(root, process.pid, 200, 20)).toEqual({ ok: false, holder: { pid: holder.pid, port: 4100 } })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(190)
+
+    setTimeout(() => releaseLock(root, holder.pid), 80)
+    expect(await acquireLockWaiting(root, process.pid, 2000, 20)).toEqual({ ok: true })
+  } finally {
+    holder.kill()
+  }
+})
+
+test('a lock that does not parse is held during the wait and stale after it', async () => {
+  const root = await mapFolder()
+  writeFileSync(mapPaths(root).lock, 'not json')
+  expect(acquireLock(root, process.pid, false)).toEqual({ ok: false, holder: { pid: 0, port: null } })
+  const started = Date.now()
+  expect(await acquireLockWaiting(root, process.pid, 150, 20)).toEqual({ ok: true })
+  expect(Date.now() - started).toBeGreaterThanOrEqual(140)
 })
