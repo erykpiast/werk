@@ -21,3 +21,6 @@ e2e/evidence/
 .werk/stamps/
 .werk/connection.json
 .werk/connection.json.*.tmp
+# An archived run's bound held-out steps stay out of the tree: they are generated and large.
+.werk/archive/*/heldout/*/bound/
+.werk/archive/*/heldout/*/bound-kept/
