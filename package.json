@@ -33,7 +33,7 @@
     "check": "bun run lint && bun run typecheck && bun run test-coverage && bun run build:client && bun run e2e",
     "hook": "bun tools/hook.ts",
     "smoke": "bun tools/smoke.ts",
-    "build:client": "vite build",
+    "build:client": "bun tools/build-client.ts",
     "e2e": "bun tools/e2e.ts"
   },
   "engines": {
