@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { readRecords } from '@werk/fake-agent'
+import { planPaths } from './mapfolder.ts'
 import { call } from './wire-client.ts'
 import { grade, PASS_ALL, reply, result, runProject, say, ticketText, verdict } from './run-testkit.ts'
 
@@ -152,4 +155,62 @@ test("a rebuild's first grade receives the ticket's last grade", async () => {
   expect(asked[1]).toContain('The earlier grade')
   expect(asked[1]).toContain('- criterion-1: score 2, gap: a.txt does not do it')
   expect((await p.board()).tickets[0]).toMatchObject({ column: 'done', builds: 2 })
+})
+
+// Each pass leaves other code, so no pass repeats an earlier one. The card line stays low from the first grade, so it still fails at the last pass.
+const lowCard = (extra: { gap?: string; decision?: boolean } = {}) => verdict('card:app', 2, extra)
+const failing = (n: number) => grade(verdict('criterion-1', 2), lowCard(), verdict('scope', 5), `${n}`)
+const passes = (n: number) => Array.from({ length: n }, (_, i) => reply({ [`f${i + 1}.txt`]: `${i + 1}\n` }))
+
+test('at the last counted pass a grade with only small gaps lets the ticket merge, and a follow-up that waits on it quotes each gap with the bare file name', async () => {
+  const p = await open({
+    replies: passes(6),
+    graders: [
+      failing(1),
+      failing(2),
+      failing(3),
+      failing(4),
+      grade(verdict('criterion-1', 5), lowCard({ gap: 'The diff differs in core/x/y.ts:12, see `core/z/w.ts`.' }), verdict('scope', 5)),
+      grade(...PASS_ALL),
+    ],
+  })
+  const ran = await p.run(['run', 'app', '--wait'])
+  expect(ran.code).toBe(0)
+  const board = await p.board()
+  expect(board.tickets.map((t) => [t.id, t.column, t.blockedBy])).toEqual([
+    ['app/01', 'done', []],
+    ['app/02', 'done', ['app/01']],
+  ])
+  expect(board.tickets[0]).toMatchObject({ passes: 5, spent: 4 })
+  const file = readdirSync(planPaths(p.dir, 'app').tickets).find((name) => name.startsWith('02-'))
+  const text = readFileSync(join(planPaths(p.dir, 'app').tickets, file ?? ''), 'utf8')
+  expect(text).toContain('cites: app')
+  expect(text).toContain('blocked_by: 1')
+  expect(text).toMatch(/- #app: The diff differs in y(\.ts)?, see `w(\.ts)?`\./)
+  expect(text).not.toContain('core/')
+})
+
+test('before the last counted pass the same grade fails the pass and files no follow-up', async () => {
+  const p = await open({
+    replies: passes(2),
+    graders: [grade(verdict('criterion-1', 5), lowCard({ gap: 'small' }), verdict('scope', 5)), grade(...PASS_ALL)],
+  })
+  expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
+  expect(prompts(p, 'builder')[1]).toContain('- card:app (')
+  const board = await p.board()
+  expect(board.tickets.map((t) => [t.id, t.column])).toEqual([['app/01', 'done']])
+  expect(board.tickets[0]).toMatchObject({ passes: 2, spent: 1 })
+})
+
+test('at the last counted pass a grade with an unmet criterion, or a gap that needs a decision, does not merge and files no follow-up', async () => {
+  for (const last of [
+    grade(verdict('criterion-1', 2), lowCard(), verdict('scope', 5)),
+    grade(verdict('criterion-1', 5), lowCard({ decision: true }), verdict('scope', 5)),
+  ]) {
+    const p = await open({ replies: passes(5), graders: [failing(1), failing(2), failing(3), failing(4), last] })
+    expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
+    const board = await p.board()
+    expect(board.tickets.map((t) => [t.id, t.column])).toEqual([['app/01', 'blocked']])
+    expect(p.target.git('log', '--format=%s', 'main')).not.toContain('app/01')
+  }
 })

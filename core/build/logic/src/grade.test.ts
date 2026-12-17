@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { Grade } from '@werk/board'
-import { GRADER_TOOLS, type GradeBrief, gradeFailure, gradeItems, graderPrompt, parseVerdicts, settleGrade } from './grade.ts'
+import { GRADER_TOOLS, type GradeBrief, gradeFailure, gradeItems, graderPrompt, parseVerdicts, settleGrade, smallGaps } from './grade.ts'
 
 const brief: GradeBrief = {
   whatToBuild: 'Build the thing.',
@@ -117,4 +117,20 @@ test('a failure lists each failed line with its gap, and it is a person gap only
   expect(mixed?.failure).toContain('- criterion-2 (It is fast.): score 1. Gap: gap')
   expect(gradeFailure(settled([v('criterion-1', 2, { decision: true })]), items)?.class).toBe('person-gap')
   expect(gradeFailure(settled([v('criterion-1', 2, { gap: '' })]), items)?.failure).toContain('the grader named none')
+})
+
+test('a small gap is a failed line on a built card, one point under a pass, that no person must settle', () => {
+  const grade = (verdicts: string[]) => settleGrade({ pass: 1, items, verdicts: parseVerdicts(verdicts.join('\n')) }).grade
+  const built = new Set(['a'])
+  expect(smallGaps(grade([v('card:a', 2)]), built)).toEqual([{ item: 'card:a', gap: 'gap' }])
+  // A pass of every line, or a line that is not small, leaves no deferral.
+  expect(smallGaps(grade([v('card:a', 4)]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('criterion-1', 2)]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('scope', 2)]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('card:a', 1)]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('card:a', 2, { decision: true })]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('card:a', 2, { gap: '' })]), built)).toBeUndefined()
+  expect(smallGaps(grade([v('card:a', 2)]), new Set())).toBeUndefined()
+  // One line that is not small keeps the whole grade from deferring.
+  expect(smallGaps(grade([v('card:a', 2), v('criterion-2', 2)]), built)).toBeUndefined()
 })

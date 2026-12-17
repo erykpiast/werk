@@ -17,8 +17,10 @@ export interface OutputChunk {
 /** One reading of the processes below a placed process: their CPU time together and how many there are. A read that could not run is not a count of zero. */
 export type ProcessProbe = { ok: true; cpuMs: number; processes: number } | { ok: false; error: string }
 
-/** A process that a runner placed. The caller never reads a process id or a local path to learn more. */
+/** A process that a runner placed. The caller never reads a local path to learn more. */
 export interface RunnerProcess {
+  /** The id of the process on the machine that runs it. A record that another process reads names it, so that the reader can check the process is alive. */
+  readonly pid: number
   /** Whether the process still runs. */
   alive(): boolean
   /** Output chunks as they arrive. The stream ends when the process and its pipes close. */

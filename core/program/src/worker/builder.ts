@@ -223,7 +223,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         if (ended) break
 
         let red: { failure: string; class: string; gate: string; lines?: string[]; ids?: string[]; exhausted?: boolean; name: string } | undefined
-        const record: PassContext['record'] = { flaky: [], masked: [] }
+        const record: PassContext['record'] = { flaky: [], masked: [], deferred: [] }
         // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
         const tipNow = tipOf(ctx.repo, ctx.main)
         const tipIn =
@@ -275,6 +275,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             shots,
             baseline: ctx.baseline,
             record,
+            lastCounted: now.spent + 1 >= now.cap,
             held: { root: ctx.root, word, steps: () => steps ?? Promise.resolve([]) },
             decisions,
           })
@@ -324,6 +325,19 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         })
         if (!red) {
           await move('merging', 'builder-loop', 'the checks are green', { branch })
+          // The small gaps that the last counted pass merged with become a follow-up that waits for this ticket (#build-grade-defer).
+          if (record.deferred.length > 0) {
+            const filed = await client.followUpGaps(id, record.deferred, brief.checks).then(
+              (made) => `follow-up ${made}`,
+              (error) => {
+                if (error instanceof CoreGone) throw error
+                return `no follow-up: ${(error as Error).message}`
+              },
+            )
+            ctx.log(
+              `${id}: merged on its last counted pass with ${record.deferred.length} small gap${record.deferred.length === 1 ? '' : 's'}: ${filed}`,
+            )
+          }
           return await finish('merging', 'green')
         }
         failure = red.failure

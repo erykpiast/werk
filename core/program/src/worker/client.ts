@@ -34,6 +34,8 @@ export interface Client {
   reviewAccepted(): Promise<boolean>
   end(review?: ReviewReportEntry[]): Promise<string>
   followUp(ticket: string, checks: { name: string; tail: string }[]): Promise<string>
+  /** Files the follow-up of the small grader gaps that a ticket merges with; it waits until the ticket is done (#build-grade-defer). */
+  followUpGaps(ticket: string, gaps: { item: string; gap: string }[], checks: string[]): Promise<string>
 }
 
 export function createClient(baseUrl: string, run: string): Client {
@@ -66,5 +68,6 @@ export function createClient(baseUrl: string, run: string): Client {
     reviewAccepted: async () => (await guard(call(baseUrl, 'run.review-accepted', { run }))).accepted,
     end: async (review) => (await guard(call(baseUrl, 'run.end', { run, actor: ACTOR, ...(review ? { review } : {}) }))).digest,
     followUp: async (ticket, checks) => (await guard(call(baseUrl, 'run.follow-up', { run, ticket, checks, actor: ACTOR }))).id,
+    followUpGaps: async (ticket, gaps, checks) => (await guard(call(baseUrl, 'run.gap-follow-up', { run, ticket, gaps, checks, actor: ACTOR }))).id,
   }
 }

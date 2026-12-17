@@ -10,6 +10,8 @@ import {
 import type { Runner, RunnerProcess } from '@werk/runner-port'
 import { answerLine, claudeArgs, interruptLine, newParseContext, parseLine, sessionPermissions, splitLines, userMessageLine } from './parse.ts'
 
+export { claudeArgs, userMessageLine }
+
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = { resume: true, permissionAsks: true, partialMessages: true, cost: true }
 
 export interface ClaudeCodeOptions {

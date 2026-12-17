@@ -22,6 +22,11 @@ export interface MapPaths {
   allow: string
   /** One line for each question that the person answered. */
   askLog: string
+  /** The live record of the reviewer that the latest accept of an amend started (#map-review-live). */
+  reviewLive: string
+  /** What the reviewer's process wrote, and the message it started from (#map-review-start). */
+  reviewLog: string
+  reviewInput: string
   ignore: string
   lock: string
 }
@@ -40,6 +45,9 @@ export function mapPaths(root: string): MapPaths {
     attachments: join(folder, 'attachments'),
     allow: join(folder, 'allow.json'),
     askLog: join(folder, 'ask-log.jsonl'),
+    reviewLive: join(folder, 'review-live.json'),
+    reviewLog: join(folder, 'review.log'),
+    reviewInput: join(folder, 'review-input.jsonl'),
     ignore: join(folder, IGNORE_FILE),
     lock: join(folder, 'core.json'),
   }

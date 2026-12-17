@@ -9,6 +9,7 @@ import {
   parseVerdicts,
   type StepResult,
   settleGrade,
+  smallGaps,
   type Verdict,
 } from '@werk/build'
 import { runAgent } from './agent.ts'
@@ -106,7 +107,11 @@ async function gradeStep(context: PassContext): Promise<StepResult> {
   const { grade, ledger } = settleGrade({ pass: context.pass, items, verdicts, ...(earlier ? { earlier } : {}) })
   context.ledger.grade = ledger
   await client.record({ type: 'board:graded', id: context.ticket, pass: context.pass, lines: ledger.lines, missing: ledger.missing })
-  const failed = gradeFailure(grade, items)
+  const gate = gradeFailure(grade, items)
+  // At the last counted pass, a grade with only small gaps counts as green and the review still runs. The gaps go to a follow-up if the ticket merges (#build-grade-defer).
+  const small = gate && context.lastCounted ? smallGaps(grade, new Set(brief.cards.map((card) => card.id))) : undefined
+  if (small) context.record.deferred.push(...small)
+  const failed = small ? undefined : gate
   await client.stepEnd(gradeStepId, {
     wallMs: Date.now() - started,
     result: failed ? 'red' : 'green',

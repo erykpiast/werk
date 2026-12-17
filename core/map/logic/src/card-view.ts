@@ -36,6 +36,8 @@ export interface CardView {
     body: string
     /** A change waits for the person on this card. */
     proposed: boolean
+    /** A reviewer reads this stale card now (#map-review-live). Only the server knows it, since it checks a process. */
+    reviewing?: boolean
     /** The pending change, read as marks, as the text the card will have, or as a removal. */
     change: PendingView | null
     /** What the ✕ offers, or null when the card has no ✕. */

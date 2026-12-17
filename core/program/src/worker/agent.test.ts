@@ -26,6 +26,7 @@ function setup(probe: () => ProcessProbe = () => ({ ok: true, cpuMs: 1, processe
     wake?.()
   }
   const proc: RunnerProcess = {
+    pid: 0,
     alive: () => !closed,
     output: async function* () {},
     write: () => {},

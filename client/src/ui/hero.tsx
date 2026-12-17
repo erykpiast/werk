@@ -75,6 +75,12 @@ export function Hero({ context }: { context: PanelContext }) {
             stale
           </span>
         )}
+        {hero.reviewing && (
+          <span data-tag="under-review" title="A reviewer reads this card now." className={cn(TAG, 'border-stale text-stale')}>
+            <span data-review-ring aria-hidden="true" className="size-3 animate-spin rounded-full border-2 border-stale border-t-transparent" />
+            under review
+          </span>
+        )}
         {(hero.postponed || hero.paused) && (
           <span
             data-tag={hero.postponed ? 'postponed' : 'paused'}

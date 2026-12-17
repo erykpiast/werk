@@ -1,7 +1,20 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { type BoardEvent, boardView, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
-import { applyChecked, cardView, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, missingCard, Refusal } from '@werk/map'
+import {
+  applyChecked,
+  type CardView,
+  cardView,
+  createMapRegistry,
+  deriveMarks,
+  foldEvents,
+  headerIndex,
+  type LogEvent,
+  type MapState,
+  missingCard,
+  Refusal,
+} from '@werk/map'
 import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
@@ -34,6 +47,9 @@ import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pi
 import { isRunOperation, type RunAccess, runHandlers } from './run-ops.ts'
 import { createTicketWatch, type TicketWatch } from './ticket-watch.ts'
 import { createWorkerHost, type WorkerHost } from './worker-host.ts'
+import { isAlive as processAlive } from './lock.ts'
+import { parseReviewRecord, underReview } from './review-live.ts'
+import { createReviewStarter, type ReviewOptions, type ReviewStarter } from './review.ts'
 import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 import { createWeb, type Web } from './web.ts'
@@ -52,6 +68,8 @@ export interface CoreOptions {
   dev?: boolean
   /** The folder of the built client. */
   dist?: string
+  /** How the reviewer of stale cards runs: the runner and the agent program. */
+  review?: Pick<ReviewOptions, 'runner' | 'command'>
   /** The repository of the pipeline code that runs, for the stamp. It is werk's own repository unless a test names another. */
   codeRepo?: string
 }
@@ -101,6 +119,7 @@ interface CoreState {
   watch: TicketWatch
   token: string
   chat: ChatService
+  review: ReviewStarter
   attachments: Attachments
   /** Starts and stops the pipeline worker of each run. */
   workers: WorkerHost
@@ -278,6 +297,15 @@ function readImage(state: CoreState, name: string): Response {
   })
 }
 
+/** The card page with its under-review mark: the reviewer's record names the card, its process is alive and the card is still stale (#map-review-live). */
+function withReview(state: CoreState, view: CardView | undefined, map: MapState): CardView | undefined {
+  if (!view?.hero.stale) return view
+  const path = mapPaths(state.root).reviewLive
+  const record = parseReviewRecord(existsSync(path) ? readFileSync(path, 'utf8') : undefined)
+  const reviewing = underReview(record, processAlive, new Set(deriveMarks(map).stale)).has(view.hero.id)
+  return reviewing ? { ...view, hero: { ...view.hero, reviewing } } : view
+}
+
 function makeFetch(state: CoreState) {
   const ctx: OpContext = {
     root: state.root,
@@ -288,6 +316,7 @@ function makeFetch(state: CoreState) {
     pipeline: pipelineAccess(state),
     run: { board: boardAccess(state), workers: state.workers, write: writeThrough(state) },
     chat: state.chat,
+    review: state.review,
     attachments: state.attachments,
   }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -308,7 +337,7 @@ function makeFetch(state: CoreState) {
     if (req.method === 'GET' && url.pathname !== EVENTS_PATH) {
       const answer = await state.web.handle(req, state.token, {
         index: async () => headerIndex(await readMap(state.store)),
-        card: async (id) => cardView(await readMap(state.store), id),
+        card: async (id) => withReview(state, cardView(await readMap(state.store), id), await readMap(state.store)),
         missing: async (id) => missingCard(await readMap(state.store), id),
         board: async () => boardView(await ctx.board.read(), isAlive),
         ticket: async (id) => {
@@ -409,6 +438,13 @@ export async function startCore(options: CoreOptions): Promise<Core> {
       () => readMap(store),
       options.chat,
     ),
+    review: createReviewStarter(options.root, () => readMap(store), {
+      ...options.review,
+      // A bare signal: a page reads the card again, and the under-review tag goes when the process is gone.
+      onEnd() {
+        for (const sub of subscribers) sub.push(encodeChangeFrame())
+      },
+    }),
     touch() {
       if (!options.idleExitMs) return
       clearTimeout(idleTimer)
