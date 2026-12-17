@@ -115,7 +115,12 @@ test('a card that the map does not hold answers 404 with a page of its own insid
 })
 
 test('an unknown id lists the three cards with the nearest ids as links, never a proposed one', () => {
-  const near = [...nodes, node('bb', 'Child BB', { parent: 'a' }), node('bbb', 'Child BBB', { parent: 'a' }), node('zzzzzzzz', 'Far away', { parent: 'what' })]
+  const near = [
+    ...nodes,
+    node('bb', 'Child BB', { parent: 'a' }),
+    node('bbb', 'Child BBB', { parent: 'a' }),
+    node('zzzzzzzz', 'Far away', { parent: 'what' }),
+  ]
   const page = renderPage('/map/bx', near, views)
   expect(page.body.match(/data-nearest=/g)).toHaveLength(3)
   expect(page.body).toContain('href="/map/b"')

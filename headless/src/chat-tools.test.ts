@@ -31,7 +31,10 @@ test('an input with none of the fields, or that is not an object, gives no main 
 
 test('a run line names the latest call and counts the calls', () => {
   expect(runLine([call('Read', { file_path: 'src/a.ts' })])).toEqual({ call: 'Read src/a.ts', count: '1 call' })
-  expect(runLine([call('Read', { file_path: 'a' }), call('Bash', { command: 'werk show retry' })])).toEqual({ call: 'Bash werk show retry', count: '2 calls' })
+  expect(runLine([call('Read', { file_path: 'a' }), call('Bash', { command: 'werk show retry' })])).toEqual({
+    call: 'Bash werk show retry',
+    count: '2 calls',
+  })
   expect(runLine([call('Read', {}), call('Glob', {}), call('Task', {})])).toEqual({ call: 'Task', count: '3 calls' })
   expect(runLine([])).toEqual({ call: '', count: '0 calls' })
 })

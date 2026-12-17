@@ -93,7 +93,6 @@ function lstatSafe(path: string) {
   }
 }
 
-
 /** The agent's input with a buffer, so that a pause can watch for an interrupt without losing a message that arrives meanwhile. */
 function bufferedInput(source: AsyncIterator<string>) {
   const queue: IteratorResult<string>[] = []
@@ -230,8 +229,7 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
           await io.out(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'the turn was interrupted' }))
           return undefined
         }
-      }
-      else return step.crash
+      } else return step.crash
     }
     return undefined
   }

@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { answerLine, claudeArgs, interruptLine, newParseContext, parseLine, sessionPermissions, splitLines, suggestionsOf, userMessageLine } from './parse.ts'
+import {
+  answerLine,
+  claudeArgs,
+  interruptLine,
+  newParseContext,
+  parseLine,
+  sessionPermissions,
+  splitLines,
+  suggestionsOf,
+  userMessageLine,
+} from './parse.ts'
 
 test('complete lines come out and the unfinished tail waits for the next chunk', () => {
   expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })

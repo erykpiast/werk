@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test'
 import type { ChatLine, ChatUpdate } from '@werk/wire'
-import { callInProgress, emptyThread, reduceThread, runningTurn, type Thread, type ThreadAction, type ThreadTurn, turnSeconds, waitsForReply } from './chat-thread.ts'
+import {
+  callInProgress,
+  emptyThread,
+  offeredReplies,
+  reduceThread,
+  runningTurn,
+  type Thread,
+  type ThreadAction,
+  type ThreadTurn,
+  turnSeconds,
+  waitsForReply,
+} from './chat-thread.ts'
 
 const turnAt = (thread: Thread, index: number) => thread.turns[index] as ThreadTurn
 const run = (actions: ThreadAction[], from: Thread = emptyThread()) => actions.reduce(reduceThread, from)
@@ -11,9 +22,11 @@ const up = (update: Record<string, unknown>, now = 1000, replay?: boolean): Thre
   ...(replay ? { replay } : {}),
 })
 const start = (turn: string, now = 1000) => up({ type: 'chat.turn_start', turn }, now)
-const block = (turn: string, id: string, kind: string, text: string, now = 1000, replay?: boolean) => up({ type: 'chat.block', turn, id, kind, text }, now, replay)
+const block = (turn: string, id: string, kind: string, text: string, now = 1000, replay?: boolean) =>
+  up({ type: 'chat.block', turn, id, kind, text }, now, replay)
 const token = (turn: string, id: string, text: string) => up({ type: 'chat.token', turn, id, text })
-const end = (turn: string, extra: Record<string, unknown> = {}) => up({ type: 'chat.turn_end', turn, ok: true, durationMs: 12_000, costUsd: 0.04, ...extra })
+const end = (turn: string, extra: Record<string, unknown> = {}) =>
+  up({ type: 'chat.turn_end', turn, ok: true, durationMs: 12_000, costUsd: 0.04, ...extra })
 const line = (extra: Partial<ChatLine>): ChatLine => ({ speaker: 'agent', at: '', session: 's', kind: 'spoken', text: '', ...extra })
 
 test('a thread starts empty and not loaded, and a read marks it loaded', () => {
@@ -131,7 +144,10 @@ test('lines with no turn name group by message, and a turn that is open with no 
 
 test('a read keeps the message that is still sending, and drops the lines that repeat it', () => {
   const sent = run([{ type: 'sent', turn: 'tx', text: 'in flight' }])
-  const thread = run([{ type: 'loaded', messages: [line({ speaker: 'person', text: 'in flight', turn: 'tx' })], open: [{ turn: 'tx', started: false }], now: 0 }], sent)
+  const thread = run(
+    [{ type: 'loaded', messages: [line({ speaker: 'person', text: 'in flight', turn: 'tx' })], open: [{ turn: 'tx', started: false }], now: 0 }],
+    sent,
+  )
   expect(thread.turns).toHaveLength(1)
   expect(thread.turns[0]).toMatchObject({ turn: 'tx', sending: true })
 })
@@ -154,4 +170,18 @@ test('an update that came in while the conversation loaded does not repeat what 
   )
   const blocks = replayed.turns[0]?.blocks ?? []
   expect(blocks.map((b) => (b.type === 'text' ? b.text : b.calls.map((c) => `${c.name}:${c.output}`).join()))).toEqual(['hello', 'Bash:a.txt', 'new'])
+})
+
+test('the newest finished turn offers the replies of its last message, and a later message or a failed turn offers none', () => {
+  const end = (turn: string, ok = true) => up({ type: 'chat.turn_end', turn, ok, durationMs: 1, costUsd: null })
+  const done = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go" or "stop"'), end('a')])
+  expect(offeredReplies(done, turnAt(done, 0))).toEqual(['go', 'stop'])
+  const running = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go"')])
+  expect(offeredReplies(running, turnAt(running, 0))).toEqual([])
+  const failed = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go"'), end('a', false)])
+  expect(offeredReplies(failed, turnAt(failed, 0))).toEqual([])
+  const later = run([{ type: 'sent', turn: 'b', text: 'go' }], done)
+  expect(offeredReplies(later, turnAt(later, 0))).toEqual([])
+  const toolsOnly = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 't', 'tool_call', 'Read {}'), end('a')])
+  expect(offeredReplies(toolsOnly, turnAt(toolsOnly, 0))).toEqual([])
 })

@@ -27,8 +27,6 @@ export function text(message: string, words: string, pause = 0): Step[] {
 export function tool(id: string, name: string, input: Record<string, unknown>, output?: string): Step[] {
   return [
     line({ type: 'assistant', message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } }),
-    ...(output === undefined
-      ? []
-      : [line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } })]),
+    ...(output === undefined ? [] : [line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } })]),
   ]
 }

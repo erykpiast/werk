@@ -16,7 +16,8 @@ function mount(value: string, onSend: () => void, onChange: (v: string) => void 
   act(() => root?.render(<ChatComposer value={value} onChange={onChange} onSend={onSend} />))
   return host
 }
-const key = (el: Element, init: KeyboardEventInit) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
+const key = (el: Element, init: KeyboardEventInit) =>
+  act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
 
 test('Enter sends, Shift+Enter does not, and the send button is off while the composer is empty', () => {
   let sent = 0
@@ -36,7 +37,11 @@ test('Enter sends, Shift+Enter does not, and the send button is off while the co
 test('the send button submits the form, and a change of the text reaches the owner', () => {
   let sent = 0
   const seen: string[] = []
-  const host = mount('hi', () => sent++, (v) => seen.push(v))
+  const host = mount(
+    'hi',
+    () => sent++,
+    (v) => seen.push(v),
+  )
   act(() => host.querySelector('button')?.click())
   expect(sent).toBe(1)
   const area = host.querySelector('textarea') as HTMLTextAreaElement

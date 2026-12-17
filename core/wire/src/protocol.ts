@@ -210,7 +210,10 @@ export interface Operations {
     response: { id: string }
   }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
-  'chat.send': { request: { message: string; card?: string; conversation?: string; turn?: string }; response: { conversation: string; turn: string } }
+  'chat.send': {
+    request: { message: string; card?: string; conversation?: string; turn?: string; via?: 'next-button' }
+    response: { conversation: string; turn: string }
+  }
   /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
   'chat.read': {
     request: { conversation?: string }

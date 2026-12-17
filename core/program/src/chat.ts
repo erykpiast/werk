@@ -51,7 +51,7 @@ export interface ChatOptions {
 
 export interface ChatService {
   /** Gives a message to the agent of a conversation, starting the agent when none runs. The names must already be checked. Returns the turn's name, which the server picks when none is given. */
-  send(conversation: string, message: string, card: string | undefined, turn?: string): Promise<string>
+  send(conversation: string, message: string, card: string | undefined, turn?: string, via?: 'next-button'): Promise<string>
   /** A conversation as it is now: its messages (the file's lines, then the lines that wait for a session), its open turns, and its death. */
   read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
   /** The questions that wait for the person, in the order they came (#chat-approval). */
@@ -367,7 +367,7 @@ export function createChatService(
     publish({ type: 'chat.dead', conversation: name, error })
   }
 
-  async function sendNow(name: string, message: string, card: string | undefined, turn: string): Promise<void> {
+  async function sendNow(name: string, message: string, card: string | undefined, turn: string, via?: 'next-button'): Promise<void> {
     const id = (card ?? '').replace(/^#/, '') || HOME_CARD
     const live = agents.get(name)
     const view = openCardOf(await readMap(), id)
@@ -377,6 +377,7 @@ export function createChatService(
     const at = new Date().toISOString()
     const lines: Waiting[] = [
       { speaker: 'person', at, kind: 'tooling', text: open, turn },
+      ...(via === undefined ? [] : [{ speaker: 'person' as const, at, kind: 'tooling' as const, text: `[sent by a next button: ${via}]`, turn }]),
       { speaker: 'person', at, kind: 'spoken', text: message, turn },
     ]
     const entry: Turn = { turn, started: false, startedAt: 0 }
@@ -407,10 +408,10 @@ export function createChatService(
   }
 
   return {
-    send(conversation, message, card, turn) {
+    send(conversation, message, card, turn, via) {
       const run = (queues.get(conversation) ?? Promise.resolve()).then(async () => {
         const named = turn ?? serverTurn(conversation)
-        await sendNow(conversation, message, card, named)
+        await sendNow(conversation, message, card, named, via)
         return named
       })
       queues.set(

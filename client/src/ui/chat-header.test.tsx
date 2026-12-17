@@ -11,9 +11,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({ type: 'update', update: { conversation: 'chat', ...update } as ChatUpdate, now })
+const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({
+  type: 'update',
+  update: { conversation: 'chat', ...update } as ChatUpdate,
+  now,
+})
 const thread = (...actions: ThreadAction[]): Thread => actions.reduce(reduceThread, { loaded: true, turns: [] } as Thread)
-const running = thread(up({ type: 'chat.turn_start', turn: 'ta' }, 1000), up({ type: 'chat.status', turn: 'ta', state: 'running a tool', seconds: 3, tokens: 2100 }, 4000))
+const running = thread(
+  up({ type: 'chat.turn_start', turn: 'ta' }, 1000),
+  up({ type: 'chat.status', turn: 'ta', state: 'running a tool', seconds: 3, tokens: 2100 }, 4000),
+)
 
 function mount(t: Thread, now: number, onStop = () => {}) {
   const host = document.createElement('div')
