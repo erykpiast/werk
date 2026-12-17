@@ -49,6 +49,7 @@ export {
   runReviewPrompt,
 } from './run-review.ts'
 export {
+  adviceSection,
   budgetSection,
   buildDigest,
   createDigestRegistry,
@@ -61,6 +62,8 @@ export {
   measuresSection,
   parkedSection,
   proposedCardsSection,
+  questionsSection,
+  rulingsSection,
 } from './digest.ts'
 export {
   cutPaths,
@@ -73,6 +76,23 @@ export {
   scrubPaths,
 } from './followup.ts'
 export {
+  ARBITER_ROLE,
+  ARBITER_TOOLS,
+  type ArbiterPromptInput,
+  areaOfLine,
+  type Dispute,
+  decideRequestOf,
+  disputeArbiterPrompt,
+  firstOptionRequest,
+  type GapAnswer,
+  type GapQuestion,
+  gapArbiterPrompt,
+  parseGapAnswers,
+  parseRulings,
+  type RulingAnswer,
+  sameAreaTwice,
+} from './arbiter.ts'
+export {
   DIFF_LIMIT,
   GRADER_TOOLS,
   type GradeBrief,
@@ -84,6 +104,7 @@ export {
   graderPrompt,
   PASS_SCORE,
   parseVerdicts,
+  RECORD_ITEM,
   type Settled,
   settleGrade,
   smallGaps,
@@ -91,7 +112,7 @@ export {
 } from './grade.ts'
 export { cutFailure, FAILURE_LIMIT, failureText } from './failure.ts'
 export { branchName, runIdFor, sessionTag, ticketWord } from './naming.ts'
-export { builderPrompt, type PromptCard, type PromptInput } from './prompt.ts'
+export { builderPrompt, causeSection, decisionPassSection, type PromptCard, type PromptInput } from './prompt.ts'
 export { freeRange, type PortPool, poolRanges } from './ports.ts'
 export { type RecoveryEvent, recoveryEvents } from './recover.ts'
 export { BUILD_CAP, CONFLICT_LIMIT, type Plan, plan, sharesModule, startable, unblocked } from './schedule.ts'

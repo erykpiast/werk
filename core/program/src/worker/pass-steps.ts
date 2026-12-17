@@ -61,7 +61,15 @@ export interface PassContext {
   /** The checks on the base commit (#build-baseline). */
   baseline: Baseline
   /** What the checks of the pass leave on its record: the checks that were red and then green, and the red tests that the base commit masked. */
-  record: { flaky: string[]; masked: { check: string; tests: string[] }[]; deferred: { item: string; gap: string }[] }
+  record: {
+    flaky: string[]
+    masked: { check: string; tests: string[] }[]
+    deferred: { item: string; gap: string }[]
+    /** Set when the arbiter could not rank the options of a question: the build ends on it and the run parks the ticket (#build-arbiter). */
+    blocked?: { question: string; why: string }
+    /** The questions that the arbiter gave no readable answer to: the next pass is a decision pass (#build-missing-decision). */
+    unanswered?: string[]
+  }
   /** True when a pass that fails on its own code would use up the retry cap: small grader gaps do not fail such a pass (#build-grade-defer). */
   lastCounted: boolean
   /** The ticket's held-out steps (#val-heldout-own). */

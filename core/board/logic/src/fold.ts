@@ -178,6 +178,10 @@ function apply(state: BoardState, event: BoardEvent): void {
         fingerprints: [],
         repeat: 0,
         masked: [],
+        rulings: [],
+        waived: [],
+        blocks: 0,
+        advice: [],
         column: open.length > 0 || held ? 'blocked' : 'ready',
         reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
       })

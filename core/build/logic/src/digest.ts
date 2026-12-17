@@ -33,6 +33,14 @@ export interface DigestInput {
   proposed?: { id: string; rule: string }[]
   /** What the run review did to the proposed cards. Absent when no review ran (#build-run-review). */
   review?: ReviewDigest
+  /** How often the arbiter started in this run, by cause. Absent means none started (#build-arbiter-count). */
+  arbiter?: { gap: number; dispute: number }
+  /** The questions that ended a build because the arbiter could not rank the options: only a person can answer them (#build-arbiter). */
+  questions?: { ticket: string; title: string; question: string }[]
+  /** The arbiter's rulings on disputed grader lines (#build-dispute). */
+  rulings?: { ticket: string; item: string; ruling: string; reason: string }[]
+  /** The choices that the grader found in a diff that no cited card, followed card or decision gives (#build-card-obligation). */
+  advice?: { ticket: string; pass: number; gap: string }[]
   /** The run's budget in dollars, and what its builds cost when it withheld a new build. Set only for a run that stopped starting builds (#build-run-budget). */
   budget?: { limit: number; spent: number }
 }
@@ -60,6 +68,30 @@ export function createDigestRegistry(): DigestRegistry {
 }
 
 const passes = (n: number) => (n === 1 ? '1 pass' : `${n} passes`)
+
+/** The questions that only a person can answer come first, so the person reads them before anything else (#build-arbiter, #build-run-digest). */
+export const questionsSection: DigestSection = {
+  name: 'questions',
+  title: 'Questions only a person can answer',
+  rank: 10,
+  lines: ({ questions }) => (questions ?? []).map((q) => `- ${q.ticket} ${q.title}: ${q.question}`),
+}
+
+/** The arbiter's rulings on disputed grader lines. A ruling is never a card (#build-dispute). */
+export const rulingsSection: DigestSection = {
+  name: 'rulings',
+  title: 'Rulings on disputed grader findings',
+  rank: 22,
+  lines: ({ rulings }) => (rulings ?? []).map((r) => `- ${r.ticket} ${r.item}: ${r.ruling}. ${r.reason}`),
+}
+
+/** The choices that no cited card, followed card or decision gives. They are advice and fail no pass (#build-card-obligation). */
+export const adviceSection: DigestSection = {
+  name: 'advice',
+  title: 'Choices that no card or decision gives (advice)',
+  rank: 24,
+  lines: ({ advice }) => (advice ?? []).map((a) => `- ${a.ticket} pass ${a.pass}: ${a.gap}`),
+}
 
 /** The merged tickets, with their passes and cost (#build-run-digest). */
 export const mergedSection: DigestSection = {
@@ -141,10 +173,12 @@ export const measuresSection: DigestSection = {
   name: 'measures',
   title: 'Measures',
   rank: 80,
-  lines: ({ mainChecks, tickets }) => {
+  lines: ({ mainChecks, tickets, arbiter }) => {
     const over = tickets.filter((t) => t.overBudget)
+    const { gap, dispute } = arbiter ?? { gap: 0, dispute: 0 }
     return [
       `main line red: ${ratio(mainChecks)} checks (base ${ratio(mainChecks, 'base')}, held-out ${ratio(mainChecks, 'held-out')})`,
+      `arbiter: ${gap + dispute} ${gap + dispute === 1 ? 'start' : 'starts'} (gap ${gap}, dispute ${dispute})`,
       `tickets over the money flag line: ${over.length}, ${over.filter((t) => t.column === 'done').length} of them went green`,
     ]
   },
@@ -175,7 +209,10 @@ export const proposedCardsSection: DigestSection = {
 
 /** The registry that this build fills: the sections a run digest holds so far. A later feature registers its own section here. */
 export const digestSections: DigestRegistry = createDigestRegistry()
+digestSections.register(questionsSection)
 digestSections.register(proposedCardsSection)
+digestSections.register(rulingsSection)
+digestSections.register(adviceSection)
 digestSections.register(heldOutSection)
 digestSections.register(mergedSection)
 digestSections.register(budgetSection)
