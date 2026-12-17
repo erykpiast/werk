@@ -4,6 +4,7 @@ import {
   answersOf,
   type ChatCallError,
   clearChat,
+  completeOffer,
   COMPOSE_EVENT,
   type ComposerImage,
   composedDraft,
@@ -15,6 +16,11 @@ import {
   insertImageToken,
   interruptChat,
   isBusy,
+  MAP_DONE_EVENT,
+  MAP_REFUSED_EVENT,
+  type MapDone,
+  type MapRefused,
+  type OfferProgress,
   pageForms,
   newTurnName,
   prepareSend,
@@ -23,15 +29,18 @@ import {
   reduceAside,
   readHeaderIndex,
   reduceThread,
+  refusalMessage,
   removeImage,
   runningTurn,
   sendChat,
   setChatEffort,
   setChatModel,
+  showMapWarning,
   sizeProblem,
   stashDraft,
   subscribeLive,
   takeDraft,
+  threadOffer,
   turnOpen,
   uploadImage,
 } from '@werk/headless'
@@ -302,7 +311,7 @@ export function ChatPane({ card }: ChatPaneProps) {
   }
 
   // A typed message sends the draft. An offered reply sends its own words and leaves the draft and the images as they are (#chat-next-button).
-  const deliver = async (text: string, via?: 'next-button', sentImages: { token: string; name: string }[] = []) => {
+  const deliver = async (text: string, via?: 'next-button' | 'map', sentImages: { token: string; name: string }[] = []) => {
     const turn = newTurnName(Date.now(), ++sentCount.current)
     follow.current = true
     dispatch({ type: 'sent', turn, text, images: sentImages })
@@ -317,9 +326,35 @@ export function ChatPane({ card }: ChatPaneProps) {
         if (imagesNow.current.length === 0)
           putImages(sentImages.map((image) => ({ id: `img${++imageCount.current}`, state: 'stored', name: image.name })))
       }
-      showToast(`Message not sent: ${(error as ChatCallError).message}`)
+      // A message that the map sent has no draft to give back, so its refusal shows as the page's warning with the reason (#ui-accept-refusal).
+      if (via === 'map') showMapWarning(document, `Message to the chat not sent: ${(error as ChatCallError).message}`)
+      else showToast(`Message not sent: ${(error as ChatCallError).message}`)
     }
   }
+
+  // The map answers the agent: an accept or remove that the latest Next line names, and an accept that a decided card would not survive (#chat-next-map-answer, #ui-accept-refusal).
+  const threadNow = useRef(thread)
+  threadNow.current = thread
+  const deliverNow = useRef(deliver)
+  deliverNow.current = deliver
+  const offerProgress = useRef<OfferProgress>(undefined)
+  useEffect(() => {
+    const done = (event: Event) => {
+      const answer = completeOffer(offerProgress.current, threadOffer(threadNow.current), (event as CustomEvent<MapDone>).detail)
+      offerProgress.current = answer.progress
+      if (answer.send !== undefined) void deliverNow.current(answer.send, 'map')
+    }
+    const refused = (event: Event) => {
+      const { id, text } = (event as CustomEvent<MapRefused>).detail
+      void deliverNow.current(refusalMessage(id, text), 'map')
+    }
+    document.addEventListener(MAP_DONE_EVENT, done)
+    document.addEventListener(MAP_REFUSED_EVENT, refused)
+    return () => {
+      document.removeEventListener(MAP_DONE_EVENT, done)
+      document.removeEventListener(MAP_REFUSED_EVENT, refused)
+    }
+  }, [])
 
   const send = async () => {
     if (waitingToSend.current || draftNow.current.trim() === '') return

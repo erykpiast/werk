@@ -1,5 +1,5 @@
 export { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from './create.ts'
-export { decideCheck, lastOptionRefusal, type Fact, formatMissing, type Missing, optionsOf } from './decide.ts'
+export { decideCheck, isMissingFactRefusal, lastOptionRefusal, type Fact, formatMissing, type Missing, optionsOf } from './decide.ts'
 export type {
   Accepted,
   Discarded,
@@ -35,7 +35,20 @@ export { type MissingCard, missingCard, nearestCards, NEAREST_MAX } from './miss
 export { findWork } from './find.ts'
 export { type Rollup, rollupLine, rollupOf, rollups } from './rollup.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
-export { inlineDiff, bodyDiff } from './diff.ts'
+export { bodyDiff, diffSegments, inlineDiff, type Seg } from './diff.ts'
+export {
+  type AfterItem,
+  type ChangeBlock,
+  editView,
+  type MarkedLine,
+  type PendingEditView,
+  type PendingRemovalView,
+  type PendingView,
+  pendingView,
+  type Reading,
+  type RemoveOffer,
+  removeOffer,
+} from './pending-view.ts'
 export { checkOps, formatAtRisk, type Op, type OpRow, type OpsCheck, parseOps, splitBlocks } from './ops.ts'
 export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
 export { type AddRequest, planAdd } from './plan/add.ts'

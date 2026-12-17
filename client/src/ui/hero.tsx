@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button.tsx'
 import { cn } from '../lib/cn.ts'
 import { KindIcon } from './kind-icon.tsx'
 import { Markdown } from './markdown.tsx'
+import { PendingReadings } from './pending.tsx'
 import { cardPanels, type PanelContext } from './panels.ts'
 import { markClasses } from './tile.tsx'
 import { WhoLabel } from './who.tsx'
@@ -23,8 +24,34 @@ export function Hero({ context }: { context: PanelContext }) {
   const { hero } = context.card
   const { Tag, size } = headingFor(hero.depth)
   const actions = cardPanels.panels('action').map((panel) => ({ id: panel.id, content: panel.render(context) }))
+  const inside = cardPanels.panels('inside').map((panel) => ({ id: panel.id, content: panel.render(context) }))
+  const change = hero.change
+  const edit = change?.kind === 'words' ? change : null
+  const text = (
+    <>
+      {/* The renderer escapes every character of the title and makes only code spans. */}
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the HTML comes from the shared title renderer, which escapes all text. */}
+      <Tag className={cn('mt-2 font-semibold', size)} dangerouslySetInnerHTML={{ __html: renderTitle(hero.title) }} />
+      {hero.reason && (
+        <div data-text="why" className="mt-2">
+          <Markdown text={hero.reason} ids={context.ids} />
+        </div>
+      )}
+      {hero.body && (
+        <div data-text="body" className="mt-3 border-t pt-3">
+          <Markdown text={hero.body} ids={context.ids} />
+        </div>
+      )}
+    </>
+  )
   return (
-    <section data-card={hero.id} data-hero={hero.id} className={cn('relative rounded-md border bg-card p-4', markClasses(hero))}>
+    <section
+      data-card={hero.id}
+      data-hero={hero.id}
+      data-pending={change?.kind}
+      data-reading={edit?.reading}
+      className={cn('relative rounded-md border bg-card p-4', markClasses(hero))}
+    >
       <div data-slot="actions" className="absolute top-3 right-3 flex items-center gap-1.5">
         {actions.map((action) => (
           <div key={action.id} data-panel={action.id}>
@@ -58,7 +85,11 @@ export function Hero({ context }: { context: PanelContext }) {
           </span>
         )}
         {hero.proposed && (
-          <span data-tag="proposed" title="A change waits for the person." className={cn(TAG, 'border-proposed text-proposed')}>
+          <span
+            data-tag="proposed"
+            title={change?.kind === 'removal' ? 'A removal waits for the person.' : 'A change waits for the person.'}
+            className={cn(TAG, change?.kind === 'removal' ? 'border-stale text-stale' : 'border-proposed text-proposed')}
+          >
             proposed
           </span>
         )}
@@ -73,19 +104,25 @@ export function Hero({ context }: { context: PanelContext }) {
           </span>
         )}
       </div>
-      {/* The renderer escapes every character of the title and makes only code spans. */}
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the HTML comes from the shared title renderer, which escapes all text. */}
-      <Tag className={cn('mt-2 font-semibold', size)} dangerouslySetInnerHTML={{ __html: renderTitle(hero.title) }} />
-      {hero.reason && (
-        <div data-text="why" className="mt-2">
-          <Markdown text={hero.reason} ids={context.ids} />
-        </div>
+      {edit ? <PendingReadings edit={edit} before={text} heading={{ tag: Tag, size }} ids={context.ids} /> : text}
+      {change?.kind === 'removal' && (
+        <p data-text="removal" className="mt-3 text-stale">
+          Accepting takes this card out of the map
+          {change.reparent
+            ? change.children > 0
+              ? `, and moves its ${change.children} ${change.children === 1 ? 'child' : 'children'} up to its parent`
+              : ''
+            : change.cards > 1
+              ? ` with ${change.cards - 1} more ${change.cards === 2 ? 'card' : 'cards'} below it`
+              : ''}
+          . A restore brings it back.
+        </p>
       )}
-      {hero.body && (
-        <div data-text="body" className="mt-3 border-t pt-3">
-          <Markdown text={hero.body} ids={context.ids} />
+      {inside.map((part) => (
+        <div key={part.id} data-panel={part.id}>
+          {part.content}
         </div>
-      )}
+      ))}
     </section>
   )
 }

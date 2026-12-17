@@ -1,17 +1,7 @@
 import type { BoardEvent } from './events.ts'
 import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
 import { canArchive, moveAllowed } from './moves.ts'
-import {
-  type BoardState,
-  type BoardView,
-  COLUMNS,
-  type Column,
-  type LogSeen,
-  MAKERS,
-  type Maker,
-  RETRY_CAP,
-  type Ticket,
-} from './state.ts'
+import { type BoardState, type BoardView, COLUMNS, type Column, type LogSeen, MAKERS, type Maker, RETRY_CAP, type Ticket } from './state.ts'
 
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 

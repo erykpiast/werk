@@ -34,20 +34,38 @@ function walk(a: string[], b: string[]): Part[] {
   return out
 }
 
-/** One inline diff of two texts: removed words in [- -], added words in {+ +}, the rest as it is. */
-export function inlineDiff(before: string, after: string): string {
-  if (before === after) return after
-  if (before === '') return `{+${after}+}`
-  if (after === '') return `[-${before}-]`
-  let out = ''
+/** One run of a marked text: kept as it is, removed, or added. */
+export type Seg = { kind: 'same' | 'del' | 'add'; text: string }
+
+const wordsIn = (text: string) => tokens(text).filter((token) => !/^\s+$/.test(token))
+
+/**
+ * The marked runs of two texts. Only the changed words are marked, and the space between two changed runs sits inside both.
+ * With `rewrite`, a text that shares less than half of its words with the other shows as the whole old text struck, then the new text,
+ * because the few shared words are chance and would split one rewrite into fragments (#align-diff-look).
+ */
+export function diffSegments(before: string, after: string, options: { rewrite?: boolean } = {}): Seg[] {
+  if (before === after) return after === '' ? [] : [{ kind: 'same', text: after }]
+  if (before === '') return [{ kind: 'add', text: after }]
+  if (after === '') return [{ kind: 'del', text: before }]
+  const parts = walk(tokens(before), tokens(after))
+  if (options.rewrite) {
+    const shared = parts.filter((part) => part.kind === 'same' && !/^\s+$/.test(part.text)).length
+    if (shared * 2 < Math.max(wordsIn(before).length, wordsIn(after).length))
+      return [
+        { kind: 'del', text: before },
+        { kind: 'add', text: after },
+      ]
+  }
+  const out: Seg[] = []
   let del = ''
   let add = ''
   const flush = () => {
-    if (del !== '') out += `[-${del}-]`
-    if (add !== '') out += `{+${add}+}`
+    if (del !== '') out.push({ kind: 'del', text: del })
+    if (add !== '') out.push({ kind: 'add', text: add })
     del = add = ''
   }
-  for (const part of walk(tokens(before), tokens(after))) {
+  for (const part of parts) {
     if (part.kind === 'del') del += part.text
     else if (part.kind === 'add') add += part.text
     else if (/^\s+$/.test(part.text) && (del !== '' || add !== '')) {
@@ -56,11 +74,20 @@ export function inlineDiff(before: string, after: string): string {
       add += add !== '' ? part.text : ''
     } else {
       flush()
-      out += part.text
+      const last = out.at(-1)
+      if (last?.kind === 'same') last.text += part.text
+      else out.push({ kind: 'same', text: part.text })
     }
   }
   flush()
   return out
+}
+
+/** One inline diff of two texts: removed words in [- -], added words in {+ +}, the rest as it is. */
+export function inlineDiff(before: string, after: string): string {
+  return diffSegments(before, after)
+    .map((seg) => (seg.kind === 'del' ? `[-${seg.text}-]` : seg.kind === 'add' ? `{+${seg.text}+}` : seg.text))
+    .join('')
 }
 
 /** The body diff, block by block, with a blank line between blocks. */

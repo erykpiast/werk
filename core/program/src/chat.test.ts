@@ -91,7 +91,7 @@ function watch(core: Core, done: (update: ChatUpdate) => boolean) {
   return { updates, finished, ready }
 }
 
-const send = (core: Core, message: string, extra: { card?: string; conversation?: string; turn?: string; via?: 'next-button' } = {}) =>
+const send = (core: Core, message: string, extra: { card?: string; conversation?: string; turn?: string; via?: 'next-button' | 'map' } = {}) =>
   call(core.url, 'chat.send', { message, ...extra })
 const chatFile = () => join(mapPaths(dir).chat, 'chat.jsonl')
 const readLog = () =>
@@ -944,4 +944,15 @@ test('a quote still finds words that came before a clear', async () => {
   expect((await readChatOf(core)).messages).toEqual([])
   const found = await call(core.url, 'chat.recall', { reference: 'chat' })
   expect(found.messages.map((m) => m.text)).toContain('the old words')
+})
+
+test('a message that the map sent says so in the chat log', async () => {
+  play(richReply())
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'accepted #x', { card: 'what', via: 'map' })
+  await watching.finished
+  const tooling = readLog().filter((l) => l.speaker === 'person' && l.kind === 'tooling')
+  expect(tooling.some((l) => l.text === '[sent by the map]')).toBe(true)
 })

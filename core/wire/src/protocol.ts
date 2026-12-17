@@ -254,7 +254,7 @@ export interface Operations {
   }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
   'chat.send': {
-    request: { message: string; card?: string; conversation?: string; turn?: string; images?: SentImage[]; via?: 'next-button' }
+    request: { message: string; card?: string; conversation?: string; turn?: string; images?: SentImage[]; via?: 'next-button' | 'map' }
     response: { conversation: string; turn: string }
   }
   /** The slash commands that the most recent agent of a conversation named when it started, without the slash. A read, so it needs no token (#chat-command-source). */
