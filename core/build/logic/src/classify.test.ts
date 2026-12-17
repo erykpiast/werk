@@ -3,6 +3,7 @@ import { classifyFailure, factsOfStep, showsExhaustion } from './classify.ts'
 
 test('no fact gives code, and each fact gives its own class', () => {
   expect(classifyFailure({})).toBe('code')
+  expect(classifyFailure({ offline: true })).toBe('offline')
   expect(classifyFailure({ infra: true })).toBe('infra')
   expect(classifyFailure({ exhausted: true })).toBe('env')
   expect(classifyFailure({ inherited: true })).toBe('inherited')
@@ -23,6 +24,7 @@ test('the first fact that fits decides, in the order of the failure record', () 
   expect(classifyFailure({ elsewhere: true, inherited: true })).toBe('inherited')
   expect(classifyFailure({ inherited: true, exhausted: true })).toBe('env')
   expect(classifyFailure({ exhausted: true, infra: true, judge: true })).toBe('infra')
+  expect(classifyFailure({ offline: true, infra: true, exhausted: true, judge: true })).toBe('offline')
 })
 
 test('the error texts of an exhausted machine are found, and an ordinary failure is not one', () => {

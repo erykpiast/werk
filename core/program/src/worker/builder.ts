@@ -8,6 +8,7 @@ import {
   builderPrompt,
   CONFLICT_LIMIT,
   classifyFailure,
+  endedOffline,
   factsOfStep,
   failureText,
   fingerprintOf,
@@ -256,10 +257,18 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           signal: abort.signal,
         })
         await client.record({ type: 'board:session-ended', id, session: tag })
+        // A session that ends on a connection error while the status says down is offline, and its pass is free (#build-offline-class).
+        const agentOffline =
+          !agent.ok &&
+          !agent.aborted &&
+          endedOffline(ctx.connection(), {
+            ...(agent.error === undefined ? {} : { error: agent.error }),
+            silent: agent.ended?.why === 'silent' || agent.ended?.why === 'frozen',
+          })
         await client.stepEnd(agentStep, {
           wallMs: Date.now() - agentStarted,
           result: agent.ok ? 'green' : 'red',
-          ...(agent.ok ? {} : { gate: 'agent', cause: agent.ended ? overseenClass(agent.ended.why) : 'infra' }),
+          ...(agent.ok ? {} : { gate: 'agent', cause: agentOffline ? 'offline' : agent.ended ? overseenClass(agent.ended.why) : 'infra' }),
           cost: { usd: agent.costUsd, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
         })
         // An archive commits nothing of the pass. A stop keeps the work on the branch for the next build (#build-ticket).
@@ -267,7 +276,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         commitAll(worktree, `werk build ${id}: pass ${pass}`)
         if (ended) break
 
-        let red: { failure: string; class: string; gate: string; lines?: string[]; ids?: string[]; exhausted?: boolean; name: string } | undefined
+        let red:
+          | { failure: string; class: string; gate: string; lines?: string[]; ids?: string[]; exhausted?: boolean; offline?: boolean; name: string }
+          | undefined
         const record: PassContext['record'] = { flaky: [], masked: [], deferred: [] }
         // The main line's current tip goes into the branch before any check, so the checks and judges see the tree the merge queue will check (#build-tip-in).
         const tipNow = tipOf(ctx.repo, ctx.main)
@@ -276,7 +287,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             ? mergeIn(worktree, tipNow, `werk: merge the main line into ${id}`)
             : undefined
         // A pass that the overseer ended commits its edits and skips the checks (#build-overseer-silence, #build-overseer-loop).
-        if (agent.ended)
+        // A silent session while the status says down is offline, not silent (#build-offline-class).
+        if (agent.ended && !agentOffline)
           red = { failure: overseerFailure(agent.ended.why, agent.ended.detail), class: overseenClass(agent.ended.why), gate: 'agent', name: 'agent' }
         else if (tipIn && !tipIn.clean) {
           ctx.conflicts.set(id, (ctx.conflicts.get(id) ?? 0) + 1)
@@ -287,7 +299,13 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             name: 'merge',
           }
         } else if (!agent.ok)
-          red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check', name: 'agent' }
+          red = {
+            failure: failureText('the agent', agent.error ?? 'it ended without a result'),
+            class: 'infra',
+            gate: 'check',
+            name: 'agent',
+            ...(agentOffline ? { offline: true } : {}),
+          }
         else {
           const shots = join(shotsRoot, `p${pass}`)
           mkdirSync(shots)
@@ -320,6 +338,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             reviews,
             shots,
             baseline: ctx.baseline,
+            connection: ctx.connection,
             record,
             lastCounted: now.spent + 1 >= now.cap,
             held: { root: ctx.root, word, steps: () => steps ?? Promise.resolve([]) },
@@ -345,6 +364,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             class: classifyFailure({
               ...factsOfStep(red.class),
               ...(red.exhausted ? { exhausted: true } : {}),
+              ...(red.offline ? { offline: true } : {}),
               elsewhere: sameElsewhere(ids, others, Date.now()),
             }),
             fingerprint: fingerprintOf(tree, ids),

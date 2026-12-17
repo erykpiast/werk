@@ -59,7 +59,8 @@ export async function werk(cwd: string, args: string[], env: Record<string, stri
 export async function serve(cwd: string, args: string[] = [], options: { cli?: string; env?: Record<string, string> } = {}) {
   const proc = Bun.spawn([process.execPath, options.cli ?? CLI, 'serve', ...args], {
     cwd,
-    env: { ...process.env, ...options.env } as Record<string, string>,
+    // No test server probes the real provider (#how-test-no-external).
+    env: { ...process.env, WERK_PROBE_URL: 'off', ...options.env } as Record<string, string>,
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',

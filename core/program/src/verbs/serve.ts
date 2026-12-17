@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path'
 import { CoreLockedError, startCore } from '../core.ts'
+import { probeOptions } from '../connection.ts'
 import { isAlive } from '../lock.ts'
 import { createMap, findMapRoot } from '../mapfolder.ts'
 import { portCandidates, wholeNumber } from '../net.ts'
@@ -92,6 +93,7 @@ registerVerb({
         lockWaitMs: wholeNumber(ctx.env.WERK_LOCK_WAIT_MS),
         chat: { allow, fresh: ctx.flags.fresh === true },
         dev: ctx.env.WERK_DEV === '1',
+        probe: probeOptions(ctx.env),
       })
     } catch (error) {
       if (error instanceof CoreLockedError) throw new CliError(error.message)

@@ -309,7 +309,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
           ticket.repeat = Math.min(ticket.fingerprints.filter((seen) => seen === event.fingerprint).length, REPEAT_STOP)
           ticket.fingerprints.push(event.fingerprint)
         }
-      } else ticket.free++
+      } else if (event.class !== 'offline') ticket.free++ // an offline pass is free and outside the ceiling of free passes (#build-offline-class)
       return
     }
     case 'board:over-budget':

@@ -310,6 +310,17 @@ test('the first over-budget flag stays on the ticket, a second is refused, and a
   expect(spent.runs.get('w-r1')?.budgetSpent).toBe(6)
 })
 
+test('an offline pass is free and stays outside the ceiling of free passes', () => {
+  const ticket = foldBoard([
+    ...building,
+    ev('board:build-started', { id: 'w/01', run: 'w-r1' }),
+    redPass(1, 'A', { class: 'offline' }),
+    redPass(2, 'B', { class: 'offline' }),
+    redPass(3, 'C', { class: 'infra' }),
+  ]).tickets.get('w/01')
+  expect(ticket).toMatchObject({ passes: 3, spent: 0, free: 1 })
+})
+
 test('a build that died keeps its identity: the death is recorded on the ticket, and the next pass of the build clears it', () => {
   const died = [
     ...building,
