@@ -24,3 +24,6 @@ core/program/src/net.ts
 core/program/src/registry.ts
 tools/boundaries-lib.ts
 tools/hook-lib.ts
+core/board/logic/src/fold.ts
+core/board/logic/src/moves.ts
+core/board/logic/src/resolve.ts

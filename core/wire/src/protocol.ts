@@ -1,9 +1,18 @@
+import type { BoardView, Column, Ticket } from '@werk/board'
 import type { Card } from '@werk/map'
 
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
   'map.show': { request: { id: string }; response: { card: Card } }
+  'board.list': { request: Record<string, never>; response: BoardView }
+  /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
+  'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }
+  'board.archive': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket; from: Column } }
+  /** The ticket is a full id, or the number after the slash when exactly one archived ticket ends in it. */
+  'board.restore': { request: { id: string; reason: string; actor: string }; response: { ticket: Ticket } }
+  'board.target': { request: Record<string, never>; response: { target: string | null } }
+  'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
 }
 
 export type OperationName = keyof Operations
@@ -14,7 +23,7 @@ export type Response<K extends OperationName> = Operations[K]['response']
 export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; code: string }
 
 /** The operations that only read. Every other operation changes state or starts an agent, so it needs the server's token. */
-export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show']
+export const READ_ONLY_OPERATIONS: readonly OperationName[] = ['core.info', 'map.show', 'board.list', 'board.target']
 
 /** The request header that carries the server's token, and the name of the meta tag that the served page holds it in. */
 export const TOKEN_HEADER = 'x-werk-token'

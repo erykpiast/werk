@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { type BoardEvent, foldBoard } from '@werk/board'
 import { createMapRegistry, foldEvents, type LogEvent, type MapState } from '@werk/map'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
@@ -7,6 +8,7 @@ import { encodeFrame, EVENTS_PATH, fail, needsToken, ok, OperationError, operati
 import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
+import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 
 export interface CoreOptions {
@@ -47,6 +49,9 @@ interface Subscriber {
 interface CoreState {
   root: string
   store: LogStore
+  boardStore: LogStore
+  /** The end of the latest board write, so a write starts only after the one before it ended. */
+  boardChain: Promise<unknown>
   subscribers: Set<Subscriber>
   token: string
   touch(): void
@@ -105,8 +110,21 @@ function tokenMatches(given: string | null, token: string): boolean {
   return timingSafeEqual(Buffer.from(given), Buffer.from(token))
 }
 
+function boardAccess(state: CoreState): BoardAccess {
+  const read = async () => foldBoard((await state.boardStore.read()).events as BoardEvent[])
+  return {
+    root: state.root,
+    read,
+    write(fn) {
+      const run = state.boardChain.then(async () => fn(await read(), async (event) => void (await state.boardStore.append([event]))))
+      state.boardChain = run.catch(() => {})
+      return run
+    },
+  }
+}
+
 function makeFetch(state: CoreState) {
-  const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store) }
+  const ctx: OpContext = { root: state.root, folder: basename(state.root), readMap: () => readMap(state.store), board: boardAccess(state) }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
 
   return async (req: Request, server: Bun.Server<unknown>): Promise<Response> => {
@@ -135,7 +153,10 @@ function makeFetch(state: CoreState) {
       const text = await req.text()
       const request = text ? JSON.parse(text) : {}
       // The handler table is keyed by name, so a request of the right shape for that name is the handler's own check.
-      return json(ok(await (handlers[name] as (ctx: OpContext, request: unknown) => Promise<unknown>)(ctx, request)))
+      const handler = isBoardOperation(name)
+        ? (c: OpContext, r: unknown) => (boardHandlers[name] as (b: BoardAccess, r: unknown) => Promise<unknown>)(c.board, r)
+        : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
+      return json(ok(await handler(ctx, request)))
     } catch (error) {
       if (error instanceof OperationError) return json(fail(error.message, error.code), error.code === 'not-found' ? 404 : 400)
       if (error instanceof SyntaxError) return json(fail('the request body is not JSON', 'bad-request'), 400)
@@ -167,6 +188,8 @@ export async function startCore(options: CoreOptions): Promise<Core> {
   const state: CoreState = {
     root: options.root,
     store: createFileStore(mapPaths(options.root).log),
+    boardStore: createFileStore(mapPaths(options.root).board),
+    boardChain: Promise.resolve(),
     subscribers: new Set(),
     token: randomBytes(24).toString('hex'),
     touch() {

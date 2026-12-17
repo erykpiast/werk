@@ -1,6 +1,6 @@
-import { parseArgs } from './args.ts'
+import { type FlagValues, parseArgs } from './args.ts'
 import { WireError } from './wire-client.ts'
-import { CliError, EXIT, UsageError, type VerbContext, type VerbRegistry } from './registry.ts'
+import { argumentProblem, CliError, EXIT, UsageError, type VerbContext, type VerbRegistry } from './registry.ts'
 import { formatVerbList } from './format.ts'
 
 export interface CliIo {
@@ -24,17 +24,23 @@ export async function runCli(argv: string[], registry: VerbRegistry, io: CliIo):
     return EXIT.usage
   }
 
-  // A call that cannot be read is refused here, before any verb runs.
-  const parsed = parseArgs(rest, verb.flags)
   const refuse = (problem: string) => {
     io.err(`werk: ${problem}\nusage: werk ${verb.usage}\n`)
     return EXIT.usage
   }
-  if (!parsed.ok) return refuse(parsed.error)
-  if (parsed.positional.length < (verb.minArgs ?? 0)) return refuse('missing argument')
-  if (parsed.positional.length > (verb.maxArgs ?? 0)) return refuse(`unexpected argument ${parsed.positional[verb.maxArgs ?? 0]}`)
+  // A call that cannot be read is refused here, before any verb runs. A verb with subverbs reads its own.
+  let args = rest
+  let flags: FlagValues = {}
+  if (!verb.rawArgs) {
+    const parsed = parseArgs(rest, verb.flags)
+    if (!parsed.ok) return refuse(parsed.error)
+    const problem = argumentProblem(verb, parsed.positional)
+    if (problem) return refuse(problem)
+    args = parsed.positional
+    flags = parsed.flags
+  }
 
-  const ctx: VerbContext = { args: parsed.positional, flags: parsed.flags, cwd: io.cwd, env: io.env, out: io.out, err: io.err }
+  const ctx: VerbContext = { args, flags, cwd: io.cwd, env: io.env, out: io.out, err: io.err }
   try {
     return await verb.run(ctx)
   } catch (error) {

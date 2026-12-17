@@ -12,6 +12,7 @@
     "@werk/store-port": "workspace:*",
     "@werk/store-file": "workspace:*",
     "@werk/runner-port": "workspace:*",
-    "@werk/runner-local": "workspace:*"
+    "@werk/runner-local": "workspace:*",
+    "@werk/board": "workspace:*"
   }
 }
