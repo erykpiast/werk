@@ -83,6 +83,13 @@ export interface Discarded extends LogEvent {
   id: string
 }
 
+/** A note on the thread of a node. The thread belongs to the id, so a note outlives a discard of the ghost. */
+export interface Noted extends LogEvent {
+  type: 'map:noted'
+  id: string
+  text: string
+}
+
 /** An agent proposes the removal of a real card. The card stays until the person accepts. */
 export interface RemovalProposed extends LogEvent {
   type: 'map:removal-proposed'

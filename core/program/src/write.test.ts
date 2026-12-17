@@ -257,3 +257,42 @@ test('the top card is never removed, and a ghost is discarded and not removed', 
   expect((await run('remove', 'g', '--actor', 'you')).err).toContain('discarded, not removed')
   expect(log()).toHaveLength(before)
 })
+
+test('a note on a ghost shows in the inbox with its card and position, and a window cuts it', async () => {
+  const { run } = await open()
+  await run(...add('x'))
+  expect((await run('say', 'x', 'First.')).code).toBe(0)
+  await run('say', '#x', 'Second.', '--actor', 'you')
+  await run('say', 'x', 'Third.')
+  const all = await run('inbox')
+  expect(all.out).toMatch(/^4 {2}#x {2}agent\nFirst\.\n\n5 {2}#x {2}person:/)
+  expect(all.out).toContain('Second.')
+  const window = await run('inbox', '--since', '5', '-n', '1')
+  expect(window.out).toContain('5  #x')
+  expect(window.out).toContain('Second.')
+  expect(window.out).not.toContain('First.')
+  expect(window.out).not.toContain('Third.')
+  expect((await run('inbox', '-n', '0')).code).toBe(2)
+})
+
+test('after a discard and a new proposal, the old note is about earlier words and a new note is not', async () => {
+  const { run } = await open()
+  await run(...add('x'))
+  await run('say', 'x', 'Old.')
+  await run('discard', 'x')
+  await run(...add('x'))
+  await run('say', 'x', 'New.')
+  const out = (await run('inbox')).out
+  expect(out).toMatch(/#x {2}agent {2}\(about earlier words\)\nOld\./)
+  expect(out).toMatch(/#x {2}agent\nNew\./)
+})
+
+test('a note on an id that is not in the map is refused and appends nothing', async () => {
+  const { run, log } = await open()
+  const before = log().length
+  const refused = await run('say', 'nope', 'Hello.')
+  expect(refused.code).toBe(1)
+  expect(refused.err).toContain('no node #nope')
+  expect(log()).toHaveLength(before)
+  expect((await run('inbox')).out).toBe('no notes\n')
+})

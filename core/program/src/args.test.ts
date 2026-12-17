@@ -24,3 +24,8 @@ test('a value flag with no value, and a boolean flag with one, are refused', () 
 test('everything after a double dash is positional', () => {
   expect(parseArgs(['--', '--port', 'x'], spec)).toEqual({ ok: true, positional: ['--port', 'x'], flags: {} })
 })
+
+test('a one-letter flag that the verb declares reads with one dash, and an undeclared dash word stays text', () => {
+  expect(parseArgs(['-n', '5', 'x'], { n: 'string' })).toEqual({ ok: true, positional: ['x'], flags: { n: '5' } })
+  expect(parseArgs(['-n', '5'], {})).toEqual({ ok: true, positional: ['-n', '5'], flags: {} })
+})

@@ -20,3 +20,13 @@ test('a child leaves before its parent', () => {
   expect(asideOf(add('p'), add('c', { parent: 'p' }), discard('p'))).toEqual(['5: #p still has the child #c: a child leaves before its parent'])
   expect(asideOf(add('p'), add('c', { parent: 'p' }), discard('c'), discard('p'))).toEqual([])
 })
+
+test('a discard leaves the thread, and a new proposal of the id labels the old notes as about earlier words', () => {
+  const note = (text: string) => event('map:noted', { id: 'a', text })
+  const map = fold(add('a'), note('old'), discard('a'), add('a'), note('new'))
+  expect(map.notes.map(({ text, earlier, line }) => [text, earlier, line])).toEqual([
+    ['old', true, 4],
+    ['new', false, 7],
+  ])
+  expect(asideOf(note('x'))).toEqual(['3: no node #a in the map: a note goes on a node that is there'])
+})

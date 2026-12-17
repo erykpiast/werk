@@ -3,6 +3,7 @@ import { registerDiscarded } from './events/discarded.ts'
 import { registerEdited } from './events/edited.ts'
 import { registerLinked } from './events/linked.ts'
 import { registerMoved } from './events/moved.ts'
+import { registerNoted } from './events/noted.ts'
 import { registerNodeAdded } from './events/node-added.ts'
 import { registerRemovalDiscarded } from './events/removal-discarded.ts'
 import { registerRemovalProposed } from './events/removal-proposed.ts'
@@ -18,6 +19,7 @@ export function registerMapRules(registry: FoldRegistry): FoldRegistry {
   for (const register of [
     registerRootAdded,
     registerNodeAdded,
+    registerNoted,
     registerLinked,
     registerUnlinked,
     registerMoved,
