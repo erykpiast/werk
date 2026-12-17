@@ -16,9 +16,11 @@ export {
   type ThreadAction,
   type ThreadTurn,
   type TurnEnd,
+  offeredReplies,
   turnSeconds,
   waitsForReply,
 } from './chat-thread.ts'
+export { nextReplies } from './chat-next.ts'
 export { callSeconds, LINE_LIMIT, mainInput, parseCallText, runLine, type ToolCall } from './chat-tools.ts'
 export {
   type ChatRead,

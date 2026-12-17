@@ -217,6 +217,8 @@ export const handlers: Handlers = {
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
+    if (request.via !== undefined && request.via !== 'next-button')
+      throw new OperationError('the way a message was sent can only be next-button', 'bad-request')
     if (request.turn !== undefined) {
       const problem = turnNameProblem(request.turn)
       if (problem) throw new OperationError(problem, 'bad-request')
@@ -227,7 +229,7 @@ export const handlers: Handlers = {
     // A name that the server never stored is refused before any turn starts (#chat-images).
     const lines = imageLines(images.map((image) => ({ token: image.token, path: ctx.attachments.pathOf(image.name) })))
     try {
-      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn, lines) }
+      return { conversation, turn: await ctx.chat.send(conversation, request.message, request.card, request.turn, lines, request.via) }
     } catch (error) {
       if (error instanceof TurnRefused) throw new OperationError(error.message, 'bad-request')
       throw new OperationError(`the agent could not start: ${(error as Error).message}`, 'agent')

@@ -345,11 +345,32 @@ test('removing a chip removes its token and renumbers the rest', async () => {
 test('a stored message shows each image under its number', async () => {
   answers['chat.read'] = () => ({
     messages: [
-      line({ speaker: 'person', kind: 'tooling', text: '[Image #1] is the image at /p/.werk/attachments/k3-0123456789ab.png\nOpen each image', turn: 't1' }),
+      line({
+        speaker: 'person',
+        kind: 'tooling',
+        text: '[Image #1] is the image at /p/.werk/attachments/k3-0123456789ab.png\nOpen each image',
+        turn: 't1',
+      }),
       line({ speaker: 'person', text: 'look [Image #1]', turn: 't1' }),
     ],
     turns: [],
   })
   const host = await mount()
   expect(host.querySelector('[data-image="[Image #1]"] img')?.getAttribute('src')).toBe('/api/attachments/k3-0123456789ab.png')
+})
+
+test('a click on an offered reply sends it as a button message with the open card, keeps the draft, and the next message removes the buttons', async () => {
+  const host = await mount('checkout-retry')
+  await type(host, 'half a thought')
+  await live({ type: 'chat.turn_start', turn: 'a1' })
+  await live({ type: 'chat.block', turn: 'a1', id: 'a1:0', kind: 'spoken', text: 'Done.\nNext: reply "go, 1" or "go, 2".' })
+  await live({ type: 'chat.turn_end', turn: 'a1', ok: true, durationMs: 1000, costUsd: null })
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>('[data-next-reply]')]
+  expect(buttons.map((b) => b.textContent)).toEqual(['go, 1', 'go, 2'])
+
+  await act(async () => buttons[0]?.click())
+  const sent = calls.find((c) => c.name === 'chat.send')
+  expect(sent?.body).toMatchObject({ message: 'go, 1', card: 'checkout-retry', via: 'next-button' })
+  expect(area(host).value).toBe('half a thought')
+  expect(host.querySelector('[data-next-reply]')).toBeNull()
 })

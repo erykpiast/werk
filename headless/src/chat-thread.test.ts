@@ -3,6 +3,7 @@ import type { ChatLine, ChatUpdate } from '@werk/wire'
 import {
   callInProgress,
   emptyThread,
+  offeredReplies,
   reduceThread,
   runningTurn,
   type Thread,
@@ -200,4 +201,18 @@ test('a stored message shows the images that its tooling lines map to tokens, an
 test('a sent message carries its images', () => {
   const sent = run([{ type: 'sent', turn: 'ta', text: 'x [Image #1]', images: [{ token: '[Image #1]', name: 'a.png' }] }])
   expect(turnAt(sent, 0).images).toEqual([{ token: '[Image #1]', name: 'a.png' }])
+})
+
+test('the newest finished turn offers the replies of its last message, and a later message or a failed turn offers none', () => {
+  const end = (turn: string, ok = true) => up({ type: 'chat.turn_end', turn, ok, durationMs: 1, costUsd: null })
+  const done = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go" or "stop"'), end('a')])
+  expect(offeredReplies(done, turnAt(done, 0))).toEqual(['go', 'stop'])
+  const running = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go"')])
+  expect(offeredReplies(running, turnAt(running, 0))).toEqual([])
+  const failed = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 'a:0', 'spoken', 'Next: say "go"'), end('a', false)])
+  expect(offeredReplies(failed, turnAt(failed, 0))).toEqual([])
+  const later = run([{ type: 'sent', turn: 'b', text: 'go' }], done)
+  expect(offeredReplies(later, turnAt(later, 0))).toEqual([])
+  const toolsOnly = run([{ type: 'sent', turn: 'a', text: 'hi' }, block('a', 't', 'tool_call', 'Read {}'), end('a')])
+  expect(offeredReplies(toolsOnly, turnAt(toolsOnly, 0))).toEqual([])
 })

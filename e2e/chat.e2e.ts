@@ -41,10 +41,7 @@ test('a message streams its reply under it, the header row shows state, seconds 
 })
 
 test('a second message sent during a reply waits, and the late part of the first reply lands above it', async ({ page, chatWerk }) => {
-  chatWerk.play(
-    [init, ...text('a1', 'part one'), wait(1500), ...text('a2', 'part two'), result()],
-    [...text('b1', 'for the second'), result()],
-  )
+  chatWerk.play([init, ...text('a1', 'part one'), wait(1500), ...text('a2', 'part two'), result()], [...text('b1', 'for the second'), result()])
   await page.goto(`${chatWerk.url}/map/checkout-retry`)
   await send(page, 'first')
   await expect(page.locator('[data-turn]').first()).toContainText('part one')
@@ -129,4 +126,19 @@ test('a reload keeps the conversation and opens it at the newest message', async
   await expect(page.locator('[data-turn]')).toHaveCount(1)
   await expect(page.locator('[data-turn]')).toContainText('first message')
   await expect(page.locator('[data-turn]')).toContainText('one')
+})
+
+test('a reply offered in the Next line is a button that sends it, keeps the draft, and goes with the next message', async ({ page, chatWerk }) => {
+  chatWerk.play([init, ...text('m1', 'Done.\nNext: reply "go, 1" or "go, 2".'), result()], [...text('m2', 'ok'), result()])
+  await page.goto(`${chatWerk.url}/map/checkout-retry`)
+  await send(page, 'start')
+  const buttons = page.locator('[data-next-reply]')
+  await expect(buttons).toHaveText(['go, 1', 'go, 2'])
+  await shoot(page, 'chat next buttons')
+
+  await composer(page).fill('my draft')
+  await buttons.first().click()
+  await expect(page.locator('[data-turn]').nth(1).locator('[data-role="message"]')).toHaveText('go, 1')
+  await expect(composer(page)).toHaveValue('my draft')
+  await expect(buttons).toHaveCount(0)
 })

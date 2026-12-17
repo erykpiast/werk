@@ -1,4 +1,5 @@
 import type { AgentState, ChatLine, ChatUpdate, OpenTurn } from '@werk/wire'
+import { nextReplies } from './chat-next.ts'
 import { parseCallText, type ToolCall } from './chat-tools.ts'
 
 export interface SentImage {
@@ -272,3 +273,10 @@ export function callInProgress(turn: ThreadTurn): ToolCall | undefined {
 /** The seconds of a running turn, from the moment its status anchored. */
 export const turnSeconds = (turn: ThreadTurn, now: number): number =>
   turn.status ? Math.max(0, Math.floor((now - turn.status.startedAt) / 1000)) : 0
+
+/** The replies that the newest turn offers as buttons: its last finished message, once the turn ended well. Any later message of the person makes a newer turn, so it removes them (#chat-next-button). */
+export function offeredReplies(thread: Thread, turn: ThreadTurn): string[] {
+  if (thread.turns.at(-1) !== turn || turn.end === null || !turn.end.ok) return []
+  const last = turn.blocks.findLast((block) => block.type === 'text' && block.done)
+  return last?.type === 'text' ? nextReplies(last.text) : []
+}

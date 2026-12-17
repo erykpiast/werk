@@ -41,8 +41,15 @@ export const sendChat = (
   card: string | undefined,
   turn: string,
   images: { token: string; name: string }[] = [],
+  via?: 'next-button',
 ): Promise<{ turn: string }> =>
-  call('chat.send', { message, turn, ...(card === undefined ? {} : { card }), ...(images.length === 0 ? {} : { images }) })
+  call('chat.send', {
+    message,
+    turn,
+    ...(card === undefined ? {} : { card }),
+    ...(images.length === 0 ? {} : { images }),
+    ...(via === undefined ? {} : { via }),
+  })
 
 /** The commands that the agent named when it started, read each time a slash word opens the menu. A read carries no token (#chat-command-source). */
 export const readChatCommands = async (): Promise<string[]> => {

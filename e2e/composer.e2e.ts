@@ -24,7 +24,10 @@ async function paste(page: Page, name: string, type: string, base64: string) {
   )
 }
 
-test('a slash word lists the commands that the agent named, a path opens no menu, and a hash word lists the card with that id first', async ({ page, chatWerk }) => {
+test('a slash word lists the commands that the agent named, a path opens no menu, and a hash word lists the card with that id first', async ({
+  page,
+  chatWerk,
+}) => {
   chatWerk.play([initWith(['compact', 'review', 'resume']), ...text('m1', 'hi'), result()])
   await page.goto(`${chatWerk.url}/map/checkout-retry`)
   await composer(page).fill('hello')

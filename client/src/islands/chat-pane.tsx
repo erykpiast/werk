@@ -213,6 +213,26 @@ export function ChatPane({ card }: ChatPaneProps) {
     setDraft(next.text)
   }
 
+  // A typed message sends the draft. An offered reply sends its own words and leaves the draft and the images as they are (#chat-next-button).
+  const deliver = async (text: string, via?: 'next-button', sentImages: { token: string; name: string }[] = []) => {
+    const turn = newTurnName(Date.now(), ++sentCount.current)
+    follow.current = true
+    dispatch({ type: 'sent', turn, text, images: sentImages })
+    try {
+      await sendChat(text, card, turn, sentImages, via)
+      dispatch({ type: 'accepted', turn })
+    } catch (error) {
+      // The message never entered the log: its words go back to the composer, and a toast gives the reason (#chat-pane-refused).
+      dispatch({ type: 'refused', turn })
+      if (via === undefined) {
+        setDraft((now) => (now === '' ? text : `${text}\n${now}`))
+        if (imagesNow.current.length === 0)
+          putImages(sentImages.map((image) => ({ id: `img${++imageCount.current}`, state: 'stored', name: image.name })))
+      }
+      setToast({ text: `Message not sent: ${(error as ChatCallError).message}`, key: Date.now() })
+    }
+  }
+
   const send = async () => {
     if (waitingToSend.current || draftNow.current.trim() === '') return
     // The send waits for the uploads that still run, and carries the stored name of each image (#chat-images).
@@ -224,22 +244,9 @@ export function ChatPane({ card }: ChatPaneProps) {
     const prepared = prepareSend(draftNow.current, imagesNow.current)
     const text = prepared.text.trim()
     if (text === '') return
-    const turn = newTurnName(Date.now(), ++sentCount.current)
     setDraft('')
     putImages([])
-    follow.current = true
-    dispatch({ type: 'sent', turn, text, images: prepared.images })
-    try {
-      await sendChat(text, card, turn, prepared.images)
-      dispatch({ type: 'accepted', turn })
-    } catch (error) {
-      // The message never entered the log: its words go back to the composer, and a toast gives the reason (#chat-pane-refused).
-      dispatch({ type: 'refused', turn })
-      setDraft((now) => (now === '' ? text : `${text}\n${now}`))
-      if (imagesNow.current.length === 0)
-        putImages(prepared.images.map((image) => ({ id: `img${++imageCount.current}`, state: 'stored', name: image.name })))
-      setToast({ text: `Message not sent: ${(error as ChatCallError).message}`, key: Date.now() })
-    }
+    await deliver(text, undefined, prepared.images)
   }
 
   return (
@@ -259,6 +266,7 @@ export function ChatPane({ card }: ChatPaneProps) {
           now={now}
           failed={failed}
           onRetry={() => void load()}
+          onReply={(reply) => void deliver(reply, 'next-button')}
           onStarter={(text) => {
             setDraft(text)
             composer.current?.focus()

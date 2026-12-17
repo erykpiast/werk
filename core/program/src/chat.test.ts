@@ -91,7 +91,7 @@ function watch(core: Core, done: (update: ChatUpdate) => boolean) {
   return { updates, finished, ready }
 }
 
-const send = (core: Core, message: string, extra: { card?: string; conversation?: string; turn?: string } = {}) =>
+const send = (core: Core, message: string, extra: { card?: string; conversation?: string; turn?: string; via?: 'next-button' } = {}) =>
   call(core.url, 'chat.send', { message, ...extra })
 const chatFile = () => join(mapPaths(dir).chat, 'chat.jsonl')
 const readLog = () =>
@@ -283,6 +283,8 @@ test('a send with no words, or without the server token, starts nothing', async 
   const core = await open()
   const empty = await call(core.url, 'chat.send', { message: '  ' }).catch((e) => e)
   expect(empty.code).toBe('bad-request')
+  const badVia = await call(core.url, 'chat.send', { message: 'x', via: 'mouse' as unknown as 'next-button' }).catch((e) => e)
+  expect(badVia.code).toBe('bad-request')
   const badCard = await call(core.url, 'chat.send', { message: 'x', card: 4 as unknown as string }).catch((e) => e)
   expect(badCard.code).toBe('bad-request')
   const raw = await fetch(`${core.url}/api/chat.send`, { method: 'POST', body: JSON.stringify({ message: 'x' }) })
@@ -725,4 +727,15 @@ test('an interrupt with no turn running, or no agent, stops nothing', async () =
   await watching.finished
   expect(await call(core.url, 'chat.interrupt', {})).toEqual({ conversation: 'chat', stopped: false })
   await expect(call(core.url, 'chat.interrupt', { conversation: '../x' })).rejects.toBeInstanceOf(WireError)
+})
+
+test('a message sent by a next button says so in the chat log', async () => {
+  play(richReply())
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.turn_end')
+  await watching.ready
+  await send(core, 'merge it', { card: 'what', via: 'next-button' })
+  await watching.finished
+  const tooling = readLog().filter((l) => l.speaker === 'person' && l.kind === 'tooling')
+  expect(tooling.some((l) => l.text?.includes('next button'))).toBe(true)
 })
