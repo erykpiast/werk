@@ -109,7 +109,7 @@ test('a click on a tile opens its card with no page load, and Back returns with 
   await page.locator('[data-tile="kid-one"]').click()
   await expect(page.locator('[data-hero="kid-one"]')).toBeVisible()
   expect(page.url()).toBe(`${shop.url}/map/kid-one`)
-  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).locator('[aria-current="page"]')).toHaveText('Kid one')
+  await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).locator('[aria-current="page"]').first()).toHaveText('Kid one')
   await page.goBack()
   await expect(page.locator('[data-hero="parent-card"]')).toBeVisible()
   expect(page.url()).toBe(`${shop.url}/map/parent-card`)
