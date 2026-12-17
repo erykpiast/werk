@@ -111,22 +111,24 @@ export function createWatch(limits: WatchLimits, startedAt: number) {
     probes(): string[] {
       return [...calls].filter(([, call]) => !isSubagentCall(call.name)).map(([id]) => id)
     },
-    sample(id: string, sample: Sample, now: number): void {
+    /** Returns false when the call ended before the sample came back: the sample is dropped and not counted. */
+    sample(id: string, sample: Sample, now: number): boolean {
       const call = calls.get(id)
-      if (!call) return
+      if (!call) return false
       samples++
       const since = now - call.lastSampleAt
       call.lastSampleAt = now
       if (sample.status === 'unknown') {
         failed++
         call.unknownMs += since
-        return
+        return true
       }
       const outputBytes = sample.outputBytes ?? 0
       const before = call.last
       call.noProcess = sample.processes === 0
       call.last = { cpuMs: sample.cpuMs, processes: sample.processes, outputBytes }
       if (!before || before.cpuMs !== sample.cpuMs || before.processes !== sample.processes || before.outputBytes !== outputBytes) progress(call, now)
+      return true
     },
     /** What the overseer does at this moment. A classify action waits for `verdict`. */
     tick(now: number): WatchAction[] {

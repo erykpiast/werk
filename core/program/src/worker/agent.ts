@@ -136,16 +136,18 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
   }
 
   let ticking = false
+  let finished = false
   const tick = async () => {
     if (!watch || ticking || ended) return
     ticking = true
     try {
       for (const id of watch.probes()) {
         const probe = (await proc?.probe?.()) ?? { ok: false as const, error: 'the runner cannot read a process tree' }
+        if (finished) return
         if (probe.ok) watch.sample(id, { status: 'ok', cpuMs: probe.cpuMs, processes: probe.processes }, now())
         else {
-          watch.sample(id, { status: 'unknown', error: probe.error }, now())
-          act({ act: 'probe-failed', id, error: probe.error })
+          // A sample for a call that already ended is dropped, so the log holds exactly the failures that the pass counts.
+          if (watch.sample(id, { status: 'unknown', error: probe.error }, now())) act({ act: 'probe-failed', id, error: probe.error })
         }
       }
       for (const action of watch.tick(now())) {
@@ -178,6 +180,7 @@ export async function runAgent(input: AgentInput): Promise<AgentResult> {
       }
     }
   } finally {
+    finished = true
     if (timer) clearInterval(timer)
     input.signal.removeEventListener('abort', stop)
     await session.stop()
