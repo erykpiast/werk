@@ -40,6 +40,7 @@ const RECORDABLE = new Set([
   'board:build-started',
   'board:pass-ended',
   'board:graded',
+  'board:held-out',
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
@@ -82,6 +83,7 @@ function digestOf(state: BoardState, run: Run): string {
       cost: t.cost,
       blockedBy: t.blockedBy,
       masked: t.masked,
+      ...(t.held ? { held: t.held } : {}),
     }))
   return buildDigest({ run: run.id, subtree: run.subtree, tickets, mainChecks: run.mainChecks })
 }

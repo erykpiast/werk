@@ -116,6 +116,10 @@ export async function runProject(options: {
   reviewers?: Step[][]
   /** The visual judge's replies, one for each launch. Omitted means a judge that finds nothing. */
   judges?: Step[][]
+  /** The step author's replies, one for each launch. Omitted means no step author is scripted, and the author's launch fails. */
+  authors?: Step[][]
+  /** The binder's replies, one for each launch. Omitted means no binder is scripted. */
+  binders?: Step[][]
   env?: Record<string, string>
 }) {
   const cleanups: (() => void | Promise<void>)[] = []
@@ -133,6 +137,8 @@ export async function runProject(options: {
           grader: { replies: graders },
           reviewer: { replies: options.reviewers ?? quiet() },
           'visual-judge': { replies: options.judges ?? quiet() },
+          ...(options.authors ? { 'step-author': { replies: options.authors } } : {}),
+          ...(options.binders ? { binder: { replies: options.binders } } : {}),
         },
       } satisfies Script),
     )

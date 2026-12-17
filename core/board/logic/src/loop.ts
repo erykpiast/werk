@@ -1,5 +1,5 @@
 import type { BoardEvent } from './events.ts'
-import { COUNTED_CLASSES, type BoardState, type GradeLine, type Masked, REPEAT_STOP, type Run, type Ticket } from './state.ts'
+import { COUNTED_CLASSES, type BoardState, type GradeLine, type HeldLine, type Masked, REPEAT_STOP, type Run, type Ticket } from './state.ts'
 
 /** The events that the merge loop and its builder loops write: a run, a build, a pass, a builder session and the gate of a run (#pipe-board-log). */
 export const LOOP_TYPES = [
@@ -10,6 +10,7 @@ export const LOOP_TYPES = [
   'board:build-started',
   'board:pass-ended',
   'board:graded',
+  'board:held-out',
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
@@ -32,6 +33,18 @@ const isLines = (value: unknown): value is GradeLine[] =>
       typeof line.decision === 'boolean' &&
       typeof line.regression === 'boolean' &&
       typeof line.passed === 'boolean',
+  )
+const HELD_RESULTS = ['green', 'red', 'left', 'not-run']
+const isHeld = (value: unknown): value is HeldLine[] =>
+  Array.isArray(value) &&
+  value.every(
+    (line) =>
+      typeof line === 'object' &&
+      line !== null &&
+      isText(line.step) &&
+      isText(line.text) &&
+      HELD_RESULTS.includes(line.result) &&
+      typeof line.note === 'string',
   )
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
 const isMasked = (value: unknown): value is Masked[] =>
@@ -115,6 +128,13 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (!isCount(event.pass)) return 'a grade has the number of its pass'
       if (!isLines(event.lines)) return 'a grade has a list of lines, each with an item, a score from 1 to 5, a gap and three flags'
       if (!isNames(event.missing)) return 'a grade names the items it left out'
+      return undefined
+    }
+    case 'board:held-out': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isCount(event.pass)) return 'a held-out result has the number of its pass'
+      if (!isHeld(event.lines)) return 'a held-out result has a line for each step, with its id, its text, its result and a note'
       return undefined
     }
     case 'board:session-started': {
@@ -220,6 +240,13 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
     case 'board:graded': {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.lastGrade = { pass: event.pass as number, lines: event.lines as GradeLine[], missing: event.missing as string[] }
+      return
+    }
+    case 'board:held-out': {
+      const ticket = state.tickets.get(event.id as string) as Ticket
+      const latest = new Map((ticket.held ?? []).map((line) => [line.step, line]))
+      for (const line of event.lines as HeldLine[]) latest.set(line.step, line)
+      ticket.held = [...latest.values()]
       return
     }
     case 'board:session-started':

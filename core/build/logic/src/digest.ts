@@ -1,5 +1,8 @@
 import type { MainCheck, Masked } from '@werk/board'
 
+import type { HeldLine } from '@werk/board'
+import { heldDigestLines } from './heldout.ts'
+
 export interface DigestTicket {
   id: string
   title: string
@@ -12,6 +15,8 @@ export interface DigestTicket {
   blockedBy: string[]
   /** The tests that a base check masked on its passes (#build-baseline). */
   masked: Masked[]
+  /** The held-out steps of the ticket, each as its latest pass left it (#val-heldout-own). */
+  held?: HeldLine[]
 }
 
 export interface DigestInput {
@@ -119,8 +124,17 @@ export const measuresSection: DigestSection = {
   ],
 }
 
+/** The held-out steps that ended red, not run, or out of the gate, ticket by ticket. A green step is no line (#val-heldout-own). */
+export const heldOutSection: DigestSection = {
+  name: 'held-out',
+  title: 'Held-out steps that are not green',
+  rank: 30,
+  lines: ({ tickets }) => tickets.flatMap((ticket) => heldDigestLines(ticket.id, ticket.held ?? [])),
+}
+
 /** The registry that this build fills: the sections a run digest holds so far. A later feature registers its own section here. */
 export const digestSections: DigestRegistry = createDigestRegistry()
+digestSections.register(heldOutSection)
 digestSections.register(mergedSection)
 digestSections.register(notBuiltSection)
 digestSections.register(parkedSection)
