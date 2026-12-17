@@ -17,6 +17,8 @@
   --status-open: oklch(0.666 0.179 58.318);
   --status-proto: oklch(0.541 0.281 293.009);
   --status-decided: oklch(0.527 0.154 150.069);
+  --stale: oklch(0.577 0.245 27.325);
+  --proposed: oklch(0.546 0.245 262.881);
   --status-stale: oklch(0.577 0.245 27.325);
   --kind-option: oklch(0.6 0.118 184.704);
   --kind-source: oklch(0.588 0.158 241.966);
@@ -38,6 +40,8 @@
     --status-open: oklch(0.828 0.189 84.429);
     --status-proto: oklch(0.702 0.183 293.541);
     --status-decided: oklch(0.723 0.219 149.579);
+    --stale: oklch(0.704 0.191 22.216);
+    --proposed: oklch(0.707 0.165 254.624);
     --status-stale: oklch(0.704 0.191 22.216);
     --kind-option: oklch(0.777 0.152 181.912);
     --kind-source: oklch(0.746 0.16 232.661);
@@ -59,6 +63,8 @@
   --color-status-open: var(--status-open);
   --color-status-proto: var(--status-proto);
   --color-status-decided: var(--status-decided);
+  --color-stale: var(--stale);
+  --color-proposed: var(--proposed);
   --color-status-stale: var(--status-stale);
   --color-kind-option: var(--kind-option);
   --color-kind-source: var(--kind-source);
@@ -125,4 +131,13 @@
 .markdown a {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* A postponed card, and every card it pauses: faint grey diagonal stripes over the box, status icon kept (#ui-marks). */
+.mark-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--muted-foreground) 14%, transparent) 0 6px,
+    transparent 6px 12px
+  );
 }

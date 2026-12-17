@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import type { IndexNode } from '@werk/map'
+import type { CardView, IndexNode } from '@werk/map'
 import { bootScript, builtViews, fillShell, NOT_FOUND, type Page, renderPage, routeOf } from '@werk/web/server'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
@@ -23,9 +23,19 @@ export interface WebOptions {
   onClientChange?: () => void
 }
 
+/** The reads of the map that a page is drawn from. */
+export interface WebReads {
+  index(): Promise<IndexNode[]>
+  /** The page of one card, or undefined when the map holds no real node with that id. */
+  card(id: string): Promise<CardView | undefined>
+}
+
+/** The address of the read of a view: the page of an address as JSON, drawn on the server. The query names the address. */
+export const VIEW_READ_PATH = '/api/view'
+
 export interface Web {
-  /** Answers a GET for a page or a file of the client, or returns undefined when the path belongs to neither. */
-  handle(req: Request, token: string, readIndex: () => Promise<IndexNode[]>): Promise<Response | undefined>
+  /** Answers a GET for a page, a view read or a file of the client, or returns undefined when the path belongs to none of them. */
+  handle(req: Request, token: string, reads: WebReads): Promise<Response | undefined>
   close(): Promise<void>
 }
 
@@ -76,12 +86,25 @@ export async function createWeb(options: WebOptions): Promise<Web> {
     return (await built.exists()) ? built.text() : undefined
   }
 
-  async function page(path: string, token: string, readIndex: () => Promise<IndexNode[]>): Promise<Response> {
+  /** The page of an address, drawn from the reads: the home from the header index, a card from the card read. */
+  async function draw(path: string, reads: WebReads): Promise<Page> {
+    const route = routeOf(path)
+    if (route.kind === 'bare') return renderPage(path, [], views)
+    return renderPage(path, await reads.index(), views, route.kind === 'card' ? await reads.card(route.id) : undefined)
+  }
+
+  async function page(path: string, token: string, reads: WebReads): Promise<Response> {
     const template = await shell()
-    const content: Page = routeOf(path).kind === 'bare' ? renderPage(path, [], views) : renderPage(path, await readIndex(), views)
+    const content = await draw(path, reads)
     const fill = { token, title: content.title, app: content.app, boot: bootScript(views[0]?.id ?? 'map') }
     if (template === undefined) return html(fillShell(UNBUILT_SHELL, fill), 503)
     return html(fillShell(template, fill), content.status)
+  }
+
+  /** What a page redraws when it moves to an address inside the page: the title, the crumbs and the view. A read changes nothing, so it carries no token. */
+  async function viewRead(url: URL, reads: WebReads): Promise<Response> {
+    const { status, title, crumbs, body } = await draw(url.searchParams.get('path') ?? '', reads)
+    return Response.json({ status, title, crumbs, body }, { status, headers: { 'cache-control': 'no-store' } })
   }
 
   /** A built file of the client, by its path under the output folder. A path that leaves the folder is not served. */
@@ -92,11 +115,12 @@ export async function createWeb(options: WebOptions): Promise<Web> {
   }
 
   return {
-    async handle(req, token, readIndex) {
+    async handle(req, token, reads) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return undefined
       const url = new URL(req.url)
+      if (url.pathname === VIEW_READ_PATH) return viewRead(url, reads)
       if (url.pathname.startsWith('/api/')) return undefined
-      if (routeOf(url.pathname).kind !== 'not-found') return page(url.pathname, token, readIndex)
+      if (routeOf(url.pathname).kind !== 'not-found' || url.pathname.startsWith('/map/')) return page(url.pathname, token, reads)
       if (dev ? isClientUrl(url.pathname) : url.pathname.startsWith('/assets/')) {
         return (dev ? await dev.file(url.pathname + url.search) : await builtFile(url.pathname)) ?? html(NOT_FOUND.app, 404)
       }

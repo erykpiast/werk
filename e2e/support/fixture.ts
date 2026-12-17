@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const REPO = join(import.meta.dirname, '..', '..')
-const AT = '2026-01-01T00:00:00Z'
+export const AT = '2026-01-01T00:00:00Z'
 
 /** The longest texts of the fixture project: a title and a reason that do not fit one line of a narrow pane. */
 export const WHAT_TITLE =
@@ -18,7 +18,7 @@ const HOW_WHY =
   'The shop is built in **small steps**, each one checked before the next. This paragraph is prose, so it wraps onto more lines when the column is narrow.'
 
 type Fields = Record<string, unknown>
-const added = (id: string, title: string, parent: string, fields: Fields = {}) => ({
+export const added = (id: string, title: string, parent: string, fields: Fields = {}) => ({
   type: 'map:node-added',
   at: AT,
   actor: 'fixture',
@@ -38,13 +38,11 @@ const added = (id: string, title: string, parent: string, fields: Fields = {}) =
   obligation: '',
   ...fields,
 })
-const accepted = (id: string) => ({ type: 'map:accepted', at: AT, actor: 'fixture', id })
+export const accepted = (id: string) => ({ type: 'map:accepted', at: AT, actor: 'fixture', id })
 
 /** A copy of the fixture project: a map whose two top cards have long words, a few real cards under them, and one proposed card. */
 export function writeFixtureProject(dir: string): void {
-  mkdirSync(join(dir, '.werk'), { recursive: true })
-  writeFileSync(join(dir, '.werk', '.gitignore'), '*\n!.gitignore\n!log.jsonl\n!pipeline.jsonl\n')
-  const events = [
+  writeProject(dir, [
     { type: 'map:root-added', at: AT, actor: 'fixture', id: 'what', title: WHAT_TITLE, why: WHAT_WHY },
     { type: 'map:root-added', at: AT, actor: 'fixture', id: 'how', title: HOW_TITLE, why: HOW_WHY },
     added('checkout-retry', 'Checkout retries a failed payment twice', 'what', { why: 'A payment that fails is tried again, twice.' }),
@@ -54,7 +52,13 @@ export function writeFixtureProject(dir: string): void {
     added('deep-card', 'A card four levels deep', 'long-card', { why: 'A card at the bottom of a deep path.' }),
     accepted('deep-card'),
     added('ghost-card', 'A proposed card that nobody accepted', 'what'),
-  ]
+  ])
+}
+
+/** Writes a project whose map log holds the given events, one per line. */
+export function writeProject(dir: string, events: Fields[]): void {
+  mkdirSync(join(dir, '.werk'), { recursive: true })
+  writeFileSync(join(dir, '.werk', '.gitignore'), '*\n!.gitignore\n!log.jsonl\n!pipeline.jsonl\n')
   appendFileSync(join(dir, '.werk', 'log.jsonl'), `${events.map((event) => JSON.stringify(event)).join('\n')}\n`)
 }
 
@@ -68,12 +72,18 @@ export interface Werk {
 }
 
 /** Starts a real werk server on a copy of the fixture project. The environment is the cleaned one of the run, with the fake agent first on the search list. */
-async function startWerk(): Promise<{ werk: Werk; stop: () => Promise<void> }> {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'werk-e2e-')))
-  const dir = join(base, 'fixture-shop-with-a-folder-name-that-is-long')
-  mkdirSync(dir)
-  writeFixtureProject(dir)
-  const proc = spawn('bun', [join(REPO, 'core', 'program', 'src', 'cli.ts'), 'serve', '--idle-exit-ms', '600000'], {
+export async function startWerk(
+  write: (dir: string) => void = writeFixtureProject,
+  again?: { dir: string; port: number },
+): Promise<{ werk: Werk; stop: () => Promise<void>; halt: () => Promise<void> }> {
+  const base = again ? '' : realpathSync(mkdtempSync(join(tmpdir(), 'werk-e2e-')))
+  const dir = again?.dir ?? join(base, 'fixture-shop-with-a-folder-name-that-is-long')
+  if (!again) {
+    mkdirSync(dir)
+    write(dir)
+  }
+  const port = again ? ['--port', String(again.port)] : []
+  const proc = spawn('bun', [join(REPO, 'core', 'program', 'src', 'cli.ts'), 'serve', '--idle-exit-ms', '600000', ...port], {
     cwd: dir,
     env: process.env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -96,14 +106,18 @@ async function startWerk(): Promise<{ werk: Werk; stop: () => Promise<void> }> {
     proc.on('exit', (code) => reject(new Error(`werk exited with ${code} before it served:\n${seen}`)))
   })
   proc.removeAllListeners('exit')
+  const halt = async () => {
+    const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()))
+    proc.kill('SIGTERM')
+    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))])
+    proc.kill('SIGKILL')
+  }
   return {
     werk: { url, dir },
+    halt,
     stop: async () => {
-      const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()))
-      proc.kill('SIGTERM')
-      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))])
-      proc.kill('SIGKILL')
-      rmSync(base, { recursive: true, force: true })
+      await halt()
+      if (base) rmSync(base, { recursive: true, force: true })
     },
   }
 }

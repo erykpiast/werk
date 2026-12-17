@@ -1,7 +1,7 @@
 import { addressOf, DEFAULT_CHAT_WIDTH, parseAddress, type ViewDef } from '@werk/headless'
-import { type IndexNode, ROOT_IDS } from '@werk/map'
+import { type CardView, type IndexNode, ROOT_IDS } from '@werk/map'
 import type { ReactNode } from 'react'
-import { renderToString } from 'react-dom/server'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { PaneHandle } from '../islands/pane-handle.tsx'
 import { SearchBox } from '../islands/search-box.tsx'
 import { ViewTabs } from '../islands/view-tabs.tsx'
@@ -13,38 +13,42 @@ import { Home } from '../ui/home.tsx'
 export interface Page {
   status: 200 | 404
   title: string
-  /** The HTML of the page body. */
+  /** The HTML of the whole page body, the frame included. */
   app: string
+  /** The HTML of the crumbs and of the view alone: what a page redraws when it moves to this address without a load. */
+  crumbs: string
+  body: string
 }
 
 /** The search opens a node in the map (#ui-search). */
 const SEARCH_VIEW = 'map'
 
-export const NOT_FOUND: Page = {
-  status: 404,
-  title: 'Not found · werk',
-  app: '<main style="padding:1rem"><h1>Not found</h1><p>This address is not a page of werk.</p></main>',
+const notFoundPage = (message: string): Page => {
+  const html = `<main style="padding:1rem"><h1>Not found</h1><p>${message}</p></main>`
+  return { status: 404, title: 'Not found · werk', app: html, crumbs: '', body: html }
 }
 
+export const NOT_FOUND: Page = notFoundPage('This address is not a page of werk.')
+
+/** The page of an address under a view that names no card the map holds. */
+const CARD_NOT_FOUND: Page = notFoundPage('This card is not in the map.')
+
 /** The crumbs from Home to a card: each ancestor links, and the card itself is the last one. */
-function trailTo(node: IndexNode, byId: ReadonlyMap<string, IndexNode>, view: string): Crumb[] {
-  const path: IndexNode[] = []
-  const seen = new Set<string>()
-  for (let at: IndexNode | undefined = node; at && !seen.has(at.id); at = at.parent === null ? undefined : byId.get(at.parent)) {
-    seen.add(at.id)
-    path.unshift(at)
-  }
+function trailTo(card: CardView, view: string): Crumb[] {
   return [
     { label: 'Home', href: addressOf(view) },
-    ...path.map((step, index) => ({ label: step.title, href: index === path.length - 1 ? undefined : addressOf(view, step.id) })),
+    ...card.trail.map((step, index) => ({ label: step.title, href: index === card.trail.length - 1 ? undefined : addressOf(view, step.id) })),
   ]
 }
 
-/** The page that an address answers, drawn from the header index. An address that no built view owns, and a card the map does not hold, are not found. */
-export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): Page {
+/** The page that an address answers, drawn from the header index and, for a card, the card read. An address that no built view owns, and a card the map does not hold, are not found. */
+export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[], card?: CardView): Page {
   const route = parseAddress(path, views)
-  if (route.kind === 'not-found') return NOT_FOUND
-  if (route.kind === 'bare') return { status: 200, title: 'werk', app: '<p style="padding:1rem"><a href="/map">Open the map</a></p>' }
+  if (route.kind === 'not-found') return path.startsWith('/map/') ? CARD_NOT_FOUND : NOT_FOUND
+  if (route.kind === 'bare') {
+    const app = '<p style="padding:1rem"><a href="/map">Open the map</a></p>'
+    return { status: 200, title: 'werk', app, crumbs: '', body: app }
+  }
 
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const ids = new Set(byId.keys())
@@ -56,18 +60,21 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
     body = <Home what={byId.get(ROOT_IDS[0])} how={byId.get(ROOT_IDS[1])} ids={ids} view={route.view} />
     title = 'Map · werk'
   } else {
-    const node = byId.get(route.id)
-    if (!node) return NOT_FOUND
-    crumbs = trailTo(node, byId, route.view)
-    body = <CardPage node={node} ids={ids} view={route.view} />
-    title = `${node.title} · werk`
+    if (!card) return CARD_NOT_FOUND
+    crumbs = trailTo(card, route.view)
+    body = <CardPage card={card} view={route.view} />
+    title = `${card.hero.title} · werk`
   }
 
   const tabs = { views, active: route.view }
   const search = { view: SEARCH_VIEW }
   const app = renderToString(
     <Frame
-      crumbs={<Crumbs trail={crumbs} />}
+      crumbs={
+        <div data-live="crumbs" style={{ display: 'contents' }}>
+          <Crumbs trail={crumbs} />
+        </div>
+      }
       tabs={
         <div data-island="view-tabs" data-props={JSON.stringify(tabs)} style={{ display: 'contents' }}>
           <ViewTabs {...tabs} />
@@ -84,10 +91,10 @@ export function renderPage(path: string, nodes: IndexNode[], views: ViewDef[]): 
         </div>
       }
     >
-      <div data-open-view={route.view} data-open-card={route.kind === 'card' ? route.id : undefined} style={{ display: 'contents' }}>
+      <div data-live="body" data-open-view={route.view} data-open-card={route.kind === 'card' ? route.id : undefined} style={{ display: 'contents' }}>
         {body}
       </div>
     </Frame>,
   )
-  return { status: 200, title, app }
+  return { status: 200, title, app, crumbs: renderToStaticMarkup(<Crumbs trail={crumbs} />), body: renderToStaticMarkup(body) }
 }
