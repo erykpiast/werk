@@ -18,7 +18,8 @@
     "@werk/runner-local": "workspace:*",
     "@werk/identity-port": "workspace:*",
     "@werk/identity-local": "workspace:*",
-    "@werk/board": "workspace:*"
+    "@werk/board": "workspace:*",
+    "@werk/tickets": "workspace:*"
   },
   "devDependencies": {
     "@werk/fake-agent": "workspace:*"

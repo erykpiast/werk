@@ -59,7 +59,7 @@ test('the verb list aligns each usage with its summary', () => {
   expect(formatVerbList([])).toBe('werk verbs:\n')
 })
 
-const at = { id: 'w/01', title: 'One', blockedBy: [], column: 'ready' as const, reason: '' }
+const at = { id: 'w/01', title: 'One', blockedBy: [], touches: [], cites: {}, column: 'ready' as const, reason: '' }
 
 test('the board prints each column with its tickets, then the archived line with actor and reason, then each set-aside line', () => {
   const text = formatBoard({

@@ -86,3 +86,8 @@ export function checkTickets(input: CheckInput): CheckResult {
   lines.push(count)
   return { status: failures.length === 0 ? 'pass' : 'fail', failures, passing: tickets.map((ticket) => ticket.file), skipped, lines }
 }
+
+/** The own checks of one ticket file, with no set check: the one-ticket form of a place runs only these (#build-place-tickets). */
+export function checkOwnTicket(file: string, text: string): Failure[] {
+  return checkOwn(file, text, ticketNumber(file)).failures
+}
