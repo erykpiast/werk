@@ -20,7 +20,7 @@ import type { Runner } from '@werk/runner-port'
 import type { RunBrief } from '@werk/wire'
 import { runAgent } from './agent.ts'
 import { type Client, CoreGone } from './client.ts'
-import { readSteps, readStepsFile, writeSteps } from './held-store.ts'
+import { forgetSteps, readSteps, readStepsFile, writeSteps } from './held-store.ts'
 
 const NO_TOKENS = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
@@ -161,6 +161,12 @@ export async function freshSteps(input: FreshInput): Promise<Refreshed> {
   }
   const refreshed = applyRefresh(file.steps, stale, answer, file.versions, brief.versions)
   writeSteps(input.root, input.word, input.ticket, refreshed.steps, refreshed.versions)
+  // A rewritten or dropped step has a new text, so its kept test is stale: the binder binds the new text from nothing.
+  forgetSteps(
+    input.root,
+    input.word,
+    stale.map((step) => step.id).filter((id) => answer.has(id)),
+  )
   await client.stepEnd(step, {
     wallMs: Date.now() - started,
     result: ok ? 'green' : 'red',

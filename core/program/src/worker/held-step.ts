@@ -14,7 +14,6 @@ async function heldStep(context: PassContext): Promise<StepResult> {
   const { client, held } = context
   // The pass waits for the step author to write the steps.
   if ((await held.steps()).length === 0) return { result: 'green' }
-  const state = readState(held.root, held.word)
   const stepId = `${context.step}.held-out`
   await client.stepStart(stepId, 'held-out', `held-out steps of pass ${context.pass}`, context.step)
   const started = Date.now()
@@ -31,6 +30,8 @@ async function heldStep(context: PassContext): Promise<StepResult> {
     logBase: context.logBase,
     signal: context.signal,
   })
+  // The state is read after the rewrite, which forgets the kept tests of rewritten steps.
+  const state = readState(held.root, held.word)
   const steps = refreshed.steps
   const live = steps.filter((step) => state.left[step.id] === undefined && !refreshed.unrewritten.has(step.id))
   const run =

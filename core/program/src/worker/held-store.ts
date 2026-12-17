@@ -77,3 +77,20 @@ export const hasTest = (checkout: string, step: string): boolean => {
     return false
   }
 }
+
+/** Forgets the kept test and the recorded outcome of steps whose text changed, so the binder binds the new text (#val-heldout-fresh). */
+export function forgetSteps(root: string, word: string, ids: string[]): void {
+  if (ids.length === 0) return
+  const gone = new Set(ids)
+  const state = readState(root, word)
+  writeState(root, word, {
+    bound: state.bound.filter((id) => !gone.has(id)),
+    proven: state.proven.filter((id) => !gone.has(id)),
+    red: state.red.filter((id) => !gone.has(id)),
+    left: Object.fromEntries(Object.entries(state.left).filter(([id]) => !gone.has(id))),
+  })
+  const tests = testsFolder(root, word)
+  if (!existsSync(tests)) return
+  for (const name of readdirSync(tests))
+    if (ids.some((id) => name.startsWith(`${id}.`))) rmSync(join(tests, name), { recursive: true, force: true })
+}

@@ -216,6 +216,26 @@ test('a step whose source card was retitled goes back to the step author and is 
   expect((await heldOf(p))?.map((h) => [h.step, h.result])).toEqual([['s1', 'green']])
 })
 
+test('a rewritten step drops its kept test for the old text, so the binder binds the new text again', async () => {
+  const p = await open({
+    tickets: { '01-one.md': ticketText('One') },
+    targets: GREEN,
+    replies: [reply({ 'done.txt': 'x\n' })],
+    authors: [[say(`### s1\n${NEW}\nCards: app`), result(0.1)]],
+    binders: [bound('test -f "$WERK_HELD_CHECKOUT/done.txt"')],
+  })
+  await staleSteps(p)
+  // An earlier build bound s1 on the old text and kept a test for it, which would pass whatever the new text says.
+  const held = join(mapPaths(p.dir).folder, 'held-out', 'app-01')
+  mkdirSync(join(held, 'tests'), { recursive: true })
+  writeFileSync(join(held, 'tests', 's1.check.sh'), 'exit 0\n')
+  writeFileSync(join(held, 'state.json'), JSON.stringify({ bound: ['s1'], proven: ['s1'], red: [], left: {} }))
+  expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
+  expect(launches(p, 'binder')).toHaveLength(1)
+  expect(readFileSync(join(held, 'tests', 's1.check.sh'), 'utf8')).toContain('done.txt')
+  expect((await heldOf(p))?.map((h) => [h.step, h.result])).toEqual([['s1', 'green']])
+})
+
 test('a stale step that the step author cannot rewrite is not run, and the pass is not held up', async () => {
   const p = await open({
     tickets: { '01-one.md': ticketText('One') },
