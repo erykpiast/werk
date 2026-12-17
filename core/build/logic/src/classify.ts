@@ -1,5 +1,5 @@
 /** The class of a red pass. The first fact that fits decides it, in the order of this list (#build-failure-record). */
-export const FAILURE_CLASSES = ['infra', 'env', 'inherited', 'conflict', 'judge-defect', 'person-gap', 'looping', 'judge', 'code'] as const
+export const FAILURE_CLASSES = ['infra', 'env', 'inherited', 'conflict', 'judge-defect', 'person-gap', 'silent', 'looping', 'judge', 'code'] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
 /** What the program measured about a red pass. Each fact is true or absent; the classifier reads them in the order of the failure record. */
@@ -18,6 +18,8 @@ export interface FailureFacts {
   judgeDefect?: boolean
   /** A gap that the grader says needs a decision. */
   personGap?: boolean
+  /** A session that went silent or froze; a fresh pass is free (#build-overseer-silence). */
+  silent?: boolean
   /** A looping session. */
   looping?: boolean
   /** A grader or review finding. */
@@ -33,6 +35,7 @@ export function classifyFailure(facts: FailureFacts): FailureClass {
   if (facts.conflict) return 'conflict'
   if (facts.judgeDefect) return 'judge-defect'
   if (facts.personGap) return 'person-gap'
+  if (facts.silent) return 'silent'
   if (facts.looping) return 'looping'
   if (facts.judge) return 'judge'
   return 'code'
@@ -71,6 +74,8 @@ export function factsOfStep(stepClass: string): FailureFacts {
       return { judgeDefect: true }
     case 'person-gap':
       return { personGap: true }
+    case 'silent':
+      return { silent: true }
     case 'looping':
       return { looping: true }
     case 'judge':
