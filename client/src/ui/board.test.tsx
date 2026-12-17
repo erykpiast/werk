@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import type { BoardView, Column, Ticket, TicketDetail } from '@werk/wire'
+import type { BoardView, Column, DrawerBuild, DrawerStep, Ticket, TicketDetail } from '@werk/wire'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -36,6 +36,10 @@ const ticket = (id: string, column: Column, fields: Partial<Ticket> = {}): Ticke
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
   ...fields,
 })
 const board = (tickets: Ticket[], fields: Partial<BoardView> = {}): BoardView => ({
@@ -52,12 +56,14 @@ const board = (tickets: Ticket[], fields: Partial<BoardView> = {}): BoardView =>
   ...fields,
 })
 const props = (view: BoardView, over: Partial<BoardPageProps> = {}): BoardPageProps => ({ board: view, railFolded: false, actions: {}, ...over })
-const run = { id: 'r1', subtree: 'w', pid: 10, stamp: { commit: 'c' }, startedAt: 't', mainChecks: [], cost: 0 }
+const run = { id: 'r1', subtree: 'w', pid: 10, stamp: { commit: 'c' }, startedAt: 't', mainChecks: [], cost: 0, arbiter: { gap: 0, dispute: 0 } }
 const detail: TicketDetail = {
   id: 'w/02',
   brief: { whatToBuild: 'Show the board.', criteria: ['Five columns.'], cites: ['ui-board'], touches: ['board view'], checks: ['test', 'e2e'] },
   log: [JSON.stringify({ at: '2026-01-01T10:00:00.000Z', type: 'text', text: 'hello' })],
   decisions: { started: true, cards: [], followed: ['ui-board'] },
+  since: '2026-01-01T09:00:00.000Z',
+  builds: [],
 }
 
 test('the board has five columns with the placed tickets in them, each column at least 200 pixels wide', () => {
@@ -239,4 +245,172 @@ test('the rail folds to a strip and opens again, and the controls of the drawer 
   expect(host.querySelector('[data-rail="open"]')).toBeNull()
   act(() => host.querySelector<HTMLElement>('[data-action="unfold-rail"]')?.click())
   expect(calls.at(-1)).toBe('fold')
+})
+
+const at = (seconds: number) => new Date(Date.parse('2026-01-01T10:00:00Z') + seconds * 1000).toISOString()
+const drawStep = (id: string, kind: string, label: string, from: number, to: number | undefined, fields: Partial<DrawerStep> = {}): DrawerStep => ({
+  id: `w-01.${id}`,
+  kind,
+  label,
+  startedAt: at(from),
+  ...(to === undefined ? {} : { endedAt: at(to), wallMs: (to - from) * 1000, result: 'green' }),
+  ...fields,
+})
+/** The card's example: build 1 failed at the grader on pass 2, build 2 passed. */
+const twoBuilds: DrawerBuild[] = [
+  {
+    n: 1,
+    startedAt: at(0),
+    endedAt: at(301),
+    result: 'red',
+    gate: 'build',
+    cause: 'code',
+    steps: [
+      drawStep('b1.p1', 'pass', 'pass 1', 0, 100, { result: 'red', gate: 'check', cause: 'code' }),
+      drawStep('b1.p1.check-lint', 'check', 'make lint', 10, 20, {
+        parent: 'w-01.b1.p1',
+        pass: 1,
+        result: 'red',
+        gate: 'check',
+        output: '3 issues: a.ts line 4',
+      }),
+      drawStep('b1.p1.check-types', 'check', 'make types', 12, 22, { parent: 'w-01.b1.p1', pass: 1 }),
+      drawStep('b1.p2', 'pass', 'pass 2', 200, 300, { result: 'red', gate: 'grader', cause: 'judge' }),
+      drawStep('b1.p2.grade', 'grade', 'grade', 210, 250, { parent: 'w-01.b1.p2', pass: 2, result: 'red', gate: 'grader', cause: 'judge' }),
+      drawStep('b1.p2.review', 'review', 'review', 260, 280, {
+        parent: 'w-01.b1.p2',
+        pass: 2,
+        findings: ['- [HIGH] design, a.ts:1: impact. Fix: fix'],
+      }),
+    ],
+    grades: [
+      {
+        pass: 2,
+        lines: [
+          { item: 'card:ui-filter-order', score: 2, gap: 'The order is lost after a reload.', decision: false, regression: false, passed: false },
+          { item: 'criterion-1', score: 5, gap: '', decision: false, regression: false, passed: true },
+        ],
+        missing: [],
+      },
+    ],
+  },
+  { n: 2, startedAt: at(400), endedAt: at(500), result: 'green', steps: [drawStep('b2.p1', 'pass', 'pass 1', 400, 500)], grades: [] },
+]
+const drawerFor = (builds: DrawerBuild[], column: Column = 'ready', fields: Partial<Ticket> = {}, extra: Partial<TicketDetail> = {}) =>
+  props(board([ticket('w/01', column, fields)]), { openId: 'w/01', detail: { ...detail, id: 'w/01', builds, ...extra } })
+
+test('a ticket whose first build failed and second passed shows the tabs 1 - 1 and 2 - 1 in red and green, with a gap before the second build', () => {
+  const html = renderToStaticMarkup(<BoardPage {...drawerFor(twoBuilds)} />)
+  expect(html).toMatch(/data-pass-tab="1 - 1" data-tab-state="failed"/)
+  expect(html).toMatch(/data-pass-tab="1 - 2" data-tab-state="failed"/)
+  expect(html).toMatch(/data-pass-tab="2 - 1" data-tab-state="passed"/)
+  expect(html).toContain('ml-3')
+  // The last pass is selected, and the status line is green only for a done ticket: here the latest build passed and the ticket waits in ready.
+  expect(html).toMatch(/data-pass-tab="2 - 1"[^>]*aria-selected="true"/)
+})
+
+test('a ticket parked at its cap shows a red line that names the pass, the gate and the check', () => {
+  const parked = twoBuilds.slice(0, 1).map((build) => ({ ...build, steps: build.steps.filter((step) => step.id.includes('.p1')) }))
+  const html = renderToStaticMarkup(<BoardPage {...drawerFor(parked, 'blocked', { reason: 'stuck: 5 failed passes use the retry cap' })} />)
+  expect(html).toContain('data-tone="failed"')
+  expect(html).toContain('Failed at 1 - 1: check lint red')
+  expect(html).toContain('Gate: check.')
+})
+
+test('two checks that ran at the same time share one column, and clicking a box shows what decided it', () => {
+  const host = mount(<BoardPage {...drawerFor(twoBuilds)} />)
+  const click = (selector: string) => act(() => host.querySelector<HTMLElement>(selector)?.click())
+  click('[data-pass-tab="1 - 1"]')
+  const columns = [...host.querySelectorAll('[data-column-index]')].map((column) =>
+    [...column.querySelectorAll('[data-box]')].map((box) => box.getAttribute('data-box')),
+  )
+  expect(columns).toEqual([['lint', 'types']])
+  click('[data-box="lint"]')
+  expect(host.querySelector('[data-text="check-output"]')?.textContent).toContain('3 issues')
+  expect(host.querySelector('[data-text="gate-cause"]')?.textContent).toBe('Gate check')
+  click('[data-box="lint"]')
+  expect(host.querySelector('[data-box-details]')).toBeNull()
+})
+
+test('clicking the grader box shows each card with its score and its comment, and a review box shows its findings', () => {
+  const host = mount(<BoardPage {...drawerFor(twoBuilds)} />)
+  const click = (selector: string) => act(() => host.querySelector<HTMLElement>(selector)?.click())
+  click('[data-pass-tab="1 - 2"]')
+  click('[data-box="Grader"]')
+  const line = host.querySelector('[data-grade-line="card:ui-filter-order"]')
+  expect(line?.textContent).toContain('#ui-filter-order')
+  expect(line?.textContent).toContain('2 of 5')
+  expect(line?.textContent).toContain('The order is lost after a reload.')
+  expect(host.querySelector('[data-grade-line="criterion-1"]')?.textContent).toContain('5 of 5')
+  expect(host.querySelector('[data-text="gate-cause"]')?.textContent).toBe('Gate grader, cause judge')
+  click('[data-box="Review"]')
+  expect(host.querySelector('[data-list="findings"]')?.textContent).toContain('[HIGH] design')
+})
+
+test('a step that never started is drawn dashed and cannot be opened', () => {
+  const host = mount(<BoardPage {...drawerFor(twoBuilds)} />)
+  act(() => host.querySelector<HTMLElement>('[data-pass-tab="1 - 1"]')?.click())
+  const lone: DrawerBuild[] = [
+    {
+      ...(twoBuilds[0] as DrawerBuild),
+      steps: [
+        ...(twoBuilds[0] as DrawerBuild).steps.filter((step) => !step.id.includes('p2.')),
+        drawStep('b1.p2.check-lint', 'check', 'make lint', 210, 215, { parent: 'w-01.b1.p2', pass: 2, result: 'red', gate: 'check' }),
+      ],
+    },
+  ]
+  act(() => root?.render(<BoardPage {...drawerFor(lone)} />))
+  act(() => host.querySelector<HTMLElement>('[data-pass-tab="1 - 2"]')?.click())
+  const never = host.querySelector('[data-box="types"]')
+  expect(never?.getAttribute('data-box-state')).toBe('never-started')
+  expect(never?.className).toContain('border-dashed')
+  expect(never?.hasAttribute('disabled')).toBe(true)
+})
+
+test('a refresh keeps the chosen tab, and a ticket with no pass says so', () => {
+  const host = mount(<BoardPage {...drawerFor(twoBuilds)} />)
+  act(() => host.querySelector<HTMLElement>('[data-pass-tab="1 - 1"]')?.click())
+  act(() => root?.render(<BoardPage {...drawerFor(twoBuilds)} />))
+  expect(host.querySelector('[data-pass-tab="1 - 1"]')?.getAttribute('aria-selected')).toBe('true')
+  const none = renderToStaticMarkup(<BoardPage {...drawerFor([])} />)
+  expect(none).toContain('No pass has started.')
+})
+
+test('the log of a building ticket can hide the rail and double its height, and the same button brings the rail back', () => {
+  const live = props(board([ticket('w/01', 'building')], { pulsing: ['w/01'] }), { openId: 'w/01', detail: { ...detail, id: 'w/01' }, actions: {} })
+  expect(renderToStaticMarkup(<BoardPage {...live} />)).not.toContain('data-action="wide-log"')
+  const calls: string[] = []
+  const wired = { ...live, actions: { onWideLog: () => calls.push('wide') } }
+  const normal = renderToStaticMarkup(<BoardPage {...wired} />)
+  expect(normal).toContain('h-40')
+  expect(normal).toContain('data-rail="open"')
+  const wide = renderToStaticMarkup(<BoardPage {...wired} logWide />)
+  expect(wide).toContain('h-80')
+  expect(wide).toContain('data-rail="folded"')
+  expect(wide).toContain('Show the rail')
+  const host = mount(<BoardPage {...wired} />)
+  act(() => host.querySelector<HTMLElement>('[data-action="wide-log"]')?.click())
+  expect(calls).toEqual(['wide'])
+})
+
+test('a building ticket with a live pass has a blue line that names the pass and its stage', () => {
+  const live: DrawerBuild[] = [
+    {
+      n: 1,
+      startedAt: at(0),
+      steps: [
+        drawStep('b1.p1', 'pass', 'pass 1', 0, undefined),
+        drawStep('b1.p1.agent', 'agent', 'builder pass 1', 1, undefined, { parent: 'w-01.b1.p1', pass: 1 }),
+      ],
+      grades: [],
+    },
+  ]
+  const html = renderToStaticMarkup(
+    <BoardPage
+      {...props(board([ticket('w/01', 'building')], { pulsing: ['w/01'] }), { openId: 'w/01', detail: { ...detail, id: 'w/01', builds: live } })}
+    />,
+  )
+  expect(html).toContain('data-tone="building"')
+  expect(html).toContain('Building 1 - 1: implement')
+  expect(html).toMatch(/data-pass-tab="1 - 1" data-tab-state="running"/)
 })

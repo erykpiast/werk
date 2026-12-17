@@ -19,6 +19,10 @@ const t = (n: number, fields: Partial<Ticket> = {}, subtree = 'w'): Ticket => ({
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
   ...fields,
 })
 

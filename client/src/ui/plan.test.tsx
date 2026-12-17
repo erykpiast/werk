@@ -41,6 +41,10 @@ const ticket = (id: string, column: Column, fields: Partial<Ticket> = {}): Ticke
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
   ...fields,
 })
 const plan = (fields: Partial<Plan> = {}): Plan => ({
@@ -61,6 +65,7 @@ const run = (fields: Partial<Run> = {}): Run => ({
   startedAt: '2026-01-01T00:01:00Z',
   mainChecks: [],
   cost: 0,
+  arbiter: { gap: 0, dispute: 0 },
   ...fields,
 })
 const board = (fields: Partial<BoardView> = {}): BoardView => ({

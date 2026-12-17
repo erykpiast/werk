@@ -101,6 +101,8 @@ export {
   summariseLog,
   summariseLogLine,
 } from './board.ts'
+export { type Box, type BoxState, passColumns, passOf, passStarts, stageName, stagesOf } from './pass-columns.ts'
+export { ago, failureOf, type PassTab, passTabs, selectedTab, type Status, type TabState, type Tone, ticketStatus, wallText } from './ticket-view.ts'
 export { archiveTicket, readBoard, readTicket, reorderTicket, triggerTicket } from './board-wire.ts'
 export {
   canStop,

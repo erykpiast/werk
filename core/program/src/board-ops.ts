@@ -1,6 +1,7 @@
 import { type BoardEvent, boardView, type BoardState, resolveTicket, type Ticket } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
 import type { LogEvent, MapState } from '@werk/map'
+import type { PipelineState } from '@werk/pipeline'
 import { ticketDetail } from './board-detail.ts'
 import { commit, event } from './board-write.ts'
 import { isAlive } from './lock.ts'
@@ -18,6 +19,8 @@ export interface BoardAccess {
   /** The decision log as it is now, and its fold: a place reads the subtree's cards and their versions from them. */
   readMapEvents(): Promise<LogEvent[]>
   readMap(): Promise<MapState>
+  /** The pipeline log as it is now, folded: the drawer draws the steps of a ticket's builds from it. */
+  readPipeline(): Promise<PipelineState>
   /** Runs `fn` after every earlier write has ended. `fn` reads the board, checks, and appends through the function it is given. */
   write<T>(fn: (state: BoardState, append: (event: BoardEvent) => Promise<void>) => Promise<T>): Promise<T>
 }
@@ -31,6 +34,7 @@ type BoardOps =
   | 'board.move'
   | 'board.archive'
   | 'board.restore'
+  | 'board.cause'
   | 'board.target'
   | 'board.set-target'
 type Handlers = { [K in BoardOps]: (board: BoardAccess, request: Request<K>) => Promise<Response<K>> }
@@ -52,6 +56,13 @@ function find(state: BoardState, ref: string, byNumber: boolean): string {
   return found.id
 }
 
+/** A disputed line as written on the command line: the grader line, a dash and the reason. A line with no reason keeps an empty one, which the board refuses. */
+function disputedLine(text: string): { item: string; reason: string } {
+  const found = /\s[—–-]\s/.exec(text)
+  if (!found) return { item: text.trim(), reason: '' }
+  return { item: text.slice(0, found.index).trim(), reason: text.slice(found.index + found[0].length).trim() }
+}
+
 export const boardHandlers: Handlers = {
   async 'board.list'(board) {
     return boardView(await board.read(), isAlive)
@@ -61,7 +72,7 @@ export const boardHandlers: Handlers = {
     const state = await board.read()
     const ticket = state.tickets.get(need(request?.id, 'the ticket'))
     if (!ticket) throw new OperationError(`no ticket ${request.id} on the board`, 'not-found')
-    return ticketDetail(board.root, state, await board.readMap(), ticket)
+    return ticketDetail(board.root, state, await board.readMap(), await board.readPipeline(), ticket)
   },
 
   async 'board.reorder'(board, request) {
@@ -118,6 +129,28 @@ export const boardHandlers: Handlers = {
     const id = await board.write(async (state, append) => {
       const id = find(state, request.id, true)
       await commit(state, append, event('board:restored', actor, { id, reason: request.reason ?? '' }))
+      return id
+    })
+    return { ticket: await ticketOf(board, id) }
+  },
+
+  async 'board.cause'(board, request) {
+    const actor = need(request?.actor, 'the actor')
+    const id = await board.write(async (state, append) => {
+      const id = find(state, request.id, false)
+      const lines = Array.isArray(request.lines) ? request.lines.map(disputedLine) : undefined
+      const question = typeof request.question === 'string' && request.question.trim() !== '' ? request.question : undefined
+      await commit(
+        state,
+        append,
+        event('board:cause-named', actor, {
+          id,
+          cause: need(request.cause, 'the cause'),
+          reason: typeof request.reason === 'string' ? request.reason : '',
+          ...(question === undefined ? {} : { question }),
+          ...(lines === undefined || lines.length === 0 ? {} : { lines }),
+        }),
+      )
       return id
     })
     return { ticket: await ticketOf(board, id) }

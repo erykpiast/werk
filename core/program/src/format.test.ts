@@ -76,6 +76,10 @@ const at = {
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
 }
 
 test('the board prints each column with its tickets, then the archived line with actor and reason, then each set-aside line', () => {

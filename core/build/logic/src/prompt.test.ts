@@ -62,3 +62,26 @@ test('the prompt names the range of ports of the builder tree, and says that a s
   expect(text).toContain('scratch map of your own')
   expect(builderPrompt(base)).not.toContain('## Ports')
 })
+
+test('a pass after a failure tells the builder how to name the cause, and the first pass does not', () => {
+  const first = builderPrompt({ ...base, ticketId: 'w/01' })
+  expect(first).not.toContain('Name the cause of the last failure')
+  const later = builderPrompt({ ...base, ticketId: 'w/01', pass: 2, failure: 'make test failed:\nx' })
+  expect(later).toContain('## Name the cause of the last failure')
+  expect(later).toContain('WERK_REAL_MAP=1 werk ticket cause w/01 --cause <builder-error|test-is-wrong|spec-gap|false-finding|conflict>')
+  expect(later).toContain('A spec gap needs --question')
+  expect(later).toContain('Never name check infrastructure or flaky')
+})
+
+test('a decision pass carries the named question, tells the builder to search the map first and gives the guideline', () => {
+  const text = builderPrompt({ ...base, ticketId: 'w/01', pass: 3, failure: 'f', decisionPass: { question: 'How many times does a payment retry?' } })
+  expect(text).toContain('## This pass is a decision pass')
+  expect(text).toContain('The question that no cited card answers is: How many times does a payment retry?')
+  expect(text).toContain('Search the map for the terms of the question, and read every match')
+  expect(text).toContain('safest when it turns out wrong and easiest to undo')
+  expect(text).toContain('changes the fewest decided cards')
+  expect(text).toContain('Never write a card and never wait for a person')
+  const noQuestion = builderPrompt({ ...base, ticketId: 'w/01', pass: 3, failure: 'f', decisionPass: {} })
+  expect(noQuestion).toContain('failed in the same area again')
+  expect(builderPrompt({ ...base, ticketId: 'w/01', pass: 3, failure: 'f' })).not.toContain('decision pass')
+})

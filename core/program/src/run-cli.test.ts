@@ -100,6 +100,15 @@ test('a pass whose check fails starts a new pass with the failure in its prompt,
     ['app-01.b1.p2', 'green'],
   ])
   expect(pipeline.steps.filter((s) => s.kind === 'check').map((s) => s.result)).toContain('red')
+  // Each step that a pass starts carries the number of its pass, counted within the build (#ui-board-pass-number).
+  const numbered = pipeline.steps.filter((s) => s.kind !== 'build').map((s) => [s.id.match(/\.p(\d+)/)?.[1], s.pass])
+  expect(numbered.length).toBeGreaterThan(4)
+  for (const [inId, number] of numbered) if (inId !== undefined) expect(number).toBe(Number(inId))
+  expect(pipeline.steps.find((s) => s.kind === 'check' && s.id.includes('.p2.'))?.pass).toBe(2)
+  // The drawer reads the build with its tabs' steps, and the check that failed keeps its output.
+  const drawer = await call(p.url, 'board.ticket', { id: 'app/01' })
+  expect(drawer.builds.map((b) => [b.n, b.result])).toEqual([[1, 'green']])
+  expect(drawer.builds[0]?.steps.find((s) => s.kind === 'check' && s.result === 'red')?.output).toContain('good.txt is missing')
 })
 
 test('each pass is a fresh agent with the role builder and a session tag, given the ticket, its story lines, its cited cards and its checks', async () => {

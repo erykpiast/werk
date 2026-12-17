@@ -1,4 +1,4 @@
-import type { BoardView, Column, Ticket } from '@werk/board'
+import type { BoardView, Column, GradeLine, Ticket } from '@werk/board'
 import type { AskDecision, ChatLine, ChatSettings, ConvoSummary, OpenAsk, OpenTurn, QuestionAnswer, SentImage } from '@werk/chat'
 import type {
   AddRequest,
@@ -114,6 +114,39 @@ export interface TicketDecision {
   state: 'recorded' | 'proposal' | 'accepted' | 'gone'
 }
 
+/** One step of a build as the drawer draws it. The check output and the findings of a judge ride along on the steps that have them (#ui-board-pipeline). */
+export interface DrawerStep {
+  id: string
+  kind: string
+  label: string
+  parent?: string
+  /** The pass number the started event carried. A step with none is placed by the drawer (#ui-board-pass-number). */
+  pass?: number
+  startedAt: string
+  endedAt?: string
+  wallMs?: number
+  result?: string
+  gate?: string
+  cause?: string
+  /** The end of a check's output, kept for a red check. */
+  output?: string
+  /** The findings of a reviewer or visual judge, one line each. */
+  findings?: string[]
+}
+
+/** One build of a ticket: the build step's own end, its steps in the order they started, and the grade of each pass. */
+export interface DrawerBuild {
+  /** The number of the build among the ticket's builds, from 1. */
+  n: number
+  startedAt: string
+  endedAt?: string
+  result?: string
+  gate?: string
+  cause?: string
+  steps: DrawerStep[]
+  grades: { pass: number; lines: GradeLine[]; missing: string[] }[]
+}
+
 /** What the drawer of a ticket shows beyond the board: the brief read from the ticket file, the tail of the live session log, and the cards its builds made or followed. */
 export interface TicketDetail {
   id: string
@@ -123,6 +156,9 @@ export interface TicketDetail {
   log: string[]
   /** The decisions its builds recorded, and the cards that a record of no new decision named. A ticket no build started has no section. */
   decisions: { started: boolean; cards: TicketDecision[]; followed: string[] }
+  /** When the ticket last moved, and every build of the ticket with its steps, oldest first (#ui-board-status, #ui-board-pipeline). */
+  since: string
+  builds: DrawerBuild[]
 }
 
 /** A link of a card as `show` prints it. A held link has a ghost at one end. */
@@ -205,6 +241,14 @@ export interface Operations {
     request: { subtree: string; ticket?: string; plan?: string; actor: string }
     response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
   }
+  /**
+   * A builder names the cause of its ticket's last failure, with its reason: a builder error, a wrong test, a spec gap with its question, a false finding with each grader line it disputes (as `<line> — <reason>`),
+   * or a conflict. Check infrastructure and flaky are refused: the check run sets them. The loop reads the record and never makes a pass free for it (#build-dispute-builder-names-cause-last).
+   */
+  'board.cause': {
+    request: { id: string; cause: string; reason: string; question?: string; lines?: string[]; actor: string }
+    response: { ticket: Ticket }
+  }
   /** The person's reorder of a ready ticket: it goes before another ready ticket, or to the end of the order. The actor `you` names the person. */
   'board.reorder': { request: { id: string; before?: string; actor: string }; response: { ticket: Ticket } }
   /** The person's trigger of a ready ticket inside an active run: the ticket moves to building and the run's loop starts it through its queue. Outside a run it is refused. */
@@ -228,7 +272,7 @@ export interface Operations {
   'pipeline.read': { request: Record<string, never>; response: PipelineView }
   /** Writes a started event. The events of one run or build share a run id. The answer holds the log position after the event. */
   'pipeline.start': {
-    request: { run: string; step: string; kind: string; label?: string; parent?: string; actor: string }
+    request: { run: string; step: string; kind: string; label?: string; parent?: string; pass?: number; actor: string }
     response: { position: number }
   }
   /**

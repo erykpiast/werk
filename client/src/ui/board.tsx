@@ -19,11 +19,13 @@ export interface BoardPageProps {
   /** A line above the board: a ticket that is not there, or the reason a control was refused. */
   message?: string
   railFolded: boolean
+  /** The log of a building ticket hides the rail and stands twice as high. */
+  logWide?: boolean
   actions: ColumnActions & DrawerActions & PlanActions
 }
 
 /** The board view: a message line, the row of plan cards, the five columns, and under them the drawer of the open plan or ticket (#ui-board, #ui-board-plan). */
-export function BoardPage({ board, openId, openPlan, detail, planDetail, offers = {}, message, railFolded, actions }: BoardPageProps) {
+export function BoardPage({ board, openId, openPlan, detail, planDetail, offers = {}, message, railFolded, logWide, actions }: BoardPageProps) {
   const open = openId === undefined ? undefined : board.tickets.find((ticket) => ticket.id === openId)
   const cards = planCards(board)
   const plan = openPlan === undefined ? undefined : cards.find((card) => card.plan.id === openPlan)
@@ -39,7 +41,7 @@ export function BoardPage({ board, openId, openPlan, detail, planDetail, offers 
       {plan ? (
         <PlanDrawer card={plan} detail={planDetail} {...(actions.onClose ? { onClose: actions.onClose } : {})} />
       ) : (
-        open && <BoardDrawer board={board} ticket={open} detail={detail} railFolded={railFolded} actions={actions} />
+        open && <BoardDrawer board={board} ticket={open} detail={detail} railFolded={railFolded} logWide={logWide ?? false} actions={actions} />
       )}
     </div>
   )

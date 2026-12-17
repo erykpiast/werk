@@ -1,3 +1,4 @@
+import { applyArbiter, ARBITER_TYPES, arbiterRefusal } from './arbiter.ts'
 import { applyDecision, DECISION_TYPES, decisionRefusal } from './decisions.ts'
 import type { BoardEvent } from './events.ts'
 import { COUNTED_CLASSES, type BoardState, type GradeLine, type HeldLine, type Masked, REPEAT_STOP, type Run, type Ticket } from './state.ts'
@@ -22,6 +23,7 @@ export const LOOP_TYPES = [
   'board:over-budget',
   'board:budget-spent',
   ...DECISION_TYPES,
+  ...ARBITER_TYPES,
 ] as const
 
 export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
@@ -207,6 +209,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       return event.seen === 'base' || event.seen === 'held-out' ? undefined : 'a main-line check is seen by a base check or a held-out run'
     }
     default:
+      if ((ARBITER_TYPES as readonly string[]).includes(event.type)) return arbiterRefusal(state, event)
       return (DECISION_TYPES as readonly string[]).includes(event.type) ? decisionRefusal(state, event) : `no rule for ${event.type}`
   }
 }
@@ -232,6 +235,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         startedAt: event.at,
         mainChecks: [],
         cost: 0,
+        arbiter: { gap: 0, dispute: 0 },
         ...(isDollars(event.budget) ? { budget: event.budget } : {}),
         ...(isText(event.plan) ? { plan: event.plan } : {}),
       })
@@ -266,6 +270,8 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       ticket.builds++
       ticket.free = 0
       delete ticket.died
+      delete ticket.named
+      delete ticket.question
       if (isCount(event.cap)) ticket.cap = event.cap
       if (isText(event.branch)) ticket.branch = event.branch
       ticket.run = event.run as string
@@ -357,6 +363,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       return
     }
     default:
-      applyDecision(state, event)
+      if ((ARBITER_TYPES as readonly string[]).includes(event.type)) applyArbiter(state, event)
+      else applyDecision(state, event)
   }
 }

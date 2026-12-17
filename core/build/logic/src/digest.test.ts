@@ -44,6 +44,7 @@ test('the digest lists the merged tickets with their passes and cost, then the t
       '',
       '## Measures',
       'main line red: 0 of 0 checks (base 0 of 0, held-out 0 of 0)',
+      'arbiter: 0 starts (gap 0, dispute 0)',
       'tickets over the money flag line: 0, 0 of them went green',
       '',
     ].join('\n'),
@@ -133,4 +134,30 @@ test('a run that stopped starting builds because of its budget names the budget,
   expect(text).toContain('## Run budget\n- The run budget of $10.00 was spent ($12.50)')
   expect(text.indexOf('## Run budget')).toBeLessThan(text.indexOf('## Tickets not built'))
   expect(buildDigest(input)).not.toContain('Run budget')
+})
+
+test('the measures count the arbiter starts by cause, print zero as zero, and say one start in the singular', () => {
+  expect(buildDigest(input)).toContain('arbiter: 0 starts (gap 0, dispute 0)')
+  expect(buildDigest({ ...input, arbiter: { gap: 1, dispute: 1 } })).toContain('arbiter: 2 starts (gap 1, dispute 1)')
+  expect(buildDigest({ ...input, arbiter: { gap: 0, dispute: 1 } })).toContain('arbiter: 1 starts (gap 0, dispute 1)')
+})
+
+test('the questions only a person can answer come first, then the rulings and the advice after the decisions', () => {
+  const text = buildDigest({
+    ...input,
+    proposed: [{ id: 'w-01-d1', rule: 'A rule.' }],
+    questions: [{ ticket: 'w/03', title: 'Three', question: 'Which account pays?' }],
+    rulings: [{ ticket: 'w/01', item: 'scope', ruling: 'waived', reason: 'The ticket asks for it.' }],
+    advice: [{ ticket: 'w/02', pass: 2, gap: 'The sort order.' }],
+  })
+  expect(text.indexOf('## Questions only a person can answer\n- w/03 Three: Which account pays?')).toBeGreaterThan(0)
+  const order = [
+    '## Questions only',
+    '## Cards the run proposed',
+    '## Rulings on disputed grader findings\n- w/01 scope: waived. The ticket asks for it.',
+    '## Choices that no card or decision gives (advice)\n- w/02 pass 2: The sort order.',
+    '## Merged tickets',
+  ].map((h) => text.indexOf(h))
+  expect(order.every((at) => at >= 0)).toBe(true)
+  expect([...order].sort((a, b) => a - b)).toEqual(order)
 })

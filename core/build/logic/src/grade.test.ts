@@ -134,3 +134,29 @@ test('a small gap is a failed line on a built card, one point under a pass, that
   // One line that is not small keeps the whole grade from deferring.
   expect(smallGaps(grade([v('card:a', 2), v('criterion-2', 2)]), built)).toBeUndefined()
 })
+
+test('a waived line fails the ticket no more, in a first grade too, unless the grader marks a regression', () => {
+  const waived = new Set(['criterion-1', 'card:a'])
+  const verdicts = parseVerdicts([v('criterion-1', 1), v('criterion-2', 2), v('card:a', 1, { regression: true }), v('scope', 5)].join('\n'))
+  const { grade } = settleGrade({ pass: 1, items, verdicts, waived })
+  expect(Object.fromEntries(grade.lines.map((l) => [l.item, l.passed]))).toEqual({
+    'criterion-1': true,
+    'criterion-2': false,
+    'card:a': false,
+    scope: true,
+  })
+})
+
+test('the first answer is asked for a line on the obligation record that is advice, and a re-ask is not', () => {
+  const obligation = { status: 'followed' as const, followed: ['a', 'b'] }
+  const text = graderPrompt({ brief, diff: 'd', items, obligation })
+  expect(text).toContain('## The obligation record')
+  expect(text).toContain('named these cards as the ones they followed: #a, #b')
+  expect(text).toContain('"record"')
+  expect(text).toContain('fails no pass')
+  expect(graderPrompt({ brief, diff: 'd', items, obligation: { status: 'decided', followed: [] } })).toContain('recorded the decisions listed above')
+  expect(graderPrompt({ brief, diff: 'd', items, obligation: { status: 'open', followed: [] } })).toContain('recorded nothing for this build yet')
+  expect(graderPrompt({ brief, diff: 'd', items, obligation, reask: true })).not.toContain('The obligation record')
+  expect(graderPrompt({ brief, diff: 'd', items })).not.toContain('The obligation record')
+  expect(text).toContain('mark the one you recommend with the word "recommended"')
+})

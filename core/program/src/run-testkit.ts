@@ -120,6 +120,8 @@ export async function runProject(options: {
   authors?: Step[][]
   /** The binder's replies, one for each launch. Omitted means no binder is scripted. */
   binders?: Step[][]
+  /** The arbiter's replies, one for each launch. Omitted means no arbiter is scripted, and its launch fails. */
+  arbiters?: Step[][]
   /** The run review's replies, one for each launch. Omitted means no run review is scripted, and its launch fails. */
   runReviews?: Step[][]
   /** Leaves the ticket folder unplaced, so that a Build press places it. */
@@ -143,6 +145,7 @@ export async function runProject(options: {
           'visual-judge': { replies: options.judges ?? quiet() },
           ...(options.authors ? { 'step-author': { replies: options.authors } } : {}),
           ...(options.binders ? { binder: { replies: options.binders } } : {}),
+          ...(options.arbiters ? { arbiter: { replies: options.arbiters } } : {}),
           ...(options.runReviews ? { 'run-review': { replies: options.runReviews } } : {}),
         },
       } satisfies Script),

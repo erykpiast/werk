@@ -571,6 +571,9 @@ test('always allow stores the suggested rule once, and a restarted agent is laun
   await send(first, 'go')
   expect(await openAsk(first)).toMatchObject({ rules: ['Bash(ls:*)'], directories: ['/extra'] })
   await call(first.url, 'chat.answer', { id: 'q1', decision: 'always' })
+  await until(() => answers().length === 1, 'the answer')
+  // The fake agent records the answer when it reads its input, a moment after the call returns.
+  await until(() => answers().length === 1, 'the answer to reach the agent')
   expect(answers()[0]).toMatchObject({ allow: true })
   expect(((answers()[0]?.permissions ?? []) as { destination: string }[]).map((p) => p.destination)).toEqual(['session', 'session'])
   expect(JSON.parse(readFileSync(mapPaths(dir).allow, 'utf8'))).toEqual({ chat: { rules: ['Bash(ls:*)'], directories: ['/extra'] } })

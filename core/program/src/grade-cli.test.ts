@@ -49,7 +49,8 @@ test('a grade that fails one criterion fails the pass, and the next builder pass
 test('a grader session carries only the read tool list, runs with no permission to ask, and a call off the list is refused', async () => {
   const p = await open({
     replies: [reply({ 'a.txt': '1\n' })],
-    graders: [[{ ask: { id: 'w1', tool: 'Edit', input: { file_path: 'a.txt' } } }, say(PASS_ALL.join('\n')), result(0.1)]],
+    // The await step holds the grade until the answer reached the agent, so the record is written before the run ends.
+    graders: [[{ ask: { id: 'w1', tool: 'Edit', input: { file_path: 'a.txt' } } }, { await: 'w1' }, say(PASS_ALL.join('\n')), result(0.1)]],
   })
   await p.run(['run', 'app', '--wait'])
   const records = readRecords(p.scriptPath)

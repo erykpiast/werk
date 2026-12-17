@@ -43,9 +43,11 @@ export const pipelineHandlers: Handlers = {
 
   async 'pipeline.start'(pipeline, request) {
     const actor = need(request?.actor, 'the actor')
-    const { run, step, kind, label, parent } = request
+    const { run, step, kind, label, parent, pass } = request
     return {
-      position: await pipeline.write((state, append) => commit(state, append, event('pipeline:started', actor, { run, step, kind, label, parent }))),
+      position: await pipeline.write((state, append) =>
+        commit(state, append, event('pipeline:started', actor, { run, step, kind, label, parent, pass })),
+      ),
     }
   },
 

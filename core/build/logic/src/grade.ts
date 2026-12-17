@@ -6,6 +6,9 @@ import type { PromptCard } from './prompt.ts'
 /** The only calls a grader may make: read a file, search the text of files, find files by name, and git's diff, log and show (#pipe-judge-read-only). */
 export const GRADER_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']
 
+/** The extra line of a first answer that checks the obligation record against the diff. It is advice for the digest and fails no pass (#build-card-obligation). */
+export const RECORD_ITEM = 'record'
+
 /** A score of 3 or more passes (#pipe-grader). */
 export const PASS_SCORE = 3
 
@@ -107,6 +110,24 @@ export interface GraderPromptInput {
   reask?: boolean
   /** The decisions that the builders of the run recorded. The grader holds the diff to each as if it were a decided card (#build-agent-decisions). */
   decisions?: Decision[]
+  /** The card obligation of this build, which the grader checks against the diff. Absent when the build has none. */
+  obligation?: { status: 'open' | 'decided' | 'followed'; followed: string[] }
+}
+
+function recordLines(obligation: NonNullable<GraderPromptInput['obligation']>): string[] {
+  const state =
+    obligation.status === 'followed'
+      ? `The builders recorded no new decision and named these cards as the ones they followed: ${obligation.followed.map((id) => `#${id}`).join(', ')}.`
+      : obligation.status === 'decided'
+        ? 'The builders recorded the decisions listed above for the choices that no card gives.'
+        : 'The builders recorded nothing for this build yet.'
+  return [
+    '## The obligation record',
+    '',
+    state,
+    `Beside the items below, judge one more line, "${RECORD_ITEM}": name each choice in the diff that no cited card, no card the builders followed and no decision above gives. Put all of them in the gap of that one line. A name, a path, a setting or the inside of one helper is not a choice. Score it 3 or more when there is none. This line is advice for the person and fails no pass.`,
+    '',
+  ]
 }
 
 function cardText(card: PromptCard): string[] {
@@ -151,6 +172,7 @@ export function graderPrompt(input: GraderPromptInput): string {
   for (const card of brief.closure) lines.push(...cardText(card), '')
   lines.push(...decisionsSection(input.decisions ?? []))
   if (input.earlier) lines.push(...earlierText(input.earlier, items))
+  if (input.obligation && !input.reask) lines.push(...recordLines(input.obligation))
   lines.push(
     '## Items to judge',
     '',
@@ -168,7 +190,7 @@ export function graderPrompt(input: GraderPromptInput): string {
     '{"item": "criterion-1", "score": 4, "gap": "", "decision": false, "regression": false}',
     '',
     'The score is from 1 to 5, and 3 passes. A score under 3 needs a gap: the unmet criterion, the contradiction or the out-of-scope behaviour, with the file, line or test that shows it.',
-    'Set "decision" to true when the gap can only be closed by a decision that a person must make. Set "regression" to true only as the earlier grade says.',
+    'Set "decision" to true when the gap can only be closed by a decision that no card makes. Then write in the gap the question and the options you see, and mark the one you recommend with the word "recommended". An arbiter answers it before the next pass. Set "regression" to true only as the earlier grade says.',
     input.earlier ? '' : 'This is a first grade: name every gap you find, so that the builder can close them all in one pass.',
   )
   return `${lines.filter((line, i, all) => !(line === '' && all[i - 1] === '')).join('\n')}\n`
@@ -183,9 +205,16 @@ export interface Settled {
 
 /**
  * Turns the answers of a grade into lines. A low score fails a line at a first grade, and at a later grade only when the line failed before or the grader
- * flags a regression; an item with no verdict is left out (#pipe-grader-converge, #build-judge-reask).
+ * flags a regression; an item with no verdict is left out (#pipe-grader-converge, #build-judge-reask). A waived line is forgiven the same way (#build-dispute).
  */
-export function settleGrade(input: { pass: number; items: GradeItem[]; verdicts: Verdict[]; earlier?: Grade }): Settled {
+export function settleGrade(input: {
+  pass: number
+  items: GradeItem[]
+  verdicts: Verdict[]
+  earlier?: Grade
+  /** The lines that the arbiter waived: a low score on one fails the ticket no more unless the grader marks a regression (#build-dispute). */
+  waived?: ReadonlySet<string>
+}): Settled {
   const before = new Map((input.earlier?.lines ?? []).map((line) => [line.item, line]))
   const answered = new Map<string, Verdict>()
   for (const verdict of input.verdicts) answered.set(verdict.item, verdict)
@@ -200,7 +229,7 @@ export function settleGrade(input: { pass: number; items: GradeItem[]; verdicts:
     const low = verdict.score < PASS_SCORE
     const prior = before.get(item.id)
     // A line that passed before fails only for a regression, so a low score without the flag is not held against the ticket.
-    const forgiven = low && prior?.passed === true && !verdict.regression
+    const forgiven = low && (prior?.passed === true || input.waived?.has(item.id) === true) && !verdict.regression
     lines.push({
       item: item.id,
       score: verdict.score,

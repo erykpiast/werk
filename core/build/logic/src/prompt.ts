@@ -1,4 +1,4 @@
-import { type Decision, RETRY_CAP } from '@werk/board'
+import { type Decision, NAMEABLE_CAUSES, RETRY_CAP } from '@werk/board'
 import { decisionsSection, type IndexCard, indexSection, obligationSection } from './decisions.ts'
 import type { PortRange } from './env.ts'
 
@@ -32,6 +32,8 @@ export interface PromptInput {
   pass: number
   /** The end of the last failure, already cut. Absent on the first pass. */
   failure?: string
+  /** Set when this pass is a decision pass: a builder named a spec gap, or findings came back in one area in two passes in a row (#build-missing-decision). The question is the one the builder named. */
+  decisionPass?: { question?: string }
 }
 
 const RULES = [
@@ -56,6 +58,39 @@ function portLines(ports: PortRange | undefined): string[] {
     `Other builds and merges run their checks on this machine at the same time. Every server you or a test start takes its port from the range \`$WERK_PORT_FIRST\` to \`$WERK_PORT_LAST\` in your environment (${ports.first} to ${ports.last}), and the checks get the same range. Never fix one port in code or in a test.`,
     '',
     'A `werk` that you run from your shell works on a scratch map of your own, which is removed when the build ends. To change the real map, run it with `WERK_REAL_MAP=1` set.',
+    '',
+  ]
+}
+
+/** How a builder names the cause of the last failure with a board operation, so that the loop reads it and parses no text (#build-dispute-builder-names-cause-last). */
+export function causeSection(ticket: string): string[] {
+  return [
+    '## Name the cause of the last failure',
+    '',
+    'The loop reads the cause you name and never reads your text. After you read the last failure below, you may name its cause once, with this call:',
+    '',
+    `    WERK_REAL_MAP=1 werk ticket cause ${ticket} --cause <${NAMEABLE_CAUSES.join('|')}> --reason "<why>" [--question "<one sentence>"] [--line "<grader line> — <why it is wrong>" ...]`,
+    '',
+    'A spec gap needs --question: the one sentence that no cited card answers. A false finding needs one --line for each grader line you dispute, written as the line id, a dash and your reason; a line you do not name stays in force. Never name check infrastructure or flaky: the check run sets those two. The record is optional, and it never makes a pass free.',
+    '',
+  ]
+}
+
+/** What a decision pass does before it builds (#build-missing-decision). */
+export function decisionPassSection(decisionPass: { question?: string }, ticket: string): string[] {
+  return [
+    '## This pass is a decision pass',
+    '',
+    decisionPass.question === undefined
+      ? 'The last passes failed in the same area again. A question that no cited card answers probably holds the ticket back. Find it first.'
+      : `A pass named a spec gap. The question that no cited card answers is: ${decisionPass.question}`,
+    '',
+    'Before you build, do these in order:',
+    '',
+    '1. State the question in one sentence.',
+    '2. Search the map for the terms of the question, and read every match. A decided card or a decision above that answers it binds you: build on it and decide nothing.',
+    `3. Only when the search finds no answer, list the answers you see and pick one by this guideline: the answer that is safest when it turns out wrong and easiest to undo (deny by default, least privilege, the smallest interface, no data deleted). On a tie, pick the answer that changes the fewest decided cards.`,
+    `4. Record the answer with the decide call for ${ticket} above, then build on it. Never write a card and never wait for a person.`,
     '',
   ]
 }
@@ -97,6 +132,8 @@ export function builderPrompt(input: PromptInput): string {
       ? []
       : obligationSection({ ticket: input.ticketId, obligation: input.obligation })),
     ...decisionsSection(input.decisions ?? []),
+    ...(input.decisionPass === undefined || input.ticketId === undefined ? [] : decisionPassSection(input.decisionPass, input.ticketId)),
+    ...(input.failure === undefined || input.ticketId === undefined ? [] : causeSection(input.ticketId)),
     '## Last failure',
     '',
   )

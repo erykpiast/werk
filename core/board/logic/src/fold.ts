@@ -1,4 +1,5 @@
 import type { BoardEvent } from './events.ts'
+import { recordHistory } from './history.ts'
 import { applyLoop, isLoopType, loopRefusal } from './loop.ts'
 import { applyPlan, isPlanType, planRefusal } from './plan.ts'
 import { canArchive, moveAllowed } from './moves.ts'
@@ -7,7 +8,17 @@ import { type BoardState, type BoardView, COLUMNS, type Column, type LogSeen, MA
 export const TICKET_ID = /^[^/\s]+\/\d+$/
 
 export function emptyBoard(): BoardState {
-  return { tickets: new Map(), obligations: new Map(), decisions: [], order: [], runs: new Map(), plans: new Map(), setAside: [], passedOver: 0 }
+  return {
+    tickets: new Map(),
+    history: new Map(),
+    obligations: new Map(),
+    decisions: [],
+    order: [],
+    runs: new Map(),
+    plans: new Map(),
+    setAside: [],
+    passedOver: 0,
+  }
 }
 
 const KNOWN = new Set([
@@ -182,6 +193,10 @@ function apply(state: BoardState, event: BoardEvent): void {
         fingerprints: [],
         repeat: 0,
         masked: [],
+        rulings: [],
+        waived: [],
+        blocks: 0,
+        advice: [],
         column: open.length > 0 || held ? 'blocked' : 'ready',
         reason: held ? (event.blockedReason as string) : open.length > 0 ? `waits for ${open.join(', ')}` : '',
         ...(isText(event.plan) ? { plan: event.plan } : {}),
@@ -246,7 +261,10 @@ export function foldBoard(events: Iterable<BoardEvent>): BoardState {
     }
     const why = refusal(state, event)
     if (why) state.setAside.push({ line, type: event.type, ...(typeof event.id === 'string' ? { id: event.id } : {}), why })
-    else apply(state, event)
+    else {
+      apply(state, event)
+      recordHistory(state, event)
+    }
   }
   return state
 }

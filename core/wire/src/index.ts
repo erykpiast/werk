@@ -23,6 +23,8 @@ export {
   type OperationName,
   type PlanDetail,
   type ShownLink,
+  type DrawerBuild,
+  type DrawerStep,
   type TicketDecision,
   type TicketDetail,
   type ShownMarks,

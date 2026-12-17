@@ -161,3 +161,6 @@ core/board/logic/src/plan.ts
 core/map/logic/src/scope.ts
 headless/src/plan.ts
 core/program/src/run-guard.ts
+core/board/logic/src/history.ts
+headless/src/pass-columns.ts
+headless/src/ticket-view.ts

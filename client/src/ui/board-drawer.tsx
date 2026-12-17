@@ -1,22 +1,23 @@
 import {
   addressOf,
+  type Chip,
   isLive,
   planAddress,
   planOfTicket,
   relations,
   stateLabel,
-  statusLine,
   summariseLog,
   ticketAddress,
-  type Chip,
+  ticketStatus,
 } from '@werk/headless'
 import type { BoardView, Ticket, TicketDetail } from '@werk/wire'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '../components/ui/button.tsx'
 import { Input } from '../components/ui/input.tsx'
 import { Popover } from '../components/ui/popover.tsx'
 import { cn } from '../lib/cn.ts'
 import { LiveDot } from './board-card.tsx'
+import { PassPipeline, StatusLine } from './board-pipeline.tsx'
 
 export interface DrawerActions {
   onClose?: () => void
@@ -26,6 +27,8 @@ export interface DrawerActions {
   onFoldRail?: () => void
   /** A click on the link to the ticket's plan card. */
   onOpenPlan?: (id: string) => void
+  /** The log of a building ticket hides the rail and doubles its height, or goes back (#ui-board-drawer). */
+  onWideLog?: () => void
 }
 
 const STATE_ROLE = {
@@ -217,16 +220,27 @@ export function BoardDrawer({
   ticket,
   detail,
   railFolded,
+  logWide = false,
   actions,
 }: {
   board: BoardView
   ticket: Ticket
   detail: TicketDetail | undefined
   railFolded: boolean
+  logWide?: boolean
   actions: DrawerActions
 }) {
   const live = isLive(board, ticket)
   const log = summariseLog(detail?.log ?? [])
+  // The age on the status line comes from the clock of the browser, so it is read after the first draw and the draw of the server and of the browser agree.
+  const [now, setNow] = useState(Number.NaN)
+  useEffect(() => {
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+  const status = ticketStatus(board, ticket, detail, now)
+  const wide = logWide && ticket.column === 'building'
   return (
     <section data-drawer={ticket.id} aria-label={`Ticket ${ticket.id}`} className="mx-3 mb-3 flex min-h-0 flex-1 flex-col rounded-md border bg-card">
       <header data-drawer-header="" className="flex flex-col gap-1 border-b p-3">
@@ -272,7 +286,7 @@ export function BoardDrawer({
         )}
       </header>
       <div className="flex min-h-0 flex-1">
-        {railFolded ? (
+        {railFolded || wide ? (
           <div data-rail="folded" className="flex w-8 shrink-0 flex-col items-center border-r p-1">
             <Button variant="ghost" size="icon" data-action="unfold-rail" aria-label="Unfold the rail" onClick={actions.onFoldRail}>
               ›
@@ -282,11 +296,22 @@ export function BoardDrawer({
           <Rail board={board} ticket={ticket} detail={detail} actions={actions} />
         )}
         <div data-pane="wide" className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-sm">
-          <p data-text="status">{statusLine(board, ticket)}</p>
+          <StatusLine status={status} />
           {ticket.column === 'building' && (
             <section data-section="log">
-              <Heading>Live log</Heading>
-              <ol data-log="" className="h-40 overflow-y-auto rounded-md border bg-muted/50 p-2 font-mono text-xs">
+              <div className="mb-1 flex items-center justify-between">
+                <Heading>Live log</Heading>
+                {actions.onWideLog && (
+                  <Button variant="ghost" size="sm" data-action="wide-log" aria-pressed={logWide} onClick={actions.onWideLog}>
+                    {logWide ? 'Show the rail' : 'Hide the rail, taller log'}
+                  </Button>
+                )}
+              </div>
+              <ol
+                data-log=""
+                data-log-wide={logWide ? '' : undefined}
+                className={cn(logWide ? 'h-80' : 'h-40', 'overflow-y-auto rounded-md border bg-muted/50 p-2 font-mono text-xs')}
+              >
                 {log.length === 0 && <li className="text-muted-foreground">No lines yet.</li>}
                 {log.map((line, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: lines repeat, and the log only grows at its end.
@@ -297,6 +322,7 @@ export function BoardDrawer({
               </ol>
             </section>
           )}
+          {detail && <PassPipeline key={ticket.id} builds={detail.builds} live={live} />}
           {detail && <Decisions detail={detail} />}
         </div>
       </div>

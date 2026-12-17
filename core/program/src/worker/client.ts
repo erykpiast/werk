@@ -1,6 +1,6 @@
 import type { BoardView, Ticket } from '@werk/board'
 import type { Cost, Stamp } from '@werk/pipeline'
-import type { LoopEvent, ReviewReportEntry, RunBrief } from '@werk/wire'
+import type { LoopEvent, Request, ReviewReportEntry, RunBrief } from '@werk/wire'
 import { call, WireError } from '../wire-client.ts'
 
 /** The core cannot be reached, so the worker can write nothing more. The tickets are settled by the next start of the run. */
@@ -15,7 +15,8 @@ export interface Client {
   brief(ticket: string): Promise<RunBrief>
   stamp(): Promise<Stamp>
   record(event: LoopEvent): Promise<void>
-  stepStart(step: string, kind: string, label: string, parent?: string): Promise<void>
+  /** `pass` is the number of the builder pass that starts the step, counted from 1 within its build (#ui-board-pass-number). */
+  stepStart(step: string, kind: string, label: string, parent?: string, pass?: number): Promise<void>
   stepEnd(
     step: string,
     end: {
@@ -30,6 +31,8 @@ export interface Client {
   ): Promise<void>
   /** Proposes the run's decisions as cards that are already decided, and answers every card the run proposed (#build-decision-card). */
   proposeDecisions(): Promise<{ cards: { id: string; title: string; why: string; parent: string }[] }>
+  /** Records one decision of the run for a ticket, as the arbiter makes it. The core checks it like the decision of a builder, and refuses what it cannot take (#build-arbiter). */
+  decide(request: Omit<Request<'run.decide'>, 'actor' | 'session'>): Promise<void>
   /** Whether an accept that carries the review's session tag is in the log. */
   reviewAccepted(): Promise<boolean>
   end(review?: ReviewReportEntry[]): Promise<string>
@@ -58,16 +61,33 @@ export function createClient(baseUrl: string, run: string): Client {
     brief: (ticket) => guard(call(baseUrl, 'run.brief', { ticket })),
     stamp: () => guard(call(baseUrl, 'pipeline.stamp', { run, actor: ACTOR })),
     record: async (event) => void (await guard(call(baseUrl, 'run.record', { run, event, actor: ACTOR }))),
-    async stepStart(step, kind, label, parent) {
-      await guard(call(baseUrl, 'pipeline.start', { run, step, kind, label, ...(parent === undefined ? {} : { parent }), actor: ACTOR }))
+    async stepStart(step, kind, label, parent, pass) {
+      await guard(
+        call(baseUrl, 'pipeline.start', {
+          run,
+          step,
+          kind,
+          label,
+          ...(parent === undefined ? {} : { parent }),
+          ...(pass === undefined ? {} : { pass }),
+          actor: ACTOR,
+        }),
+      )
     },
     async stepEnd(step, end) {
       await guard(call(baseUrl, 'pipeline.end', { run, step, actor: ACTOR, ...end }))
     },
     proposeDecisions: () => guard(call(baseUrl, 'run.propose-decisions', { run, actor: ACTOR })),
+    decide: async (request) => void (await guard(call(baseUrl, 'run.decide', { ...request, actor: ACTOR }))),
     reviewAccepted: async () => (await guard(call(baseUrl, 'run.review-accepted', { run }))).accepted,
     end: async (review) => (await guard(call(baseUrl, 'run.end', { run, actor: ACTOR, ...(review ? { review } : {}) }))).digest,
     followUp: async (ticket, checks) => (await guard(call(baseUrl, 'run.follow-up', { run, ticket, checks, actor: ACTOR }))).id,
     followUpGaps: async (ticket, gaps, checks) => (await guard(call(baseUrl, 'run.gap-follow-up', { run, ticket, gaps, checks, actor: ACTOR }))).id,
   }
 }
+
+/** The same client with every step it starts marked with the number of the pass that starts it (#ui-board-pass-number). */
+export const withPass = (client: Client, pass: number): Client => ({
+  ...client,
+  stepStart: (step, kind, label, parent) => client.stepStart(step, kind, label, parent, pass),
+})
