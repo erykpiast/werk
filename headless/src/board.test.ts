@@ -32,6 +32,10 @@ const ticket = (id: string, column: Column, fields: Partial<Ticket> = {}): Ticke
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
   ...fields,
 })
 const view = (tickets: Ticket[], fields: Partial<BoardView> = {}): BoardView => ({

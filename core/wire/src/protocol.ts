@@ -220,6 +220,14 @@ export interface Operations {
     request: { subtree: string; ticket?: string; actor: string }
     response: { lines: string[]; placed: { id: string; column: Column }[]; failed: boolean }
   }
+  /**
+   * A builder names the cause of its ticket's last failure, with its reason: a builder error, a wrong test, a spec gap with its question, a false finding with each grader line it disputes (as `<line> — <reason>`),
+   * or a conflict. Check infrastructure and flaky are refused: the check run sets them. The loop reads the record and never makes a pass free for it (#build-dispute-builder-names-cause-last).
+   */
+  'board.cause': {
+    request: { id: string; cause: string; reason: string; question?: string; lines?: string[]; actor: string }
+    response: { ticket: Ticket }
+  }
   /** The person's reorder of a ready ticket: it goes before another ready ticket, or to the end of the order. The actor `you` names the person. */
   'board.reorder': { request: { id: string; before?: string; actor: string }; response: { ticket: Ticket } }
   /** The person's trigger of a ready ticket inside an active run: the ticket moves to building and the run's loop starts it through its queue. Outside a run it is refused. */

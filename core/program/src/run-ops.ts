@@ -90,6 +90,10 @@ const RECORDABLE = new Set([
   'board:over-budget',
   'board:budget-spent',
   'board:obligation-opened',
+  'board:arbiter-started',
+  'board:ruled',
+  'board:arbiter-blocked',
+  'board:advised',
   'board:moved',
 ])
 const LOOP_MAKERS = new Set(['builder-loop', 'merge-loop', 'trigger'])
@@ -259,6 +263,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
       ...(t.heldFinal ? { heldFinal: t.heldFinal } : {}),
       ...(t.overBudget ? { overBudget: true } : {}),
     }))
+  const own = tickets.map((t) => state.tickets.get(t.id) as Ticket)
   const proposed = runDecisions(state, run.id)
     .filter((decision) => run.proposed?.includes(decision.id))
     .map((decision) => ({ id: decision.id, rule: decision.rule }))
@@ -268,6 +273,10 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
     tickets,
     proposed,
     mainChecks: run.mainChecks,
+    arbiter: run.arbiter,
+    questions: own.filter((t) => t.question !== undefined).map((t) => ({ ticket: t.id, title: t.title, question: t.question as string })),
+    rulings: own.flatMap((t) => t.rulings.map((r) => ({ ticket: t.id, ...r }))),
+    advice: own.flatMap((t) => t.advice.map((a) => ({ ticket: t.id, ...a }))),
     ...(run.budget !== undefined && run.budgetSpent !== undefined ? { budget: { limit: run.budget, spent: run.budgetSpent } } : {}),
     ...(extra.review ? { review: extra.review } : {}),
   })

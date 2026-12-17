@@ -19,6 +19,10 @@ const t = (id: string, column: Ticket['column'], session?: Ticket['session']): T
   fingerprints: [],
   repeat: 0,
   masked: [],
+  rulings: [],
+  waived: [],
+  blocks: 0,
+  advice: [],
   ...(session ? { session } : {}),
 })
 

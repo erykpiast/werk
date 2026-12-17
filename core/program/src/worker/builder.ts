@@ -17,6 +17,7 @@ import {
   overseerFailure,
   redIds,
   runSteps,
+  sameAreaTwice,
   sameElsewhere,
   sessionTag,
   ticketWord,
@@ -191,6 +192,9 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         signal: authorStop.signal,
       })
 
+      // A decision pass follows a spec gap that a builder named, or findings in one area in two passes in a row (#build-missing-decision).
+      let decisionPass: { question?: string } | undefined
+      let lastLines: string[] = []
       for (let pass = died ? died.pass + 1 : 1; ; pass++) {
         const now = await client.ticket(id)
         if (now.spent >= now.cap) return await park(`stuck: ${now.cap} failed passes use the retry cap`)
@@ -247,6 +251,7 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             decisions,
             index: brief.index,
             pass,
+            ...(decisionPass === undefined ? {} : { decisionPass }),
             ...(failureForPass === undefined ? {} : { failure: failureForPass }),
           }),
           tag,
@@ -369,12 +374,16 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           }
         }
 
+        // The cause that the builder of this pass named is kept as a hint on the pass. It never decides the class and never makes the pass free (#build-dispute-no-record-keeps-class).
+        const after = await client.ticket(id)
+        const namedNow = after.named !== undefined && after.named.passes === after.passes ? after.named : undefined
         await client.record({
           type: 'board:pass-ended',
           id,
           pass,
           result: red ? 'red' : 'green',
           cost: agent.costUsd,
+          ...(namedNow ? { hint: namedNow.cause } : {}),
           ...(classed ? { class: classed.class, fingerprint: classed.fingerprint, ids: classed.ids } : {}),
           ...(red?.lines === undefined ? {} : { lines: red.lines }),
           ...(agent.samples === undefined ? {} : { samples: agent.samples, failedSamples: agent.failedSamples ?? 0 }),
@@ -395,6 +404,16 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         )
         if (verdict.flagged && total && !total.overBudget)
           await client.record({ type: 'board:over-budget', id, total: total.cost, line: verdict.flag })
+        // The arbiter could not rank the options of a question: the build ends on it, and the run parks the ticket (#build-arbiter).
+        if (red && record.blocked) return await park(`stuck: a person must answer: ${record.blocked.question}`)
+        // The next pass is a decision pass after a spec gap, or when the failed lines share an area with the pass before (#build-missing-decision).
+        decisionPass = undefined
+        if (red) {
+          if (namedNow?.cause === 'spec-gap') decisionPass = { ...(namedNow.question === undefined ? {} : { question: namedNow.question }) }
+          else if (record.unanswered?.[0] !== undefined) decisionPass = { question: record.unanswered[0] }
+          else if (red.lines !== undefined && sameAreaTwice(lastLines, red.lines)) decisionPass = {}
+        }
+        lastLines = red?.lines ?? []
         // A green pass goes to the merge queue; only a pass that is red ends the build at the ceiling.
         if (red && verdict.stopped)
           return await park(`stuck: money ceiling, the builds cost ${usd(total?.cost ?? 0)}, past the stop line of ${usd(verdict.stop)}`)

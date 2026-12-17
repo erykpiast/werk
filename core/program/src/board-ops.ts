@@ -34,6 +34,7 @@ type BoardOps =
   | 'board.move'
   | 'board.archive'
   | 'board.restore'
+  | 'board.cause'
   | 'board.target'
   | 'board.set-target'
 type Handlers = { [K in BoardOps]: (board: BoardAccess, request: Request<K>) => Promise<Response<K>> }
@@ -53,6 +54,13 @@ function find(state: BoardState, ref: string, byNumber: boolean): string {
   const found = resolveTicket(state, need(ref, 'the ticket'), { byNumber })
   if (!found.ok) throw new OperationError(found.error, 'refused')
   return found.id
+}
+
+/** A disputed line as written on the command line: the grader line, a dash and the reason. A line with no reason keeps an empty one, which the board refuses. */
+function disputedLine(text: string): { item: string; reason: string } {
+  const found = /\s[—–-]\s/.exec(text)
+  if (!found) return { item: text.trim(), reason: '' }
+  return { item: text.slice(0, found.index).trim(), reason: text.slice(found.index + found[0].length).trim() }
 }
 
 export const boardHandlers: Handlers = {
@@ -121,6 +129,28 @@ export const boardHandlers: Handlers = {
     const id = await board.write(async (state, append) => {
       const id = find(state, request.id, true)
       await commit(state, append, event('board:restored', actor, { id, reason: request.reason ?? '' }))
+      return id
+    })
+    return { ticket: await ticketOf(board, id) }
+  },
+
+  async 'board.cause'(board, request) {
+    const actor = need(request?.actor, 'the actor')
+    const id = await board.write(async (state, append) => {
+      const id = find(state, request.id, false)
+      const lines = Array.isArray(request.lines) ? request.lines.map(disputedLine) : undefined
+      const question = typeof request.question === 'string' && request.question.trim() !== '' ? request.question : undefined
+      await commit(
+        state,
+        append,
+        event('board:cause-named', actor, {
+          id,
+          cause: need(request.cause, 'the cause'),
+          reason: typeof request.reason === 'string' ? request.reason : '',
+          ...(question === undefined ? {} : { question }),
+          ...(lines === undefined || lines.length === 0 ? {} : { lines }),
+        }),
+      )
       return id
     })
     return { ticket: await ticketOf(board, id) }

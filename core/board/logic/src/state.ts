@@ -34,6 +34,49 @@ export interface MainCheck {
   seen: 'base' | 'held-out'
 }
 
+/** The causes a builder may name for the last failure. The check run sets check infrastructure and flaky, so a builder never names them (#build-dispute-cause-set). */
+export const NAMEABLE_CAUSES = ['builder-error', 'test-is-wrong', 'spec-gap', 'false-finding', 'conflict'] as const
+export type NamedCause = (typeof NAMEABLE_CAUSES)[number]
+
+/** The causes that only the check run sets. A record that names one is refused. */
+export const CHECK_CAUSES = ['check-infrastructure', 'infra', 'infrastructure', 'flaky'] as const
+
+/** One grader line that a builder disputes, with its reason (#build-dispute-false-finding-names-lines). */
+export interface DisputedLine {
+  item: string
+  reason: string
+}
+
+/** The cause that a builder named for the last failure, with the reason. It is a fact the loop reads, never the builder's text (#build-dispute-builder-names-cause-last). */
+export interface Named {
+  cause: NamedCause
+  reason: string
+  /** The one-sentence question that no cited card answers. Set only for a spec gap (#build-dispute-spec-gap-names-question). */
+  question?: string
+  /** The grader lines the builder disputes. Set only for a false finding. */
+  lines?: DisputedLine[]
+  /** How many passes the ticket had ended when the record was written: the record belongs to the pass that ends next. */
+  passes: number
+}
+
+/** The arbiter's ruling on one disputed grader line. A waived line fails the ticket no more; an upheld one stays (#build-dispute). */
+export interface Ruling {
+  item: string
+  ruling: 'waived' | 'upheld'
+  reason: string
+}
+
+/** A choice that the grader found in a diff that no cited card, followed card or decision gives. Advice for the person: it fails no pass (#build-card-obligation). */
+export interface Advice {
+  pass: number
+  gap: string
+}
+
+/** The causes of an arbiter start, and the count of each in one run (#build-arbiter-count). */
+export const ARBITER_CAUSES = ['gap', 'dispute'] as const
+export type ArbiterCause = (typeof ARBITER_CAUSES)[number]
+export type ArbiterCount = Record<ArbiterCause, number>
+
 /** A builder session of a ticket, from its start in the board log until its end (#pipe-builder-running). */
 export interface Session {
   id: string
@@ -132,6 +175,18 @@ export interface Ticket {
   heldFinal?: HeldLine[]
   /** The run of the latest build, so a pass's cost counts toward that run's budget (#build-run-budget). */
   run?: string
+  /** The cause the builder of the latest pass named for the failure before it (#build-dispute-builder-names-cause-last). */
+  named?: Named
+  /** The rulings of the arbiter on disputed lines, in order. A line is ruled once (#build-dispute). */
+  rulings: Ruling[]
+  /** The grader lines that the arbiter waived: they fail the ticket no more, in this build or a later one, unless the grader marks a regression. */
+  waived: string[]
+  /** The question that ended the latest build because the arbiter could not rank its options (#build-arbiter). */
+  question?: string
+  /** How often the arbiter could not rank the options of a question of this ticket. The second time the first named option stands. */
+  blocks: number
+  /** The unrecorded choices the grader named, as advice for the digest. */
+  advice: Advice[]
   /** Set by the first pass that took the ticket's total past the flag line: the total and the line then (#build-budget-money). */
   overBudget?: { total: number; line: number }
 }
@@ -162,6 +217,8 @@ export interface Run {
   budget?: number
   /** What the passes of the run's builds cost, in dollars. */
   cost: number
+  /** How often the arbiter started in this run, by cause (#build-arbiter-count). */
+  arbiter: ArbiterCount
   /** Set when the run withheld a new build because its cost was past the budget: the cost then. */
   budgetSpent?: number
 }
