@@ -1,19 +1,27 @@
 import { expect, test } from 'bun:test'
 import {
+  applyRefresh,
   binderLimitMs,
   binderPrompt,
+  bothSeen,
+  capabilityOwner,
   emptyHeldState,
   type HeldStep,
   heldDigestLines,
   heldFailure,
+  heldFinalLines,
   installCommand,
   outsideFolder,
   parseBinderReport,
+  parseRefresh,
   parseSteps,
+  refreshPrompt,
   type StepRun,
   seenText,
   settleSteps,
+  staleSteps,
   stepAuthorPrompt,
+  versionsFor,
 } from './heldout.ts'
 
 const steps: HeldStep[] = [
@@ -233,4 +241,109 @@ test('the install command comes from the lockfile, and there is none when nothin
   expect(installCommand(['package.json'])).toBeUndefined()
   expect(installCommand(['Makefile'])).toBeUndefined()
   expect(installCommand(['package.json', 'bun.lock', 'node_modules'])).toBeUndefined()
+})
+
+const brief = { whatToBuild: 'Build it.', criteria: ['It works.'], cards: [{ id: 'a', title: 'A', why: 'because', body: '' }] }
+
+test('a Cards line under a step names the cards the step comes from, and ends the step', () => {
+  const parsed = parseSteps('Given a map\nWhen a card is added\nThen it is listed\nCards: #a, b\n\nGiven x\nThen y')
+  expect(parsed).toEqual([
+    { id: 's1', text: 'Given a map\nWhen a card is added\nThen it is listed', cards: ['a', 'b'] },
+    { id: 's2', text: 'Given x\nThen y' },
+  ])
+})
+
+test('the step author prompt asks for steps about what the ticket builds, a direct entry and a near-miss entry for each new entry point, and a Cards line', () => {
+  const prompt = stepAuthorPrompt(brief)
+  expect(prompt).toContain('never says that a command, a screen or a route is absent')
+  expect(prompt).toContain('a step may say that a command refuses with a given message')
+  expect(prompt).toContain('write one step that reaches it directly and one step that reaches a near miss')
+  expect(prompt).toContain('an address typed or reloaded in a browser, or a command typed in a shell')
+  expect(prompt).toContain('not extra ones')
+  expect(prompt).toContain('Cards:')
+})
+
+test('a step is stale when a card it was written from has another version now, or is not cited any more, and a step with no record is not', () => {
+  const recorded = { s1: { a: 3 }, s2: { b: 5 }, s3: { a: 3, c: 1 } }
+  const stale = staleSteps(
+    [
+      { id: 's1', text: 't' },
+      { id: 's2', text: 't' },
+      { id: 's3', text: 't' },
+      { id: 's4', text: 't' },
+    ],
+    recorded,
+    { a: 4, b: 5, c: 1 },
+  )
+  expect(stale.map((step) => step.id)).toEqual(['s1', 's3'])
+  expect(staleSteps([{ id: 's3', text: 't' }], recorded, { a: 3 }).map((step) => step.id)).toEqual(['s3'])
+  expect(versionsFor({ id: 's1', text: 't', cards: ['a', 'z'] }, { a: 4, b: 5 })).toEqual({ a: 4 })
+  expect(versionsFor({ id: 's1', text: 't' }, { a: 4, b: 5 })).toEqual({ a: 4, b: 5 })
+})
+
+test('a rewrite asks the author for each stale step, and the answer is a new step, a drop, or nothing', () => {
+  const prompt = refreshPrompt({ ...brief, steps: [{ id: 's1', text: 'Given old\nThen old' }] })
+  expect(prompt).toContain('### s1\nGiven old\nThen old')
+  expect(prompt).toContain('or the single word DROP')
+  const answer = parseRefresh('### s1\nGiven new\nThen new\nCards: a\n\n### s2\nDROP\n\n### s3\nno step here')
+  expect([...answer.keys()]).toEqual(['s1', 's2'])
+  expect(answer.get('s1')).toEqual({ id: 's1', text: 'Given new\nThen new', cards: ['a'] })
+  expect(answer.get('s2')).toBe('drop')
+})
+
+test('a rewrite replaces a stale step with the current versions, a drop removes it, and a step the author left alone stays and is not run', () => {
+  const all: HeldStep[] = [
+    { id: 's1', text: 'Given old\nThen old', cards: ['a'] },
+    { id: 's2', text: 'Given b\nThen b', cards: ['a'] },
+    { id: 's3', text: 'Given c\nThen c', cards: ['a'] },
+    { id: 's4', text: 'Given d\nThen d', cards: ['b'] },
+  ]
+  const recorded = { s1: { a: 1 }, s2: { a: 1 }, s3: { a: 1 }, s4: { b: 1 } }
+  const done = applyRefresh(
+    all,
+    all.slice(0, 3),
+    new Map<string, HeldStep | 'drop'>([
+      ['s1', { id: 's1', text: 'Given new\nThen new' }],
+      ['s2', 'drop'],
+    ]),
+    recorded,
+    { a: 2, b: 1 },
+  )
+  expect(done.steps.map((step) => step.id)).toEqual(['s1', 's3', 's4'])
+  expect(done.steps[0]).toEqual({ id: 's1', text: 'Given new\nThen new', cards: ['a'] })
+  expect(done.versions).toEqual({ s1: { a: 2 }, s3: { a: 1 }, s4: { b: 1 } })
+  expect([...done.unrewritten.keys()]).toEqual(['s3'])
+})
+
+test("the binder report keeps the capability a step needs and who builds it, and the owner is an unmerged ticket, the step's own ticket, or unknown", () => {
+  const [line] = parseBinderReport('{"step":"s1","status":"unbound","capability":"the export operation","owner":"app/02","note":"n"}')
+  expect(line).toMatchObject({ capability: 'the export operation', owner: 'app/02' })
+  const others = [{ id: 'app/02' }]
+  expect(capabilityOwner(line as NonNullable<typeof line>, others)).toEqual({ kind: 'other', ticket: 'app/02' })
+  expect(capabilityOwner({ step: 's1', status: 'unbound', capability: 'x', owner: 'self', note: '' }, others)).toEqual({ kind: 'self' })
+  expect(capabilityOwner({ step: 's1', status: 'unbound', capability: 'x', owner: 'app/09', note: '' }, others)).toBeUndefined()
+  expect(capabilityOwner({ step: 's1', status: 'unbound', note: '' }, others)).toBeUndefined()
+})
+
+test('the binder prompt lists the unmerged tickets as owners, and says a kept test is hidden when the steps are bound again', () => {
+  const prompt = binderPrompt({ steps, hasSetup: true, base: '/b', checkout: '/c', others: [{ id: 'app/02', title: 'Export' }], again: true })
+  expect(prompt).toContain('- app/02: Export')
+  expect(prompt).toContain('"capability"')
+  expect(prompt).toContain('write the test from the step text alone')
+  expect(binderPrompt({ steps, hasSetup: true, base: '/b', checkout: '/c' })).toContain('There is no other unmerged ticket.')
+})
+
+test('a step red after a second binding shows the output of both tests', () => {
+  const text = bothSeen('no Rename button', 'no rename icon')
+  expect(text).toContain('the kept test saw:\nno Rename button')
+  expect(text).toContain('the new test, bound again from the step text, saw:\nno rename icon')
+})
+
+test('the final run lines keep the red steps and the not-run steps apart', () => {
+  const lines = [
+    { step: 's1', text: 'Given a\nThen b', result: 'red' as const, note: 'x\ny' },
+    { step: 's2', text: 'Given c\nThen d', result: 'not-run' as const, note: 'timed out' },
+  ]
+  expect(heldFinalLines('app/01', lines, 'red')).toEqual(['- app/01 s1 red in the final run: Given a Then b (x)'])
+  expect(heldFinalLines('app/01', lines, 'not-run')).toEqual(['- app/01 s2 not run in the final run: Given c Then d (timed out)'])
 })

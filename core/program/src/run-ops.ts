@@ -31,7 +31,7 @@ import {
   planStatus,
   proofOf,
 } from '@werk/map'
-import { acceptanceCriteria, checkOwnTicket, parseNumbers, parseTicket, ticketFields, whatToBuild } from '@werk/tickets'
+import { acceptanceCriteria, cardVersions, checkOwnTicket, parseNumbers, parseTicket, ticketFields, whatToBuild } from '@werk/tickets'
 import { OperationError, type OperationName, type Request, type Response, type WhoCalls } from '@werk/wire'
 import type { BoardAccess } from './board-ops.ts'
 import { commit, event } from './board-write.ts'
@@ -83,6 +83,7 @@ const RECORDABLE = new Set([
   'board:pass-ended',
   'board:graded',
   'board:held-out',
+  'board:held-final',
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
@@ -253,6 +254,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
       blockedBy: t.blockedBy,
       masked: t.masked,
       ...(t.held ? { held: t.held } : {}),
+      ...(t.heldFinal ? { heldFinal: t.heldFinal } : {}),
     }))
   const proposed = runDecisions(state, run.id)
     .filter((decision) => run.proposed?.includes(decision.id))
@@ -399,6 +401,7 @@ export const runHandlers: Handlers = {
       closure,
       checks: ticketChecks(file.text),
       index,
+      versions: cardVersions(await access.board.readMapEvents(), cited),
     }
   },
 

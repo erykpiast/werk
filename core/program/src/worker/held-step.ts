@@ -1,5 +1,6 @@
 import type { HeldLine } from '@werk/board'
 import { type StepResult, settleSteps } from '@werk/build'
+import { freshSteps } from './held-author.ts'
 import { heldRun } from './held-run.ts'
 import { readState, writeState } from './held-store.ts'
 import { type PassContext, passSteps } from './pass-steps.ts'
@@ -11,13 +12,27 @@ import { type PassContext, passSteps } from './pass-steps.ts'
  */
 async function heldStep(context: PassContext): Promise<StepResult> {
   const { client, held } = context
-  const steps = await held.steps()
-  if (steps.length === 0) return { result: 'green' }
+  // The pass waits for the step author to write the steps.
+  if ((await held.steps()).length === 0) return { result: 'green' }
   const state = readState(held.root, held.word)
   const stepId = `${context.step}.held-out`
   await client.stepStart(stepId, 'held-out', `held-out steps of pass ${context.pass}`, context.step)
   const started = Date.now()
-  const live = steps.filter((step) => state.left[step.id] === undefined)
+  // A step whose source card changed goes back to the step author before it runs. A step that it could not rewrite is not run (#val-heldout-fresh).
+  const refreshed = await freshSteps({
+    client,
+    harness: context.harness,
+    runner: context.runner,
+    root: held.root,
+    word: held.word,
+    ticket: context.ticket,
+    parent: stepId,
+    range: context.range,
+    logBase: context.logBase,
+    signal: context.signal,
+  })
+  const steps = refreshed.steps
+  const live = steps.filter((step) => state.left[step.id] === undefined && !refreshed.unrewritten.has(step.id))
   const run =
     live.length === 0
       ? { runs: new Map(), base: new Map(), bound: [] as string[] }
@@ -27,6 +42,7 @@ async function heldStep(context: PassContext): Promise<StepResult> {
           harness: context.harness,
           repo: context.repo,
           main: context.main,
+          ticket: context.ticket,
           root: held.root,
           word: held.word,
           candidate: context.cwd,
@@ -38,7 +54,9 @@ async function heldStep(context: PassContext): Promise<StepResult> {
           logBase: context.logBase,
           signal: context.signal,
         })
-  const settled = settleSteps({ steps, state: { ...state, bound: [...state.bound, ...run.bound] }, runs: run.runs, base: run.base })
+  const runs = new Map(run.runs)
+  for (const [id, note] of refreshed.unrewritten) runs.set(id, { result: 'not-run', note })
+  const settled = settleSteps({ steps, state: { ...state, bound: [...state.bound, ...run.bound] }, runs, base: run.base })
   // A run that a stop ended leaves the steps as they were.
   if (!context.signal.aborted) writeState(held.root, held.word, settled.state)
   const lines: HeldLine[] = settled.lines

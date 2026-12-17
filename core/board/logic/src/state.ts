@@ -128,6 +128,8 @@ export interface Ticket {
   lastGrade?: Grade
   /** The held-out steps of the ticket, each as its latest pass left it. */
   held?: HeldLine[]
+  /** The held-out steps as the final run of the merged tree left them: green, red or not run (#val-heldout-g2). */
+  heldFinal?: HeldLine[]
 }
 
 /** One run of the merge loop over a subtree (#build-run-digest). */

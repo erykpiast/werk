@@ -107,3 +107,17 @@ test('the digest lists the held-out steps that are not green before the merged t
   )
   expect(text).not.toContain('s2')
 })
+
+test("the digest lists the final run's red steps and its not-run steps as separate sections, and a green step is no line", () => {
+  const heldFinal = [
+    { step: 's1', text: 'Given a\nThen b', result: 'red' as const, note: 'no such page' },
+    { step: 's2', text: 'Given c\nThen d', result: 'not-run' as const, note: 'the binder hit its time limit' },
+    { step: 's3', text: 'Given e\nThen f', result: 'green' as const, note: '' },
+  ]
+  const text = buildDigest({ ...input, tickets: [{ ...(input.tickets[0] as DigestInput['tickets'][number]), heldFinal }] })
+  expect(text).toContain('## Held-out steps red in the final run\n- w/01 s1 red in the final run: Given a Then b (no such page)')
+  expect(text).toContain(
+    '## Held-out steps not run in the final run\n- w/01 s2 not run in the final run: Given c Then d (the binder hit its time limit)',
+  )
+  expect(text).not.toContain('s3')
+})

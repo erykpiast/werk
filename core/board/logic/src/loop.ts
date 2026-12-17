@@ -15,6 +15,7 @@ export const LOOP_TYPES = [
   'board:pass-ended',
   'board:graded',
   'board:held-out',
+  'board:held-final',
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
@@ -160,6 +161,12 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (!isHeld(event.lines)) return 'a held-out result has a line for each step, with its id, its text, its result and a note'
       return undefined
     }
+    case 'board:held-final': {
+      if (!isText(event.id)) return 'the event names no ticket'
+      if (!state.tickets.has(event.id)) return `no ticket ${event.id} on the board`
+      if (!isHeld(event.lines)) return 'a final held-out result has a line for each step, with its id, its text, its result and a note'
+      return undefined
+    }
     case 'board:session-started': {
       const ticket = buildingTicket(state, event)
       if (typeof ticket === 'string') return ticket
@@ -291,6 +298,11 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       const latest = new Map((ticket.held ?? []).map((line) => [line.step, line]))
       for (const line of event.lines as HeldLine[]) latest.set(line.step, line)
       ticket.held = [...latest.values()]
+      return
+    }
+    case 'board:held-final': {
+      // The final run files nothing: its result is a line of the digest, and the next final run replaces it (#val-heldout-g2).
+      ;(state.tickets.get(event.id as string) as Ticket).heldFinal = event.lines as HeldLine[]
       return
     }
     case 'board:session-started':

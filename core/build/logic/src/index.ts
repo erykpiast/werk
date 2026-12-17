@@ -102,9 +102,12 @@ export {
 } from './review.ts'
 export * from './overseer.ts'
 export {
+  applyRefresh,
   type BinderLine,
   binderLimitMs,
   binderPrompt,
+  bothSeen,
+  capabilityOwner,
   emptyHeldState,
   HELD_BASE_SETTING,
   HELD_CHECKOUT_SETTING,
@@ -113,16 +116,23 @@ export {
   type HeldState,
   type HeldStep,
   heldDigestLines,
+  heldFinalLines,
   heldFailure,
   installCommand,
   outsideFolder,
   parseBinderReport,
+  parseRefresh,
   parseSteps,
+  type Refreshed,
+  refreshPrompt,
   seenText,
   type StepAuthorInput,
   type StepRun,
   settleSteps,
+  staleSteps,
   stepAuthorPrompt,
+  type StepVersions,
+  versionsFor,
 } from './heldout.ts'
 export { DIED_CLASS, type DeadBuild, type DeathEvent, deadBuilds, diedFailure, readSession } from './died.ts'
 export { GIT_PAUSES_MS, GIT_TRIES, isTransientSpawn, isTransientText } from './git-transient.ts'

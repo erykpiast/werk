@@ -63,6 +63,8 @@ export interface RunBrief {
   checks: string[]
   /** Every decided card by id and title, so that a pass can see what the map holds before it decides (#build-missing-decision). */
   index: { id: string; title: string }[]
+  /** The version of each cited card in the decision log now: the position of its latest change that counts (#plan-ticket-watch). A step records it (#val-heldout-fresh). */
+  versions: Record<string, number>
 }
 
 /** One line of a run review's report: a card, its theme, one sentence and what the review did (#build-run-review). */

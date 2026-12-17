@@ -1,7 +1,7 @@
 import type { MainCheck, Masked } from '@werk/board'
 
 import type { HeldLine } from '@werk/board'
-import { heldDigestLines } from './heldout.ts'
+import { heldDigestLines, heldFinalLines } from './heldout.ts'
 import { type ReviewDigest, reviewLines } from './run-review.ts'
 
 export interface DigestTicket {
@@ -18,6 +18,8 @@ export interface DigestTicket {
   masked: Masked[]
   /** The held-out steps of the ticket, each as its latest pass left it (#val-heldout-own). */
   held?: HeldLine[]
+  /** The held-out steps as the final run on the merged tree left them (#val-heldout-g2). */
+  heldFinal?: HeldLine[]
 }
 
 export interface DigestInput {
@@ -137,6 +139,22 @@ export const heldOutSection: DigestSection = {
   lines: ({ tickets }) => tickets.flatMap((ticket) => heldDigestLines(ticket.id, ticket.held ?? [])),
 }
 
+/** The steps that were red in the final held-out run on the merged tree. G2 does not wait for them (#val-heldout-g2). */
+export const heldFinalRedSection: DigestSection = {
+  name: 'held-final-red',
+  title: 'Held-out steps red in the final run',
+  rank: 31,
+  lines: ({ tickets }) => tickets.flatMap((ticket) => heldFinalLines(ticket.id, ticket.heldFinal ?? [], 'red')),
+}
+
+/** The steps that the final held-out run could not run, apart from the red ones (#val-heldout-g2). */
+export const heldFinalNotRunSection: DigestSection = {
+  name: 'held-final-not-run',
+  title: 'Held-out steps not run in the final run',
+  rank: 32,
+  lines: ({ tickets }) => tickets.flatMap((ticket) => heldFinalLines(ticket.id, ticket.heldFinal ?? [], 'not-run')),
+}
+
 /**
  * The cards the run proposed, in thematic groups with one sentence each when a review reworked them, and one line each when none did (#build-run-review).
  * The review's own writes are listed beside the groups, so a discard and a new proposal show whatever the report says.
@@ -156,6 +174,8 @@ export const proposedCardsSection: DigestSection = {
 export const digestSections: DigestRegistry = createDigestRegistry()
 digestSections.register(proposedCardsSection)
 digestSections.register(heldOutSection)
+digestSections.register(heldFinalRedSection)
+digestSections.register(heldFinalNotRunSection)
 digestSections.register(mergedSection)
 digestSections.register(notBuiltSection)
 digestSections.register(parkedSection)
