@@ -9,6 +9,7 @@ import type {
   LinkRequest,
   Link,
   MoveRequest,
+  Note,
   RemoveRequest,
   RemovedEntry,
   RetitleRequest,
@@ -54,6 +55,10 @@ export interface Operations {
   'map.remove': Write<RemoveRequest>
   'map.restore': Write<{ id: string }>
   'map.removed': { request: Record<string, never>; response: { removals: RemovedEntry[] } }
+  /** One note on the thread of a node that is in the map, a ghost included. */
+  'map.say': Write<{ id: string; text: string }>
+  /** The notes of every thread, oldest first, from a log position, cut to a count. */
+  'map.inbox': { request: { since?: number; count?: number }; response: { notes: Note[] } }
   'board.list': { request: Record<string, never>; response: BoardView }
   /** An agent's move: only to blocked or ready, with a reason. The actor is recorded on the event. */
   'board.move': { request: { id: string; to: string; reason: string; actor: string }; response: { ticket: Ticket } }
@@ -84,6 +89,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'core.info',
   'map.show',
   'map.removed',
+  'map.inbox',
   'board.list',
   'board.target',
   'chat.read',

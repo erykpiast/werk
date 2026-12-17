@@ -1,6 +1,7 @@
 import { DEFAULT_CONVERSATION, nameProblem } from '@werk/chat'
 import type { Actor } from '@werk/identity-port'
 import {
+  inboxNotes,
   isHeld,
   listRemoved,
   linksOf,
@@ -14,6 +15,7 @@ import {
   planKill,
   planKillState,
   planLink,
+  planNote,
   planMove,
   planRemove,
   planRestore,
@@ -77,10 +79,19 @@ export const handlers: Handlers = {
   'map.status': (ctx, request) => ctx.write(request, () => planStatus(request)),
   'map.kill': (ctx, request) => ctx.write(request, () => planKill(request)),
   'map.kill-state': (ctx, request) => ctx.write(request, () => planKillState(request)),
+  'map.say': (ctx, request) => ctx.write(request, () => planNote(request)),
   'map.discard': (ctx, request) => ctx.write(request, (state) => planDiscard(state, request)),
 
   'map.remove': (ctx, request) => ctx.write(request, (state, actor) => planRemove(state, request, actor.kind === 'person')),
   'map.restore': (ctx, request) => ctx.write(request, (state) => planRestore(state, request)),
+
+  async 'map.inbox'(ctx, request) {
+    const since = request?.since ?? 1
+    const count = request?.count ?? 20
+    for (const [name, value] of [['since', since], ['count', count]] as const)
+      if (!Number.isInteger(value) || value < 1) throw new OperationError(`${name} is a whole number from 1`, 'bad-request')
+    return { notes: inboxNotes(await ctx.readMap(), since, count) }
+  },
 
   async 'map.removed'(ctx) {
     return { removals: listRemoved(await ctx.readMap()) }

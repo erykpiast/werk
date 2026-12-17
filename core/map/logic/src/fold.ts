@@ -27,6 +27,7 @@ export function foldEvents(events: Iterable<LogEvent>, registry: FoldRegistry): 
   let line = 0
   for (const event of events) {
     line++
+    state.line = line
     if (event.type === UNREADABLE_TYPE) {
       state.setAside.push({ line, rule: String(event.error ?? 'the line is not an event') })
       continue

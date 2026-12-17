@@ -14,12 +14,14 @@ export function parseArgs(argv: string[], spec: FlagSpec = {}): ParsedArgs {
       positional.push(...argv.slice(i + 1))
       break
     }
-    if (!arg.startsWith('--')) {
+    // A one-letter flag that the verb declares also reads with one dash, as in `-n 20`.
+    const short = arg.length === 2 && arg[0] === '-' && spec[arg[1] as string] !== undefined
+    if (!arg.startsWith('--') && !short) {
       positional.push(arg)
       continue
     }
     const eq = arg.indexOf('=')
-    const name = arg.slice(2, eq === -1 ? undefined : eq)
+    const name = short ? arg.slice(1) : arg.slice(2, eq === -1 ? undefined : eq)
     const kind = spec[name]
     if (!kind) return { ok: false, error: `unknown flag --${name}` }
     if (kind === 'boolean') {

@@ -100,6 +100,18 @@ export interface Removal {
   parent: string | null
 }
 
+/** One note on the thread of an id. */
+export interface Note {
+  id: string
+  text: string
+  /** Who wrote it, as the log records the actor. */
+  actor: string
+  /** The position of the note in the log, counting from 1. */
+  line: number
+  /** The id was proposed again after this note, so it was written about earlier words. */
+  earlier: boolean
+}
+
 export interface MapState {
   cards: Map<string, Card>
   links: Link[]
@@ -118,6 +130,10 @@ export interface MapState {
   /** How many log lines have an event type that no rule folds. The fold passes over them and keeps them in the log. */
   passedOver: number
   setAside: SetAside[]
+  /** The notes of every thread, oldest first. A discard of a ghost leaves its notes here. */
+  notes: Note[]
+  /** The position in the log of the event being folded, counting from 1. */
+  line: number
 }
 
 export function emptyMap(): MapState {
@@ -132,6 +148,8 @@ export function emptyMap(): MapState {
     outLinks: [],
     passedOver: 0,
     setAside: [],
+    notes: [],
+    line: 0,
   }
 }
 

@@ -1,5 +1,5 @@
 import type { BoardView, Column } from '@werk/board'
-import type { Card, KillCriterion, RemovedEntry, SetAside } from '@werk/map'
+import type { Card, KillCriterion, Note, RemovedEntry, SetAside } from '@werk/map'
 import type { ShownLink } from '@werk/wire'
 
 /** The text that the show operation prints for one card, with each link and its reason, a held link marked. */
@@ -65,6 +65,12 @@ export function formatRemoved(removals: RemovedEntry[]): string {
     return `#${removal.id} — ${removal.title}${took}${moved}`
   })
   return `${lines.join('\n')}\n`
+}
+
+/** The inbox: one block per note with its card and log position, and a label on a note about earlier words. */
+export function formatInbox(notes: Note[]): string {
+  if (notes.length === 0) return 'no notes\n'
+  return notes.map((note) => `${note.line}  #${note.id}  ${note.actor}${note.earlier ? '  (about earlier words)' : ''}\n${note.text}\n`).join('\n')
 }
 
 export interface VerbLine {
