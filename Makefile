@@ -45,10 +45,10 @@ lint: deps ## Lint all code with Biome
 typecheck: deps ## Check all code with the TypeScript compiler
 	bun run typecheck
 
-test: deps ## Run the unit tests
+test: build-client ## Run the unit tests
 	CI=true bun run test
 
-test-coverage: deps ## Run the unit tests, then judge each listed pure file on its own tests
+test-coverage: build-client ## Run the unit tests, then judge each listed pure file on its own tests
 	CI=true bun run test-coverage
 
 # The browser tests run against the built client. The browsers are Playwright's own: `bunx playwright install chromium` fetches them.
