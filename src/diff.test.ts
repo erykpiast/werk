@@ -1,7 +1,7 @@
 // web/diff.js: a proposed body change as ops, verified against the real body, and rendered
 // as Markdown. Shared by fold.ts and the browser — see #al-diff-cli.
 import { describe, expect, test } from 'bun:test'
-import { applyOps, renderInlineDiff, renderOpsMarkdown, splitBlocks, verifyOps } from '../web/diff.js'
+import { applyOps, changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks, splitBlocks, verifyOps } from '../web/diff.js'
 
 describe('splitBlocks', () => {
   test('splits on blank lines, trims the end, keeps leading spaces, drops empties', () => {
@@ -25,7 +25,13 @@ describe('verifyOps', () => {
 
 describe('applyOps', () => {
   test('keeps new text in op order and drops removed blocks', () => {
-    expect(applyOps([{ tag: 'new', new: 'x' }, { tag: 'removed', old: 'y' }, { tag: 'elaborated', old: 'a', new: 'b' }])).toBe('x\n\nb')
+    expect(
+      applyOps([
+        { tag: 'new', new: 'x' },
+        { tag: 'removed', old: 'y' },
+        { tag: 'elaborated', old: 'a', new: 'b' },
+      ]),
+    ).toBe('x\n\nb')
   })
 })
 
@@ -38,8 +44,24 @@ describe('renderOpsMarkdown', () => {
 
   test('a whole rewrite is one highlight, not word salad', () => {
     expect(renderOpsMarkdown([{ tag: 'elaborated', old: 'alpha beta gamma delta', new: 'totally different words here' }])).toBe(
-      '==~~alpha beta gamma delta~~totally different words here==',
+      '==~~alpha beta gamma delta~~ totally different words here==',
     )
+  })
+
+  test('a rewrite that shares only common words is one struck text and one new text', () => {
+    const old = 'A person must see every decision the plan made that no card gave'
+    const next = 'A plan writer often meets a question that no card answers'
+    expect(renderOpsMarkdown([{ tag: 'elaborated', old, new: next }])).toBe(`==~~${old}~~ ${next}==`)
+  })
+
+  test('a text that keeps half its words or more is still marked word by word', () => {
+    expect(renderOpsMarkdown([{ tag: 'elaborated', old: 'one two three four', new: 'one two three five' }])).toBe(
+      'one two three ==~~four~~five==',
+    )
+  })
+
+  test('a text added where none stood is one highlight, never a struck empty text', () => {
+    expect(renderInlineDiff('', 'a new why')).toBe('==a new why==')
   })
 
   test('a pure deletion or a pure addition at the end', () => {
@@ -61,9 +83,9 @@ describe('renderOpsMarkdown', () => {
     expect(renderOpsMarkdown([{ tag: 'elaborated', old: list, new: '- alpha one\n- gamma three' }])).toBe(
       '- alpha one\n- ==~~beta two~~==\n- gamma three',
     )
-    expect(
-      renderOpsMarkdown([{ tag: 'elaborated', old: list, new: '- alpha one\n- beta two again\n- gamma three\n- delta' }]),
-    ).toBe('- alpha one\n- beta two ==again==\n- gamma three\n- ==delta==')
+    expect(renderOpsMarkdown([{ tag: 'elaborated', old: list, new: '- alpha one\n- beta two again\n- gamma three\n- delta' }])).toBe(
+      '- alpha one\n- beta two ==again==\n- gamma three\n- ==delta==',
+    )
   })
 
   test('one item out and one in, same line count, marks only those two items', () => {
@@ -100,5 +122,47 @@ describe('renderOpsMarkdown', () => {
   test('an inline diff never lets a mark cross a paragraph break', () => {
     expect(renderInlineDiff('one a\n\ntwo b', 'one c\n\ntwo d')).toBe('one ==~~a~~c==\n\ntwo ==~~b~~d==')
     expect(renderInlineDiff('one', 'x\n\ny')).toBe('==~~one~~==\n\n==x==\n\n==y==')
+  })
+})
+
+describe('changeShare', () => {
+  test('is 0 for an unchanged text and 1 for a text with nothing left in common', () => {
+    expect(changeShare([{ tag: 'elaborated', old: 'same words', new: 'same words' }])).toBe(0)
+    expect(changeShare([{ tag: 'elaborated', old: 'alpha beta', new: 'gamma delta' }])).toBe(1)
+  })
+
+  test('counts a new and a removed block as wholly changed, and the extra texts with them', () => {
+    expect(
+      changeShare([
+        { tag: 'new', new: 'one two' },
+        { tag: 'removed', old: 'three four' },
+      ]),
+    ).toBe(1)
+    expect(changeShare([{ tag: 'elaborated', old: 'a b c d', new: 'a b c d' }], [['x y', 'z w']])).toBeCloseTo(4 / 12)
+  })
+})
+
+describe('resultBlocks', () => {
+  test('lists the new blocks in order, marks which changed, and gathers each run of removed blocks', () => {
+    expect(
+      resultBlocks([
+        { tag: 'elaborated', old: 'keep', new: 'keep' },
+        { tag: 'removed', old: 'gone one' },
+        { tag: 'removed', old: 'gone two' },
+        { tag: 'elaborated', old: 'old', new: 'new' },
+        { tag: 'new', new: 'added' },
+      ]),
+    ).toEqual([
+      { kind: 'same', text: 'keep' },
+      { kind: 'removed', olds: ['gone one', 'gone two'] },
+      { kind: 'changed', text: 'new' },
+      { kind: 'changed', text: 'added' },
+    ])
+  })
+})
+
+describe('markBlock inside a block that holds a code fence', () => {
+  test('a fence after a list item is not wrapped in marks', () => {
+    expect(renderOpsMarkdown([{ tag: 'new', new: '1. step\n```\ncode here\n```' }])).toBe('1. ==step==\n```\ncode here\n```')
   })
 })

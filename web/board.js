@@ -5,7 +5,8 @@
 // against board.ts's rules, and the page redraws from the `board` push that follows — so a
 // refused drag never leaves a card where the server does not have it.
 
-import { cardHref, cardOfHref } from './md.js'
+import { cardHref, cardOfHref, md } from './md.js'
+import { BASE } from './project.js'
 import {
   bannerHTML,
   boxDefault,
@@ -15,6 +16,7 @@ import {
   esc,
   keepSel,
   miniHTML,
+  reportOf,
   rowsOf,
   stateOfTicket,
 } from './ticket-view.js'
@@ -46,6 +48,8 @@ let pipeSeq = 0
 let pipeStamp = null // the board seq the pipeline was read at: a ticket that is not building is read again only when the board changed
 let view = { sel: null }
 let outputs = new Map()
+// #ui-board-report: the open ticket's reports, by folder: what /api/ticket/report sent, or 'error'.
+let reports = new Map()
 
 export function initBoard(o) {
   opts = o
@@ -231,7 +235,7 @@ function renderBoard() {
       <div class="bcards" data-col="${c}">${ids.map((id) => cardHTML(byId.get(id))).join('')}</div>
     </section>`
   })
-  opts.root.innerHTML = `<div class="board-msg" id="board-msg" hidden></div>${runsHTML()}${plansHTML()}<div class="bcols">${cols.join('')}</div>`
+  opts.root.innerHTML = `<div class="board-msg" id="board-msg" hidden></div>${plansHTML()}<div class="bcols">${cols.join('')}</div>`
   const focused = !!(selected || selectedPlan)
   opts.root.classList.toggle('focused', focused)
   if (focused) fitColumns()
@@ -333,33 +337,49 @@ function plansHTML() {
           p.tickets.map((id) => byId.get(id)),
           data.runs?.[p.run],
         ),
-      )}</div>
+      )}</div>${planGateHTML(p, data.runs?.[p.run])}
     </div>`
   })
   return `<section class="plan-row"><h3>plans</h3><div class="pcards">${cards.join('')}</div></section>`
 }
 
-/** One line per plan run that has reached a gate: G2 waits for a person, or has passed.
- *  The board shows the gate; passing it is `werk gate <run> approve --actor you`. A run whose
- *  current scope has a card no ticket cites gets a line too (#st-ticket-watch). */
-function runsHTML() {
-  const rows = Object.entries(data.runs ?? {})
-    .map(([run, r]) => {
-      const cited =
-        r.cited && !r.cited.ok
-          ? `<div class="run-row"><span class="run-name">${esc(run)}</span><span class="gate-state waiting">cards-cited fails</span> <span class="dim">${esc(r.cited.detail)} · plan the subtree again</span></div>`
-          : ''
-      const g2 = r.gates?.G2
-      if (!g2?.waiting) return cited
-      const passed = g2.passed && g2.passed === g2.waiting
-      const state = passed
-        ? `<span class="gate-state passed">G2 passed</span> <span class="dim">for ${esc(g2.passed.slice(0, 8))}</span>`
-        : `<span class="gate-state waiting">G2 waits for you</span> <span class="dim">${esc(g2.reason ?? '')}${g2.waiting ? ` · tree ${esc(g2.waiting.slice(0, 8))}` : ''}</span>
-           <code title="Pass the gate from a terminal">werk gate ${esc(run)} approve --actor you</code>`
-      return `<div class="run-row"><span class="run-name">${esc(run)}</span>${r.tier ? `<span class="dim">${esc(r.tier)}</span>` : ''}${state}</div>${cited}`
-    })
-    .filter(Boolean)
-  return rows.length ? `<div class="run-strip">${rows.join('')}</div>` : ''
+/**
+ * #ui-board: the last line of a plan card. It holds the gate state of the plan's run, waiting
+ * or passed, the note that names a blocking run, and the link to the run digest. The operation
+ * that passes the gate is in the plan drawer (planApproveHTML). A run whose current scope has a card no ticket cites shows its failed
+ * check in place of the gate (#st-ticket-watch). Empty when the card has nothing to say. Pure.
+ */
+export function planGateHTML(p, run) {
+  const parts = []
+  const g2 = run?.gates?.G2
+  const text = []
+  if (run?.cited && !run.cited.ok) {
+    text.push(`<span class="gate-state waiting">cards-cited fails</span> ${esc(run.cited.detail)} · plan the subtree again`)
+  } else if (g2?.waiting) {
+    const passed = g2.passed && g2.passed === g2.waiting
+    text.push(
+      passed
+        ? `<span class="gate-state passed">G2 passed</span> for ${esc(g2.passed.slice(0, 8))}`
+        : '<span class="gate-state waiting">G2 waits for you</span>',
+    )
+  }
+  if (p.unfinished && p.blockedBy && p.blockedBy !== p.run)
+    text.push(`blocked by the run on <button type="button" class="td-tref" data-plan="${esc(p.blockedBy)}">#${esc(p.blockedBy)}</button>`)
+  const title = [g2?.waiting ? (g2.reason ?? '') : '', g2?.waiting ? `tree ${g2.waiting.slice(0, 8)}` : ''].filter(Boolean).join(' · ')
+  if (text.length) parts.push(`<span class="pc-gt"${title ? ` title="${esc(title)}"` : ''}>${text.join(' · ')}</span>`)
+  if (run?.digest) parts.push(`<button type="button" class="td-tref" data-plan="${esc(p.run)}" title="Open the run digest">digest</button>`)
+  return parts.length ? `<div class="pc-gate">${parts.join('')}</div>` : ''
+}
+
+/**
+ * #ui-board-plan-approve: in the plan drawer, right under the log, the operation that passes a
+ * waiting G2. Empty when G2 does not wait, or has passed for the tree it waits on. Pure.
+ */
+export function planApproveHTML(p, run) {
+  const g2 = run?.gates?.G2
+  if (!g2?.waiting || g2.passed === g2.waiting) return ''
+  const why = [g2.reason ?? '', `tree ${g2.waiting.slice(0, 8)}`].filter(Boolean).join(' · ')
+  return `<div class="td-approve"><span class="gate-state waiting">G2 waits for you</span> <span class="dim">${esc(why)}</span><br>Approve the run in a terminal: <code>werk gate ${esc(p.run)} approve --actor you</code></div>`
 }
 
 function say(text) {
@@ -579,20 +599,21 @@ function renderPlanDrawer(p) {
         : '',
     ),
     sideSection('Tickets', p.tickets.length ? `<ul>${p.tickets.map(ticketRef).join('')}</ul>` : ''),
-    // #build-agent-decisions: every decision the run's agents made, newest last.
-    sideSection(
-      'Decisions made by the agent',
-      decisionsHTML(
-        tickets.flatMap((t) => t.decisions ?? []).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))),
-        { ref: ticketCtx().ref, ticketOf: true },
-      ),
-    ),
     // #build-run-digest: what the run's end wrote for G2.
     sideSection(
       'Run digest',
       data.runs?.[p.run]?.digest ? `<div class="td-slice body">${opts.md(data.runs[p.run].digest.text, opts.knows)}</div>` : '',
     ),
   ].join('')
+  // #build-agent-decisions: every decision the run's agents made, newest last, above the plan
+  // in the wide column, where a decision reads as a card and not as a narrow strip.
+  const decisions = sideSection(
+    'Decisions made by the agent',
+    decisionsHTML(
+      tickets.flatMap((t) => t.decisions ?? []).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))),
+      { ref: ticketCtx().ref, ticketOf: true },
+    ),
+  )
   const bar = `<div class="td-logbar">${
     p.live
       ? `<span class="pulse"></span><span class="live">${esc(STEP_LABEL[p.step] ?? 'plan')} running</span>`
@@ -613,7 +634,7 @@ function renderPlanDrawer(p) {
     badge: `<span class="td-col pstate-${esc(p.state)}">${PLAN_STATE_LABEL[p.state] ?? esc(p.state)}</span>`,
   })}
     <div class="td-grid">
-      <div class="td-main">${bar}${logBoxHTML('data-fresh="1"', '<div class="tl dim">loading…</div>')}<div class="td-slice body td-spec"></div></div>
+      <div class="td-main">${bar}${logBoxHTML('data-fresh="1"', '<div class="tl dim">loading…</div>')}${planApproveHTML(p, data.runs?.[p.run])}${decisions ? `<div class="td-plan-decs">${decisions}</div>` : ''}<div class="td-slice body td-spec"></div></div>
       ${sideHTML(side)}
     </div>`
   if (keep) {
@@ -636,6 +657,7 @@ function resetPipe() {
   pipeStamp = null
   view = { sel: null }
   outputs = new Map()
+  reports = new Map()
   pipeSeq++
 }
 
@@ -646,6 +668,9 @@ const ticketCtx = () => ({
       ? `<a class="ref" href="${esc(cardHref(c))}" title="${esc(opts.titleOf(c))}">#${esc(c)}</a>`
       : `<span class="dim">#${esc(c)}</span>`,
   outputs,
+  reports,
+  render: (text) => md(text, opts.knows),
+  base: BASE,
 })
 
 /** The banner and the build section, drawn from the pipeline read last. The log above them is
@@ -688,6 +713,23 @@ async function loadPipeline(t) {
   view.sel = first || !view.sel ? defaultSel(pipe) : keepSel(pipe, view.sel)
   paintBuild()
   loadOutput()
+  loadReport()
+}
+
+/** #ui-board-report: the newest report is read once its pass names it. A pass never writes its
+ *  folder again after it ends, so a folder is read once. */
+async function loadReport() {
+  const rep = reportOf(pipe)
+  if (!rep || reports.has(rep.dir) || !selected) return
+  const id = selected
+  let out = 'error'
+  try {
+    const r = await fetch(`/api/ticket/report?id=${encodeURIComponent(id)}&dir=${encodeURIComponent(rep.dir)}`)
+    if (r.ok) out = await r.json()
+  } catch {}
+  if (selected !== id) return
+  reports.set(rep.dir, out)
+  paintBuild()
 }
 
 /** A check's output is read when its box is open. */

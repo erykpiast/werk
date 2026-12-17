@@ -33,7 +33,9 @@ test('five columns, each ticket in its own, title only plus its counts', async (
   await expect(card(page, 'demo/02').locator('.pulse')).toBeVisible()
   await expect(card(page, 'demo/01').locator('.pulse')).toHaveCount(0)
   await expect(column(page, 'ready').locator('.tc-trigger')).toHaveCount(3)
-  await expect(page.locator('.run-row')).toContainText('G2 waits for you')
+  // #ui-board: the gate sits on the plan card, and no separate run line sits above the columns.
+  await expect(page.locator('.pcard[data-plan="demo"] .pc-gate')).toContainText('G2 waits for you')
+  await expect(page.locator('.run-strip, .run-row')).toHaveCount(0)
   await evidence(page, 'board-columns')
 })
 

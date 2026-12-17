@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendBoard, buildRefusal, foldBoard, readBoard } from './board.ts'
 import { alive, boardRoutes, readFrom, runCommand } from './board-routes.ts'
-import { elapsed, heldoutBadges, planControlsHTML, planLine, takeLogPush } from '../web/board.js'
+import { elapsed, heldoutBadges, planApproveHTML, planControlsHTML, planGateHTML, planLine, takeLogPush } from '../web/board.js'
 
 const BOARD_TS = join(import.meta.dir, 'board.ts')
 
@@ -505,6 +505,44 @@ setInterval(() => {}, 1000)
   })
 })
 
+describe('planGateHTML: the gate, the blocking run and the digest on the plan card (#ui-board)', () => {
+  const waiting = { gates: { G2: { waiting: 'feedface00', reason: 'every ticket merged' } } }
+  test('a waiting gate says it waits, and a passed one says passed', () => {
+    const w = planGateHTML({ run: 'r' }, waiting)
+    expect(w).toContain('G2 waits for you')
+    expect(w).toContain('title="every ticket merged · tree feedface"')
+    expect(planGateHTML({ run: 'r' }, { gates: { G2: { waiting: 'feedface00', passed: 'feedface00' } } })).toContain('G2 passed')
+  })
+  test('a blocking run is named with a link to its plan, and the digest has a link', () => {
+    const html = planGateHTML({ run: 'r', unfinished: 2, blockedBy: 'billing' }, { ...waiting, digest: { text: 'done' } })
+    expect(html).toContain('data-plan="billing"')
+    expect(html).toContain('title="Open the run digest"')
+    // A run that blocks itself shows no note: the card already pulses.
+    expect(planGateHTML({ run: 'r', unfinished: 2, blockedBy: 'r' }, undefined)).toBe('')
+  })
+  test('a failed cards-cited check replaces the gate, and a card with nothing to say has no line', () => {
+    const html = planGateHTML({ run: 'r' }, { ...waiting, cited: { ok: false, detail: '#x is cited by no ticket' } })
+    expect(html).toContain('cards-cited fails')
+    expect(html).not.toContain('G2 waits')
+    expect(planGateHTML({ run: 'r' }, {})).toBe('')
+  })
+})
+
+describe('planApproveHTML: the operation that passes G2, under the plan log (#ui-board-plan-approve)', () => {
+  test('a waiting gate names the operation and why it waits; the plan card does not', () => {
+    const run = { gates: { G2: { waiting: 'feedface00', reason: 'every ticket merged' } } }
+    const html = planApproveHTML({ run: 'r' }, run)
+    expect(html).toContain('werk gate r approve --actor you')
+    expect(html).toContain('every ticket merged · tree feedface')
+    expect(planGateHTML({ run: 'r' }, run)).not.toContain('approve')
+  })
+  test('a passed gate or no gate shows nothing', () => {
+    expect(planApproveHTML({ run: 'r' }, { gates: { G2: { waiting: 'feedface00', passed: 'feedface00' } } })).toBe('')
+    expect(planApproveHTML({ run: 'r' }, {})).toBe('')
+    expect(planApproveHTML({ run: 'r' }, undefined)).toBe('')
+  })
+})
+
 describe('POST /api/ticket/reorder', () => {
   test('appends the new ready order', async () => {
     expect((await post('/api/ticket/reorder', { ids: ['r/03', 'r/01'] })).status).toBe(200)
@@ -523,7 +561,11 @@ describe('POST /api/ticket/archive', () => {
   test('archives a ready or blocked ticket, and records the reason with the person as actor', async () => {
     expect((await post('/api/ticket/archive', { id: 'r/02', reason: ' the spec dropped it ' })).status).toBe(200)
     expect(board().tickets.get('r/02')?.archived).toBe(true)
-    expect(readBoard(boardPath).at(-1)).toMatchObject({ type: 'ticket.archived', actor: 'you', payload: { id: 'r/02', reason: 'the spec dropped it' } })
+    expect(readBoard(boardPath).at(-1)).toMatchObject({
+      type: 'ticket.archived',
+      actor: 'you',
+      payload: { id: 'r/02', reason: 'the spec dropped it' },
+    })
   })
 
   test('refuses an archive with no reason or an empty one, and writes nothing (#ui-board-control)', async () => {

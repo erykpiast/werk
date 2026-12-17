@@ -428,8 +428,72 @@ export function decisionsHTML(decisions, { ref = (c) => `#${esc(c)}`, ticketOf =
     .join('')}</div>`
 }
 
+// ---------- the report (#ui-board-report) ----------
+
+/** The newest pass that wrote a report, in any build: its folder and its tab label. */
+export function reportOf(pipe) {
+  const row = rowsOf(pipe).findLast((r) => r.ps.report)
+  return row ? { dir: row.ps.report, label: row.label } : null
+}
+
+/** The address of one artifact of a report. `base` is the project's address prefix: an image's
+ *  address does not pass through the page's scoped fetch. */
+export const reportFileUrl = (id, dir, name, base = '') =>
+  `${base}/api/ticket/report-file?id=${encodeURIComponent(id)}&dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(name)}`
+
+const VIDEO = /\.(?:mp4|webm|mov)$/i
+const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i
+
+/** A link of the report to a file of its folder, by its name alone or after "./". */
+const ownName = (href, files) => {
+  const name = href.replace(/^\.\//, '')
+  return files.includes(name) ? name : null
+}
+
+/** The report's text with each link to a file of its folder pointed at the artifact route, and a
+ *  recording linked as an image played in place. Returns the HTML and the files it links. */
+export function reportBody(text, { id, dir, files, base = '', render = (s) => esc(s) }) {
+  const linked = new Set()
+  const pointed = String(text ?? '').replace(/(!?\[[^\]]*\])\(([^)\s]+)\)/g, (whole, label, href) => {
+    const name = ownName(href, files)
+    if (!name) return whole
+    linked.add(name)
+    // A recording plays in place, whether the text links it as an image or as a plain link.
+    const shown = VIDEO.test(name) && !label.startsWith('!') ? `!${label}` : label
+    return `${shown}(${reportFileUrl(id, dir, name, base)})`
+  })
+  const html = render(pointed).replace(/<img src="([^"]*)" alt="([^"]*)"[^>]*>/g, (whole, src, alt) => {
+    const name = new URLSearchParams(src.replace(/&amp;/g, '&').split('?')[1] ?? '').get('name') ?? ''
+    return VIDEO.test(name) ? `<video controls preload="metadata" src="${src}" title="${alt}"></video>` : whole
+  })
+  return { html, linked }
+}
+
+/** One artifact that the text does not link: an image, a recording, or a plain link. */
+function artifactHTML(url, name) {
+  const caption = `<figcaption>${esc(name)}</figcaption>`
+  if (IMAGE.test(name)) return `<figure><img src="${url}" alt="${esc(name)}" loading="lazy">${caption}</figure>`
+  if (VIDEO.test(name)) return `<figure><video controls preload="metadata" src="${url}"></video>${caption}</figure>`
+  return `<a href="${url}" target="_blank" rel="noreferrer">${esc(name)}</a>`
+}
+
+/** The report section under the pass details. `loaded` is what the report route sent for
+ *  `rep.dir`: undefined while it loads, 'error' when it failed. `render` turns Markdown into HTML;
+ *  `base` is the project's address prefix. */
+export function reportHTML(id, rep, loaded, { render = (s) => esc(s), base = '' } = {}) {
+  const wrap = (inner) => `<div class="tv-report">${inner}</div>`
+  if (!rep) return wrap('<p class="dim nr">Report: no pass has written one yet.</p>')
+  const head = `<div class="h4">Report · ${esc(rep.label)}</div>`
+  if (loaded === undefined) return wrap(`${head}<p class="dim">Loading the report…</p>`)
+  if (loaded === 'error' || loaded.text === null) return wrap(`${head}${NOT_RECORDED('The report (the file is gone)')}`)
+  const { html, linked } = reportBody(loaded.text, { id, dir: rep.dir, files: loaded.files, base, render })
+  const rest = loaded.files.filter((f) => !linked.has(f)).map((f) => artifactHTML(esc(reportFileUrl(id, rep.dir, f, base)), f))
+  return wrap(`${head}<div class="tv-report-body">${html}</div>${rest.length ? `<div class="tv-artifacts">${rest.join('')}</div>` : ''}`)
+}
+
 /** The whole section: the tabs, the selected row, then the details of the selected box. */
 export function buildHTML(t, pipe, state, ctx = {}) {
   if (!rowsOf(pipe).length) return noBuildHTML(t, !!pipe, !!pipe?.error)
-  return `${tabsHTML(pipe, state.sel)}${pipelineHTML(pipe, state.sel)}${detailHTML(pipe, state.sel, ctx)}`
+  const rep = reportOf(pipe)
+  return `${tabsHTML(pipe, state.sel)}${pipelineHTML(pipe, state.sel)}${detailHTML(pipe, state.sel, ctx)}${reportHTML(t.id, rep, rep ? ctx.reports?.get(rep.dir) : undefined, ctx)}`
 }

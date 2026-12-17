@@ -1066,6 +1066,15 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 :is(.txt,.body,.hero h1,.why) mark{background:color-mix(in srgb,var(--pending) 35%,transparent);color:var(--ink-strong);
   border-radius:3px;padding:0 2px}
 :is(.txt,.body,.hero h1,.why) mark del{color:inherit;opacity:.7}
+/* The after reading of a proposal: a bar in the margin on each changed block, and one line
+   for the removed blocks. #align-diff-look. */
+.hero .chg{border-left:3px solid var(--pending);padding-left:10px;margin-left:-13px}
+.diff-switch{display:inline-flex;margin-bottom:12px;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.diff-switch button{font:inherit;font-size:12px;background:var(--panel2);color:var(--dim);border:0;padding:2px 10px;cursor:pointer}
+.diff-switch button+button{border-left:1px solid var(--line2)}
+.diff-switch button[aria-pressed="true"]{background:color-mix(in srgb,var(--pending) 22%,transparent);color:var(--ink-strong)}
+.removed-blocks{margin:0 0 .7em;color:var(--dim);font-size:12.5px}
+.removed-blocks summary{cursor:pointer}
 :is(.txt,.body) a{overflow-wrap:anywhere}
 :is(.txt,.body) img{max-width:100%;border-radius:7px;border:1px solid var(--line);display:block;margin:0 0 .7em}
 /* Syntax highlighting. One color per token class from highlight() in md.js — a fixed,
@@ -1220,6 +1229,10 @@ body.view-board main{max-width:none}
 .agent-dec .ad-opts li.chosen{color:var(--decided)}
 .agent-dec .ad-mark{display:inline-block;width:12px}
 .agent-dec .ad-foot{margin-top:6px;font-size:11.5px}
+/* #ui-board-plan-approve: the gate's operation under the plan log, the one action the plan asks of the person. */
+.td-approve{margin-bottom:12px;padding:8px 10px;background:var(--panel2);border:1px solid var(--open);border-left-width:3px;border-radius:6px;line-height:1.6}
+/* In the plan view the decisions sit above the plan, as a grid of cards across the wide column. */
+.td-plan-decs .agent-decs{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));align-items:start}
 .td-tref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--link)}
 .td-tref.done{color:var(--decided)}
 .td-heldout{color:var(--stale);font-weight:600}
@@ -1230,10 +1243,6 @@ body.view-board main{max-width:none}
 .td-sec ul.td-notrun-list{margin:4px 0 6px;color:var(--dim)}
 .td-notrun-list li{margin-bottom:3px}
 .ticket-drawer .dim,.board .dim{color:var(--faint)}
-.run-strip{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
-.run-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;padding:6px 10px;
-  background:var(--panel);border:1px solid var(--line);border-radius:6px}
-.run-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--ink)}
 .gate-state{font-weight:600}
 .gate-state.waiting{color:var(--open)}
 .gate-state.passed{color:var(--decided)}
@@ -1527,7 +1536,7 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .plan-row{margin-bottom:12px}
 .plan-row h3{margin:2px 4px 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
 .pcards{display:flex;flex-wrap:wrap;gap:8px}
-/* At most four lines: up to three of title, one of meta. The pulse and the state sit on the
+/* At most four lines: up to two of title, one of meta, one of gate. #ui-board. The pulse and the state sit on the
    middle of the title's first line, however many lines the title wraps to. */
 .pcard{--pl:17px;display:flex;flex-direction:column;gap:0;min-width:200px;max-width:320px;padding:7px 10px;cursor:pointer;
   background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--pc,var(--line2));border-radius:6px;
@@ -1548,9 +1557,15 @@ circle.ms-dot.ms-open.ms-far{stroke:var(--stale)}
 .td-btn:not(:disabled)[data-resume-subtree]:hover{color:var(--decided);border-color:var(--decided)}
 .td-btn-small{font-size:10px;padding:2px 5px}
 .pcard .pc-title{flex:1;min-width:0;overflow:hidden;font-weight:500;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pcard .pc-state{font-size:10.5px;line-height:var(--pl);text-transform:uppercase;letter-spacing:.08em;color:var(--pc);font-weight:600;flex:none}
 .pcard .pc-meta{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The gate of the plan's run, the run that blocks it, and the digest link, on one line. The
+   links never shrink, so a long gate text is the part that gets cut. */
+.pcard .pc-gate{display:flex;gap:6px;align-items:baseline;font-size:11px;color:var(--faint);white-space:nowrap}
+.pcard .pc-gate .pc-gt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pcard .pc-gate .td-tref{flex:none}
+.pcard .pc-gate code{font-size:10.5px}
 .pcard .pulse{background:var(--pc);margin-top:calc((var(--pl) - 7px) / 2)}
 .pstate-creating{--pc:var(--proto)}
 .pstate-building,.pstate-validating{--pc:var(--open)}
@@ -1683,6 +1698,13 @@ text.ms-slice{fill:var(--bg);font-size:11px;font-weight:600;pointer-events:none}
 .ticket-drawer .sev.note{--c:var(--faint)}
 .ticket-drawer .kv{display:flex;gap:18px;flex-wrap:wrap;color:var(--dim);font-size:12.5px;margin-bottom:8px}
 .ticket-drawer .kv b{color:var(--ink);font-weight:600}
+/* #ui-board-report: the newest pass's report, under the pass details. */
+.ticket-drawer .tv-report{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:var(--detail-bg);font-size:13px}
+.ticket-drawer .tv-report-body :is(img,video){max-width:100%;border-radius:7px;border:1px solid var(--line);display:block;margin:0 0 .7em}
+.ticket-drawer .tv-artifacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.ticket-drawer .tv-artifacts figure{margin:0}
+.ticket-drawer .tv-artifacts :is(img,video){width:100%;border-radius:6px;border:1px solid var(--line);display:block}
+.ticket-drawer .tv-artifacts figcaption{font-size:11.5px;color:var(--dim);margin-top:4px}
 .ticket-drawer .kv b.td-red{color:var(--stale)}
 .ticket-drawer .nr{font-style:italic}
 .ticket-drawer .tv-empty{padding:22px;text-align:center;color:var(--faint);border:1px dashed var(--line2);border-radius:7px}

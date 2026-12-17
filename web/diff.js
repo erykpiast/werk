@@ -71,17 +71,26 @@ function tokenize(s) {
 /** LCS diff over tokens, returned as same/del/add — not yet marked up, so the caller
  *  decides how much of a matched run to keep outside the highlight. */
 function wordTokens(a, b) {
-  const aw = tokenize(a), bw = tokenize(b)
+  const aw = tokenize(a),
+    bw = tokenize(b)
   const dp = Array.from({ length: aw.length + 1 }, () => new Array(bw.length + 1).fill(0))
   for (let i = aw.length - 1; i >= 0; i--)
-    for (let j = bw.length - 1; j >= 0; j--)
-      dp[i][j] = aw[i] === bw[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
-  let i = 0, j = 0
+    for (let j = bw.length - 1; j >= 0; j--) dp[i][j] = aw[i] === bw[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+  let i = 0,
+    j = 0
   const tokens = []
   while (i < aw.length && j < bw.length) {
-    if (aw[i] === bw[j]) { tokens.push({ type: 'same', text: aw[i] }); i++; j++ }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) { tokens.push({ type: 'del', text: aw[i] }); i++ }
-    else { tokens.push({ type: 'add', text: bw[j] }); j++ }
+    if (aw[i] === bw[j]) {
+      tokens.push({ type: 'same', text: aw[i] })
+      i++
+      j++
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      tokens.push({ type: 'del', text: aw[i] })
+      i++
+    } else {
+      tokens.push({ type: 'add', text: bw[j] })
+      j++
+    }
   }
   while (i < aw.length) tokens.push({ type: 'del', text: aw[i++] })
   while (j < bw.length) tokens.push({ type: 'add', text: bw[j++] })
@@ -97,6 +106,9 @@ function wordTokens(a, b) {
  *  a rewrite into word-for-word salad. */
 function wordDiffMarkdown(a, b) {
   const tokens = wordTokens(a, b)
+  // A rewrite is one struck old text and one new text, not scattered fragments: below the
+  // threshold the shared words are coincidence, so no word-level mark is trusted.
+  if (a.trim() && b.trim() && shareOf(tokens) < REWRITE_BELOW) return `==~~${a.trim()}~~ ${b.trim()}==`
 
   const runs = []
   for (const t of tokens) {
@@ -119,8 +131,14 @@ function wordDiffMarkdown(a, b) {
     // del/add pairs in a row is one rewritten phrase, and reads as one only if the
     // whole old wording comes first (struck through) and the whole new wording
     // follows — alternating word-by-word is the salad this block exists to avoid.
-    const oldRaw = run.filter((t) => t.type !== 'add').map((t) => t.text).join('')
-    const newRaw = run.filter((t) => t.type !== 'del').map((t) => t.text).join('')
+    const oldRaw = run
+      .filter((t) => t.type !== 'add')
+      .map((t) => t.text)
+      .join('')
+    const newRaw = run
+      .filter((t) => t.type !== 'del')
+      .map((t) => t.text)
+      .join('')
     const oldText = oldRaw.trim()
     const newText = newRaw.trim()
     run = []
@@ -168,11 +186,53 @@ function isList(text) {
   return /^\s*(?:[-*+]|\d+[.)])\s/.test(text)
 }
 
+/** Below this share of words in common, two texts are a rewrite, not a rewording: the same
+ *  line that pairs two list items decides whether a block is marked word by word. */
+const REWRITE_BELOW = 0.5
+
+/** Words in `type` tokens only; whitespace and punctuation do not count as words. */
+const wordsOf = (tokens, type) => tokens.filter((t) => t.type === type && /\w/.test(t.text)).length
+
+/** Share of words two texts have in common, 0 to 1, from their token diff. */
+function shareOf(tokens) {
+  const same = wordsOf(tokens, 'same')
+  return same / Math.max(same + wordsOf(tokens, 'del'), same + wordsOf(tokens, 'add'), 1)
+}
+
 /** Share of words two lines have in common, 0 to 1 — enough to tell a reworded item from an unrelated one. */
 function similarity(a, b) {
-  const words = (s) => tokenize(s).filter((t) => /\w/.test(t)).length
-  const same = wordTokens(a, b).filter((t) => t.type === 'same' && /\w/.test(t.text)).length
-  return same / Math.max(words(a), words(b), 1)
+  return shareOf(wordTokens(a, b))
+}
+
+/** How much of a proposal changed, 0 to 1: the words added or dropped, over all the words
+ *  that are in either version. 0 is no change, 1 is a text with nothing left in common.
+ *  `extra` holds more [old, new] texts, such as the title and the why; '' stands for none. */
+export function changeShare(ops, extra = []) {
+  let kept = 0,
+    changed = 0
+  const count = (a, b) => {
+    const tokens = wordTokens(a, b)
+    kept += wordsOf(tokens, 'same')
+    changed += wordsOf(tokens, 'del') + wordsOf(tokens, 'add')
+  }
+  for (const op of ops) count(op.tag === 'new' ? '' : op.old, op.tag === 'removed' ? '' : op.new)
+  for (const [a, b] of extra) count(a, b)
+  return changed / Math.max(2 * kept + changed, 1)
+}
+
+/** A proposal read as the card will read after the accept: the new blocks in order, each
+ *  marked unchanged or changed, and each run of removed blocks gathered into one entry so
+ *  the reader sees that something left without reading what it said. */
+export function resultBlocks(ops) {
+  const out = []
+  for (const op of ops) {
+    if (op.tag === 'removed') {
+      const last = out[out.length - 1]
+      if (last?.kind === 'removed') last.olds.push(op.old)
+      else out.push({ kind: 'removed', olds: [op.old] })
+    } else out.push({ kind: op.tag === 'elaborated' && op.old === op.new ? 'same' : 'changed', text: op.new })
+  }
+  return out
 }
 
 /** A list that gained, lost, or reworded items. An LCS over the item text (marker aside, so
@@ -185,20 +245,24 @@ function renderListDiff(oldLines, newLines) {
   // A number is a number whatever its value: `2.` and `3.` are the same kind of marker.
   const kind = (l) => leadingMarker(l).replace(/\d+/, '1')
   const reworded = (o, n) => kind(o) === kind(n) && similarity(text(o), text(n)) >= 0.5
-  const a = oldLines.map(text), b = newLines.map(text)
+  const a = oldLines.map(text),
+    b = newLines.map(text)
   const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+    for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
 
   const out = []
-  let gapOld = [], gapNew = []
+  let gapOld = [],
+    gapNew = []
   const flushGap = () => {
     let j = 0
     for (const o of gapOld) {
       let k = j
       while (k < gapNew.length && !reworded(o, gapNew[k])) k++
-      if (k === gapNew.length) { out.push(markBlock(o, true)); continue }
+      if (k === gapNew.length) {
+        out.push(markBlock(o, true))
+        continue
+      }
       for (; j < k; j++) out.push(markBlock(gapNew[j], false))
       out.push(leadingMarker(gapNew[k]) + wordDiffMarkdown(text(o), text(gapNew[k])))
       j = k + 1
@@ -207,10 +271,15 @@ function renderListDiff(oldLines, newLines) {
     gapOld = []
     gapNew = []
   }
-  let i = 0, j = 0
+  let i = 0,
+    j = 0
   while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { flushGap(); out.push(newLines[j]); i++; j++ }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) gapOld.push(oldLines[i++])
+    if (a[i] === b[j]) {
+      flushGap()
+      out.push(newLines[j])
+      i++
+      j++
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) gapOld.push(oldLines[i++])
     else gapNew.push(newLines[j++])
   }
   while (i < a.length) gapOld.push(oldLines[i++])
@@ -228,9 +297,7 @@ function renderElaborated(oldText, newText) {
   const oldLines = oldText.split('\n')
   const newLines = newText.split('\n')
   const sameShape =
-    oldLines.length > 1 &&
-    oldLines.length === newLines.length &&
-    oldLines.every((l, i) => leadingMarker(l) === leadingMarker(newLines[i]))
+    oldLines.length > 1 && oldLines.length === newLines.length && oldLines.every((l, i) => leadingMarker(l) === leadingMarker(newLines[i]))
   // A list goes first: one item out and one in keeps the line count, but pairing by
   // position would then mark every item after the removed one.
   if (isList(oldText) && isList(newText)) return renderListDiff(oldLines, newLines)
@@ -261,9 +328,16 @@ function markBlock(text, removed) {
   // A fenced code block is not inline text: the marks cannot wrap it, so it shows as it is.
   if (/^\s*```/.test(text)) return text
   if (!isStructural(text)) return wrap(text)
+  // A fence that follows a list item in the same block stays as it is, line by line.
+  let fenced = false
   return text
     .split('\n')
     .map((line) => {
+      if (/^\s*```/.test(line)) {
+        fenced = !fenced
+        return line
+      }
+      if (fenced) return line
       const m = line.match(/^(\s*(?:[-*+>]|#{1,6}|\d+[.)])\s+)(\S.*)$/)
       return m ? m[1] + wrap(m[2]) : line.trim() ? wrap(line.trim()) : line
     })

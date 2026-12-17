@@ -3,6 +3,7 @@
  * 90% line gate can hold it without holding git and the agents — see
  * #werk-test-scope-src0-pure-scope.
  */
+import { commitsSection } from './commit-message.ts'
 import { isCriterion, SCOPE_LINE, UNRECORDED_LINE } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
 import { section } from './ticket.ts'
@@ -147,12 +148,19 @@ function renderOne(f: FailureKind): string {
       return `The last check run failed. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
     case 'grade':
       return `The grader found an unmet acceptance criterion, a contradiction with a decided card, or work the ticket does not ask for:\n\n${f.lines
-        .map((l) => `- ${isCriterion(l.card) ? `acceptance ${l.card}` : l.card === SCOPE_LINE ? 'out of scope (remove it)' : l.card === UNRECORDED_LINE ? 'an unrecorded decision (record it as a decision)' : `#${l.card}`}, score ${l.score}/5: ${l.gap}`)
+        .map(
+          (l) =>
+            `- ${isCriterion(l.card) ? `acceptance ${l.card}` : l.card === SCOPE_LINE ? 'out of scope (remove it)' : l.card === UNRECORDED_LINE ? 'an unrecorded decision (record it as a decision)' : `#${l.card}`}, score ${l.score}/5: ${l.gap}`,
+        )
         .join('\n')}`
     case 'review':
       return `The quality review found blocking issues:\n\n${f.findings
-        .map((x) => `- ${x.severity} (${x.area}) ${x.file ?? ''}${x.line ? `:${x.line}` : ''} — ${x.impact}${x.fix ? ` Fix: ${x.fix}` : ''}`)
-        .join('\n')}${f.findings.some((x) => x.area === 'visual') ? '\n\nA visual finding names the screenshot the visual judge looked at. Open it with the Read tool to see what it saw. Your checks take new screenshots, and the judge looks again.' : ''}`
+        .map(
+          (x) => `- ${x.severity} (${x.area}) ${x.file ?? ''}${x.line ? `:${x.line}` : ''} — ${x.impact}${x.fix ? ` Fix: ${x.fix}` : ''}`,
+        )
+        .join(
+          '\n',
+        )}${f.findings.some((x) => x.area === 'visual') ? '\n\nA visual finding names the screenshot the visual judge looked at. Open it with the Read tool to see what it saw. Your checks take new screenshots, and the judge looks again.' : ''}`
     case 'looping':
       return `The overseer stopped the last pass because it was looping: ${f.reason} Its file changes were committed as they stood. Do not repeat what it did; try a different approach.`
     case 'timeout':
@@ -205,6 +213,30 @@ ${decideCommand(cli, ticketId, '<the question>', '<a rejected answer> — <why t
 5. Then build the ticket to that rule, all of it, not only the last finding. The grader judges the ticket against the decision you recorded.`
 }
 
+/** #build-report-local: the setting that names a pass's report folder, for a project task that
+ *  takes screenshots or recordings. */
+export const REPORT_ENV = 'WERK_REPORT'
+
+/** #build-report: the report file in a pass's report folder. */
+export const REPORT_FILE = 'report.md'
+
+/** #build-report, #build-report-local: the section that asks for the pass's proof-of-work report. */
+export function reportSection(dir: string, previous?: string): string {
+  const from = previous
+    ? ` Start from the report of the pass before you, \`${previous}/${REPORT_FILE}\`: keep what still holds, and correct the rest. Take new screenshots of the code as it is now.`
+    : ''
+  return `## Report
+
+As your last step, write the proof-of-work report of this pass to \`${dir}/${REPORT_FILE}\`.${from} A person reads it before the ticket merges, in place of running the product. Write it in Markdown, as the description of a pull request:
+
+- What changed, and why, in a few sentences.
+- How you verified it: the commands you ran and what they showed.
+- Screenshots or screen recordings of the running product that show the change, saved in the same folder and linked by file name, for example \`![The search list with 3 matches](search-count.png)\`.
+- What is still open, if anything.
+
+The folder is also in \`$${REPORT_ENV}\`, so a task of the project that takes screenshots or recordings can write there. Do not commit the report: it lives outside the repository.`
+}
+
 /** #build-tree-ports: other trees run their checks at the same time, each in its own range. */
 export const PORTS_LINE = `Other builds and merges run their checks on this machine at the same time. Every server you or a test start takes its port from the range \`$${PORT_FIRST_ENV}\` to \`$${PORT_LAST_ENV}\` in your environment, and the checks get the same range. Never fix one port in code or in a test.`
 
@@ -234,6 +266,8 @@ export function buildPrompt(p: {
   decisions?: string
   /** The board id of the ticket, for the command that records a decision. */
   ticketId?: string
+  /** This pass's report folder, and the folder of the last report written (#build-report-local). */
+  report?: { dir: string; previous?: string }
 }): string {
   const t = p.ticket
   const history =
@@ -248,7 +282,7 @@ export function buildPrompt(p: {
 
 ${NO_QUESTIONS}
 
-You are pass ${p.pass} of at most ${p.cap} in a build loop. Each pass is a fresh agent. The loop commits anything you leave uncommitted when you exit. Then it runs the checks itself, and that run is the verdict. Beside the checks, a grader reads the diff against each cited card. When both pass, one reviewer reads it for quality.
+You are pass ${p.pass} of at most ${p.cap} in a build loop. Each pass is a fresh agent. You commit your own work (see Commits below); the loop commits only what a pass leaves behind when it is cut off. Then it runs the checks itself, and that run is the verdict. Beside the checks, a grader reads the diff against each cited card. When both pass, one reviewer reads it for quality.
 
 ${history}
 
@@ -256,6 +290,8 @@ Do not weaken, skip, or delete a test to make a check pass.
 
 ${PORTS_LINE}
 
+${commitsSection(p.ticketId ?? '<ticket-id>')}
+${p.report ? `\n${reportSection(p.report.dir, p.report.previous)}\n` : ''}
 ## Ticket: ${t.title}
 
 ### What to build

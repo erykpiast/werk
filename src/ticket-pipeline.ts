@@ -74,6 +74,8 @@ export type PassView = {
   green: boolean | null
   costUsd: number
   commit?: string
+  /** The folder of the report the pass wrote, when it wrote one (#build-report-local). */
+  report?: string
   /** What failed the pass, in words, for the status line. Set only on a red pass. */
   short?: string
   fail?: BoxFail
@@ -492,6 +494,7 @@ function draftPass(
       green,
       costUsd,
       commit: rec?.commit as string | undefined,
+      ...(typeof rec?.report === 'string' ? { report: rec.report } : {}),
       ...noGate,
       ...(uncounted ? { uncounted } : {}),
       notes,

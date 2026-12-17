@@ -41,6 +41,7 @@ import { isTicketId, logLineTime, summarizeLogLine } from './board-text.ts'
 import { readTicketText } from './board-files.ts'
 import { foldTicketPipeline } from './ticket-pipeline.ts'
 import { readStepOutput, readTicketEvents } from './ticket-pipeline-read.ts'
+import { readReport, reportFile } from './build-report.ts'
 import { paths, projectRoot } from './project.ts'
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'cli.ts')
@@ -597,6 +598,27 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       try {
         const t = lookup(url.searchParams.get('id'))
         send(res, 200, readStepOutput(t.id, url.searchParams.get('file') ?? '', { path: pipelinePath, cwd }))
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    // #ui-board-report: a pass's report, and one artifact of it, from a folder its record names.
+    if (url.pathname === '/api/ticket/report' && req.method === 'GET') {
+      try {
+        const t = lookup(url.searchParams.get('id'))
+        send(res, 200, readReport(t.id, url.searchParams.get('dir') ?? '', { path: pipelinePath, cwd }))
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    if (url.pathname === '/api/ticket/report-file' && req.method === 'GET') {
+      try {
+        const t = lookup(url.searchParams.get('id'))
+        const f = reportFile(t.id, url.searchParams.get('dir') ?? '', url.searchParams.get('name') ?? '', { path: pipelinePath, cwd })
+        res.writeHead(200, { 'content-type': f.type, 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' })
+        res.end(f.bytes)
       } catch (err) {
         send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
       }

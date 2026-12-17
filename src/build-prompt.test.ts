@@ -107,8 +107,12 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
 
   test('the builder records only a choice a person can judge, with the condition to review it (#build-decision-scope, #build-decision-card)', () => {
     for (const p of [brief({ ticketId: 'r1/01' }), brief({ decision: 'the grader failed twice', ticketId: 'r1/01' })]) {
-      expect(p).toContain('A name, a path, an address, a port, a message format, a tool setting, or the inside of one module is not a decision')
-      expect(p).toContain('could a person who reads only the rule prefer another answer for a reason of their own? If not, it is not a decision — pick it and let the code hold it.')
+      expect(p).toContain(
+        'A name, a path, an address, a port, a message format, a tool setting, or the inside of one module is not a decision',
+      )
+      expect(p).toContain(
+        'could a person who reads only the rule prefer another answer for a reason of their own? If not, it is not a decision — pick it and let the code hold it.',
+      )
       expect(p).toContain('--review "<the condition under which the choice should be reviewed>"')
       expect(p).toContain(`--basis "<that card's id> — <what the choice takes from it>"`)
       expect(p).toContain('For each of those other cards, add one --basis line that says what the choice takes from it.')
@@ -116,7 +120,9 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
   })
 
   test('the decisions of the run so far reach the brief (#build-agent-decisions)', () => {
-    expect(brief({ decisions: '## Decisions made during this run\n\n- r1/01 d1: Lists are sorted by name.' })).toContain('- r1/01 d1: Lists are sorted by name.')
+    expect(brief({ decisions: '## Decisions made during this run\n\n- r1/01 d1: Lists are sorted by name.' })).toContain(
+      '- r1/01 d1: Lists are sorted by name.',
+    )
   })
 
   test('the unrecorded-decision grade line tells the pass to record a decision', () => {
@@ -137,11 +143,24 @@ describe('renderFailure', () => {
 
   test('each kind of failure says what the next pass must know', () => {
     const cases: Array<[Failure, string[]]> = [
-      [{ kind: 'silence', detail: 'no event for 400ms' }, ['cancelled by the overseer: no event for 400ms', 'not evidence that the ticket cannot be built']],
-      [{ kind: 'timeout', detail: 'killed after 800ms wall-clock cap' }, ['ran out of time: killed after 800ms wall-clock cap', 'the checks did not run']],
+      [
+        { kind: 'silence', detail: 'no event for 400ms' },
+        ['cancelled by the overseer: no event for 400ms', 'not evidence that the ticket cannot be built'],
+      ],
+      [
+        { kind: 'timeout', detail: 'killed after 800ms wall-clock cap' },
+        ['ran out of time: killed after 800ms wall-clock cap', 'the checks did not run'],
+      ],
       [{ kind: 'check', cmd: 'make test', code: 2, tail: 'boom' }, ['Command: `make test` (exit 2)', '```\nboom\n```']],
       [
-        { kind: 'grade', lines: [{ card: 'criterion-1', score: 2, gap: 'no test' }, { card: 'kid', score: 2, gap: 'no file' }, { card: 'base', score: 1, gap: 'nothing' }] },
+        {
+          kind: 'grade',
+          lines: [
+            { card: 'criterion-1', score: 2, gap: 'no test' },
+            { card: 'kid', score: 2, gap: 'no file' },
+            { card: 'base', score: 1, gap: 'nothing' },
+          ],
+        },
         ['- acceptance criterion-1, score 2/5: no test\n- #kid, score 2/5: no file\n- #base, score 1/5: nothing'],
       ],
       [
@@ -155,16 +174,28 @@ describe('renderFailure', () => {
         ['- HIGH (tests) a.ts:3 — breaks Fix: fix it', '- CRITICAL (design)  — no file named'],
       ],
       [{ kind: 'looping', reason: 'It repeats itself.' }, ['it was looping: It repeats itself.', 'try a different approach']],
-      [{ kind: 'merge', cmd: 'make merged', code: 1, tail: 'red' }, ["on top of the main line's current tip", 'Command: `make merged` (exit 1)', '```\nred\n```']],
+      [
+        { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red' },
+        ["on top of the main line's current tip", 'Command: `make merged` (exit 1)', '```\nred\n```'],
+      ],
       // #st-build-conflict: a conflict says the pass starts fresh, and carries git's output.
-      [{ kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (add/add)', conflict: true }, ['git could not merge it', 'starts fresh from that tip', '```\nCONFLICT (add/add)\n```']],
+      [
+        { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (add/add)', conflict: true },
+        ['git could not merge it', 'starts fresh from that tip', '```\nCONFLICT (add/add)\n```'],
+      ],
       // #st-build-conflict-resolve: a conflict pass keeps the work and names the files to resolve.
       [
         { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (content)', conflict: true, resolving: ['src/list.ts'] },
         ['the earlier work is still here', '- src/list.ts', 'Do not run `git merge --abort`', '```\nCONFLICT (content)\n```'],
       ],
-      [{ kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'x', conflict: true, resolving: [] }, ['without a conflict this time']],
-      [{ kind: 'step', step: 'grader', detail: 'cancelled for silence' }, ['the grader step could not judge the change: cancelled for silence', 'Nothing in the code was found wrong']],
+      [
+        { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'x', conflict: true, resolving: [] },
+        ['without a conflict this time'],
+      ],
+      [
+        { kind: 'step', step: 'grader', detail: 'cancelled for silence' },
+        ['the grader step could not judge the change: cancelled for silence', 'Nothing in the code was found wrong'],
+      ],
     ]
     for (const [f, parts] of cases) {
       const text = renderFailure(f)
@@ -172,6 +203,26 @@ describe('renderFailure', () => {
     }
     // A review finding with no fix names none.
     expect(renderFailure(cases[3][0])).not.toContain('no file named Fix:')
+  })
+})
+
+describe('buildPrompt: commits and the report (#build-commits, #build-report)', () => {
+  test('every pass is told to commit its own work with the ticket trailer', () => {
+    const p = brief({ ticketId: 'x/01' })
+    expect(p).toContain('You commit your own work')
+    expect(p).toContain('## Commits')
+    expect(p).toContain('Werk-Ticket: x/01')
+  })
+
+  test('a pass with a report folder is told to write its report there, from the last report if there is one', () => {
+    expect(brief()).not.toContain('## Report')
+    const first = brief({ report: { dir: '/runs/b/report-1' } })
+    expect(first).toContain('## Report')
+    expect(first).toContain('`/runs/b/report-1/report.md`')
+    expect(first).toContain('$WERK_REPORT')
+    expect(first).not.toContain('Start from the report')
+    const later = brief({ report: { dir: '/runs/b/report-2', previous: '/runs/b/report-1' } })
+    expect(later).toContain('Start from the report of the pass before you, `/runs/b/report-1/report.md`')
   })
 })
 
@@ -208,7 +259,12 @@ describe('buildPrompt', () => {
   test('the stories fall back to the numbers, then to none; rejected options carry their reason', () => {
     expect(brief({ stories: [] })).toContain('### User stories it delivers\n\nStory 2')
     expect(brief({ stories: [], ticket: { ...TICKET, stories: [] } })).toContain('None: this ticket delivers no user story')
-    const p = brief({ rejected: [{ card: 'kid', title: 'Keep it in memory', whyNot: 'it is lost' }, { card: 'kid', title: 'Bare' }] })
+    const p = brief({
+      rejected: [
+        { card: 'kid', title: 'Keep it in memory', whyNot: 'it is lost' },
+        { card: 'kid', title: 'Bare' },
+      ],
+    })
     expect(p).toContain('- for #kid: Keep it in memory — rejected because it is lost')
     expect(p).toContain('- for #kid: Bare\n')
   })
@@ -236,7 +292,11 @@ describe('buildPrompt', () => {
 
   test('a stall, a loop, or a broken step asks for no cause, and neither does a first pass', () => {
     expect(brief()).not.toContain('Cause of the last failure')
-    for (const f of [{ kind: 'silence', detail: 'd' }, { kind: 'looping', reason: 'r' }, { kind: 'step', step: 'grader', detail: 'd' }] as Failure[]) {
+    for (const f of [
+      { kind: 'silence', detail: 'd' },
+      { kind: 'looping', reason: 'r' },
+      { kind: 'step', step: 'grader', detail: 'd' },
+    ] as Failure[]) {
       expect(brief({ lastFailure: f })).not.toContain('Cause of the last failure')
     }
   })
@@ -245,11 +305,26 @@ describe('buildPrompt', () => {
 describe('gateOf (#ms-fail)', () => {
   test('each failure names its gate and what the report groups it by', () => {
     const cases: Array<[Failure, ReturnType<typeof gateOf>]> = [
-      [{ kind: 'check', cmd: 'make lint', code: 1, tail: '' }, { gate: 'check', name: 'make lint' }],
-      [{ kind: 'merge', cmd: 'make test', code: 1, tail: '' }, { gate: 'merge', name: 'make test' }],
-      [{ kind: 'grade', lines: [{ card: 'a', score: 2, gap: 'g' }] }, { gate: 'grader', cards: ['a'] }],
-      [{ kind: 'review', findings: [{ area: 'tests', severity: 'HIGH', impact: 'i' }] }, { gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }] }],
-      [{ kind: 'step', step: 'review-tests', detail: 'd' }, { gate: 'step', name: 'review-tests' }],
+      [
+        { kind: 'check', cmd: 'make lint', code: 1, tail: '' },
+        { gate: 'check', name: 'make lint' },
+      ],
+      [
+        { kind: 'merge', cmd: 'make test', code: 1, tail: '' },
+        { gate: 'merge', name: 'make test' },
+      ],
+      [
+        { kind: 'grade', lines: [{ card: 'a', score: 2, gap: 'g' }] },
+        { gate: 'grader', cards: ['a'] },
+      ],
+      [
+        { kind: 'review', findings: [{ area: 'tests', severity: 'HIGH', impact: 'i' }] },
+        { gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }] },
+      ],
+      [
+        { kind: 'step', step: 'review-tests', detail: 'd' },
+        { gate: 'step', name: 'review-tests' },
+      ],
       [{ kind: 'looping', reason: 'r' }, { gate: 'looping' }],
       [{ kind: 'timeout', detail: 'd' }, { gate: 'timeout' }],
       [{ kind: 'silence', detail: 'd' }, { gate: 'silence' }],
@@ -259,7 +334,8 @@ describe('gateOf (#ms-fail)', () => {
 })
 
 describe('causeNamed (#build-dispute-builder-names-cause-last)', () => {
-  const cause = (seq: number, payload: BoardEventMap['ticket.cause']) => ({ seq, at: 't', actor: 'agent', type: 'ticket.cause', payload }) as BoardEvent
+  const cause = (seq: number, payload: BoardEventMap['ticket.cause']) =>
+    ({ seq, at: 't', actor: 'agent', type: 'ticket.cause', payload }) as BoardEvent
   const moved = { seq: 4, at: 't', actor: 'agent', type: 'ticket.moved', payload: { id: 'r/01', to: 'ready' } } as BoardEvent
 
   test('reads the last cause the pass recorded for its ticket after the pass started', () => {
@@ -274,7 +350,13 @@ describe('causeNamed (#build-dispute-builder-names-cause-last)', () => {
   })
 
   test("a spec gap's why leads with the question no card answers", () => {
-    expect(causeNamed([cause(2, { id: 'r/01', cause: 'spec-gap', reason: 'no card says it', question: 'Where does the list live?' })], 'r/01', 1)).toEqual({
+    expect(
+      causeNamed(
+        [cause(2, { id: 'r/01', cause: 'spec-gap', reason: 'no card says it', question: 'Where does the list live?' })],
+        'r/01',
+        1,
+      ),
+    ).toEqual({
       cause: 'spec-gap',
       why: 'Where does the list live? — no card says it',
     })
@@ -293,7 +375,13 @@ describe('causeNamed (#build-dispute-builder-names-cause-last)', () => {
 
 describe('renderFailure with several failures (#build-stages)', () => {
   test('numbers each failure, and a grade never says the checks passed', () => {
-    const f: Failure = { kind: 'check', cmd: 'make test', code: 1, tail: 'boom', also: [{ kind: 'grade', lines: [{ card: 'how-dev-loop', score: 2, gap: 'two ports' }] }] }
+    const f: Failure = {
+      kind: 'check',
+      cmd: 'make test',
+      code: 1,
+      tail: 'boom',
+      also: [{ kind: 'grade', lines: [{ card: 'how-dev-loop', score: 2, gap: 'two ports' }] }],
+    }
     const text = renderFailure(f)
     expect(text).toContain('### Failure 1 of 2')
     expect(text).toContain('### Failure 2 of 2')
