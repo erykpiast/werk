@@ -53,3 +53,12 @@ test('a ticket with no story and no card says so, and a card with no body or opt
   const bare = builderPrompt({ ...base, cards: [{ id: 'c', title: 'C', why: 'w', body: ' ', options: [] }] })
   expect(bare).toContain('### #c — C\nwhy: w\n\n## Checks')
 })
+
+test('the prompt names the range of ports of the builder tree, and says that a scratch werk works on a map of its own', () => {
+  const text = builderPrompt({ ...base, ports: { first: 41000, last: 41099 } })
+  expect(text).toContain('## Ports')
+  expect(text).toContain('`$WERK_PORT_FIRST` to `$WERK_PORT_LAST`')
+  expect(text).toContain('(41000 to 41099)')
+  expect(text).toContain('scratch map of your own')
+  expect(builderPrompt(base)).not.toContain('## Ports')
+})

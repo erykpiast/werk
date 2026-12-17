@@ -1,5 +1,17 @@
 export { PRODUCTION_CHECKS, ticketChecks } from './checks.ts'
 export {
+  type AgentEnvInput,
+  agentProjectEnv,
+  checkEnv,
+  PORT_FIRST,
+  PORT_LAST,
+  PROJECT_SETTINGS,
+  type PortRange,
+  REAL_MAP_SETTING,
+  withoutProject,
+  withPortRange,
+} from './env.ts'
+export {
   buildDigest,
   createDigestRegistry,
   type DigestInput,
@@ -12,6 +24,7 @@ export { type FollowUpInput, followUpTicket, scrubPaths } from './followup.ts'
 export { cutFailure, FAILURE_LIMIT, failureText } from './failure.ts'
 export { branchName, runIdFor, sessionTag, ticketWord } from './naming.ts'
 export { builderPrompt, type PromptCard, type PromptInput } from './prompt.ts'
+export { freeRange, type PortPool, poolRanges } from './ports.ts'
 export { type RecoveryEvent, recoveryEvents } from './recover.ts'
 export { type Action, BUILD_CAP, nextAction, sharesModule, startable, unblocked } from './schedule.ts'
 export { createStepRegistry, type PassOutcome, runSteps, type Step, type StepRegistry, type StepResult } from './steps.ts'

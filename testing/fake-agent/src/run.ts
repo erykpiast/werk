@@ -16,11 +16,15 @@ import {
 } from './script.ts'
 
 export interface LaunchRecord {
-  kind: 'launch' | 'message' | 'answer'
+  kind: 'launch' | 'message' | 'answer' | 'run'
   role: string
   launch: number
   at: string
   args?: string[]
+  /** For a launch: the settings of werk that the agent started with. */
+  env?: Record<string, string>
+  /** For a run: the exit code of the command. */
+  code?: number
   text?: string
   /** For an answer: the ask it settled, whether it allowed, and what came with it. */
   ask?: string
@@ -160,7 +164,15 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
     appendFileSync(recordPathFor(scriptPath), `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`)
 
   const launch = readRecords(scriptPath).filter((r) => r.kind === 'launch' && r.role === role).length + 1
-  record({ kind: 'launch', role, launch, args: io.args })
+  record({
+    kind: 'launch',
+    role,
+    launch,
+    args: io.args,
+    env: Object.fromEntries(
+      Object.entries(io.env).filter((entry): entry is [string, string] => entry[0].startsWith('WERK_') && entry[1] !== undefined),
+    ),
+  })
   const open = new Set<string>()
   const isChat = role === 'chat'
 
@@ -202,6 +214,15 @@ async function play(io: FakeIo, scriptPath: string, role: string): Promise<numbe
           const line = parseInputLine(next.value)
           if (line.kind === 'answer') await settle(line.id, line.allow, line.message, line.permissions)
         }
+      } else if ('run' in step) {
+        const done = Bun.spawnSync(['sh', '-c', step.run], {
+          cwd: io.cwd,
+          env: io.env as Record<string, string>,
+          stdin: 'ignore',
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        record({ kind: 'run', role, launch, code: done.exitCode, text: `${done.stdout.toString()}${done.stderr.toString()}` })
       } else if ('stderr' in step) io.err(`${step.stderr}\n`)
       else if ('wait' in step) {
         // An interrupt ends the reply: the turn closes with an error result, as the agent program's own does.

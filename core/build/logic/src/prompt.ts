@@ -1,4 +1,5 @@
 import { RETRY_CAP } from '@werk/board'
+import type { PortRange } from './env.ts'
 
 export interface PromptCard {
   id: string
@@ -16,6 +17,8 @@ export interface PromptInput {
   stories: string[]
   cards: PromptCard[]
   checks: string[]
+  /** The range of ports of the builder's tree. Absent when the tree has none. */
+  ports?: PortRange
   /** The pass number within the build, counting from 1. */
   pass: number
   /** The end of the last failure, already cut. Absent on the first pass. */
@@ -34,6 +37,18 @@ function cardText(card: PromptCard): string[] {
   if (card.options.length > 0)
     lines.push('Options that were weighed and rejected:', ...card.options.map((o) => `- ${o.title} — rejected because ${o.whyNot}`))
   return lines
+}
+
+function portLines(ports: PortRange | undefined): string[] {
+  if (!ports) return []
+  return [
+    '## Ports',
+    '',
+    `Other builds and merges run their checks on this machine at the same time. Every server you or a test start takes its port from the range \`$WERK_PORT_FIRST\` to \`$WERK_PORT_LAST\` in your environment (${ports.first} to ${ports.last}), and the checks get the same range. Never fix one port in code or in a test.`,
+    '',
+    'A `werk` that you run from your shell works on a scratch map of your own, which is removed when the build ends. To change the real map, run it with `WERK_REAL_MAP=1` set.',
+    '',
+  ]
 }
 
 /**
@@ -67,6 +82,7 @@ export function builderPrompt(input: PromptInput): string {
     '',
     ...input.checks.map((c) => `- \`make ${c}\``),
     '',
+    ...portLines(input.ports),
     '## Last failure',
     '',
   )

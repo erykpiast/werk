@@ -103,7 +103,14 @@ export async function runProject(options: {
   const play = (replies: Step[][]) => writeFileSync(scriptPath, JSON.stringify({ roles: { builder: { replies } } } satisfies Script))
   play(options.replies)
 
-  const server = await serve(p.dir, [], { env: { WERK_FAKE_SCRIPT: scriptPath, ...options.env } })
+  // The ranges of the trees come from the range this test run owns, and their records sit in the test's own folder (#build-tree-ports).
+  const ports = {
+    WERK_TREE_PORT_FIRST: process.env.WERK_PORT_FIRST ?? '41000',
+    WERK_TREE_PORT_LAST: process.env.WERK_PORT_LAST ?? '41099',
+    WERK_TREE_PORT_SIZE: '10',
+    WERK_TREE_PORTS_DIR: join(scratch, 'ports'),
+  }
+  const server = await serve(p.dir, [], { env: { WERK_FAKE_SCRIPT: scriptPath, ...ports, ...options.env } })
   cleanups.push(server.stop)
   await createFileStore(mapPaths(p.dir).log).append(decidedCard('app', 'what') as never)
   const paths = planPaths(p.dir, 'app')
@@ -112,7 +119,7 @@ export async function runProject(options: {
   writeFileSync(paths.spec, '## User stories\n\n1. As a person, I want it.\n')
 
   const target = targetRepo(p.dir.replace(/\/proj$/, ''), options.targets)
-  const env = { WERK_FAKE_SCRIPT: scriptPath }
+  const env = { WERK_FAKE_SCRIPT: scriptPath, ...ports }
   const run = (args: string[], extra: Record<string, string> = {}) => werk(p.dir, args, { ...env, ...extra })
   expectOk(await run(['target', target.dir]), 'target')
   expectOk(await run(['ticket', 'place', 'app']), 'place')
@@ -129,6 +136,7 @@ export async function runProject(options: {
   }
   return {
     dir: p.dir,
+    portsDir: ports.WERK_TREE_PORTS_DIR,
     url: server.url,
     target,
     board,

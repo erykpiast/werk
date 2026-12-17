@@ -1,17 +1,5 @@
+import { checkEnv, type PortRange } from '@werk/build'
 import type { Runner } from '@werk/runner-port'
-
-/** The settings that a check keeps. Every other setting of werk stays out of a check run (#build-check-env); the port range is what a test server needs. */
-const KEPT = new Set(['WERK_PORT_FIRST', 'WERK_PORT_LAST', 'WERK_TEST_TIMEOUT_MS'])
-
-export function checkEnv(env: Record<string, string | undefined>): Record<string, string> {
-  const clean: Record<string, string> = {}
-  for (const [name, value] of Object.entries(env)) {
-    if (value === undefined) continue
-    if (name.startsWith('WERK_') && !KEPT.has(name)) continue
-    clean[name] = value
-  }
-  return clean
-}
 
 export interface CheckRun {
   target: string
@@ -29,12 +17,16 @@ const OUTPUT_LIMIT = 1_000_000
 /** What make says when the project has no such target, and what a shell says when it has no such program. */
 const NOT_RUNNABLE = /No rule to make target|make: command not found|make: not found|No targets specified/
 
-/** Runs one make target of the project in a folder, and reads its exit code (#pipe-check-make). The output is for the agent that reads the failure. */
-export async function runCheck(runner: Runner, cwd: string, target: string, signal: AbortSignal): Promise<CheckRun> {
+/**
+ * Runs one make target of the project in a folder, and reads its exit code (#pipe-check-make). The output is for the agent that reads the failure.
+ * The check starts with no setting that names a project and with the port range of its tree (#build-check-env, #build-tree-ports). It runs in a process
+ * group of its own, and every process left in the group is killed when the check exits (#build-check-reap).
+ */
+export async function runCheck(runner: Runner, cwd: string, target: string, signal: AbortSignal, range?: PortRange): Promise<CheckRun> {
   const started = Date.now()
   let proc: Awaited<ReturnType<Runner['start']>>
   try {
-    proc = await runner.start({ cmd: ['make', target], cwd, env: checkEnv(process.env) })
+    proc = await runner.start({ cmd: ['make', target], cwd, env: checkEnv(process.env, range), reapOnExit: true })
   } catch (error) {
     return {
       target,

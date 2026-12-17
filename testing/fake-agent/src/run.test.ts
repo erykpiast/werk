@@ -229,3 +229,13 @@ test('a wait that nothing interrupts plays out, and a closed input does not end 
   expect(result.out.map((o) => o.subtype)).toEqual(['late'])
   expect(Date.now() - started).toBeGreaterThanOrEqual(60)
 })
+
+test('a run step runs a command in the work folder with the agent environment and records its exit code and output', async () => {
+  writeScript({
+    roles: { builder: { replies: [[{ run: 'echo "$WERK_ROLE in $(basename "$PWD")"; echo oops 1>&2; exit 4' }, { event: { type: 'result' } }]] } },
+  })
+  await launch({ role: 'builder', input: [user('go')] })
+  const records = readRecords(scriptPath)
+  expect(records.find((r) => r.kind === 'run')).toMatchObject({ code: 4, text: 'builder in work\noops\n' })
+  expect(records.find((r) => r.kind === 'launch')?.env).toEqual({ WERK_ROLE: 'builder', WERK_FAKE_SCRIPT: scriptPath })
+})

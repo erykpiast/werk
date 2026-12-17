@@ -5,6 +5,8 @@ export interface StartSpec {
   env: Record<string, string>
   /** The process outlives the caller. Its input and output are not kept, so `output()` ends at once. */
   background?: boolean
+  /** When the process exits, for any reason, every process still in its group is killed (#build-check-reap). */
+  reapOnExit?: boolean
 }
 
 export interface OutputChunk {

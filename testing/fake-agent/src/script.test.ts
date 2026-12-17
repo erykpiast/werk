@@ -21,11 +21,15 @@ test('a script keeps the replies of each role and defaults the exit code to 0', 
   expect(script.roles.builder?.replies).toHaveLength(2)
 })
 
+test('a run step is a step', () => {
+  expect(parseScript('{"roles":{"a":{"replies":[[{"run":"true"}]]}}}').roles.a?.replies[0]).toEqual([{ run: 'true' }])
+})
+
 test('a script that is not a roles object or has a bad step is refused', () => {
   expect(() => parseScript('{}')).toThrow('roles')
   expect(() => parseScript('{"roles":{"a":{}}}')).toThrow('replies')
   expect(() => parseScript('{"roles":{"a":{"replies":["x"]}}}')).toThrow('not a list')
-  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask, await, crash, stderr or wait')
+  expect(() => parseScript('{"roles":{"a":{"replies":[[{"nope":1}]]}}}')).toThrow('no event, edit, ask, await, crash, stderr, run or wait')
   expect(() => parseScript('{"roles":{"a":{"replies":[[null]]}}}')).toThrow('no event')
 })
 

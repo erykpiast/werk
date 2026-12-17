@@ -4,6 +4,7 @@ import { call } from '../wire-client.ts'
 import { CoreGone, createClient } from './client.ts'
 import type { WorkerContext } from './context.ts'
 import { runLoop } from './loop.ts'
+import { createPortRegistry, portSettings } from './ports.ts'
 import { mainLine } from './repo.ts'
 
 /**
@@ -29,6 +30,7 @@ export async function runWorker(options: {
       options.err('werk worker: the project has no target: run `werk target <path>`\n')
       return 2
     }
+    const ports = portSettings(process.env)
     const ctx: WorkerContext = {
       root: options.root,
       run: options.run,
@@ -38,6 +40,7 @@ export async function runWorker(options: {
       client,
       harness: createClaudeCodeHarness(),
       runner: createLocalRunner(),
+      ports: createPortRegistry(ports.dir, ports.pool),
       signal: abort.signal,
       log: (line) => options.out(`${line}\n`),
       returned: new Map(),
