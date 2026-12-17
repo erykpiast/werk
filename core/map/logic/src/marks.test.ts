@@ -38,11 +38,18 @@ test('a card linked after the reopen carries no mark and waits', () => {
   expect(listMarks(state).filter((entry) => entry.kind === 'waiting')).toMatchObject([{ id: 'm', waitsOn: ['a'] }])
 })
 
-test('a link removed and made again is new, and a link made again with a new reason keeps its mark', () => {
+test('a link removed and made again is new, and a new reason accepted on the link keeps the link, and the review clears the mark', () => {
   const again = fold(...chain(), reopen('a'), unlink('b', 'a'), link('b', 'a', 'depends_on', 'again'))
   expect(deriveMarks(again).stale.size).toBe(0)
-  const relinked = deriveMarks(fold(...chain(), reopen('a'), link('b', 'a', 'depends_on', 'a new reason')))
-  expect(relinked.staleTraces.get('b')?.[0]?.linkWhy).toBe('a new reason')
+  const accepted = fold(
+    ...chain(),
+    reopen('a'),
+    event('map:status-set', { id: 'a', status: 'decided' }),
+    event('map:proposed', { id: 'b', reasons: [{ to: 'a', why: 'a new reason' }] }),
+    event('map:accepted', { id: 'b' }),
+  )
+  expect(accepted.setAside).toEqual([])
+  expect(accepted.links.find((l) => l.from === 'b' && l.to === 'a')?.why).toBe('a new reason')
 })
 
 test('a confirm clears the stale mark, and a change after it marks again', () => {

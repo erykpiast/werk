@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from '@werk/map'
+import { CHECK_FOLDER, PATCH_FOLDER, TRANSCRIPT_FOLDER } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 
 export interface MapPaths {
@@ -8,6 +9,11 @@ export interface MapPaths {
   log: string
   pipelineLog: string
   board: string
+  /** The detail files of the pipeline log: one transcript for each agent session, one output for each check run (#ms-store-detail). */
+  transcripts: string
+  checks: string
+  /** The patches of the stamps, beside the board (#pipe-stamp). */
+  patches: string
   /** The folder of the chat logs and stored sessions. The map's ignore file keeps it out of version control. */
   chat: string
   /** What each conversation may do with no question, chosen with Always allow. */
@@ -25,6 +31,9 @@ export function mapPaths(root: string): MapPaths {
     log: join(folder, LOG_FILE),
     pipelineLog: join(folder, PIPELINE_LOG_FILE),
     board: join(folder, BOARD_LOG_FILE),
+    transcripts: join(folder, TRANSCRIPT_FOLDER),
+    checks: join(folder, CHECK_FOLDER),
+    patches: join(folder, PATCH_FOLDER),
     chat: join(folder, 'chat'),
     allow: join(folder, 'allow.json'),
     askLog: join(folder, 'ask-log.jsonl'),

@@ -2,7 +2,7 @@ import type { Linked } from '../events.ts'
 import type { FoldRegistry, WriteCheck } from '../fold-registry.ts'
 import { outRefusal } from '../removal.ts'
 import { isRoot, LINK_TYPES, linkKey, oneOf } from '../state.ts'
-import { dropLineageLinks, findLink, inLineage, isAncestor } from '../tree.ts'
+import { dropLineageLinks, findLink, inLineage, isAncestor, isHeld } from '../tree.ts'
 
 const check: WriteCheck<Linked> = (state, event) => {
   const { from, to, link, why } = event
@@ -32,6 +32,9 @@ const check: WriteCheck<Linked> = (state, event) => {
       const relation = isAncestor(state, to, from) ? 'an ancestor' : 'a descendant'
       return `#${to} is ${relation} of #${from}: a depends_on link to its own ancestor or descendant repeats what the tree says, so link a card in another branch`
     }
+    const old = findLink(state, from, to, 'depends_on')
+    if (old && old.why !== why && !isHeld(state, old))
+      return `#${from} already depends on #${to}: a new reason on a real card is a proposal that the person accepts, so run werk propose ${from} --depends-why ${to}="<the new reason>"`
     return undefined
   }
 

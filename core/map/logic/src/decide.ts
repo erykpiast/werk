@@ -109,3 +109,16 @@ export function formatMissing(id: string, missing: Missing[]): string {
   }
   return lines.join('\n')
 }
+
+/**
+ * The refusal for a free change that takes away the last option of a decided card that needs one (#map-frozen), or undefined.
+ * A card decided by me or by a prototype, or one that states that none was weighed, needs no option.
+ */
+export function lastOptionRefusal(state: MapState, optionId: string): string | undefined {
+  const link = state.links.find((each) => each.type === 'alternative_to' && each.from === optionId)
+  const card = link === undefined ? undefined : state.cards.get(link.to)
+  if (card?.kind !== 'card' || card.ghost || card.status !== 'decided') return undefined
+  if (card.who === 'me' || card.who === 'prototype' || card.unchallenged.trim() !== '') return undefined
+  if (optionsOf(state, card).some((option) => option.id !== optionId)) return undefined
+  return `#${card.id} is decided and #${optionId} is its last option: add another option first, or state that none was weighed with werk propose ${card.id} --unchallenged "<why>"`
+}

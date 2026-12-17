@@ -1,5 +1,5 @@
 export { BOARD_LOG_FILE, IGNORE_FILE, ignoreFileText, LOG_FILE, MAP_FOLDER, PIPELINE_LOG_FILE, rootEvents } from './create.ts'
-export { decideCheck, type Fact, formatMissing, type Missing, optionsOf } from './decide.ts'
+export { decideCheck, lastOptionRefusal, type Fact, formatMissing, type Missing, optionsOf } from './decide.ts'
 export type {
   Accepted,
   Discarded,
@@ -15,6 +15,8 @@ export type {
   Noted,
   NodeAdded,
   Plan,
+  ProposalDiscarded,
+  Proposed,
   RemovalDiscarded,
   RemovalProposed,
   Rederived,
@@ -28,11 +30,14 @@ export type {
 } from './events.ts'
 export { headerIndex, type IndexNode } from './header-index.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
+export { inlineDiff, bodyDiff } from './diff.ts'
+export { checkOps, formatAtRisk, type Op, type OpRow, type OpsCheck, parseOps, splitBlocks } from './ops.ts'
 export { createFoldRegistry, type FoldRegistry, type FoldRule, type WriteCheck } from './fold-registry.ts'
 export { type AddRequest, planAdd } from './plan/add.ts'
 export { inboxNotes, planNote } from './plan/note.ts'
 export { type QuoteRequest, planQuote } from './plan/quote.ts'
 export { planAccept, planDiscard } from './plan/carry.ts'
+export { planPropose, type ProposeRequest } from './plan/propose.ts'
 export { type EditRequest, type MoveRequest, planEdit, planMove, planRetitle, type RetitleRequest } from './plan/edits.ts'
 export { type KillRequest, type KillStateRequest, planKill, planKillState } from './plan/kill.ts'
 export { planReopen, type ReopenRequest } from './plan/reopen.ts'
@@ -63,6 +68,9 @@ export {
   type Note,
   type Pointer,
   type PendingChange,
+  type PendingRemoval,
+  type PendingWords,
+  type ReasonChange,
   type Change,
   type Postponement,
   type Removal,

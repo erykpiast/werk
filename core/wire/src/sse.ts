@@ -11,6 +11,11 @@ export function encodeChatFrame(update: unknown): string {
   return `event: chat\ndata: ${JSON.stringify(update)}\n\n`
 }
 
+/** The bare signal that the pipeline log grew. It carries no event: a client reads the log again. */
+export function encodePipelineFrame(): string {
+  return 'event: pipeline\ndata: {}\n\n'
+}
+
 /** One server-sent event: its id is the position after the event in the log. */
 export function encodeFrame(position: number, event: unknown): string {
   return `id: ${position}\ndata: ${JSON.stringify(event)}\n\n`

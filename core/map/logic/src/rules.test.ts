@@ -47,6 +47,8 @@ test('the map registry holds a rule for each map event type, and every type star
     'map:kill-added',
     'map:kill-cleared',
     'map:kill-state-set',
+    'map:proposed',
+    'map:proposal-discarded',
     'map:removal-proposed',
     'map:removal-discarded',
     'map:removed',

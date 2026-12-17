@@ -23,6 +23,17 @@ function attachments(state: MapState, cardId: string): Card[] {
 export function planAccept(state: MapState, request: { id: string }): Plan {
   const id = requireId(request.id, 'an accept')
   const node = state.cards.get(id)
+  if (node?.pending?.kind === 'words') {
+    const amend = node.status === 'decided'
+    return {
+      events: [{ type: 'map:accepted', id }],
+      lines: [
+        amend
+          ? `accepted the change to #${id}: an amend, so the cards that depend on it and its children are marked stale`
+          : `accepted the change to #${id}`,
+      ],
+    }
+  }
   if (node?.pending) {
     return {
       events: [{ type: 'map:removed', id, reparent: node.pending.reparent }],
@@ -65,6 +76,8 @@ function ghostSubtree(state: MapState, id: string): string[] {
 export function planDiscard(state: MapState, request: { id: string }): Plan {
   const id = requireId(request.id, 'a discard')
   const node = state.cards.get(id)
+  if (node?.pending?.kind === 'words')
+    return { events: [{ type: 'map:proposal-discarded', id }], lines: [`discarded the pending change to #${id}: the card keeps its words`] }
   if (node?.pending) return { events: [{ type: 'map:removal-discarded', id }], lines: [`discarded the pending removal of #${id}: the card stays`] }
   const cards = node?.kind === 'card' ? ghostSubtree(state, id) : []
   const dropped = new Set(cards)

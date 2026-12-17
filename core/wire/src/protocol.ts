@@ -14,6 +14,7 @@ import type {
   MoveRequest,
   Match,
   PausedTrace,
+  ProposeRequest,
   RederiveRequest,
   ReopenRequest,
   StaleTrace,
@@ -26,6 +27,7 @@ import type {
   StatusRequest,
   UnlinkRequest,
 } from '@werk/map'
+import type { Cost, PipelineView, Stamp } from '@werk/pipeline'
 
 /** Who a write says made it: a claim of the actor, and the session tag of the pipeline agent. The core's identity port reads them. */
 export interface WhoCalls {
@@ -77,6 +79,8 @@ export interface Operations {
   'map.stale': { request: { id?: string }; response: { entries: MarkEntry[] } }
   'map.kill': Write<KillRequest>
   'map.kill-state': Write<KillStateRequest>
+  /** Stages one pending change of words, who decides or a link reason on a real card. The accept commits it. */
+  'map.propose': Write<ProposeRequest>
   'map.accept': Write<{ id: string }>
   'map.discard': Write<{ id: string }>
   /** The person's removal applies at once. An agent's removal waits as a pending change on the card. */
@@ -105,6 +109,36 @@ export interface Operations {
   }
   'board.target': { request: Record<string, never>; response: { target: string | null } }
   'board.set-target': { request: { path: string; actor: string }; response: { target: string } }
+  /** The pipeline log folded: each step with its start, end and measures, the stamps, and the lines set aside. */
+  'pipeline.read': { request: Record<string, never>; response: PipelineView }
+  /** Writes a started event. The events of one run or build share a run id. The answer holds the log position after the event. */
+  'pipeline.start': {
+    request: { run: string; step: string; kind: string; label?: string; parent?: string; actor: string }
+    response: { position: number }
+  }
+  /**
+   * Writes an ended event. A `detail` is the step's full transcript or check output: the core keeps it in its own file beside the log
+   * and the event names the file. A check's event keeps only its exit code and time.
+   */
+  'pipeline.end': {
+    request: {
+      run: string
+      step: string
+      wallMs: number
+      result: string
+      cost?: Cost
+      gate?: string
+      cause?: string
+      exitCode?: number
+      detail?: { kind: 'transcript' | 'check'; text: string }
+      actor: string
+    }
+    response: { position: number; detail: string | null }
+  }
+  /** Replaces the cost of an ended step. The first cost stays in the log, and the fold takes the latest. */
+  'pipeline.correct-cost': { request: { run: string; step: string; cost: Cost; actor: string }; response: { position: number } }
+  /** Records which pipeline code runs a run: the commit of werk's own repository and, with uncommitted changes, a hash of them kept as a patch. */
+  'pipeline.stamp': { request: { run: string; actor: string }; response: Stamp }
   /** Sends the person's message, with the card they have open and a short plain turn name, to the agent of a conversation. It returns once the agent has it; the server names the turn when none is given. */
   'chat.send': { request: { message: string; card?: string; conversation?: string; turn?: string }; response: { conversation: string; turn: string } }
   /** A conversation as it is now: its messages in order, the turns that have not ended, and the death of its agent, so a page can draw the thread. */
@@ -140,6 +174,7 @@ export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'map.inbox',
   'board.list',
   'board.target',
+  'pipeline.read',
   'chat.read',
   'chat.convos',
   'chat.recall',

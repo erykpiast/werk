@@ -1,3 +1,5 @@
+import type { Op } from './ops.ts'
+
 export const NODE_KINDS = ['card', 'option', 'source', 'excerpt'] as const
 export const LINK_TYPES = ['refines', 'depends_on', 'supported_by', 'alternative_to'] as const
 export const WHO = ['you', 'me', 'prototype'] as const
@@ -85,11 +87,33 @@ export interface Card {
 }
 
 /** A removal that an agent proposed. The card stays in the map until the person accepts it. */
-export interface PendingChange {
+export interface PendingRemoval {
   kind: 'removal'
   /** The direct children move up to the card's parent instead of leaving with it. */
   reparent: boolean
 }
+
+/** A new reason that a proposal stages for one existing depends_on link of the card. */
+export interface ReasonChange {
+  to: string
+  why: string
+}
+
+/** A change to the words, to who decides or to a link reason that an agent proposed. A field the proposal leaves alone is undefined. */
+export interface PendingWords {
+  kind: 'words'
+  title?: string
+  why?: string
+  /** The ops on the blocks of the old body, and the new body that they make. */
+  ops?: Op[]
+  body?: string
+  who?: Who
+  noBasis?: string
+  unchallenged?: string
+  reasons: ReasonChange[]
+}
+
+export type PendingChange = PendingRemoval | PendingWords
 
 export interface Link {
   from: string

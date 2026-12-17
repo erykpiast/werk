@@ -9,6 +9,7 @@
   "dependencies": {
     "@werk/board": "workspace:*",
     "@werk/chat": "workspace:*",
-    "@werk/map": "workspace:*"
+    "@werk/map": "workspace:*",
+    "@werk/pipeline": "workspace:*"
   }
 }

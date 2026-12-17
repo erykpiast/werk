@@ -92,3 +92,10 @@ core/map/logic/src/plan/reopen.ts
 core/map/logic/src/plan/rederive.ts
 core/map/logic/src/events/reopened.ts
 core/map/logic/src/events/rederived.ts
+core/pipeline/logic/src/fold.ts
+core/pipeline/logic/src/ignore.ts
+core/map/logic/src/ops.ts
+core/map/logic/src/diff.ts
+core/map/logic/src/events/proposed.ts
+core/map/logic/src/events/proposal-discarded.ts
+core/map/logic/src/plan/propose.ts

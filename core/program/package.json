@@ -20,6 +20,7 @@
     "@werk/identity-local": "workspace:*",
     "@werk/board": "workspace:*",
     "@werk/web": "workspace:*",
+    "@werk/pipeline": "workspace:*",
     "@werk/tickets": "workspace:*",
     "vite": "^8.3.0"
   },

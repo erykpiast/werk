@@ -1,13 +1,15 @@
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { type BoardEvent, foldBoard } from '@werk/board'
 import { createLocalIdentity } from '@werk/identity-local'
 import { applyChecked, createMapRegistry, foldEvents, headerIndex, type LogEvent, type MapState, Refusal } from '@werk/map'
+import { foldPipeline, type PipelineEvent } from '@werk/pipeline'
 import { createFileStore } from '@werk/store-file'
 import type { LogStore, StoredEvent } from '@werk/store-port'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   encodeChatFrame,
   encodeFrame,
+  encodePipelineFrame,
   EVENTS_PATH,
   fail,
   needsToken,
@@ -21,6 +23,8 @@ import { isLoopbackHost } from './net.ts'
 import { acquireLockWaiting, type CoreLock, releaseLock, setLockPort } from './lock.ts'
 import { mapPaths } from './mapfolder.ts'
 import { type BoardAccess, boardHandlers, isBoardOperation } from './board-ops.ts'
+import { ensureIgnoreRules } from './pipeline-files.ts'
+import { isPipelineOperation, type PipelineAccess, pipelineHandlers } from './pipeline-ops.ts'
 import { type ChatOptions, type ChatService, createChatService } from './chat.ts'
 import { handlers, isOperation, type OpContext } from './ops.ts'
 import { createWeb, type Web } from './web.ts'
@@ -39,6 +43,8 @@ export interface CoreOptions {
   dev?: boolean
   /** The folder of the built client. */
   dist?: string
+  /** The repository of the pipeline code that runs, for the stamp. It is werk's own repository unless a test names another. */
+  codeRepo?: string
 }
 
 export interface Core {
@@ -72,6 +78,11 @@ interface CoreState {
   root: string
   store: LogStore
   boardStore: LogStore
+  pipelineStore: LogStore
+  /** The repository of the pipeline code that runs. */
+  codeRepo: string
+  /** The end of the latest pipeline write, so a write starts only after the one before it ended. */
+  pipelineChain: Promise<unknown>
   /** The end of the latest board write, so a write starts only after the one before it ended. */
   boardChain: Promise<unknown>
   subscribers: Set<Subscriber>
@@ -89,6 +100,9 @@ interface Guard {
   server: Bun.Server<unknown>
   core: Core
 }
+
+/** werk's own repository: the program sits three folders below its top. */
+const WERK_REPO = join(import.meta.dir, '..', '..', '..')
 
 const registry = createMapRegistry()
 const identity = createLocalIdentity()
@@ -186,6 +200,29 @@ function boardAccess(state: CoreState): BoardAccess {
   }
 }
 
+function pipelineAccess(state: CoreState): PipelineAccess {
+  const read = async () => foldPipeline((await state.pipelineStore.read()).events as PipelineEvent[])
+  return {
+    root: state.root,
+    repo: state.codeRepo,
+    read,
+    write(fn) {
+      const run = state.pipelineChain.then(async () => {
+        // The first write adds the ignore rules of the detail files if the project lacks them (#ms-store-detail).
+        ensureIgnoreRules(mapPaths(state.root))
+        return fn(await read(), async (event) => {
+          const position = await state.pipelineStore.append([event])
+          // A bare signal: no event in it, so a view reads the pipeline log again.
+          for (const sub of state.subscribers) sub.push(encodePipelineFrame())
+          return position
+        })
+      })
+      state.pipelineChain = run.catch(() => {})
+      return run
+    },
+  }
+}
+
 function makeFetch(state: CoreState) {
   const ctx: OpContext = {
     root: state.root,
@@ -193,6 +230,7 @@ function makeFetch(state: CoreState) {
     readMap: () => readMap(state.store),
     write: writeThrough(state),
     board: boardAccess(state),
+    pipeline: pipelineAccess(state),
     chat: state.chat,
   }
   const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -225,7 +263,9 @@ function makeFetch(state: CoreState) {
       // The handler table is keyed by name, so a request of the right shape for that name is the handler's own check.
       const handler = isBoardOperation(name)
         ? (c: OpContext, r: unknown) => (boardHandlers[name] as (b: BoardAccess, r: unknown) => Promise<unknown>)(c.board, r)
-        : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
+        : isPipelineOperation(name)
+          ? (c: OpContext, r: unknown) => (pipelineHandlers[name] as (p: PipelineAccess, r: unknown) => Promise<unknown>)(c.pipeline, r)
+          : (handlers[name] as (c: OpContext, r: unknown) => Promise<unknown>)
       return json(ok(await handler(ctx, request)))
     } catch (error) {
       if (error instanceof OperationError) return json(fail(error.message, error.code), error.code === 'not-found' ? 404 : 400)
@@ -273,6 +313,9 @@ export async function startCore(options: CoreOptions): Promise<Core> {
     store,
     boardStore: createFileStore(mapPaths(options.root).board),
     boardChain: Promise.resolve(),
+    pipelineStore: createFileStore(mapPaths(options.root).pipelineLog),
+    pipelineChain: Promise.resolve(),
+    codeRepo: options.codeRepo ?? WERK_REPO,
     subscribers,
     queue(job) {
       const run = tail.then(job, job)

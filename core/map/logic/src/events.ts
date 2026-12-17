@@ -1,4 +1,5 @@
-import type { CardStatus, KillForm, KillReason, KillState, LinkType, NodeKind, Pointer, Who } from './state.ts'
+import type { Op } from './ops.ts'
+import type { ReasonChange, CardStatus, KillForm, KillReason, KillState, LinkType, NodeKind, Pointer, Who } from './state.ts'
 
 /** One line of the log. Every event type starts with its feature's name, as in `map:root-added`. */
 export interface LogEvent {
@@ -156,6 +157,28 @@ export interface Noted extends LogEvent {
   type: 'map:noted'
   id: string
   text: string
+}
+
+/**
+ * An agent proposes a change to the words, to who decides or to a link reason of a real card. The accept commits it.
+ * The ops describe the new body as edits on the blocks of the old one (#map-proposal).
+ */
+export interface Proposed extends LogEvent {
+  type: 'map:proposed'
+  id: string
+  title?: string
+  why?: string
+  ops?: Op[]
+  who?: Who
+  noBasis?: string
+  unchallenged?: string
+  reasons?: ReasonChange[]
+}
+
+/** A discard drops a pending change of words, and the card keeps its words. */
+export interface ProposalDiscarded extends LogEvent {
+  type: 'map:proposal-discarded'
+  id: string
 }
 
 /** An agent proposes the removal of a real card. The card stays until the person accepts. */

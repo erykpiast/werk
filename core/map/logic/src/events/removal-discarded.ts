@@ -10,6 +10,7 @@ export function registerRemovalDiscarded(registry: FoldRegistry): void {
       const card = state.cards.get(id)
       if (card) card.pending = null
     },
-    (state, { id }) => outRefusal(state, id) ?? (state.cards.get(id)?.pending ? undefined : `#${id} has no pending change to discard`),
+    (state, { id }) =>
+      outRefusal(state, id) ?? (state.cards.get(id)?.pending?.kind === 'removal' ? undefined : `#${id} has no pending change to discard`),
   )
 }
