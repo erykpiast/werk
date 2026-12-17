@@ -11,6 +11,8 @@ export {
   COUNTED_CLASSES,
   type Column,
   FREE_PASS_CAP,
+  type Grade,
+  type GradeLine,
   MAKERS,
   type Maker,
   RETRY_CAP,

@@ -92,3 +92,16 @@ export function ticketFields(text: string): { title: string; cites: string[]; bl
     touches: parseList(header.touches ?? ''),
   }
 }
+
+/** The text of the "What to build" section, trimmed. It is empty when the section is missing. */
+export function whatToBuild(text: string): string {
+  return (parseTicket(text).sections['What to build'] ?? []).join('\n').trim()
+}
+
+/** The acceptance criteria: one entry for each bullet of the section, without its bullet and its checkbox. */
+export function acceptanceCriteria(text: string): string[] {
+  return (parseTicket(text).sections['Acceptance criteria'] ?? []).flatMap((line) => {
+    const match = /^\s*[-*]\s+(?:\[[ xX]\]\s+)?(.+\S)\s*$/.exec(line)
+    return match ? [match[1] as string] : []
+  })
+}

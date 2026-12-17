@@ -104,7 +104,7 @@ test('each pass is a fresh agent with the role builder and a session tag, given 
   await p.run(['run', 'app', '--wait'])
   const launch = readRecords(p.scriptPath).find((r) => r.kind === 'launch' && r.role === 'builder')
   expect(launch).toBeDefined()
-  const prompt = readRecords(p.scriptPath).find((r) => r.kind === 'message')?.text ?? ''
+  const prompt = readRecords(p.scriptPath).find((r) => r.kind === 'message' && r.role === 'builder')?.text ?? ''
   expect(prompt.startsWith('/implement the ticket below.')).toBe(true)
   expect(prompt).toContain('1. As a person, I want it.')
   expect(prompt).toContain('### #app — app')
@@ -226,7 +226,7 @@ test('a conflict with a main line that moved sends the ticket back to building, 
     return board.runs[0]?.endedAt ? board : undefined
   }, 'the run to end')
   expect(ended.tickets[0]).toMatchObject({ column: 'done', passes: 2 })
-  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message')
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')
   expect(prompts[1]?.text).toContain('conflict in shared.txt')
   expect(readFileSync(`${p.target.dir}/shared.txt`, 'utf8')).toBe('resolved\n')
 })
@@ -253,7 +253,7 @@ test('a red check at the merge does not stop the merge: the ticket merges and a 
   expect(ended.tickets[1]?.title).toContain('Make lint green after the merge of app/01')
   const subjects = p.target.git('log', '--first-parent', '--format=%s', 'main').split('\n')
   expect(subjects.slice(0, 2)).toEqual(['werk: merge app/02', 'werk: merge app/01'])
-  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message')
+  const prompts = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')
   expect(prompts[1]?.text).toContain('The check `make lint` was red')
   expect(prompts[1]?.text).toContain('FORBID is bad')
 })

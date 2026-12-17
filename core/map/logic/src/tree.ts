@@ -37,3 +37,19 @@ export function removeNode(state: MapState, id: string): void {
   state.order = state.order.filter((other) => other !== id)
   state.links = state.links.filter((link) => link.from !== id && link.to !== id)
 }
+
+/**
+ * The cards that the given cards stand on: the cards themselves, then every card reached through live depends_on links, at any distance.
+ * Only real decided cards count, and a card that is not decided ends its branch.
+ */
+export function dependencyClosure(state: MapState, ids: string[]): string[] {
+  const found: string[] = []
+  const queue = [...ids]
+  for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+    const card = state.cards.get(id)
+    if (found.includes(id) || card?.kind !== 'card' || card.ghost || card.status !== 'decided') continue
+    found.push(id)
+    for (const link of state.links) if (link.type === 'depends_on' && link.from === id && !isHeld(state, link)) queue.push(link.to)
+  }
+  return found
+}

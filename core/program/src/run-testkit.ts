@@ -56,6 +56,18 @@ export const ticketText = (title: string, blockedBy = '', checks = ['test']) =>
 
 export const result = (usd = 0.25): Step => ({ event: { type: 'result', subtype: 'success', is_error: false, total_cost_usd: usd, duration_ms: 10 } })
 export const edit = (path: string, content: string): Step => ({ edit: { path, content } })
+/** A finished text block of the agent, as the harness reads it. */
+export const say = (text: string): Step => ({ event: { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }] } } })
+/** One grader verdict line. */
+export const verdict = (item: string, score: number, extra: { gap?: string; decision?: boolean; regression?: boolean } = {}): string =>
+  JSON.stringify({ item, score, gap: score < 3 ? 'a gap' : '', ...extra })
+/** One grader reply for one launch: the verdict lines, then the end of its turn. */
+export const grade = (...lines: string[]): Step[] => [say(lines.join('\n')), result(0.1)]
+/** The items of a ticket that `ticketText` writes, all passed. */
+export const PASS_ALL = [verdict('criterion-1', 5), verdict('card:app', 5), verdict('scope', 5)]
+/** A grader that passes every item on each of its first launches. */
+const passing = (): Step[][] => Array.from({ length: 30 }, () => grade(...PASS_ALL))
+
 /** One builder reply for one launch: the files it writes, then the end of its turn. */
 export const reply = (files: Record<string, string>, usd = 0.25): Step[] => [
   ...Object.entries(files).map(([path, content]) => edit(path, content)),
@@ -92,6 +104,8 @@ export async function runProject(options: {
   tickets: Record<string, string>
   targets: Record<string, string>
   replies: Step[][]
+  /** The grader's replies, one for each launch. Omitted means a grader that passes every item. */
+  graders?: Step[][]
   env?: Record<string, string>
 }) {
   const cleanups: (() => void | Promise<void>)[] = []
@@ -100,7 +114,8 @@ export async function runProject(options: {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'werk-run-')))
   cleanups.push(() => rmSync(scratch, { recursive: true, force: true }))
   const scriptPath = join(scratch, 'script.json')
-  const play = (replies: Step[][]) => writeFileSync(scriptPath, JSON.stringify({ roles: { builder: { replies } } } satisfies Script))
+  const play = (replies: Step[][], graders: Step[][] = options.graders ?? passing()) =>
+    writeFileSync(scriptPath, JSON.stringify({ roles: { builder: { replies }, grader: { replies: graders } } } satisfies Script))
   play(options.replies)
 
   // The ranges of the trees come from the range this test run owns, and their records sit in the test's own folder (#build-tree-ports).

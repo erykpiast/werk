@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseList, parseNumbers, parseTicket, ticketFields, ticketNumber } from './parse.ts'
+import { acceptanceCriteria, parseList, parseNumbers, parseTicket, ticketFields, ticketNumber, whatToBuild } from './parse.ts'
 
 const GOOD = `title: A title
 cites: a, b
@@ -72,4 +72,13 @@ test('ticketNumber is the leading digits', () => {
 test('the fields a place records come from the header lines', () => {
   const text = 'title: A title\ncites: a, b\nblocked_by: 1, 2\nstories: 3\ntouches: map view, board\n\n## What to build\n'
   expect(ticketFields(text)).toEqual({ title: 'A title', cites: ['a', 'b'], blockedBy: [1, 2], touches: ['map view', 'board'] })
+})
+
+test('the what to build text and each criterion are read from their sections', () => {
+  const text =
+    'title: T\ncites:\nblocked_by:\nstories:\ntouches:\n\n## What to build\n\nBuild it.\nSecond line.\n\n## Acceptance criteria\n\n- [ ] One works.\n- [x] Two works.\n- Three works.\n\n## Checks\n\n- `make test`\n'
+  expect(whatToBuild(text)).toBe('Build it.\nSecond line.')
+  expect(acceptanceCriteria(text)).toEqual(['One works.', 'Two works.', 'Three works.'])
+  expect(whatToBuild('title: T')).toBe('')
+  expect(acceptanceCriteria('title: T')).toEqual([])
 })

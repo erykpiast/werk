@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import type { BoardState, Run, Ticket } from '@werk/board'
 import { buildDigest, followUpTicket, recoveryEvents, runIdFor, storyLines, ticketChecks, ticketWord } from '@werk/build'
 import { createLocalIdentity } from '@werk/identity-local'
-import { normalizeId, proofOf } from '@werk/map'
-import { checkOwnTicket, parseNumbers, parseTicket, ticketFields } from '@werk/tickets'
+import { dependencyClosure, normalizeId, proofOf } from '@werk/map'
+import { acceptanceCriteria, checkOwnTicket, parseNumbers, parseTicket, ticketFields, whatToBuild } from '@werk/tickets'
 import { OperationError, type OperationName, type Request, type Response } from '@werk/wire'
 import type { BoardAccess } from './board-ops.ts'
 import { commit, event } from './board-write.ts'
@@ -39,6 +39,7 @@ const RECORDABLE = new Set([
   'board:run-stopped',
   'board:build-started',
   'board:pass-ended',
+  'board:graded',
   'board:session-started',
   'board:session-ended',
   'board:moved',
@@ -163,8 +164,8 @@ export const runHandlers: Handlers = {
     const paths = planPaths(access.board.root, subtree)
     const stories = parseNumbers(parseTicket(file.text).header.stories ?? '') ?? []
     const spec = existsSync(paths.spec) ? readFileSync(paths.spec, 'utf8') : ''
-    const cards = ticketFields(file.text).cites.flatMap((cardId) => {
-      const card = map.cards.get(normalizeId(cardId))
+    const briefCard = (cardId: string) => {
+      const card = map.cards.get(cardId)
       if (card?.kind !== 'card' || card.ghost) return []
       return [
         {
@@ -177,8 +178,22 @@ export const runHandlers: Handlers = {
             .map((o) => ({ title: o.title, whyNot: o.whyNot })),
         },
       ]
-    })
-    return { ticket: id, title: ticket.title, subtree, text: file.text, stories: storyLines(spec, stories), cards, checks: ticketChecks(file.text) }
+    }
+    const cited = ticketFields(file.text).cites.map(normalizeId)
+    const cards = cited.flatMap(briefCard)
+    const closure = dependencyClosure(map, cited).flatMap(briefCard)
+    return {
+      ticket: id,
+      title: ticket.title,
+      subtree,
+      text: file.text,
+      stories: storyLines(spec, stories),
+      cards,
+      whatToBuild: whatToBuild(file.text),
+      criteria: acceptanceCriteria(file.text),
+      closure,
+      checks: ticketChecks(file.text),
+    }
   },
 
   async 'run.end'(access, request) {

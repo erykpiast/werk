@@ -1,5 +1,5 @@
 import type { BoardEvent } from './events.ts'
-import { COUNTED_CLASSES, type BoardState, type Run, type Ticket } from './state.ts'
+import { COUNTED_CLASSES, type BoardState, type GradeLine, type Run, type Ticket } from './state.ts'
 
 /** The events that the merge loop and its builder loops write: a run, a build, a pass, a builder session and the gate of a run (#pipe-board-log). */
 export const LOOP_TYPES = [
@@ -9,6 +9,7 @@ export const LOOP_TYPES = [
   'board:gate-approved',
   'board:build-started',
   'board:pass-ended',
+  'board:graded',
   'board:session-started',
   'board:session-ended',
 ] as const
@@ -16,6 +17,22 @@ export const LOOP_TYPES = [
 export const isLoopType = (type: string) => (LOOP_TYPES as readonly string[]).includes(type)
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+const isLines = (value: unknown): value is GradeLine[] =>
+  Array.isArray(value) &&
+  value.every(
+    (line) =>
+      typeof line === 'object' &&
+      line !== null &&
+      isText(line.item) &&
+      Number.isInteger(line.score) &&
+      line.score >= 1 &&
+      line.score <= 5 &&
+      typeof line.gap === 'string' &&
+      typeof line.decision === 'boolean' &&
+      typeof line.regression === 'boolean' &&
+      typeof line.passed === 'boolean',
+  )
+const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0
 
 /** The person's actor id, as the identity port names it. A gate is passed by the person only (#agents-cli-gate). */
@@ -80,6 +97,15 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (event.result === 'red' && !isText(event.class)) return 'a red pass has the class of its failure'
       if (event.cost !== undefined && !(typeof event.cost === 'number' && Number.isFinite(event.cost) && event.cost >= 0))
         return 'the cost is dollars of zero or more'
+      if (event.lines !== undefined && !isNames(event.lines)) return 'the lines of a pass are the ids of its failed grade lines'
+      return undefined
+    }
+    case 'board:graded': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isCount(event.pass)) return 'a grade has the number of its pass'
+      if (!isLines(event.lines)) return 'a grade has a list of lines, each with an item, a score from 1 to 5, a gap and three flags'
+      if (!isNames(event.missing)) return 'a grade names the items it left out'
       return undefined
     }
     case 'board:session-started': {
@@ -158,6 +184,11 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         if ((COUNTED_CLASSES as readonly unknown[]).includes(event.class)) ticket.spent++
         else ticket.free++
       }
+      return
+    }
+    case 'board:graded': {
+      const ticket = state.tickets.get(event.id as string) as Ticket
+      ticket.lastGrade = { pass: event.pass as number, lines: event.lines as GradeLine[], missing: event.missing as string[] }
       return
     }
     case 'board:session-started':
