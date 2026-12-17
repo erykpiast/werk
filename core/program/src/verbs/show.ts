@@ -6,14 +6,14 @@ import { registerVerb } from '../verbs.ts'
 
 registerVerb({
   name: 'show',
-  summary: 'Print one card',
-  usage: 'show <id>',
-  minArgs: 1,
+  summary: 'Print one card with its links and proof; with no id, the first top card',
+  usage: 'show [<id>]',
+  minArgs: 0,
   maxArgs: 1,
   async run(ctx) {
     const { baseUrl } = await connectCore(ctx.cwd, ctx.env)
-    const { card, links, warnings, waitsOn } = await call(baseUrl, 'map.show', { id: ctx.args[0] as string })
-    ctx.out(formatWarnings(warnings) + formatCard(card, links, waitsOn))
+    const { card, links, warnings, waitsOn, proof } = await call(baseUrl, 'map.show', ctx.args[0] === undefined ? {} : { id: ctx.args[0] })
+    ctx.out(formatWarnings(warnings) + formatCard(card, links, waitsOn, proof))
     return EXIT.ok
   },
 })

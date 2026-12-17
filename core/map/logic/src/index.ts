@@ -66,5 +66,6 @@ export {
   type Who,
   WHO,
 } from './state.ts'
+export { firstTopCard, type Match, type Proof, proofOf, type SearchQuery, searchCards, termProblem } from './read.ts'
 export { isHeld, linksOf } from './tree.ts'
 export { basisOf, brokenBasis, type Marks, NO_MARKS, waitsOn } from './wait.ts'

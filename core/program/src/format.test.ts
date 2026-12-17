@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { newNode } from '@werk/map'
-import { formatBoard, formatCard, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
+import { formatBoard, formatCard, formatMatches, formatRemoved, formatSubverbList, formatVerbList, formatWarnings } from './format.ts'
 
 const card = newNode('what', { title: 'What shop does', status: 'decided' })
 
@@ -146,4 +146,41 @@ test('a pending removal prints as one line, and the list of removals names what 
       { id: 'd', title: 'D', nodes: ['d'], reparented: [] },
     ]),
   ).toBe('#a — A (with #b), children moved up: #c\n#d — D\n')
+})
+
+test('a card prints its proof after the links: options with why-not, excerpts, sources, and proposed on a ghost item', () => {
+  const pointer = { conversation: 'chat', session: 's', message: 1, start: 0, end: 5, speaker: 'person' as const, time: 't' }
+  const out = formatCard(card, [], [], {
+    options: [
+      newNode('c:opt0', { kind: 'option', title: 'Per project', whyNot: 'Too coarse.', ghost: true }),
+      newNode('c:opt1', { kind: 'option', title: 'Flat' }),
+    ],
+    excerpts: [newNode('c:ex0', { kind: 'excerpt', title: 'Seats count', pointer })],
+    sources: [newNode('src', { kind: 'source', title: 'Interview', finding: 'Buyers count seats.' })],
+  })
+  expect(out).toBe(
+    [
+      '#what — What shop does',
+      'status: decided',
+      '',
+      'Options',
+      '  c:opt0  Per project  (proposed)',
+      '    why not: Too coarse.',
+      '  c:opt1  Flat',
+      '',
+      'Say',
+      '  c:ex0  person: "Seats count"',
+      '',
+      'Ev',
+      '  src  Interview',
+      '    finding: Buyers count seats.',
+      '',
+    ].join('\n'),
+  )
+  expect(formatCard(card, [], [], { options: [], excerpts: [], sources: [] })).toBe('#what — What shop does\nstatus: decided\n')
+})
+
+test('a search prints id, status and title per match, or says nothing matches', () => {
+  expect(formatMatches([])).toBe('no cards match\n')
+  expect(formatMatches([{ card, hits: 2 }])).toBe('#what  decided  What shop does\n')
 })

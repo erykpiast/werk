@@ -3,13 +3,16 @@ import type { AskDecision, ChatLine, ConvoSummary, OpenAsk, OpenTurn, QuestionAn
 import type {
   AddRequest,
   Card,
+  CardStatus,
   EditRequest,
   KillRequest,
   KillStateRequest,
   LinkRequest,
   Link,
   MoveRequest,
+  Match,
   Note,
+  Proof,
   RemoveRequest,
   RemovedEntry,
   RetitleRequest,
@@ -39,7 +42,10 @@ type Write<R> = { request: R & WhoCalls; response: WriteResult }
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
-  'map.show': { request: { id: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[] } }
+  /** One card with its links and proof. With no id, the first real card that refines no other. */
+  'map.show': { request: { id?: string }; response: { card: Card; links: ShownLink[]; warnings: SetAside[]; waitsOn: string[]; proof: Proof } }
+  /** The real cards that hold every term, most hits first. With no term, the decided cards. */
+  'map.search': { request: { terms?: string[]; statuses?: CardStatus[]; under?: string }; response: { matches: Match[]; warnings: SetAside[] } }
   'map.add': Write<AddRequest>
   'map.link': Write<LinkRequest>
   'map.unlink': Write<UnlinkRequest>
@@ -105,6 +111,7 @@ export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; 
 export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'core.info',
   'map.show',
+  'map.search',
   'map.removed',
   'map.inbox',
   'board.list',
