@@ -91,6 +91,7 @@ registerVerb({
         idleExitMs,
         lockWaitMs: wholeNumber(ctx.env.WERK_LOCK_WAIT_MS),
         chat: { allow, fresh: ctx.flags.fresh === true },
+        dev: ctx.env.WERK_DEV === '1',
       })
     } catch (error) {
       if (error instanceof CoreLockedError) throw new CliError(error.message)

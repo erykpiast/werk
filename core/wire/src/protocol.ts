@@ -9,6 +9,7 @@ import type {
   KillStateRequest,
   LinkRequest,
   Link,
+  IndexNode,
   MarkEntry,
   MoveRequest,
   Match,
@@ -75,6 +76,8 @@ type Write<R> = { request: R & WhoCalls; response: WriteResult }
 /** Every operation of the core interface: one HTTP call with a JSON body and a JSON answer. */
 export interface Operations {
   'core.info': { request: Record<string, never>; response: { folder: string; root: string; pid: number } }
+  /** Every real node in map order, with no body. The header and the pages read it with each view. */
+  'map.index': { request: Record<string, never>; response: { nodes: IndexNode[] } }
   /** One card with its links and proof. With no id, the first real card that refines no other. */
   'map.show': {
     request: { id?: string }
@@ -205,6 +208,7 @@ export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; 
 /** The operations that only read. Every other operation changes state or starts an agent, so it needs the server's token. */
 export const READ_ONLY_OPERATIONS: readonly OperationName[] = [
   'core.info',
+  'map.index',
   'map.show',
   'map.search',
   'map.removed',

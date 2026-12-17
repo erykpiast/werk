@@ -1,0 +1,16 @@
+language js(typescript, jsx)
+
+// A colour value outside the theme (#how-ui-colour-roles, #how-lint-plugins). A screen names a role of the theme, never a value.
+or {
+  JsStringLiteralExpression(),
+  JsxString(),
+  JsTemplateChunkElement()
+} as $literal where {
+  or {
+    // A colour function, or a hex colour, written as a value.
+    $literal <: r".*(?:#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\().*",
+    // A colour of Tailwind's own palette, which the theme does not hold.
+    $literal <: r".*(?:^|[\s\"'`:!])(?:bg|text|border|ring|fill|stroke|outline|from|to|via|divide|decoration|accent|caret|shadow)-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]{2,3}|white|black)(?:[\s\"'`/]|$).*"
+  },
+  register_diagnostic(span=$literal, message="A colour value outside the theme. Name a colour role of the theme instead, such as bg-background, text-muted-foreground or text-status-decided.", severity="error")
+}

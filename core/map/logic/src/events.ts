@@ -15,6 +15,8 @@ export interface RootAdded extends LogEvent {
   type: 'map:root-added'
   id: string
   title: string
+  /** A map made by hand may give a top card its reason. */
+  why?: string
 }
 
 /** Every node enters the map as a ghost. */

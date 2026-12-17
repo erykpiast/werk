@@ -2,7 +2,7 @@
 # `make` with no target lists the targets: each `## ` comment is the line it prints.
 
 .DEFAULT_GOAL := help
-.PHONY: help bun-version deps dev test test-coverage typecheck lint fix check hook smoke
+.PHONY: help bun-version deps dev build-client test test-coverage e2e typecheck lint fix check hook smoke
 
 BUN_WANT := $(shell cat .bun-version)
 
@@ -27,8 +27,11 @@ node_modules/.installed: $(PACKAGE_FILES)
 
 deps: bun-version node_modules/.installed
 
-dev: deps ## Start werk with hot reload
+dev: deps ## Start werk with hot reload, and Vite for the client
 	bun run dev
+
+build-client: deps ## Build the client into the output folder, which is not committed
+	bun run build:client
 
 # FILES limits the fixes to some files, as in `make fix FILES="core/a.ts core/b.ts"`. Empty means every file.
 FILES ?=
@@ -42,11 +45,15 @@ lint: deps ## Lint all code with Biome
 typecheck: deps ## Check all code with the TypeScript compiler
 	bun run typecheck
 
-test: deps ## Run the unit tests
+test: build-client ## Run the unit tests
 	CI=true bun run test
 
-test-coverage: deps ## Run the unit tests, then judge each listed pure file on its own tests
+test-coverage: build-client ## Run the unit tests, then judge each listed pure file on its own tests
 	CI=true bun run test-coverage
+
+# The browser tests run against the built client. The browsers are Playwright's own: `bunx playwright install chromium` fetches them.
+e2e: build-client ## Run the browser tests against a real werk server, and keep a screenshot of each
+	bun run e2e
 
 check: deps ## Run every check, fastest first
 	bun run check

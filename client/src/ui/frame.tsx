@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react'
+
+/** The two panes (#ui-layout): the left pane with a two-row sticky header over a body, and one full-height slot on the right for the chat. */
+export function Frame({
+  crumbs,
+  tabs,
+  handle,
+  children,
+}: {
+  /** Header row 1: the scope. */
+  crumbs: ReactNode
+  /** The right side of header row 2: the view tabs. */
+  tabs: ReactNode
+  /** The drag handle on the border between the panes. */
+  handle: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div data-frame="" className="flex h-dvh min-w-[800px]">
+      <div data-pane="left" className="flex min-h-0 min-w-[480px] flex-1 flex-col">
+        <header className="sticky top-0 z-10 shrink-0 border-b bg-background">
+          <div data-header-row="1" className="flex h-8 items-center px-3">
+            {crumbs}
+          </div>
+          <div data-header-row="2" className="flex h-9 items-center gap-2 border-t px-3">
+            <div data-header-side="left" className="min-w-0 flex-1" />
+            <div data-header-side="right" className="flex shrink-0 items-center gap-2">
+              {tabs}
+            </div>
+          </div>
+        </header>
+        <main data-slot="view" className="min-h-0 flex-1 overflow-y-auto">
+          {children}
+        </main>
+      </div>
+      {handle}
+      <aside
+        data-pane="right"
+        aria-label="Chat"
+        className="h-full w-[var(--chat-width,384px)] max-w-[calc(100vw-480px)] min-w-[320px] shrink-0 border-l bg-card"
+      />
+    </div>
+  )
+}

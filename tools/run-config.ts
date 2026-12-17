@@ -7,3 +7,13 @@ export function unitTestArgs(files: string[], env: Record<string, string | undef
   const limit = Number.isFinite(asked) && asked > 0 ? asked : DEFAULT_TEST_LIMIT_MS
   return ['test', `--parallel=${TEST_WORKERS}`, `--timeout=${limit}`, ...files]
 }
+
+/** The folder where the binder writes the tests of held-out steps. It exists only in the temporary checkout where the binder works (#how-test-heldout-folder). */
+export const BINDER_FOLDER = 'held-out'
+/** The folder of the product's own browser tests. */
+export const SPEC_FOLDER = 'e2e'
+
+/** The files that the browser run loads: the suffix of its own, in the product's folder and, when it exists, in the binder's folder (#how-test-e2e-name). */
+export function browserTestMatch(binderFolderExists: boolean): string[] {
+  return [`${SPEC_FOLDER}/**/*.e2e.ts`, ...(binderFolderExists ? [`${BINDER_FOLDER}/**/*.e2e.ts`] : [])]
+}

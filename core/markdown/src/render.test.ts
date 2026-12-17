@@ -3,7 +3,7 @@ import { renderMarkdown } from './render.ts'
 
 const ids = new Set(['a-b', 'what', 'how:opt0', 'x-y'])
 const render = (text: string) => renderMarkdown(text, ids)
-const ref = (id: string) => `<a class="ref" href="/card/${encodeURIComponent(id)}"><code>#${id}</code></a>`
+const ref = (id: string) => `<a class="ref" href="/map/${encodeURIComponent(id)}"><code>#${id}</code></a>`
 
 describe('links', () => {
   test('a javascript link renders as written text, brackets included', () => {

@@ -16,7 +16,7 @@ export function parsePureList(text: string): string[] {
 
 /** A pure file's own test file: the same folder, the same base name, the unit runner's test suffix. */
 export function ownTestFor(file: string): string {
-  return file.replace(/\.ts$/, '.test.ts')
+  return file.replace(/\.(tsx?)$/, '.test.$1')
 }
 
 /** The line counts of each file in an lcov report. */

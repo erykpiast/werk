@@ -1,10 +1,11 @@
 {
   "compilerOptions": {
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "bundler",
-    "types": ["bun"],
+    "types": ["bun", "vite/client"],
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
@@ -12,5 +13,19 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["core/**/*.ts", "ports/**/*.ts", "adapters/**/*.ts", "testing/**/*.ts", "tools/**/*.ts", "testing/fake-agent/bin/claude"]
+  "include": [
+    "core/**/*.ts",
+    "core/**/*.tsx",
+    "client/**/*.ts",
+    "client/**/*.tsx",
+    "headless/**/*.ts",
+    "e2e/**/*.ts",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "ports/**/*.ts",
+    "adapters/**/*.ts",
+    "testing/**/*.ts",
+    "tools/**/*.ts",
+    "testing/fake-agent/bin/claude"
+  ]
 }

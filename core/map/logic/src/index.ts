@@ -28,6 +28,7 @@ export type {
   StatusSet,
   Unlinked,
 } from './events.ts'
+export { headerIndex, type IndexNode } from './header-index.ts'
 export { applyChecked, foldEvents, UNREADABLE_TYPE } from './fold.ts'
 export { inlineDiff, bodyDiff } from './diff.ts'
 export { checkOps, formatAtRisk, type Op, type OpRow, type OpsCheck, parseOps, splitBlocks } from './ops.ts'

@@ -3,7 +3,24 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["core/**", "ports/**", "adapters/**", "testing/**", "tools/**", "package.json", "tsconfig.json", "biome.jsonc", "!**/node_modules"]
+    "includes": [
+      "core/**",
+      "client/**",
+      "headless/**",
+      "e2e/**",
+      "ports/**",
+      "adapters/**",
+      "testing/**",
+      "tools/**",
+      "vite.config.ts",
+      "playwright.config.ts",
+      "package.json",
+      "tsconfig.json",
+      "biome.jsonc",
+      "!**/node_modules",
+      // The theme is the one place where colour values are written, in Tailwind's own syntax.
+      "!**/*.css"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 150 },
   "javascript": {
@@ -14,7 +31,14 @@
   "linter": {
     "enabled": true,
     "rules": { "preset": "recommended" },
-    // The React rules (hook dependencies and hook order) apply once the client exists.
+    // The React rules check hook dependencies and hook order.
     "domains": { "react": "recommended" }
-  }
+  },
+  // Rules about a pattern in the code are GritQL plugins, so they report in the same run as Biome's own rules (#how-lint-plugins).
+  "overrides": [
+    // A colour value outside the theme fails the lint in every screen file (#how-ui-colour-roles).
+    { "includes": ["client/**", "headless/**"], "plugins": ["./tools/lint/colour.grit"] },
+    // A native control fails the lint outside the component set's own files (#how-stack-ui-lint).
+    { "includes": ["client/**", "!client/src/components/ui/**"], "plugins": ["./tools/lint/native-controls.grit"] }
+  ]
 }
