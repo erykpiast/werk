@@ -11,6 +11,7 @@
     "core/program",
     "core/wire",
     "core/map/*",
+    "core/markdown",
     "ports/*",
     "adapters/*",
     "testing/*"
