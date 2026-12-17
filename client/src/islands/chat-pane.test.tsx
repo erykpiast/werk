@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { composeInChat, DRAFT_KEY } from '@werk/headless'
+import { announceDone, announceRefused, composeInChat, DRAFT_KEY } from '@werk/headless'
 import type { ChatLine } from '@werk/wire'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -531,6 +531,71 @@ test('a click on an offered reply sends it as a button message with the open car
   expect(sent?.body).toMatchObject({ message: 'go, 1', card: 'checkout-retry', via: 'next-button' })
   expect(area(host).value).toBe('half a thought')
   expect(host.querySelector('[data-next-reply]')).toBeNull()
+})
+
+const offer = async (text: string) => {
+  await live({ type: 'chat.turn_start', turn: 'a1' })
+  await live({ type: 'chat.block', turn: 'a1', id: 'a1:0', kind: 'spoken', text })
+  await live({ type: 'chat.turn_end', turn: 'a1', ok: true, durationMs: 1000, costUsd: null })
+}
+const sends = () => calls.filter((c) => c.name === 'chat.send')
+
+test('after a Next line that names two cards, the accept of the first sends nothing and the accept of the last answers it', async () => {
+  const host = await mount('checkout-retry')
+  await offer('Both are ready.\nNext: accept #x and #y.')
+  await act(async () => announceDone(document, { op: 'accept', id: 'x' }))
+  expect(sends()).toEqual([])
+  await act(async () => announceDone(document, { op: 'accept', id: 'z' }))
+  expect(sends()).toEqual([])
+  await act(async () => announceDone(document, { op: 'accept', id: 'y' }))
+  expect(sends()).toHaveLength(1)
+  expect(sends()[0]?.body).toMatchObject({ message: 'accepted #x, #y', card: 'checkout-retry', via: 'map' })
+  // The answer is a message of the person, so the offer ends: a later accept of the same cards sends nothing.
+  await act(async () => announceDone(document, { op: 'accept', id: 'x' }))
+  expect(sends()).toHaveLength(1)
+  expect(host.querySelector('[data-state="empty"]')).toBeNull()
+})
+
+test('a removal answers a remove offer, and an accept answers none', async () => {
+  await mount('checkout-retry')
+  await offer('Next: remove #old.')
+  await act(async () => announceDone(document, { op: 'accept', id: 'old' }))
+  expect(sends()).toEqual([])
+  await act(async () => announceDone(document, { op: 'remove', id: 'old' }))
+  expect(sends()[0]?.body).toMatchObject({ message: 'removed #old', via: 'map' })
+})
+
+test('an accept with no Next line that names it sends nothing', async () => {
+  await mount('checkout-retry')
+  await act(async () => announceDone(document, { op: 'accept', id: 'x' }))
+  await offer('Done. Next: say "go".')
+  await act(async () => announceDone(document, { op: 'accept', id: 'x' }))
+  expect(sends()).toEqual([])
+})
+
+test('a refused accept goes to the chat as the message of the person with the card id, and no warning shows', async () => {
+  document.body.innerHTML = '<div data-slot="map-warning" hidden></div>'
+  const host = await mount('checkout-retry')
+  await act(async () => announceRefused(document, { id: 'x', text: '#x cannot be decided: 1 fact is missing' }))
+  expect(sends()[0]?.body).toMatchObject({ message: '#x refused: #x cannot be decided: 1 fact is missing', via: 'map' })
+  expect(host.querySelector('[data-role="message"]')?.textContent).toContain('#x refused')
+  expect((document.querySelector('[data-slot="map-warning"]') as HTMLElement).hidden).toBe(true)
+})
+
+test('a message of the map that the chat refuses shows the warning with the refusal text', async () => {
+  document.body.innerHTML = '<div data-slot="map-warning" hidden></div>'
+  await mount('checkout-retry')
+  answers['chat.send'] = () => {
+    throw new Error('x')
+  }
+  globalThis.fetch = (async (url: string) =>
+    String(url) === '/api/chat.send'
+      ? Response.json({ ok: false, error: 'the agent could not start', code: 'agent' })
+      : Response.json({ ok: true, result: { messages: [], turns: [] } })) as typeof fetch
+  await act(async () => announceRefused(document, { id: 'x', text: 'missing' }))
+  const warning = document.querySelector('[data-slot="map-warning"]') as HTMLElement
+  expect(warning.hidden).toBe(false)
+  expect(warning.textContent).toContain('the agent could not start')
 })
 
 const SONNET = 'claude-sonnet-5-5[1m]'

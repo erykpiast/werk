@@ -2,6 +2,7 @@ import type { CardView } from '@werk/map'
 import { Hero } from './hero.tsx'
 import { cardPanels, type PanelContext } from './panels.ts'
 import './kill-rows.tsx'
+import './map-actions.tsx'
 import './link-sections.tsx'
 import './sections.tsx'
 

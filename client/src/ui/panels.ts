@@ -8,10 +8,10 @@ export interface PanelContext {
   view: string
 }
 
-/** A part of the card page. An action sits in the top right corner of the hero, and a section follows the hero in its order. */
+/** A part of the card page. An action sits in the top right corner of the hero, a part inside it is drawn in the hero box under its text, and a section follows the hero in its order. */
 export interface CardPanel {
   id: string
-  slot: 'action' | 'section'
+  slot: 'action' | 'inside' | 'section'
   /** Lower comes first within the slot. */
   order: number
   /** Nothing when the panel has nothing to show for this card. */

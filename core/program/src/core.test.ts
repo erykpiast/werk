@@ -251,3 +251,22 @@ test('the header index is a read that needs no token, with each real node and no
   const raw = await fetchRaw(core, '/api/map.index', { method: 'POST', body: '{}' })
   expect(raw.status).toBe(200)
 })
+
+test('an accept that a decided card would not survive has its own code, and any other refusal keeps the plain one', async () => {
+  const { core } = await open()
+  const as = { actor: 'you' }
+  await call(core.url, 'map.add', { id: 'x', title: 'X', parent: 'what' })
+  await call(core.url, 'map.accept', { id: 'x', ...as })
+  await call(core.url, 'map.edit', { id: 'x', who: 'me' })
+  await call(core.url, 'map.kill', { id: 'x', form: 'revisit' })
+  await call(core.url, 'map.status', { id: 'x', status: 'decided' })
+  // Once the person decides it, the card needs an option that nobody weighed.
+  await call(core.url, 'map.propose', { id: 'x', who: 'you' })
+  const missing = await call(core.url, 'map.accept', { id: 'x', ...as }).catch((e) => e)
+  expect(missing.code).toBe('missing-fact')
+  expect(missing.message).toContain('cannot be decided')
+  await call(core.url, 'map.discard', { id: 'x', ...as })
+  const real = await call(core.url, 'map.accept', { id: 'x', ...as }).catch((e) => e)
+  expect(real.code).toBe('refused')
+  expect(real.message).toContain('already real')
+})

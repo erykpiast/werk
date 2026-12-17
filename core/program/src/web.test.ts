@@ -33,6 +33,7 @@ const cardRead = async (id: string): Promise<CardView | undefined> => {
     hero: {
       ...node,
       ghost: false,
+      pending: null,
       paused: false,
       who: null,
       unchallenged: false,
@@ -40,6 +41,8 @@ const cardRead = async (id: string): Promise<CardView | undefined> => {
       evidence: 0,
       body: '',
       proposed: false,
+      change: null,
+      remove: null,
       depth: 1,
       rollup: { cards: 1, open: 1, proto: 0, decided: 0, postponedCards: 0, postponed: 0, stale: 0, unchallenged: 0 },
     },

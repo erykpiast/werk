@@ -12,6 +12,7 @@ import {
 import type { IndexNode } from '@werk/map'
 import { EVENTS_PATH } from '@werk/wire'
 import { loadingHtml } from './loading.tsx'
+import { applyReadings, onMapClick } from './map-clicks.ts'
 
 /** What the server answers for an address: the title, and the crumbs and the view as HTML. */
 interface ViewRead {
@@ -84,6 +85,7 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
     crumbs.innerHTML = read.crumbs
     const counts = slot('counts')
     if (counts) counts.innerHTML = read.counts
+    applyReadings(body)
     document.title = read.title
     if (read.status === 200 && route.kind === 'card') {
       body.dataset.openCard = route.id
@@ -106,6 +108,11 @@ export function startLive(options: { store: PlaceStore; views: ViewDef[]; onRelo
     if (compose) {
       // The message goes to the composer and nothing is sent (#ui-card-page-empty).
       composeInChat(document, compose.dataset.compose ?? '')
+      return
+    }
+    // The two writes of the page, and the parts that change only what it shows (#ui-page-writes).
+    if (target?.closest('[data-accept], [data-remove-open], [data-remove-cancel], [data-remove-do], [data-reading-pick]')) {
+      void onMapClick(target, () => refresh())
       return
     }
     const link = target?.closest('a')

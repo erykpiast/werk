@@ -68,6 +68,23 @@ export { type LiveKind, subscribeLive } from './live.ts'
 export type { AskDecision, ChatUpdate, OpenAsk, QuestionAnswer } from '@werk/wire'
 export { MAX_RESULTS, searchNodes } from './search.ts'
 export {
+  acceptCard,
+  announceDone,
+  announceRefused,
+  isMissingFact,
+  MAP_DONE_EVENT,
+  MAP_REFUSED_EVENT,
+  type MapDone,
+  type MapOp,
+  type MapRefused,
+  refusalMessage,
+  removeCard,
+  showMapWarning,
+  WARNING_MS,
+} from './map-actions.ts'
+export { completeOffer, type MapOffer, mapOffer, type OfferProgress, threadOffer } from './map-offer.ts'
+export { CallError } from './call.ts'
+export {
   BOARD_COLUMNS,
   type Chip,
   cardCounts,

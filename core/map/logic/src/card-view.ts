@@ -1,5 +1,6 @@
 import { type LinkSections, linkSections } from './card-links.ts'
 import { deriveMarks } from './marks.ts'
+import { type PendingView, pendingView, type RemoveOffer, removeOffer } from './pending-view.ts'
 import { proofOf } from './read.ts'
 import { NO_ROLLUP, type Rollup, rollups } from './rollup.ts'
 import type { Card, CardStatus, MapState, NodeKind, Who } from './state.ts'
@@ -15,6 +16,8 @@ export interface TileView {
   status: CardStatus
   /** A proposed node: drawn with the look of a new card until the person accepts it. */
   ghost: boolean
+  /** The kind of change that waits for the person on this real card: new words, or a removal. */
+  pending: 'words' | 'removal' | null
   stale: boolean
   postponed: boolean
   paused: boolean
@@ -35,6 +38,10 @@ export interface CardView {
     proposed: boolean
     /** A reviewer reads this stale card now (#map-review-live). Only the server knows it, since it checks a process. */
     reviewing?: boolean
+    /** The pending change, read as marks, as the text the card will have, or as a removal. */
+    change: PendingView | null
+    /** What the ✕ offers, or null when the card has no ✕. */
+    remove: RemoveOffer | null
     /** How many cards sit above it, so a title can shrink with depth. */
     depth: number
     /** The counts over this card and everything below it. */
@@ -88,6 +95,7 @@ export function cardView(state: MapState, id: string): CardView | undefined {
       reason: reasonOf(card),
       status: card.status,
       ghost: card.ghost,
+      pending: card.pending?.kind ?? null,
       stale: marks.stale.has(card.id),
       postponed: marks.postponed.has(card.id),
       paused: marks.paused.has(card.id),
@@ -101,7 +109,15 @@ export function cardView(state: MapState, id: string): CardView | undefined {
   const trail = [...up].reverse().map((each) => ({ id: each, title: state.cards.get(each)?.title ?? each }))
   trail.push({ id, title: open.title })
   return {
-    hero: { ...tile(open), body: open.body, proposed: open.pending !== null, depth: up.length, rollup: counts.get(id) ?? NO_ROLLUP },
+    hero: {
+      ...tile(open),
+      body: open.body,
+      proposed: open.pending !== null,
+      change: pendingView(state, open),
+      remove: removeOffer(state, open),
+      depth: up.length,
+      rollup: counts.get(id) ?? NO_ROLLUP,
+    },
     trail,
     subcards: realFirst(
       state.order

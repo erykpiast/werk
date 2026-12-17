@@ -41,6 +41,13 @@ export function Frame({
             </div>
           </div>
         </header>
+        {/* A warning of a write that failed, which the page shows for a few seconds (#ui-page-writes). */}
+        <div
+          data-slot="map-warning"
+          role="alert"
+          hidden
+          className="mx-3 mt-2 shrink-0 rounded-md border border-stale/40 bg-stale/10 px-3 py-1.5 text-stale"
+        />
         <main data-slot="view" className="min-h-0 flex-1 overflow-y-auto">
           {children}
         </main>

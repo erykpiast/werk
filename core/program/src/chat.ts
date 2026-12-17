@@ -59,7 +59,14 @@ export interface ChatOptions {
 
 export interface ChatService {
   /** Gives a message to the agent of a conversation, starting the agent when none runs. The names must already be checked. Returns the turn's name, which the server picks when none is given. */
-  send(conversation: string, message: string, card: string | undefined, turn?: string, imageText?: string, via?: 'next-button'): Promise<string>
+  send(
+    conversation: string,
+    message: string,
+    card: string | undefined,
+    turn?: string,
+    imageText?: string,
+    via?: 'next-button' | 'map',
+  ): Promise<string>
   /** The slash commands that the most recent agent of a conversation named, without the slash. Empty before the first start (#chat-command-source). */
   commands(conversation: string): string[]
   /** A conversation as it is now: its messages from the last clear (the file's lines, then the lines that wait for a session), its open turns, its death and its settings. */
@@ -454,7 +461,7 @@ export function createChatService(
     card: string | undefined,
     turn: string,
     imageText: string,
-    via?: 'next-button',
+    via?: 'next-button' | 'map',
   ): Promise<void> {
     const id = (card ?? '').replace(/^#/, '') || HOME_CARD
     const live = agents.get(name)
@@ -466,7 +473,17 @@ export function createChatService(
     const lines: Waiting[] = [
       { speaker: 'person', at, kind: 'tooling', text: open, turn },
       ...(imageText === '' ? [] : [{ speaker: 'person' as const, at, kind: 'tooling' as const, text: imageText, turn }]),
-      ...(via === undefined ? [] : [{ speaker: 'person' as const, at, kind: 'tooling' as const, text: `[sent by a next button: ${via}]`, turn }]),
+      ...(via === undefined
+        ? []
+        : [
+            {
+              speaker: 'person' as const,
+              at,
+              kind: 'tooling' as const,
+              text: via === 'map' ? '[sent by the map]' : `[sent by a next button: ${via}]`,
+              turn,
+            },
+          ]),
       { speaker: 'person', at, kind: 'spoken', text: message, turn },
     ]
     const entry: Turn = { turn, started: false, startedAt: 0 }

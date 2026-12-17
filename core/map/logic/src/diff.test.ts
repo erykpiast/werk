@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { bodyDiff, inlineDiff } from './diff.ts'
+import { bodyDiff, diffSegments, inlineDiff } from './diff.ts'
 
 test('equal texts print as they are, and an empty side is all added or all removed', () => {
   expect(inlineDiff('same', 'same')).toBe('same')
@@ -26,4 +26,23 @@ test('a body diff goes block by block with a blank line between', () => {
       { kind: 'added', new: 'four' },
     ]),
   ).toBe('one\n\ntwo{+ more+}\n\n[-three-]\n\n{+four+}')
+})
+
+test('a rewrite that shares less than half of its words is one struck text and the new text', () => {
+  expect(diffSegments('alpha beta gamma delta', 'one two three delta', { rewrite: true })).toEqual([
+    { kind: 'del', text: 'alpha beta gamma delta' },
+    { kind: 'add', text: 'one two three delta' },
+  ])
+  expect(diffSegments('a b c d', 'a b c e', { rewrite: true })).toEqual([
+    { kind: 'same', text: 'a b c ' },
+    { kind: 'del', text: 'd' },
+    { kind: 'add', text: 'e' },
+  ])
+})
+
+test('segments of equal and empty texts', () => {
+  expect(diffSegments('', '')).toEqual([])
+  expect(diffSegments('same', 'same')).toEqual([{ kind: 'same', text: 'same' }])
+  expect(diffSegments('', 'new')).toEqual([{ kind: 'add', text: 'new' }])
+  expect(diffSegments('old', '')).toEqual([{ kind: 'del', text: 'old' }])
 })

@@ -8,6 +8,7 @@ import {
   amendMarked,
   deriveMarks,
   isHeld,
+  isMissingFactRefusal,
   listMarks,
   marksOf,
   listRemoved,
@@ -209,15 +210,22 @@ export const handlers: Handlers = {
 
   // Only the person accepts. The call is a claim that the person asked for it.
   // The accept of an amend starts a reviewer for the cards it marked, and returns without waiting for it (#map-review-start).
+  // A refusal for missing facts has a code of its own, so that the page sends it to the chat and shows no warning (#ui-accept-refusal).
   async 'map.accept'(ctx, request) {
     let amend = false
-    const answer = await ctx.write(request, (state, actor) => {
-      if (actor.kind !== 'person')
-        throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
-      const card = state.cards.get(normalizeId(request.id))
-      amend = card !== undefined && !card.ghost && card.status === 'decided' && card.pending?.kind === 'words'
-      return planAccept(state, request)
-    })
+    const answer = await ctx
+      .write(request, (state, actor) => {
+        if (actor.kind !== 'person')
+          throw new Refusal('only the person accepts a ghost: run the call again with --actor you when the person asked for it')
+        const card = state.cards.get(normalizeId(request.id))
+        amend = card !== undefined && !card.ghost && card.status === 'decided' && card.pending?.kind === 'words'
+        return planAccept(state, request)
+      })
+      .catch((error: unknown) => {
+        if (error instanceof OperationError && error.code === 'refused' && isMissingFactRefusal(error.message))
+          throw new OperationError(error.message, 'missing-fact')
+        throw error
+      })
     if (amend) {
       const id = normalizeId(request.id)
       const cards = amendMarked(await ctx.readMap(), id)
@@ -231,8 +239,8 @@ export const handlers: Handlers = {
     if (typeof request.message !== 'string' || request.message.trim() === '') throw new OperationError('chat.send needs a message', 'bad-request')
     if (request.card !== undefined && typeof request.card !== 'string')
       throw new OperationError('the open card must be the id of a card', 'bad-request')
-    if (request.via !== undefined && request.via !== 'next-button')
-      throw new OperationError('the way a message was sent can only be next-button', 'bad-request')
+    if (request.via !== undefined && request.via !== 'next-button' && request.via !== 'map')
+      throw new OperationError('the way a message was sent can only be next-button or map', 'bad-request')
     if (request.turn !== undefined) {
       const problem = turnNameProblem(request.turn)
       if (problem) throw new OperationError(problem, 'bad-request')

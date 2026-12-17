@@ -1,5 +1,5 @@
 import type { BoardView, TicketDetail } from '@werk/wire'
-import { call } from './chat-wire.ts'
+import { call } from './call.ts'
 
 /** The board as the server folds it now. */
 export const readBoard = (): Promise<BoardView> => call<BoardView>('board.list', {})
