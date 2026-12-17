@@ -116,6 +116,8 @@ core/build/logic/src/schedule.ts
 core/build/logic/src/digest.ts
 core/build/logic/src/recover.ts
 core/build/logic/src/followup.ts
+headless/src/chat-aside.ts
+headless/src/question-form.ts
 headless/src/chat-draft.ts
 headless/src/chat-thread.ts
 headless/src/chat-tools.ts

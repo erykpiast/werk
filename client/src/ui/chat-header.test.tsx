@@ -11,9 +11,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({ type: 'update', update: { conversation: 'chat', ...update } as ChatUpdate, now })
+const up = (update: Record<string, unknown>, now = 1000): ThreadAction => ({
+  type: 'update',
+  update: { conversation: 'chat', ...update } as ChatUpdate,
+  now,
+})
 const thread = (...actions: ThreadAction[]): Thread => actions.reduce(reduceThread, { loaded: true, turns: [] } as Thread)
-const running = thread(up({ type: 'chat.turn_start', turn: 'ta' }, 1000), up({ type: 'chat.status', turn: 'ta', state: 'running a tool', seconds: 3, tokens: 2100 }, 4000))
+const running = thread(
+  up({ type: 'chat.turn_start', turn: 'ta' }, 1000),
+  up({ type: 'chat.status', turn: 'ta', state: 'running a tool', seconds: 3, tokens: 2100 }, 4000),
+)
 
 function mount(t: Thread, now: number, onStop = () => {}) {
   const host = document.createElement('div')
@@ -78,4 +85,34 @@ test('tokens show whole under a thousand and in thousands above', () => {
   expect(tokenText(0)).toBe('0')
   expect(tokenText(840)).toBe('840')
   expect(tokenText(2100)).toBe('2.1k')
+})
+
+function mountWith(t: Thread, now: number, props: { waiting?: boolean; dead?: boolean; background?: number }) {
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root?.render(<ChatHeader thread={t} now={now} onStop={() => {}} {...props} />))
+  return host
+}
+
+test('a waiting turn shows a still amber dot and reads waits for you', () => {
+  const host = mountWith(running, 8000, { waiting: true })
+  expect(text(host)).toBe('waits for you · 7s')
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('waiting')
+  expect(host.querySelector('[data-pulse="still"]')?.className).toContain('bg-status-open')
+  expect(host.querySelector('.animate-pulse')).toBeNull()
+})
+
+test('a dead conversation shows the dead mark beside the turn state', () => {
+  const host = mountWith(thread(), 0, { dead: true })
+  expect(host.querySelector('[data-dead]')?.textContent).toBe('dead')
+  expect(mountWith(thread(), 0, {}).querySelector('[data-dead]')).toBeNull()
+})
+
+test('background tasks with no turn open read as running with a pulsing dot and no stop control', () => {
+  const host = mountWith(thread(), 0, { background: 2 })
+  expect(text(host)).toBe('background work runs')
+  expect(host.querySelector('[data-turn-state]')?.getAttribute('data-turn-state')).toBe('running')
+  expect(host.querySelector('.animate-pulse')).not.toBeNull()
+  expect(stop(host)).toBeNull()
 })

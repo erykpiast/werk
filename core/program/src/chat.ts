@@ -53,7 +53,7 @@ export interface ChatService {
   /** Gives a message to the agent of a conversation, starting the agent when none runs. The names must already be checked. Returns the turn's name, which the server picks when none is given. */
   send(conversation: string, message: string, card: string | undefined, turn?: string): Promise<string>
   /** A conversation as it is now: its messages (the file's lines, then the lines that wait for a session), its open turns, and its death. */
-  read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null }
+  read(conversation: string): { messages: ChatLine[]; turns: OpenTurn[]; dead: { error: string } | null; background: number }
   /** The questions that wait for the person, in the order they came (#chat-approval). */
   asks(): OpenAsk[]
   /** Every conversation that has a chat log, by name (#agents-cli-convos). */
@@ -103,6 +103,8 @@ interface Agent {
   exitError: string | undefined
   resumed: boolean
   stopped: boolean
+  /** The length of the last list of background tasks that the agent sent (#chat-background-agents). */
+  background: number
   /** Set when the stored session is gone: a fresh agent takes over once this one has exited. */
   restart: boolean
 }
@@ -258,6 +260,7 @@ export function createChatService(
       exitError: undefined,
       resumed: start.resume !== undefined,
       stopped: false,
+      background: 0,
       restart: false,
     }
     agents.set(name, agent)
@@ -313,6 +316,12 @@ export function createChatService(
         publish({ type: 'chat.ask', conversation: name, ask })
         continue
       }
+      // Only the last list counts, and no other event changes the count (#chat-background-agents).
+      if (event.type === 'background') {
+        agent.background = event.tasks.length
+        publish({ type: 'chat.background', conversation: name, count: agent.background })
+        continue
+      }
       // An end with no open turn belongs to no message.
       if (event.type === 'end' && agent.turns.length === 0) continue
       agent.wrote = true
@@ -337,6 +346,11 @@ export function createChatService(
       pending.delete(id)
       closedIds.add(id)
       publish({ type: 'chat.ask_closed', conversation: name, id, decision: 'expired' })
+    }
+    // The tasks of an agent that exited end with it.
+    if (agent.background > 0) {
+      agent.background = 0
+      publish({ type: 'chat.background', conversation: name, count: 0 })
     }
     const retry = !agent.stopped && !agent.restart && !agent.wrote && !agent.retried && agent.unsent.length > 0 && !isUnretryable(agent.exitError)
     const replace = !agent.stopped && (agent.restart || retry)
@@ -428,6 +442,7 @@ export function createChatService(
         messages: [...stored, ...waiting],
         turns: agent?.turns.map((t): OpenTurn => ({ turn: t.turn, started: t.started })) ?? [],
         dead: error === undefined ? null : { error },
+        background: agent?.background ?? 0,
       }
     },
     conversations() {

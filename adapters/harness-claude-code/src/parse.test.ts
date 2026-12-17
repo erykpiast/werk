@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { answerLine, claudeArgs, interruptLine, newParseContext, parseLine, sessionPermissions, splitLines, suggestionsOf, userMessageLine } from './parse.ts'
+import {
+  answerLine,
+  claudeArgs,
+  interruptLine,
+  newParseContext,
+  parseLine,
+  sessionPermissions,
+  splitLines,
+  suggestionsOf,
+  userMessageLine,
+} from './parse.ts'
 
 test('complete lines come out and the unfinished tail waits for the next chunk', () => {
   expect(splitLines('', 'a\nb\nc')).toEqual({ lines: ['a', 'b'], rest: 'c' })
@@ -186,4 +196,11 @@ test('an interrupt is a control request with the interrupt subtype and its own i
   const line = interruptLine('interrupt-1')
   expect(line.endsWith('\n')).toBe(true)
   expect(JSON.parse(line)).toEqual({ type: 'control_request', request_id: 'interrupt-1', request: { subtype: 'interrupt' } })
+})
+
+test('a list of background tasks is one event that carries the whole list', () => {
+  expect(parseLine('{"type":"system","subtype":"background_tasks","tasks":[{"id":"a"},{"id":"b"}]}')).toEqual([
+    { type: 'background', tasks: [{ id: 'a' }, { id: 'b' }] },
+  ])
+  expect(parseLine('{"type":"system","subtype":"background_tasks"}')).toEqual([{ type: 'background', tasks: [] }])
 })

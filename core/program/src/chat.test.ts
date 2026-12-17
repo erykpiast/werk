@@ -726,3 +726,27 @@ test('an interrupt with no turn running, or no agent, stops nothing', async () =
   expect(await call(core.url, 'chat.interrupt', {})).toEqual({ conversation: 'chat', stopped: false })
   await expect(call(core.url, 'chat.interrupt', { conversation: '../x' })).rejects.toBeInstanceOf(WireError)
 })
+
+const tasksEvent = (tasks: unknown[]): Step => ({ event: { type: 'system', subtype: 'background_tasks', tasks } })
+
+test('the count of background tasks is the length of the last list, no other event changes it, and an exit sets it to zero', async () => {
+  play([init('s1'), tasksEvent([{ id: 'a' }, { id: 'b' }]), text('a1', 'working'), result(), wait(200), tasksEvent([]), result()])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.background' && u.count === 0)
+  await watching.ready
+  await send(core, 'go', { turn: 'ta' })
+  const updates = await watching.finished
+  expect(updates.filter((u) => u.type === 'chat.background').map((u) => (u as { count: number }).count)).toEqual([2, 0])
+  expect((await call(core.url, 'chat.read', {})).background).toBe(0)
+})
+
+test('an exit of the agent sets the background count to zero', async () => {
+  play([init('s1'), tasksEvent([{ id: 'a' }, { id: 'b' }]), text('a1', 'half'), wait(100), { crash: 3 }])
+  const core = await open()
+  const watching = watch(core, (u) => u.type === 'chat.dead')
+  await watching.ready
+  await send(core, 'go', { turn: 'ta' })
+  const updates = await watching.finished
+  expect(updates.filter((u) => u.type === 'chat.background').map((u) => (u as { count: number }).count)).toEqual([2, 0])
+  expect((await call(core.url, 'chat.read', {})).background).toBe(0)
+})
