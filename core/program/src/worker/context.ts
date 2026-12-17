@@ -10,6 +10,8 @@ export interface WorkerContext {
   root: string
   run: string
   subtree: string
+  /** The budget this start gave the run, in dollars. A resume gives none, and the run keeps the one it has (#build-run-budget). */
+  budget?: number
   /** The target repository, and its main line. */
   repo: string
   main: string

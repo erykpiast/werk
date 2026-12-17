@@ -87,6 +87,8 @@ const RECORDABLE = new Set([
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
+  'board:over-budget',
+  'board:budget-spent',
   'board:obligation-opened',
   'board:moved',
 ])
@@ -179,8 +181,8 @@ export async function recoverRun(access: RunAccess, run: string, reason: string)
   const mine = stopping.has(run) ? [] : await reapDead(access, run)
   await settle(access, run, reason)
   if (mine.includes(run)) {
-    const subtree = (await access.board.read()).runs.get(run)?.subtree
-    if (subtree) await startRun(access, subtree, { outlive: true })
+    const started = (await access.board.read()).runs.get(run)
+    if (started) await startRun(access, started.subtree, { outlive: true, ...(started.budget === undefined ? {} : { budget: started.budget }) })
   }
 }
 
@@ -255,6 +257,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
       masked: t.masked,
       ...(t.held ? { held: t.held } : {}),
       ...(t.heldFinal ? { heldFinal: t.heldFinal } : {}),
+      ...(t.overBudget ? { overBudget: true } : {}),
     }))
   const proposed = runDecisions(state, run.id)
     .filter((decision) => run.proposed?.includes(decision.id))
@@ -265,6 +268,7 @@ function digestOf(state: BoardState, run: Run, extra: { review?: ReviewDigest } 
     tickets,
     proposed,
     mainChecks: run.mainChecks,
+    ...(run.budget !== undefined && run.budgetSpent !== undefined ? { budget: { limit: run.budget, spent: run.budgetSpent } } : {}),
     ...(extra.review ? { review: extra.review } : {}),
   })
 }
@@ -275,7 +279,7 @@ let starting: Promise<unknown> = Promise.resolve()
 async function startRun(
   access: RunAccess,
   subtreeRef: string,
-  options: { outlive?: boolean } = {},
+  options: { outlive?: boolean; budget?: number } = {},
 ): Promise<{ run: string; resumed: boolean; lines: string[] }> {
   const subtree = normalizeId(subtreeRef)
   const state = await access.board.read()
@@ -327,7 +331,10 @@ export const runHandlers: Handlers = {
   async 'run.start'(access, request) {
     need(request?.actor, 'the actor')
     const subtree = need(request.subtree, 'the subtree')
-    const job = starting.then(() => startRun(access, subtree))
+    const budget = request.budget
+    if (budget !== undefined && !(typeof budget === 'number' && Number.isFinite(budget) && budget > 0))
+      throw new OperationError('the budget is dollars above zero', 'bad-request')
+    const job = starting.then(() => startRun(access, subtree, budget === undefined ? {} : { budget }))
     starting = job.catch(() => {})
     return job
   },

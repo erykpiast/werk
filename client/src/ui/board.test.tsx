@@ -49,7 +49,7 @@ const board = (tickets: Ticket[], fields: Partial<BoardView> = {}): BoardView =>
   ...fields,
 })
 const props = (view: BoardView, over: Partial<BoardPageProps> = {}): BoardPageProps => ({ board: view, railFolded: false, actions: {}, ...over })
-const run = { id: 'r1', subtree: 'w', pid: 10, stamp: { commit: 'c' }, startedAt: 't', mainChecks: [] }
+const run = { id: 'r1', subtree: 'w', pid: 10, stamp: { commit: 'c' }, startedAt: 't', mainChecks: [], cost: 0 }
 const detail: TicketDetail = {
   id: 'w/02',
   brief: { whatToBuild: 'Show the board.', criteria: ['Five columns.'], cites: ['ui-board'], touches: ['board view'], checks: ['test', 'e2e'] },

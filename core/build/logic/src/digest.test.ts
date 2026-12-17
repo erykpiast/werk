@@ -44,6 +44,7 @@ test('the digest lists the merged tickets with their passes and cost, then the t
       '',
       '## Measures',
       'main line red: 0 of 0 checks (base 0 of 0, held-out 0 of 0)',
+      'tickets over the money flag line: 0, 0 of them went green',
       '',
     ].join('\n'),
   )
@@ -120,4 +121,16 @@ test("the digest lists the final run's red steps and its not-run steps as separa
     '## Held-out steps not run in the final run\n- w/01 s2 not run in the final run: Given c Then d (the binder hit its time limit)',
   )
   expect(text).not.toContain('s3')
+})
+
+test('the digest counts the tickets over the money flag line and how many of them went green', () => {
+  const tickets = input.tickets.map((t) => (t.id === 'w/01' || t.id === 'w/03' ? { ...t, overBudget: true } : t))
+  expect(buildDigest({ ...input, tickets })).toContain('tickets over the money flag line: 2, 1 of them went green')
+})
+
+test('a run that stopped starting builds because of its budget names the budget, above the tickets it did not build', () => {
+  const text = buildDigest({ ...input, budget: { limit: 10, spent: 12.5 } })
+  expect(text).toContain('## Run budget\n- The run budget of $10.00 was spent ($12.50)')
+  expect(text.indexOf('## Run budget')).toBeLessThan(text.indexOf('## Tickets not built'))
+  expect(buildDigest(input)).not.toContain('Run budget')
 })

@@ -11,6 +11,7 @@ import {
   factsOfStep,
   failureText,
   fingerprintOf,
+  moneyVerdict,
   OUTSIDE_LIMIT,
   overseerFailure,
   redIds,
@@ -18,6 +19,7 @@ import {
   sameElsewhere,
   sessionTag,
   ticketWord,
+  usd,
   withRepeatWarning,
 } from '@werk/build'
 import { agentEnv } from '../launcher.ts'
@@ -362,6 +364,18 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           result: red ? 'red' : 'green',
           ...(red && classed ? { gate: red.gate, cause: classed.class } : {}),
         })
+        // After each pass the ticket's total across its builds is held against the two money lines (#build-budget-money, #build-budget-money-hard).
+        const money = await client.board()
+        const total = money.tickets.find((t) => t.id === id)
+        const verdict = moneyVerdict(
+          total?.cost ?? 0,
+          money.tickets.filter((t) => t.column === 'done').map((t) => t.cost),
+        )
+        if (verdict.flagged && total && !total.overBudget)
+          await client.record({ type: 'board:over-budget', id, total: total.cost, line: verdict.flag })
+        // A green pass goes to the merge queue; only a pass that is red ends the build at the ceiling.
+        if (red && verdict.stopped)
+          return await park(`stuck: money ceiling, the builds cost ${usd(total?.cost ?? 0)}, past the stop line of ${usd(verdict.stop)}`)
         if (!red) {
           await move('merging', 'builder-loop', 'the checks are green', { branch })
           // The small gaps that the last counted pass merged with become a follow-up that waits for this ticket (#build-grade-defer).

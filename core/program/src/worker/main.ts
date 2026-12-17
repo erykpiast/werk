@@ -17,6 +17,8 @@ export async function runWorker(options: {
   root: string
   run: string
   subtree: string
+  /** The run's budget in dollars, set by the start that made the run. */
+  budget?: number
   out(text: string): void
   err(text: string): void
 }): Promise<number> {
@@ -39,6 +41,7 @@ export async function runWorker(options: {
       root: options.root,
       run: options.run,
       subtree: options.subtree,
+      ...(options.budget === undefined ? {} : { budget: options.budget }),
       repo: target,
       main,
       client,

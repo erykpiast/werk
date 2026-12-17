@@ -11,10 +11,16 @@ export const STOP_GRACE_MS = 15000
 /** Where the pipeline worker of a run lives: the core starts it through a runner and stops it again (#how-arch-pipeline-worker). */
 export interface WorkerHost {
   /**
-   * Starts the worker of a run over a subtree. `onExit` runs when its process is gone, with the exit code. A worker that `outlive`s the core is started with no
-   * pipes and is not stopped with the core: the fresh worker of a dead build goes on when the server that started it goes (#build-died).
+   * Starts the worker of a run over a subtree, with the run's budget in dollars when it has one. `onExit` runs when its process is gone, with the exit code. A
+   * worker that `outlive`s the core is started with no pipes and is not stopped with the core: the fresh worker of a dead build goes on when the server that
+   * started it goes (#build-died).
    */
-  start(run: string, subtree: string, onExit: (code: number | null, output: string) => void, options?: { outlive?: boolean }): Promise<void>
+  start(
+    run: string,
+    subtree: string,
+    onExit: (code: number | null, output: string) => void,
+    options?: { outlive?: boolean; budget?: number },
+  ): Promise<void>
   /**
    * Asks the worker of a run to stop and waits until it is gone. A worker this host started stops through its runner handle; any other, such as one
    * that an earlier core started, stops by its process id. A process that does not stop in the grace period is killed.
@@ -32,7 +38,7 @@ export function createWorkerHost(root: string, runner: Runner = createLocalRunne
     async start(run, subtree, onExit, options = {}) {
       const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
       const proc = await runner.start({
-        cmd: [process.execPath, CLI_PATH, 'worker', run, subtree],
+        cmd: [process.execPath, CLI_PATH, 'worker', run, subtree, ...(options.budget === undefined ? [] : ['--budget', String(options.budget)])],
         cwd: root,
         env,
         ...(options.outlive ? { background: true } : {}),

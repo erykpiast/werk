@@ -276,6 +276,40 @@ test('the held-out result of a pass is kept for each step, and a later pass repl
   expect(bad.tickets.get('w/01')?.held).toBeUndefined()
 })
 
+test('a run starts with a budget that a resume keeps, and the passes of its builds add up to the run cost', () => {
+  const budgeted = ev('board:run-started', { run: 'w-r1', subtree: 'w', pid: 100, commit: 'abc', budget: 50 })
+  const pass = (n: number, cost: number) => ev('board:pass-ended', { id: 'w/01', pass: n, result: 'red', class: 'code', cost })
+  const s = foldBoard([
+    planned('w/01'),
+    budgeted,
+    moved('w/01', 'building', 'trigger'),
+    ev('board:build-started', { id: 'w/01', run: 'w-r1' }),
+    pass(1, 2),
+    pass(2, 3.5),
+    runStarted('w-r1', 200),
+  ])
+  expect(s.runs.get('w-r1')).toMatchObject({ budget: 50, cost: 5.5, pid: 200 })
+  expect(foldBoard([runStarted()]).runs.get('w-r1')?.budget).toBeUndefined()
+  const bad = foldBoard([ev('board:run-started', { run: 'r', subtree: 'w', pid: 1, commit: 'c', budget: 0 })])
+  expect(bad.setAside[0]?.why).toContain('dollars above zero')
+})
+
+test('the first over-budget flag stays on the ticket, a second is refused, and a spent budget needs a run with a budget', () => {
+  const flag = ev('board:over-budget', { id: 'w/01', total: 25, line: 20 })
+  const s = foldBoard([...building, ev('board:build-started', { id: 'w/01', run: 'w-r1' }), flag])
+  expect(s.tickets.get('w/01')?.overBudget).toEqual({ total: 25, line: 20 })
+  expect(refusal(s, flag)).toContain('flagged over budget already')
+  expect(refusal(s, ev('board:over-budget', { id: 'w/01', total: 0, line: 20 }))).toContain('dollars')
+  expect(refusal(s, ev('board:budget-spent', { run: 'w-r1', spent: 9 }))).toContain('has no budget')
+  const budgeted = foldBoard([ev('board:run-started', { run: 'w-r1', subtree: 'w', pid: 1, commit: 'c', budget: 5 })])
+  expect(refusal(budgeted, ev('board:budget-spent', { run: 'w-r1', spent: 'x' }))).toContain('in dollars')
+  const spent = foldBoard([
+    ev('board:run-started', { run: 'w-r1', subtree: 'w', pid: 1, commit: 'c', budget: 5 }),
+    ev('board:budget-spent', { run: 'w-r1', spent: 6 }),
+  ])
+  expect(spent.runs.get('w-r1')?.budgetSpent).toBe(6)
+})
+
 test('a build that died keeps its identity: the death is recorded on the ticket, and the next pass of the build clears it', () => {
   const died = [
     ...building,

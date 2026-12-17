@@ -19,6 +19,8 @@ export const LOOP_TYPES = [
   'board:session-started',
   'board:session-ended',
   'board:main-checked',
+  'board:over-budget',
+  'board:budget-spent',
   ...DECISION_TYPES,
 ] as const
 
@@ -55,6 +57,7 @@ const isHeld = (value: unknown): value is HeldLine[] =>
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
 const isMasked = (value: unknown): value is Masked[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'object' && entry !== null && isText(entry.check) && isNames(entry.tests))
+const isDollars = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0
 
 /** The person's actor id, as the identity port names it. A gate is passed by the person only (#agents-cli-gate). */
@@ -81,6 +84,7 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (!isCount(event.pid)) return 'a run names the process of its loop'
       if (!isText(event.commit)) return 'a run names the commit of the pipeline code that runs it'
       if (event.changes !== undefined && !isText(event.changes)) return 'the hash of the changes is text'
+      if (event.budget !== undefined && !isDollars(event.budget)) return 'the budget of a run is dollars above zero'
       const old = state.runs.get(event.run)
       if (old && old.subtree !== event.subtree) return `run ${event.run} builds ${old.subtree}, not ${event.subtree}`
       if (old?.endedAt) return `run ${event.run} ended already`
@@ -146,6 +150,19 @@ export function loopRefusal(state: BoardState, event: BoardEvent): string | unde
       if (event.hint !== undefined && !isText(event.hint)) return 'the hint is the cause that the builder named, as text'
       return undefined
     }
+    case 'board:over-budget': {
+      const ticket = buildingTicket(state, event)
+      if (typeof ticket === 'string') return ticket
+      if (!isDollars(event.total) || !isDollars(event.line)) return 'an over-budget flag names the ticket total and the line it crossed, in dollars'
+      return ticket.overBudget ? `${ticket.id} is flagged over budget already` : undefined
+    }
+    case 'board:budget-spent': {
+      const run = runOf(state, event)
+      if (typeof run === 'string') return run
+      if (run.endedAt) return `run ${run.id} ended already`
+      if (run.budget === undefined) return `run ${run.id} has no budget`
+      return typeof event.spent === 'number' && Number.isFinite(event.spent) ? undefined : 'the spent budget names what the run cost, in dollars'
+    }
     case 'board:graded': {
       const ticket = buildingTicket(state, event)
       if (typeof ticket === 'string') return ticket
@@ -203,6 +220,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         old.pid = event.pid as number
         old.stamp = stamp
         delete old.stopped
+        if (isDollars(event.budget)) old.budget = event.budget
         return
       }
       state.runs.set(event.run as string, {
@@ -212,6 +230,8 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
         stamp,
         startedAt: event.at,
         mainChecks: [],
+        cost: 0,
+        ...(isDollars(event.budget) ? { budget: event.budget } : {}),
       })
       return
     }
@@ -246,6 +266,7 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       delete ticket.died
       if (isCount(event.cap)) ticket.cap = event.cap
       if (isText(event.branch)) ticket.branch = event.branch
+      ticket.run = event.run as string
       return
     }
     case 'board:build-died': {
@@ -268,7 +289,11 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       ticket.passes++
       // The next pass of a build that died is the fresh one: the death is no longer the news (#build-died).
       if (event.class !== 'died') delete ticket.died
-      if (typeof event.cost === 'number') ticket.cost += event.cost
+      if (typeof event.cost === 'number') {
+        ticket.cost += event.cost
+        const run = ticket.run === undefined ? undefined : state.runs.get(ticket.run)
+        if (run) run.cost += event.cost
+      }
       if (isMasked(event.masked)) {
         for (const entry of event.masked) {
           const known = ticket.masked.find((m) => m.check === entry.check)
@@ -288,6 +313,12 @@ export function applyLoop(state: BoardState, event: BoardEvent): void {
       } else ticket.free++
       return
     }
+    case 'board:over-budget':
+      ;(state.tickets.get(event.id as string) as Ticket).overBudget = { total: event.total as number, line: event.line as number }
+      return
+    case 'board:budget-spent':
+      ;(state.runs.get(event.run as string) as Run).budgetSpent = event.spent as number
+      return
     case 'board:graded': {
       const ticket = state.tickets.get(event.id as string) as Ticket
       ticket.lastGrade = { pass: event.pass as number, lines: event.lines as GradeLine[], missing: event.missing as string[] }
