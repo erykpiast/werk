@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { accept, add, fold, link } from './events/testkit.ts'
-import { ancestors, childrenOf, dropLineageLinks, findLink, inLineage, isAncestor, isHeld, linksOf, removeNode } from './tree.ts'
+import { ancestors, childrenOf, dependencyClosure, dropLineageLinks, findLink, inLineage, isAncestor, isHeld, linksOf, removeNode } from './tree.ts'
 
 const map = fold(add('a'), add('b', { parent: 'a' }), add('c', { parent: 'b' }), add('d'), link('d', 'a', 'depends_on', 'r'), accept('a'))
 
@@ -56,4 +56,25 @@ test('removing a node removes its links and its place in the order', () => {
   expect(state.cards.has('b')).toBe(false)
   expect(state.order).not.toContain('b')
   expect(state.links).toEqual([])
+})
+
+test('the dependency closure follows depends_on at any distance and skips cards that are not decided', () => {
+  const state = fold(
+    add('a'),
+    add('b'),
+    add('c'),
+    add('d'),
+    link('a', 'b', 'depends_on', 'r'),
+    link('b', 'c', 'depends_on', 'r'),
+    link('c', 'd', 'depends_on', 'r'),
+    link('c', 'a', 'depends_on', 'r'),
+    accept('a'),
+    accept('b'),
+    accept('c'),
+    accept('d'),
+  )
+  for (const id of ['a', 'b', 'c']) state.cards.get(id)!.status = 'decided'
+  expect(dependencyClosure(state, ['a'])).toEqual(['a', 'b', 'c'])
+  expect(dependencyClosure(state, ['c', 'zzz'])).toEqual(['c', 'a', 'b'])
+  expect(dependencyClosure(state, [])).toEqual([])
 })

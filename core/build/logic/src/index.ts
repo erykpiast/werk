@@ -21,6 +21,22 @@ export {
   digestSections,
 } from './digest.ts'
 export { type FollowUpInput, followUpTicket, scrubPaths } from './followup.ts'
+export {
+  DIFF_LIMIT,
+  GRADER_TOOLS,
+  type GradeBrief,
+  type GradeFailure,
+  type GradeItem,
+  type GraderPromptInput,
+  gradeFailure,
+  gradeItems,
+  graderPrompt,
+  PASS_SCORE,
+  parseVerdicts,
+  type Settled,
+  settleGrade,
+  type Verdict,
+} from './grade.ts'
 export { cutFailure, FAILURE_LIMIT, failureText } from './failure.ts'
 export { branchName, runIdFor, sessionTag, ticketWord } from './naming.ts'
 export { builderPrompt, type PromptCard, type PromptInput } from './prompt.ts'

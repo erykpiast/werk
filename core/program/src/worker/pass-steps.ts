@@ -1,5 +1,8 @@
+import type { Grade } from '@werk/board'
 import { createStepRegistry, failureText, type PortRange, type StepResult } from '@werk/build'
+import type { Harness } from '@werk/harness-port'
 import type { Runner } from '@werk/runner-port'
+import type { RunBrief } from '@werk/wire'
 import type { Client } from './client.ts'
 import { runCheck } from './checks.ts'
 
@@ -15,9 +18,23 @@ export interface PassContext {
   signal: AbortSignal
   /** The port range of the pass's tree, which every check takes its ports from. */
   range: PortRange
+  harness: Harness
+  /** The target repository and its main line, which the grader's diff is taken against. */
+  repo: string
+  main: string
+  /** The ticket and the pass, as the board names them. */
+  ticket: string
+  pass: number
+  /** The brief of the ticket: its words and the cards that the grader judges the diff against. */
+  brief: RunBrief
+  /** The environment that a judge session starts from, and the path that its session log starts with (the log adds a suffix for each session). */
+  env: Record<string, string>
+  logBase: string
+  /** The ticket's ledger of grades: the grade that the next grade starts from. The grader step reads it and replaces it. */
+  ledger: { grade?: Grade }
 }
 
-/** The steps of a pass, by rank. A later ticket registers the grader and the review here, and each runs only when every step before it is green (#build-ticket). */
+/** The steps of a pass, by rank. The grader registers here (#pipe-grader), and a later ticket registers the review, and each runs only when every step before it is green (#build-ticket). */
 export const passSteps = createStepRegistry<PassContext>()
 
 /** The checks: each make target the ticket lists, run by the loop. The exit codes are the verdict, and the first red check fails the pass. */

@@ -117,3 +117,4 @@ core/build/logic/src/digest.ts
 core/build/logic/src/recover.ts
 core/build/logic/src/followup.ts
 headless/src/search.ts
+core/build/logic/src/grade.ts

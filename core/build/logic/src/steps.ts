@@ -1,5 +1,8 @@
 /** What one step of a pass answers: green, or red with the failure the next pass reads and the class of the failure (#build-failure-record). */
-export type StepResult = { result: 'green' } | { result: 'red'; failure: string; class: string }
+export type StepResult =
+  | { result: 'green' }
+  /** `lines` names the judgement lines that failed the step, for the failure record's fingerprint. */
+  | { result: 'red'; failure: string; class: string; lines?: string[] }
 
 /** One step of a pass. A later step runs only when every step with a lower rank is green (#build-ticket). */
 export interface Step<Context> {
@@ -27,7 +30,7 @@ export interface PassOutcome {
   /** Each step that ran, in order, with its result. */
   ran: { name: string; result: StepResult }[]
   /** The first red step, or undefined when every step was green. */
-  red?: { name: string; failure: string; class: string }
+  red?: { name: string; failure: string; class: string; lines?: string[] }
 }
 
 /** Runs the steps in rank order and stops at the first red one. */
@@ -36,7 +39,11 @@ export async function runSteps<Context>(steps: Step<Context>[], context: Context
   for (const step of steps) {
     const result = await step.run(context)
     ran.push({ name: step.name, result })
-    if (result.result === 'red') return { ran, red: { name: step.name, failure: result.failure, class: result.class } }
+    if (result.result === 'red')
+      return {
+        ran,
+        red: { name: step.name, failure: result.failure, class: result.class, ...(result.lines === undefined ? {} : { lines: result.lines }) },
+      }
   }
   return { ran }
 }

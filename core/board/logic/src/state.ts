@@ -25,6 +25,29 @@ export interface Session {
   log: string
 }
 
+/** One line of a grade: the verdict on one item, with its gap (#pipe-grader). A line passes at a score of 3 or more, or when a later grade does not hold its low score against the ticket. */
+export interface GradeLine {
+  /** `criterion-N` for the N-th acceptance criterion, `card:<id>` for a card, or `scope`. */
+  item: string
+  /** From 1 to 5. */
+  score: number
+  /** The unmet criterion, contradiction or out-of-scope behaviour, with the file, line or test that shows it. Empty on a pass. */
+  gap: string
+  /** The gap needs a decision that no builder can make. */
+  decision: boolean
+  /** The line passed at an earlier grade and a change since then broke it. */
+  regression: boolean
+  /** Whether the line counts as met. It is the verdict of the grade, which the converge rule sets from the score (#pipe-grader-converge). */
+  passed: boolean
+}
+
+/** A grade of one pass: a line for each item that the grader judged, and the items it left out (#build-judge-reask). */
+export interface Grade {
+  pass: number
+  lines: GradeLine[]
+  missing: string[]
+}
+
 export interface Ticket {
   id: string
   title: string
@@ -49,6 +72,8 @@ export interface Ticket {
   free: number
   /** The session that has a start and no end. Whether its process lives is a fact of the machine, not of the log. */
   session?: Session
+  /** The latest grade of the ticket. A later build starts from it (#build-findings-ledger). */
+  lastGrade?: Grade
 }
 
 /** One run of the merge loop over a subtree (#build-run-digest). */

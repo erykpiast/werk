@@ -35,6 +35,14 @@ export interface WhoCalls {
   session?: string
 }
 
+export interface BriefCard {
+  id: string
+  title: string
+  why: string
+  body: string
+  options: { title: string; whyNot: string }[]
+}
+
 /** What a builder pass is given about its ticket: the ticket file, the spec lines of its stories, the cards it cites with their rejected options, and its checks (#build-implement). */
 export interface RunBrief {
   ticket: string
@@ -43,7 +51,13 @@ export interface RunBrief {
   /** The ticket file as it stands. */
   text: string
   stories: string[]
-  cards: { id: string; title: string; why: string; body: string; options: { title: string; whyNot: string }[] }[]
+  cards: BriefCard[]
+  /** The text of the ticket's What to build section. */
+  whatToBuild: string
+  /** The acceptance criteria, in order, without their bullets. */
+  criteria: string[]
+  /** Every decided card in the dependency closure of the cited cards, the cited ones first. The grader judges the diff against each (#pipe-grader). */
+  closure: BriefCard[]
   /** The make targets that decide the ticket. */
   checks: string[]
 }

@@ -138,3 +138,38 @@ test('freeing a stuck ticket gives it a new budget, and a ticket blocked for ano
   ]
   expect(foldBoard(other).tickets.get('w/01')?.spent).toBe(1)
 })
+
+const line = (item: string, score: number, extra: Record<string, unknown> = {}) => ({
+  item,
+  score,
+  gap: score < 3 ? 'a gap' : '',
+  decision: false,
+  regression: false,
+  passed: score >= 3,
+  ...extra,
+})
+
+test('a grade of a building ticket is kept as its latest grade, and a malformed one is set aside', () => {
+  const grade = ev('board:graded', { id: 'w/01', pass: 1, lines: [line('criterion-1', 2), line('scope', 4)], missing: ['card:a'] })
+  const s = foldBoard([...building, grade])
+  expect(s.tickets.get('w/01')?.lastGrade).toEqual({ pass: 1, lines: [line('criterion-1', 2), line('scope', 4)], missing: ['card:a'] })
+  const later = foldBoard([...building, grade, ev('board:graded', { id: 'w/01', pass: 2, lines: [line('scope', 5)], missing: [] })])
+  expect(later.tickets.get('w/01')?.lastGrade).toEqual({ pass: 2, lines: [line('scope', 5)], missing: [] })
+
+  const bad = foldBoard([
+    ...building,
+    ev('board:graded', { id: 'w/01', pass: 0, lines: [], missing: [] }),
+    ev('board:graded', { id: 'w/01', pass: 1, lines: [line('x', 9)], missing: [] }),
+    ev('board:graded', { id: 'w/01', pass: 1, lines: [], missing: [3] }),
+    ev('board:graded', { id: 'w/02', pass: 1, lines: [], missing: [] }),
+  ])
+  expect(bad.setAside.length).toBe(4)
+  expect(bad.tickets.get('w/01')?.lastGrade).toBeUndefined()
+})
+
+test('a pass end may name the grade lines that failed it, as text ids', () => {
+  const ok = foldBoard([...building, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'red', class: 'judge', lines: ['criterion-1'] })])
+  expect(ok.setAside).toEqual([])
+  const bad = foldBoard([...building, ev('board:pass-ended', { id: 'w/01', pass: 1, result: 'red', class: 'judge', lines: [1] })])
+  expect(bad.setAside.length).toBe(1)
+})

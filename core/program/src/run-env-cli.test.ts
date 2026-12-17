@@ -35,7 +35,7 @@ test('a check starts with no setting that names the project and with the port ra
     replies: [reply({ 'bad.txt': 'x\n' }), reply({ 'good.txt': 'y\n' })],
   })
   expect((await p.run(['run', 'app', '--wait'])).code).toBe(0)
-  const prompt = readRecords(p.scriptPath).filter((r) => r.kind === 'message')[1]?.text ?? ''
+  const prompt = readRecords(p.scriptPath).filter((r) => r.kind === 'message' && r.role === 'builder')[1]?.text ?? ''
   const range = /ENV=\[\]\[\]\[(\d+)-(\d+)\]/.exec(prompt)
   expect(range).not.toBeNull()
   const [first, last] = [Number(range?.[1]), Number(range?.[2])]
@@ -61,7 +61,7 @@ test('a builder gets every setting of its project and the range of its tree, and
   const launch = readRecords(p.scriptPath).find((r) => r.kind === 'launch' && r.role === 'builder')
   expect(launch?.env).toMatchObject({ WERK_LOG: mapPaths(p.dir).log, WERK_BOARD: mapPaths(p.dir).board, WERK_ROLE: 'builder' })
   expect(Number(launch?.env?.WERK_PORT_LAST) - Number(launch?.env?.WERK_PORT_FIRST)).toBe(9)
-  const prompt = readRecords(p.scriptPath).find((r) => r.kind === 'message')?.text ?? ''
+  const prompt = readRecords(p.scriptPath).find((r) => r.kind === 'message' && r.role === 'builder')?.text ?? ''
   expect(prompt).toContain(`${launch?.env?.WERK_PORT_FIRST} to ${launch?.env?.WERK_PORT_LAST}`)
   expect(prompt).toContain('Never fix one port')
   // Every range is free again: no record of a held range is left.

@@ -1,13 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FREE_PASS_CAP, RETRY_CAP } from '@werk/board'
+import { FREE_PASS_CAP, type Grade, RETRY_CAP } from '@werk/board'
 import { agentProjectEnv, branchName, builderPrompt, failureText, runSteps, sessionTag, ticketWord } from '@werk/build'
 import { agentEnv } from '../launcher.ts'
 import { mapPaths } from '../mapfolder.ts'
 import { runAgent } from './agent.ts'
 import { CoreGone } from './client.ts'
 import type { WorkerContext } from './context.ts'
+import './grade-step.ts'
 import { passSteps } from './pass-steps.ts'
 import type { HeldRange } from './ports.ts'
 import { createScratch, projectSettings, type Scratch } from './scratch.ts'
@@ -94,6 +95,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           failure = failureText('the merge of the main line into the branch', `conflict in ${merged.files.join(', ')}\n${merged.output}`)
       } else worktreeFrom(ctx.repo, worktree, branch, tip)
 
+      // The first grade of a build starts from the ticket's last grade, and each later grade of the build from the one before it (#build-findings-ledger).
+      const ledger: { grade?: Grade } = before.lastGrade ? { grade: before.lastGrade } : {}
       await client.record({ type: 'board:build-started', id, branch })
       await client.stepStart(buildStep, 'build', `build ${build} of ${id}`)
 
@@ -113,16 +116,17 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         const agentStep = `${passStep}.agent`
         await client.stepStart(agentStep, 'agent', `builder pass ${pass}`, passStep)
         const agentStarted = Date.now()
+        const builderEnv = agentProjectEnv({
+          base: agentEnv(process.env, scratchMap.bin),
+          project: projectSettings(ctx.root),
+          inProject: true,
+          range: ports,
+        })
         const agent = await runAgent({
           harness: ctx.harness,
           runner: ctx.runner,
           cwd: worktree,
-          env: agentProjectEnv({
-            base: agentEnv(process.env, scratchMap.bin),
-            project: projectSettings(ctx.root),
-            inProject: true,
-            range: ports,
-          }),
+          env: builderEnv,
           prompt: builderPrompt({
             ticket: brief.text,
             stories: brief.stories,
@@ -148,8 +152,8 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
         commitAll(worktree, `werk build ${id}: pass ${pass}`)
         if (ended) break
 
-        let red: { failure: string; class: string } | undefined
-        if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra' }
+        let red: { failure: string; class: string; gate: string; lines?: string[] } | undefined
+        if (!agent.ok) red = { failure: failureText('the agent', agent.error ?? 'it ended without a result'), class: 'infra', gate: 'check' }
         else {
           const outcome = await runSteps(passSteps.list(), {
             client,
@@ -159,9 +163,18 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
             step: passStep,
             signal: abort.signal,
             range: ports,
+            harness: ctx.harness,
+            repo: ctx.repo,
+            main: ctx.main,
+            ticket: id,
+            pass,
+            brief,
+            env: builderEnv,
+            logBase: join(mapPaths(ctx.root).folder, 'transcripts', `${tag}.grader`),
+            ledger,
           })
           if (ended) break
-          red = outcome.red
+          red = outcome.red && { ...outcome.red, gate: outcome.red.name }
         }
 
         await client.record({
@@ -171,11 +184,12 @@ export async function buildTicket(ctx: WorkerContext, id: string): Promise<Build
           result: red ? 'red' : 'green',
           cost: agent.costUsd,
           ...(red ? { class: red.class } : {}),
+          ...(red?.lines === undefined ? {} : { lines: red.lines }),
         })
         await client.stepEnd(passStep, {
           wallMs: Date.now() - passStarted,
           result: red ? 'red' : 'green',
-          ...(red ? { gate: 'check', cause: red.class } : {}),
+          ...(red ? { gate: red.gate, cause: red.class } : {}),
         })
         if (!red) {
           await move('merging', 'builder-loop', 'the checks are green', { branch })
