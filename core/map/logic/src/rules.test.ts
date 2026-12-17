@@ -30,6 +30,7 @@ test('the map registry holds a rule for each map event type, and every type star
   expect(types).toEqual([
     'map:root-added',
     'map:node-added',
+    'map:noted',
     'map:linked',
     'map:unlinked',
     'map:moved',
