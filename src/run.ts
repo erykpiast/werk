@@ -60,6 +60,7 @@ import {
 } from './heldout.ts'
 import type { Step } from './heldout.ts'
 import { fileRedCheckFollowUp } from './follow-up.ts'
+import { evidenceDir } from './heldout-evidence.ts'
 import { proposalsOf } from './decision-pass.ts'
 import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
@@ -389,7 +390,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       ...(binderErrors.length ? { binderErrors } : {}),
     })
     result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps: [] })
-    console.error(`  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}`)
+    console.error(
+      `  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}; each step's output in ${relative(cwd, join(evidenceDir(cwd, run), label))}`,
+    )
     return green
   }
   /** #st-heldout-followup-gate: the merge gate of a follow-up that carries red steps runs those
@@ -577,7 +580,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       // same loop would repeat the same failures. A git failure under load is built again once
       // the machine is healthy, and a second one in the run parks the ticket. The run never
       // stops for either.
-      if (r.outside === 'passes') park(next.id, `the build spent its free passes on failures outside its code: ${r.detail ?? r.error ?? r.result}`)
+      if (r.outside === 'passes')
+        park(next.id, `the build spent its free passes on failures outside its code: ${r.detail ?? r.error ?? r.result}`)
       else if (r.outside === 'git') {
         const n = (outsideEnds.get(next.id) ?? 0) + 1
         outsideEnds.set(next.id, n)

@@ -72,6 +72,8 @@ import { textPrint } from './ticket-watch.ts'
 import type { Diagnosis, Hold, RedStep, Reds, Step, StepVerdict, Unmerged } from './heldout-text.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { installDependencies, runCheck } from './loop.ts'
+import { startEvidence } from './heldout-evidence.ts'
+import { SHOTS_ENV } from './visual.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import type { HeadlessResult, InflightWatch } from './prototype.ts'
 import type { ParsedTicket } from './ticket.ts'
@@ -380,8 +382,6 @@ export async function diagnoseSteps(
   }
 }
 
-const shq = (s: string) => `'${s.replace(/'/g, "'\\''")}'`
-
 /** The setup script is wrong: forget it and every bound test, so the next held-out run writes
  *  one script and binds each step again (#val-heldout-binder-base). */
 export function dropSetup(cwd: string, run: string): void {
@@ -486,9 +486,14 @@ export async function runHeldout(
     }
     const add = await runGit(repo, ['worktree', 'add', '--detach', tree, tip])
     if (add.code !== 0) return { verdicts: allError(`git worktree add failed: ${add.stderr.trim()}`), costUsd: 0, reused: 0 }
+    // #val-heldout-evidence: every step is on the record from the start, waiting.
+    const evidence = startEvidence(cwd, o.run, o.label, o.steps)
     // #val-heldout-install, #build-tree-install: the tree's own install, never the checkout's.
     const missing = await installDependencies(tree, o.signal)
-    if (missing) return { verdicts: allError(missing), costUsd: 0, reused: 0 }
+    if (missing) {
+      evidence.finish(allError(missing))
+      return { verdicts: allError(missing), costUsd: 0, reused: 0 }
+    }
     // #val-heldout-bind-new: a step with a bound test for its current text is run without the
     // binder; only the steps with none are bound.
     const keptPath = keptDir(cwd, o.run)
@@ -504,7 +509,9 @@ export async function runHeldout(
       if (haveTest.length && existsSync(join(tree, BOUND_DIR, SETUP_FILE))) {
         base = mkdtempSync(join(tmpdir(), 'werk-heldout-base-'))
         bases.push(base)
-        const r = await runCheck(tree, `${BASE_VAR}=${shq(base)} sh ${BOUND_DIR}/${SETUP_FILE}`, undefined, o.signal)
+        // #val-heldout-base-env: the base goes in the environment. A prefix assignment on the
+        // command line reaches only its first simple command, so `cd x && bun test` lost it.
+        const r = await runCheck(tree, `sh ${BOUND_DIR}/${SETUP_FILE}`, undefined, o.signal, { [BASE_VAR]: base })
         if (!r.ok)
           return haveTest.map(
             (s): StepVerdict => ({
@@ -516,12 +523,22 @@ export async function runHeldout(
       }
       // One at a time: bound tests may share a port or a browser.
       for (const s of haveTest) {
-        const r = await runCheck(tree, `${base ? `${BASE_VAR}=${shq(base)} ` : ''}${kept[s.id].run}`, undefined, o.signal)
-        out.push(
-          r.infra
-            ? { id: s.id, result: 'binder-error', detail: `the bound test did not run: ${r.infra}` }
-            : { id: s.id, result: r.ok ? 'pass' : 'fail', detail: r.ok ? 'the bound test passed' : r.tail },
-        )
+        evidence.running(s.id)
+        // The browser runner's report folder holds only this test's files.
+        const results = join(tree, 'test-results')
+        rmSync(results, { recursive: true, force: true })
+        const shots = evidence.dirOf(s.id)
+        mkdirSync(shots, { recursive: true })
+        const since = Date.now()
+        const r = await runCheck(tree, kept[s.id].run, undefined, o.signal, {
+          ...(base ? { [BASE_VAR]: base } : {}),
+          [SHOTS_ENV]: shots,
+        })
+        const v: StepVerdict = r.infra
+          ? { id: s.id, result: 'binder-error', detail: `the bound test did not run: ${r.infra}` }
+          : { id: s.id, result: r.ok ? 'pass' : 'fail', detail: r.ok ? 'the bound test passed' : r.tail }
+        evidence.ended(s.id, v, Date.now() - since, r.output ?? r.tail, [results])
+        out.push(v)
       }
       return out
     }
@@ -560,6 +577,9 @@ export async function runHeldout(
             signal: o.signal,
             inflight: o.inflight,
             tools: BINDER_TOOLS,
+            // Without this the binder can start subagents, end its turn while they still run,
+            // and leave no report: every step of the session then counts as a binder error.
+            onlyTools: true,
             role: 'binder',
             logPath: transcript,
             env: { [BASE_VAR]: binderBase },
@@ -612,6 +632,7 @@ export async function runHeldout(
       // Recorded before the session, so a session that dies still used the step's one rebind.
       for (const s of steps) rebound.add(s.id)
       writeFileSync(reboundPath, JSON.stringify([...rebound]))
+      for (const s of steps) evidence.running(s.id)
       // The binder does not see the old tests: their files leave the tree, unless another kept
       // test still runs them. Its old commands go too.
       const others = Object.entries(kept)
@@ -656,12 +677,15 @@ export async function runHeldout(
 
     let binderVerdicts: StepVerdict[] = []
     let error: string | undefined
+    for (const s of fresh) evidence.running(s.id)
     if (fresh.length)
       ({ verdicts: binderVerdicts, error } = await bind(fresh, o.label, (verdicts, commands) => keptAfter(kept, fresh, verdicts, commands)))
     // The bound tests run after the binder, in the worktree the finally below removes.
     const ranBound = await runBound()
     const keptVerdicts = o.noRebind ? ranBound : await rebindReds(ranBound)
-    return { verdicts: inOrder(keptVerdicts, binderVerdicts), costUsd, reused: haveTest.length, bound, ...(error ? { error } : {}) }
+    const verdicts = inOrder(keptVerdicts, binderVerdicts)
+    evidence.finish(verdicts)
+    return { verdicts, costUsd, reused: haveTest.length, bound, ...(error ? { error } : {}) }
   } finally {
     for (const b of bases) rmSync(b, { recursive: true, force: true })
     const removed = await runGit(repo, ['worktree', 'remove', '--force', tree])

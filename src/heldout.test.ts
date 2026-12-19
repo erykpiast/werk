@@ -320,6 +320,38 @@ describe('the binder (#lp-heldout-binder)', () => {
     })
   })
 
+  test('each kept test leaves its output and the files it wrote in the run evidence, green and red alike (#val-heldout-evidence)', async () => {
+    const repo = runRepo()
+    const kept = join(repo, '.werk', 'heldout', 'r1', 'bound-kept')
+    mkdirSync(kept, { recursive: true })
+    // The green test leaves a screenshot where the run asks; the red one writes a browser report.
+    writeFileSync(join(kept, 'a.sh'), 'echo seen one; printf png > "$WERK_SHOTS/home.png"\n')
+    writeFileSync(
+      join(kept, 'b.sh'),
+      'mkdir -p test-results/b; echo trace > test-results/b/trace.txt; echo the send button stays on; exit 1\n',
+    )
+    writeFileSync(
+      join(kept, 'kept.json'),
+      JSON.stringify({
+        '01.1': { print: stepPrint(STEPS[0]), run: 'sh .werk-heldout/a.sh' },
+        '01.2': { print: stepPrint(STEPS[1]), run: 'sh .werk-heldout/b.sh' },
+      }),
+    )
+    use([{ match: 'You are the binder', result: '[]' }])
+    await runHeldout(repo, { ...LIMITS, run: 'r1', steps: STEPS, sessionDir, label: 'final-1', noRebind: true })
+    const root = join(repo, '.werk', 'heldout', 'r1', 'evidence', 'final-1')
+    const index = JSON.parse(readFileSync(join(root, 'index.json'), 'utf8'))
+    expect(index.endedAt).toBeDefined()
+    expect(
+      index.steps.map((s: { id: string; title: string; state: string; files: string[] }) => [s.id, s.title, s.state, s.files]),
+    ).toEqual([
+      ['01.1', 'one', 'pass', ['output.txt', 'home.png']],
+      ['01.2', 'two', 'fail', ['output.txt', 'test-results/b/trace.txt']],
+    ])
+    expect(readFileSync(join(root, '01.1', 'output.txt'), 'utf8')).toContain('seen one')
+    expect(readFileSync(join(root, '01.2', 'output.txt'), 'utf8')).toContain('the send button stays on')
+  })
+
   test('a kept setup script builds one base project per run, and each kept test works in its own copy of it (#val-heldout-binder-base)', async () => {
     const repo = runRepo()
     const kept = join(repo, '.werk', 'heldout', 'r1', 'bound-kept')
@@ -335,7 +367,8 @@ describe('the binder (#lp-heldout-binder)', () => {
       join(kept, 'kept.json'),
       JSON.stringify({
         '01.1': { print: stepPrint(STEPS[0]), run: 'sh .werk-heldout/a.sh' },
-        '01.2': { print: stepPrint(STEPS[1]), run: 'sh .werk-heldout/b.sh' },
+        // A run command of several simple commands: the base reaches the last one too.
+        '01.2': { print: stepPrint(STEPS[1]), run: 'cd .werk-heldout && sh b.sh' },
       }),
     )
     const fake = use([{ match: 'You are the binder', result: '[]' }])
