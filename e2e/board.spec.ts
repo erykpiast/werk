@@ -44,7 +44,7 @@ test('a click opens the drawer: the slice left, the relations right', async ({ p
   const drawer = page.locator('#ticket-drawer')
   await expect(drawer).toBeVisible()
   await expect(drawer.locator('.td-slice')).toContainText('The board lists every ticket in its column.')
-    await expect(drawer.locator('.td-side')).toContainText('held-out red')
+  await expect(drawer.locator('.td-side')).toContainText('held-out red')
   await expect(drawer.locator('.td-log')).toHaveCount(0)
   // The held-out badge links to the follow-up ticket.
   await drawer.locator('.td-side .td-tref', { hasText: 'demo/06' }).click()
@@ -141,6 +141,49 @@ test('an open ticket shows the cards its builds proposed, or that they proposed 
   await page.goto('/map/sibling')
   await expect(page.locator('#alarms')).not.toContainText('obligation')
   await expect(page.locator('#alarms')).not.toContainText('owes the map')
+})
+
+test('the plan drawer has a Held-out tab: a dot per step, and the open step shows its output and screenshot (#ui-board-plan-heldout)', async ({
+  page,
+}) => {
+  await page.locator('.pcard[data-plan="demo"]').click()
+  const drawer = page.locator('#ticket-drawer')
+  await expect(drawer.locator('[data-ptab]')).toHaveText(['Log', 'Spec', 'Tickets 6', 'Decisions', /^Held-out/])
+  // The tickets moved from the rail into their tab.
+  await expect(drawer.locator('.td-side')).not.toContainText('demo/03')
+  await drawer.locator('[data-ptab="tickets"]').click()
+  await expect(drawer.locator('.ptab-tickets li')).toHaveCount(6)
+  // The digest shows each part once: the run's summary in the rail, the cards for G2 in the
+  // Decisions tab, and not what the Decisions and Held-out tabs list in full.
+  const rail = drawer.locator('.td-side')
+  await expect(rail).toContainText('Cost $5.31')
+  await expect(rail).toContainText('passes: 3, red 2')
+  await expect(rail).not.toContainText('a builder choice')
+  await expect(rail).not.toContainText('Send is disabled')
+  await expect(rail).not.toContainText('A proposed rule')
+  await drawer.locator('[data-ptab="decisions"]').click()
+  await expect(drawer.locator('.td-g2cards')).toContainText('A proposed rule')
+  // The G2 control stays above the tabs, on every tab.
+  await drawer.locator('[data-ptab="heldout"]').click()
+  await expect(drawer.locator('.td-approve')).toBeVisible()
+  const pane = drawer.locator('.ptab-pane.ho')
+  await expect(pane.locator('.ho-head')).toContainText('1 red · 1 passed · 0 not run · 2 of 3 ended')
+  await expect(drawer.locator('[data-ptab="heldout"]')).toContainText('1×')
+  await expect(pane.locator('.ho-tile')).toHaveCount(2)
+  await expect(pane.locator('.ho-tile[data-ho-ticket="demo/02"] .ho-dot.running')).toHaveCount(1)
+  // The tile with a red step opens first, on its red step.
+  await expect(pane.locator('.ho-row.on')).toContainText('01.2')
+  await expect(pane.locator('.ho-out')).toContainText('Received: enabled')
+  await expect(pane.locator('.ho-shots img')).toHaveJSProperty('naturalWidth', 1)
+  await evidence(page, 'plan-heldout')
+  await pane.locator('[data-ho-step="01.1"]').click()
+  await expect(pane.locator('.ho-out')).toContainText('1 pass')
+  await pane.locator('[data-ho-ticket="demo/02"]').click()
+  await expect(pane.locator('.ho-out')).toContainText('The test has not ended.')
+  // The tab is remembered: the drawer opens on it again.
+  await card(page, 'demo/01').click()
+  await page.locator('.pcard[data-plan="demo"]').click()
+  await expect(drawer.locator('.ptab.on')).toContainText('Held-out')
 })
 
 test('no archive on a done ticket; archive asks for a reason, refuses an empty one, and says nothing is deleted', async ({ page }) => {

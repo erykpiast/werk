@@ -21,6 +21,8 @@ import {
   stateOfTicket,
 } from './ticket-view.js'
 import { drawLines } from './ticket-lines.js'
+import { splitDigest } from './plan-digest.js'
+import { heldoutClick, heldoutLive, heldoutRed, loadHeldout } from './plan-heldout.js'
 
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
 const MAX_LOG_LINES = 500
@@ -611,6 +613,8 @@ function renderPlanDrawer(p) {
   const ended = p.endedAt
     ? `${p.result === 'ok' ? 'ended ok' : `stopped: ${esc(RESULT_LABEL[p.result] ?? p.result)}${p.failedStep ? ` in ${esc(STEP_LABEL[p.failedStep] ?? p.failedStep)}` : ''}`} · ${clock(p.endedAt)}`
     : ''
+  // #build-run-digest: what the run's end wrote for G2, each part shown once.
+  const digest = splitDigest(data.runs?.[p.run]?.digest?.text)
   const side = [
     sideSection('Subtree', `<p>${subtree}</p>`),
     sideSection('State', `<p>${esc(planLine(p, tickets, data.runs?.[p.run]))}</p>`),
@@ -632,22 +636,12 @@ function renderPlanDrawer(p) {
         ? `<p>${p.planned.length} ticket${p.planned.length === 1 ? '' : 's'} new or rewritten${p.archived.length ? `, ${p.archived.length} archived` : ''}</p>`
         : '',
     ),
-    sideSection('Tickets', p.tickets.length ? `<ul>${p.tickets.map(ticketRef).join('')}</ul>` : ''),
-    // #build-run-digest: what the run's end wrote for G2.
-    sideSection(
-      'Run digest',
-      data.runs?.[p.run]?.digest ? `<div class="td-slice body">${opts.md(data.runs[p.run].digest.text, opts.knows)}</div>` : '',
-    ),
+    sideSection('Run', digest.run ? `<div class="td-slice body">${opts.md(digest.run, opts.knows)}</div>` : ''),
   ].join('')
   // #build-agent-decisions: every decision the run's agents made, newest last, above the plan
   // in the wide column, where a decision reads as a card and not as a narrow strip.
-  const decisions = sideSection(
-    'Decisions made by the agent',
-    decisionsHTML(
-      tickets.flatMap((t) => t.decisions ?? []).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))),
-      { ref: ticketCtx().ref, ticketOf: true },
-    ),
-  )
+  const allDecisions = tickets.flatMap((t) => t.decisions ?? []).sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')))
+  const decisions = sideSection('Decisions made by the agent', decisionsHTML(allDecisions, { ref: ticketCtx().ref, ticketOf: true }))
   const bar = `<div class="td-logbar">${
     p.live
       ? `<span class="pulse"></span><span class="live">${esc(STEP_LABEL[p.step] ?? 'plan')} running</span>`
@@ -659,6 +653,7 @@ function renderPlanDrawer(p) {
   const old = drawer.dataset.plan === p.run ? drawer.querySelector('.td-log') : null
   const oldSpec = old ? drawer.querySelector('.td-spec') : null
   const keep = old ? { html: old.innerHTML, top: old.scrollTop, spec: oldSpec?.innerHTML, specText: oldSpec?.dataset.text } : null
+  const oldHeldout = old ? drawer.querySelector('.ptab-pane.ho')?.innerHTML : undefined
   drawer.dataset.plan = p.run
   applyDrawerMode(true)
   drawer.innerHTML = `${headHTML({
@@ -668,7 +663,13 @@ function renderPlanDrawer(p) {
     badge: `<span class="td-col pstate-${esc(p.state)}">${PLAN_STATE_LABEL[p.state] ?? esc(p.state)}</span>`,
   })}
     <div class="td-grid">
-      <div class="td-main">${bar}${logBoxHTML('data-fresh="1"', '<div class="tl dim">loading…</div>')}${planApproveHTML(p, data.runs?.[p.run])}${decisions ? `<div class="td-plan-decs">${decisions}</div>` : ''}<div class="td-slice body td-spec"></div></div>
+      <div class="td-main">${bar}${planApproveHTML(p, data.runs?.[p.run])}${planTabsHTML(p.run, { tickets: p.tickets.length, decisions: allDecisions.length })}
+        <div class="ptab-pane" data-pane="log"${planTab === 'log' ? '' : ' hidden'}>${logBoxHTML('data-fresh="1"', '<div class="tl dim">loading…</div>')}</div>
+        <div class="ptab-pane" data-pane="spec"${planTab === 'spec' ? '' : ' hidden'}><div class="td-slice body td-spec"></div></div>
+        <div class="ptab-pane" data-pane="tickets"${planTab === 'tickets' ? '' : ' hidden'}>${p.tickets.length ? `<ul class="ptab-tickets">${p.tickets.map(ticketRef).join('')}</ul>` : '<p class="dim">The plan has no tickets yet.</p>'}</div>
+        <div class="ptab-pane" data-pane="decisions"${planTab === 'decisions' ? '' : ' hidden'}>${digest.cards ? `<div class="td-sec td-g2cards"><h4>Cards for G2</h4><div class="td-slice body">${opts.md(digest.cards, opts.knows)}</div></div>` : ''}${decisions ? `<div class="td-plan-decs">${decisions}</div>` : '<p class="dim">No agent of this run recorded a decision.</p>'}</div>
+        <div class="ptab-pane ho" data-pane="heldout"${planTab === 'heldout' ? '' : ' hidden'}></div>
+      </div>
       ${sideHTML(side)}
     </div>`
   if (keep) {
@@ -682,7 +683,60 @@ function renderPlanDrawer(p) {
       specBox.dataset.text = keep.specText
     }
   }
+  if (oldHeldout) drawer.querySelector('.ptab-pane.ho').innerHTML = oldHeldout
   loadPlanLog(p.run)
+  if (planTab === 'heldout') refreshHeldout(p.run)
+}
+
+// #ui-board-plan-heldout: the plan drawer's main column in tabs. The G2 control and the
+// running bar stay above them.
+const PLAN_TABS = [
+  ['log', 'Log'],
+  ['spec', 'Spec'],
+  ['tickets', 'Tickets'],
+  ['decisions', 'Decisions'],
+  ['heldout', 'Held-out'],
+]
+let planTab = store?.getItem('werk-plan-tab') ?? 'log'
+let heldoutTimer = null
+
+function planTabsHTML(run, counts) {
+  const red = heldoutRed(run)
+  const dim = (n) => (n ? ` <span class="dim">${n}</span>` : '')
+  const extra = {
+    tickets: dim(counts.tickets),
+    decisions: dim(counts.decisions),
+    heldout: red ? ` <span class="ho-redtxt">${red}×</span>` : '',
+  }
+  return `<div class="ptabs" role="tablist">${PLAN_TABS.map(
+    ([k, label]) =>
+      `<button type="button" role="tab" class="ptab${planTab === k ? ' on' : ''}" data-ptab="${k}" aria-selected="${planTab === k}">${label}${extra[k] ?? ''}</button>`,
+  ).join('')}</div>`
+}
+
+function showPlanTab(tab) {
+  planTab = tab
+  store?.setItem('werk-plan-tab', tab)
+  const drawer = opts.drawer
+  for (const b of drawer.querySelectorAll('[data-ptab]')) {
+    b.classList.toggle('on', b.dataset.ptab === tab)
+    b.setAttribute('aria-selected', String(b.dataset.ptab === tab))
+  }
+  for (const pane of drawer.querySelectorAll('.ptab-pane')) pane.hidden = pane.dataset.pane !== tab
+  if (tab === 'heldout' && selectedPlan) refreshHeldout(selectedPlan)
+}
+
+/** Read the held-out run again while its tab is open, every few seconds until the run ends. */
+function refreshHeldout(run) {
+  clearTimeout(heldoutTimer)
+  const box = opts.drawer.querySelector('.ptab-pane.ho')
+  if (!box || selectedPlan !== run) return
+  loadHeldout(run, box, () => {
+    const tab = opts.drawer.querySelector('[data-ptab="heldout"]')
+    const red = heldoutRed(run)
+    if (tab) tab.innerHTML = `Held-out${red ? ` <span class="ho-redtxt">${red}×</span>` : ''}`
+    if (heldoutLive() && planTab === 'heldout' && selectedPlan === run) heldoutTimer = setTimeout(() => refreshHeldout(run), 3000)
+  })
 }
 
 function resetPipe() {
@@ -987,6 +1041,17 @@ function onClick(e) {
       },
       (err) => say(err.message),
     )
+    return
+  }
+  const ptab = e.target.closest('[data-ptab]')
+  if (ptab) {
+    e.stopPropagation()
+    showPlanTab(ptab.dataset.ptab)
+    return
+  }
+  const hoBox = e.target.closest('.ptab-pane.ho')
+  if (hoBox && heldoutClick(e.target, hoBox)) {
+    e.stopPropagation()
     return
   }
   const stopBuild = e.target.closest('[data-stop-build]')

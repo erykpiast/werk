@@ -6,7 +6,7 @@
  * (serve.lock, attachments/). A fake `claude` goes first on PATH, the same one `bun test`
  * uses, so nothing a spec does can reach a real agent — see #werk-test-visual.
  */
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { testPort } from '../src/test/test-ports.ts'
@@ -64,6 +64,59 @@ writeFileSync(
     ...judgedPass('v/02', 50, 2.0, 0.1, []),
     ...judgedPass('v/03', 20, 1.0, null, null),
   ].join('\n') + '\n',
+)
+
+// #build-run-digest: the demo run's digest, which the plan drawer shows in parts.
+appendFileSync(
+  join(dir, '.werk', 'board.jsonl'),
+  `${JSON.stringify({
+    seq: 26,
+    at: '2026-10-03T10:00:00.000Z',
+    actor: 'agent',
+    type: 'run.digest',
+    payload: {
+      run: 'demo',
+      text: '# Run demo\n\n1 merged, 0 parked. Cost $5.31.\n\n## Proposed cards, reviewed\n\n- #demo-card — A proposed rule.\n\n## Decisions the agents made\n\n- demo/01 d1: a builder choice\n\n## Held-out evidence\n\n- red: 01.2 Send is disabled\n\n## Measures\n\n- passes: 3, red 2',
+      merged: 1,
+      parked: 0,
+      decisions: 1,
+      questions: 0,
+    },
+  })}\n`,
+)
+
+// #ui-board-plan-heldout: the demo plan's final held-out run, still working. Step 01.2 is red
+// with a screenshot, 01.1 passed, 02.1 is running.
+const heldout = join(dir, '.werk', 'heldout', 'demo', 'evidence', 'final-1')
+const stepOf = (id: string, title: string, state: string, files: string[], ms?: number) => ({
+  id,
+  ticket: `demo/${id.slice(0, 2)}`,
+  title,
+  text: `Scenario: ${title}\nGiven the board\nThen it works`,
+  state,
+  files,
+  ...(ms === undefined ? {} : { ms }),
+})
+mkdirSync(join(heldout, '01.1'), { recursive: true })
+mkdirSync(join(heldout, '01.2'), { recursive: true })
+writeFileSync(join(heldout, '01.1', 'output.txt'), '1 pass\n')
+writeFileSync(join(heldout, '01.2', 'output.txt'), 'expect(locator).toBeDisabled() failed\nReceived: enabled\n')
+// A 1×1 PNG.
+writeFileSync(
+  join(heldout, '01.2', 'send.png'),
+  Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+)
+writeFileSync(
+  join(heldout, 'index.json'),
+  JSON.stringify({
+    label: 'final-1',
+    startedAt: new Date().toISOString(),
+    steps: [
+      stepOf('01.1', 'The board lists every ticket', 'pass', ['output.txt'], 1200),
+      stepOf('01.2', 'Send is disabled while the server is down', 'fail', ['output.txt', 'send.png'], 41000),
+      stepOf('02.1', 'A ticket opens at its address', 'running', []),
+    ],
+  }),
 )
 
 const bin = join(dir, 'bin')

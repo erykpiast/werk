@@ -41,7 +41,8 @@ import { isTicketId, logLineTime, summarizeLogLine } from './board-text.ts'
 import { readTicketText } from './board-files.ts'
 import { foldTicketPipeline } from './ticket-pipeline.ts'
 import { readStepOutput, readTicketEvents } from './ticket-pipeline-read.ts'
-import { readReport, reportFile } from './build-report.ts'
+import { contentType, readReport, reportFile } from './build-report.ts'
+import { evidenceFile, latestEvidence } from './heldout-evidence.ts'
 import { paths, projectRoot } from './project.ts'
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'cli.ts')
@@ -239,7 +240,9 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /** A plan whose process died without plan.ended would pulse forever: it shows as stopped. */
-  function planView(p: Plan): Plan & { building: boolean; marker: boolean; inProgress: boolean; unfinished: number; blockedBy: string | null } {
+  function planView(
+    p: Plan,
+  ): Plan & { building: boolean; marker: boolean; inProgress: boolean; unfinished: number; blockedBy: string | null } {
     // #werk-board-build-subtree: a Build-button build that is alive shows its stop.
     const building = p.buildPid !== undefined && alive(p.buildPid)
     // #ui-board-plan-marker: the map's planning marker stays while the plan or the process
@@ -635,6 +638,30 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       try {
         const p = lookupPlan(url.searchParams.get('run'))
         send(res, 200, { run: p.run, live: p.live, lines: planLog(p), spec: planSpec(p) })
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    // #ui-board-plan-heldout: the steps of the plan's newest final held-out run, and one file a
+    // step's test left (#val-heldout-evidence).
+    if (url.pathname === '/api/plan/heldout' && req.method === 'GET') {
+      try {
+        const p = lookupPlan(url.searchParams.get('run'))
+        send(res, 200, { run: p.run, heldout: latestEvidence(cwd, p.run, 'final-') ?? null })
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
+    if (url.pathname === '/api/plan/heldout-file' && req.method === 'GET') {
+      try {
+        const p = lookupPlan(url.searchParams.get('run'))
+        const q = (k: string) => url.searchParams.get(k) ?? ''
+        const file = evidenceFile(cwd, p.run, q('label'), q('step'), q('name'))
+        if (!file) throw Object.assign(new Error(`the held-out run kept no file ${JSON.stringify(q('name'))}`), { status: 404 })
+        res.writeHead(200, { 'content-type': contentType(file), 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' })
+        res.end(readFileSync(file))
       } catch (err) {
         send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
       }
