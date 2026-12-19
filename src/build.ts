@@ -701,8 +701,22 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       if (add.code !== 0) throw new Error(`git worktree add failed: ${add.stderr.trim()}`)
     }
     result.branch = branch
-    const install = await installDependencies(worktree, opts.signal)
-    if (install) throw new Error(install)
+    /** #build-tree-install: the manifest and lockfile the worktree's dependencies came from. A
+     *  pass whose tree holds others installs again before its checks. */
+    let installedFrom: string | undefined
+    const install = async (): Promise<string | undefined> => {
+      const from = manifests(worktree)
+      if (from === installedFrom) return undefined
+      const failed = await installDependencies(worktree, opts.signal)
+      if (!failed) installedFrom = from
+      return failed
+    }
+    // #st-build-conflict-resolve: a merge left open can hold conflict markers in the manifest,
+    // so the install waits until the builder has resolved it.
+    if (!resolving?.length) {
+      const failed = await install()
+      if (failed) throw new Error(failed)
+    }
 
     /** Why the next pass is a decision pass, if it is one (#st-build-missing-decision). */
     let decision: string | undefined = firstDecision(ticket.whatToBuild)
@@ -851,6 +865,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       let allChecks: CheckResult[] = []
       /** #build-baseline: red tests that are red on the base commit too. They do not fail the pass. */
       const masked: string[] = []
+      const checksRun = looping === undefined && !agent.offline && !agent.silent && !agent.timedOut && !tipClash
+      const installFailed = checksRun ? await install() : undefined
       if (looping !== undefined) failure = { kind: 'looping', reason: looping }
       else if (agent.offline) failure = { kind: 'offline', detail: agent.offline }
       else if (agent.silent) failure = { kind: 'silence', detail: agent.error ?? 'no event' }
@@ -858,6 +874,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       // reason, and its work, committed above, is not checked.
       else if (agent.timedOut) failure = { kind: 'timeout', detail: agent.error ?? 'the wall-clock cap' }
       else if (tipClash) failure = tipClash
+      else if (installFailed) failure = { kind: 'check', cmd: 'bun install --frozen-lockfile', code: 1, tail: installFailed }
       else {
         const flakyChecks: string[] = []
         const flakyTests: string[] = []
@@ -1275,6 +1292,12 @@ async function mergeTipIn(
  *  in. Returns the files git left conflicted, none when the merge went through. Returns
  *  undefined, with no worktree left behind, when `from` is gone or git could not begin the
  *  merge: the caller then starts fresh from `base`. */
+/** The package manifest and lockfile at the top of `tree`, as one string to compare. */
+function manifests(tree: string): string {
+  const read = (name: string) => (existsSync(join(tree, name)) ? readFileSync(join(tree, name), 'utf8') : '')
+  return `${read('package.json')}\0${read('bun.lock')}`
+}
+
 async function resolveOnto(
   repo: string,
   worktree: string,

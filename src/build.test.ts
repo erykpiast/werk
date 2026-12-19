@@ -663,6 +663,61 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(pass1.prompt).toContain('- list.txt')
   })
 
+  test('a conflict in the package manifest reaches the builder, and the install waits until it is resolved (#st-build-conflict-resolve, #build-tree-install)', async () => {
+    const { repo, id } = setup()
+    writeFileSync(join(repo, 'package.json'), '{"name":"a","private":true}\n')
+    git(repo, 'add', 'package.json')
+    git(repo, 'commit', '-q', '-m', 'the manifest')
+    git(repo, 'checkout', '-q', '-b', 'old-work')
+    writeFileSync(join(repo, 'package.json'), '{"name":"old","private":true}\n')
+    git(repo, 'commit', '-q', '-am', 'old work')
+    git(repo, 'checkout', '-q', 'main')
+    writeFileSync(join(repo, 'package.json'), '{"name":"main","private":true}\n')
+    git(repo, 'commit', '-q', '-am', 'another ticket merged first')
+    const fake = judged([{ files: { 'done.txt': '', 'package.json': '{"name":"both","private":true}\n' } }])
+    const PATH = process.env.PATH
+    process.env.PATH = `${fake.bin}:${PATH}`
+    process.env.FAKE_CLAUDE_SCRIPT = fake.script
+    try {
+      const g = fold(readJsonl(join(repo, '.werk', 'log.jsonl')))
+      const r = await build(repo, g, id, {
+        cap: 1,
+        passTimeoutMs: 20_000,
+        silenceMs: 5000,
+        loopRun: 'B2',
+        resolveFrom: 'old-work',
+        lastFailure: {
+          kind: 'merge',
+          cmd: 'git merge old-work',
+          code: 1,
+          tail: 'CONFLICT (content): Merge conflict in package.json',
+          conflict: true,
+        },
+        logPath: join(repo, '.werk', 'log.jsonl'),
+        boardPath: join(repo, '.werk', 'board.jsonl'),
+      })
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+    } finally {
+      process.env.PATH = PATH
+      delete process.env.FAKE_CLAUDE_SCRIPT
+    }
+    const pass1 = fake.calls().find((c) => c.prompt.includes('You are pass 1'))!
+    expect(pass1.prompt).toContain('- package.json')
+    expect(git(repo, 'show', 'werk-build/B2:package.json')).toBe('{"name":"both","private":true}')
+  })
+
+  test('a manifest the builder leaves unparseable fails the pass on the install, and the build does not break', async () => {
+    const { repo, id } = setup()
+    writeFileSync(join(repo, 'package.json'), '{"name":"a","private":true}\n')
+    git(repo, 'add', 'package.json')
+    git(repo, 'commit', '-q', '-m', 'the manifest')
+    const fake = judged([{ files: { 'done.txt': '', 'package.json': '{\n<<<<<<< HEAD\n' } }])
+    const r = await buildTicket(repo, fake, id, { cap: 1 })
+    expect(r).toMatchObject({ result: 'cap', passes: 1 })
+    const [first] = passesOf(repo)
+    expect(first).toMatchObject({ green: false, failure: 'check' })
+  })
+
   describe("the main line's tip goes into the branch before the checks (#st-build-tip-in)", () => {
     /** A check that fails twice, the rerun included. On its first run it commits to the main
      *  line the way another ticket's merge would: the file in its argument gets the line "main". */
