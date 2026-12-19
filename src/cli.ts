@@ -256,7 +256,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        button's process group, or the werk run that holds the
                                        run) and waits for it to end; exit 1 when no run is in
                                        progress.
-       [--cap 5] [--timeout 600]       Every build, merge and held-out run happens in the
+       [--cap 10] [--timeout 600]      Every build, merge and held-out run happens in the
        [--silence 60]                  target's main line (werk target). A ticket builds only
        [--check-timeout 300]           inside a run (#build-run-only): fresh passes in a
                                        worktree off the tip of main (#st-plan-main) until the
@@ -469,8 +469,8 @@ function humanize(field: string): string {
 /** The limits `werk run` gives each build. #st-build-seam: every time limit is a
  *  parameter, so a test can set it to milliseconds. */
 function buildFlags(flags: Flags) {
-  const capRaw = Number(str(flags, 'cap') ?? 5)
-  const cap = Math.min(Math.max(1, Number.isFinite(capRaw) ? Math.floor(capRaw) : 5), 10)
+  const capRaw = Number(str(flags, 'cap') ?? 10)
+  const cap = Math.min(Math.max(1, Number.isFinite(capRaw) ? Math.floor(capRaw) : 10), 10)
   const seconds = (name: string, fallback: number) => {
     const raw = Number(str(flags, name) ?? fallback)
     return Number.isFinite(raw) && raw > 0 ? raw : fallback
@@ -880,7 +880,9 @@ switch (command) {
     const type = edgeType(flags, 2)
     // #map-tree: a card always keeps one parent, so only a move changes it.
     if (command === 'unlink' && type === 'refines') {
-      fail(`"${from}" would be left with no parent, so a refines link cannot be unlinked. Move the card instead:\n    werk move ${from} --parent <new-parent>`)
+      fail(
+        `"${from}" would be left with no parent, so a refines link cannot be unlinked. Move the card instead:\n    werk move ${from} --parent <new-parent>`,
+      )
     }
     // #vi-prop-linkwhy: a depends_on link says what `from` takes from `to`. Without it, the
     // reader of a stale mark sees a path but cannot judge if the reopen reaches this card.
