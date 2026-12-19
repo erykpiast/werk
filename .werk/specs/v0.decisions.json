@@ -1,0 +1,32 @@
+[
+  {
+    "id": "v0-local-only",
+    "title": "v0 builds only the local adapter of each port, with no hosted core and no tokens",
+    "why": "The cards say the core runs locally by default and a hosted core is a later choice, but they do not say whether v0 builds the hosted core, remote runners or tokens.",
+    "body": "v0 ships the local runner, the local file log store and the local identity that names the one person. It builds no hosted core, no remote runner and no client tokens. Each port still has its contract suite, so a later adapter plugs in without a change to a feature. Review when a v0 run must continue while the person's machine sleeps."
+  },
+  {
+    "id": "v0-one-harness",
+    "title": "v0 ships one harness adapter, Claude Code, and builds no harness of werk's own",
+    "why": "The harness port expects a second adapter, but the v0 scope lists no harness of werk's own and no other agent program, so the question of how many adapters v0 ships needs an answer.",
+    "body": "Every agent role in v0 runs on the Claude Code adapter. The harness port, its declared capabilities and its contract suite are built, so werk's own harness or another program comes later as a new adapter with no feature change. Role settings name the harness, and Claude Code is the only accepted value. Review when the contract suite cannot be trusted without a second adapter that passes it."
+  },
+  {
+    "id": "v0-stale-reviewer-in",
+    "title": "v0 includes the automatic reviewer of stale cards",
+    "why": "The v0 scope names marks through the reopen reasons but does not name the reviewer that an accepted amend starts, and the map rules say marks must not pile up unread.",
+    "body": "An accepted amend in v0 starts the detached reviewer, with its liveness record and the under-review tag on the card page. Without it, every amend in v0 leaves its marks for a person to clear by hand. Review when reviewer runs in v0 cost more than the reviews they save."
+  },
+  {
+    "id": "v0-title-model",
+    "title": "Conversation titles come from Haiku 5.5",
+    "why": "The title rule asks for a small model call but names no model.",
+    "body": "After a conversation's first finished turn, werk asks claude-haiku-5-5 for a title of a few words from the first message and the reply. Review when titles often fail to name the topic."
+  },
+  {
+    "id": "v0-offline-probe-interval",
+    "title": "The server probes the model provider every 5 seconds",
+    "why": "The offline status needs a fixed probe interval, and the cards give only 'every few seconds' and a one-minute staleness limit.",
+    "body": "The server checks that the model provider answers every 5 seconds and writes up or down to the shared status. With the one-minute staleness limit, a status survives about twelve missed probes. Review when the probe's own requests show up in rate limits, or an outage takes longer than a few probes to show."
+  }
+]

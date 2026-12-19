@@ -378,7 +378,7 @@ content
       prototyper["prototype runner | builds one artifact per option of a fork, in parallel"] @al-sample-proto-agent,al-sample-artifact,al-sample-build-isolation,al-sample-when,align-proto-rough
     end
     cli["cli | stages every new card and checks the contract before decided"] @werk-contract,werk-contract-where,werk-propose-new,werk-verb-registry,werk-ticket-check-verb,werk-ticket-check-verb-form,st-ticket-checks-run,werk-cli-ticket-restore,agents-cli-read,pr-wf-paused-basis,werk-find-scope,werk-contract-amend-scope,werk-contract-waiver-reason,werk-contract-no-decider,werk-contract-all-missing,werk-propose-new-discard-thread,werk-excerpt-event,werk-excerpt-pointer,werk-excerpt-once,vi-detail-cli-proof,werk-propose-new-real-under-ghost,werk-cli-hash-id,werk-propose-new-carry,werk-cli-followed,werk-cli-followup,werk-contract-amend-who,werk-cli-name,werk-cli-rework,werk-cli-build-ticket-list,werk-cli-build-ticket-writes,werk-excerpt-cli-form,werk-write-add-root,vi-prop-nolineage-ghost,werk-excerpt-event-shape,werk-excerpt-event-frozen-all,werk-excerpt-event-status,werk-cli-propose-reason-value,vi-prop-confirm-names,werk-cli-reopen-flags,werk-cli-edit-reason-value,werk-dist-printed-name,agents-cli,agents-cli-name,agents-launcher,agents-cli-show-proof,agents-cli-target,agents-cli-plan,agents-cli-loop,agents-cli-run,agents-cli-restart,agents-cli-gate,agents-cli-followed,agents-cli-decide,agents-cli-change-request,map-proposal-reason,map-kill,agents-cli-propose,agents-cli-args,agents-cli-tickets,build-ticket-subverbs,build-run-only,ui-board-ticket-check-no-spec,plan-stage-archive-shown,map-tree
-    child["claude code child | the Claude Code process doing the work"] @werk-invoke,werk-chat-stdin,chat-no-prompts
+    child["claude code child | the Claude Code process doing the work"] @chat-agent-process,chat-no-prompts
     tracker["issue tracker | an outside tool, like Linear or GitHub"] @tracker,tk-verbs,vi-backend
     release["release run | a GitHub Actions run that a person's version tag on a green main-line commit starts; builds one executable per platform, with the runtime and the built client inside, attaches the files and their checksums to a GitHub release, and updates the Homebrew formula"] @werk-release,werk-dist,werk-devex-toolver
     tap["homebrew tap | a formula repository werk owns; users install and update the werk executable through it"] @werk-dist-channel
@@ -403,7 +403,7 @@ content
     state -->|asks for today's state| foldfn @werk,vi-overwrite
     foldfn -->|reads every past decision| log @pr-log
     live -->|starts the agent for a message| runner @werk-chat-stdin
-    runner -->|runs one child per conversation| child @werk-invoke,chat-live-agent
+    runner -->|runs one child per conversation| child @chat-agent-process,chat-live-agent
     runner -->|saves each conversation| chatlog @werk-two-files,werk-mc-shared-convo-log
     runner -->|checks no other server is running| lock @werk-onelock,proj-locks-machine
     runner -->|starts the next child with the saved rules| allow @werk-perm-native

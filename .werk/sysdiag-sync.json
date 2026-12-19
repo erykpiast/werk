@@ -1,10 +1,10 @@
 {
-  "seq": 9697,
+  "seq": 10082,
   "state": "idle",
   "last": {
-    "at": "2026-12-17T19:05:20.216Z",
+    "at": "2026-12-17T19:29:56.654Z",
     "result": "updated",
     "kind": "local",
-    "reason": "one citation goes onto the existing `lock` node, and the components and groups stay the same."
+    "reason": "only the citation lists on the `child` node and the `runner -> child` edge changed; the boxes, edges, groups and grid are the same."
   }
 }
