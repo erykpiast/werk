@@ -43,6 +43,7 @@ export type PrototypeResult = {
   error?: string
 }
 
+const ROOT_COPY_HOOK = join(import.meta.dirname, 'root-copy-hook.ts')
 const TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
 /** Claude Code's setting that streams a tool call's input in pieces (#build-overseer-silence-tool-stream). */
 export const TOOL_STREAM_ENV = 'CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING'
@@ -122,6 +123,18 @@ function gitOnce(cwd: string, args: string[], env?: Record<string, string>): Pro
 /** One headless `claude -p` build. Returns an error string, or undefined on a clean exit. */
 async function runClaude(cwd: string, brief: string, contract: string, timeoutMs: number, logPath: string): Promise<string | undefined> {
   return (await runHeadless(cwd, `${contract}\n\nBrief:\n${brief}`, { timeoutMs, logPath, role: 'prototyper' })).error
+}
+
+/**
+ * #agent-root-copy-hook: the settings that give a session the hook which reads each shell
+ * command before it runs and refuses a copy of the root folder. Passed as flag settings, so
+ * the hook holds whatever the settings files say and whatever the input mode is.
+ */
+export function rootCopyHookArgs(): string[] {
+  const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+  const command = `${quote(process.execPath)} ${quote(ROOT_COPY_HOOK)}`
+  const settings = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command }] }] } }
+  return ['--settings', JSON.stringify(settings)]
 }
 
 /**
@@ -324,6 +337,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       '--include-partial-messages',
       ...modelArgs(opts.role),
       ...system,
+      ...rootCopyHookArgs(),
       ...(opts.extraArgs ?? []),
       ...toolArgs,
     ]

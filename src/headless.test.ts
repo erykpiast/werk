@@ -44,6 +44,20 @@ describe('runHeadless', () => {
     expect(fake.calls()[0].argv).toContain('--verbose')
   })
 
+  test('every session gets the hook that refuses a copy of the root folder (#agent-root-copy-hook)', async () => {
+    const fake = use([{ result: 'ok' }])
+    await runHeadless(dir, 'hello', { role: 'builder', timeoutMs: 5000, logPath: join(dir, 'e.jsonl') })
+    await runHeadless(dir, 'hello', { role: 'binder', timeoutMs: 5000, logPath: join(dir, 'e.jsonl'), tools: ['Read', 'Bash'], onlyTools: true, onAsk: async () => ({ allow: true, message: '' }) })
+    for (const { argv } of fake.calls()) {
+      const at = argv.indexOf('--settings')
+      expect(at).toBeGreaterThan(-1)
+      const [hook] = JSON.parse(argv[at + 1]).hooks.PreToolUse
+      expect(hook.matcher).toBe('Bash')
+      expect(hook.hooks[0].command).toContain('root-copy-hook.ts')
+    }
+    expect(fake.calls()).toHaveLength(2)
+  })
+
   test('the answer is the text before the first hook feedback, not the reply to the hook (#pipe-agent-answer-before-hook)', async () => {
     const say = (text: string) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
     const hook = (text: string) => ({ type: 'user', message: { content: [{ type: 'text', text: `Stop hook feedback:\n${text}` }] } })
