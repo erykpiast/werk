@@ -54,7 +54,10 @@ describe('asks.jsonl', () => {
     const updates = [{ type: 'addRules' as const, rules: [{ toolName: 'Read' }], behavior: 'allow' as const }]
     appendAsk(ask('1', { always: { label: 'Read', updates } }), 'always')
     appendAsk(ask('2', { always: { label: 'Read', updates } }), 'allow')
-    const lines = readFileSync(ASKS_PATH, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    const lines = readFileSync(ASKS_PATH, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
     expect(lines.map((l) => [l.decision, l.widened])).toEqual([
       ['always', updates],
       ['allow', undefined],

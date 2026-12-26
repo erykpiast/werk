@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { askPrompt, descendants, describeToolUse, frozenNote, parseCpuTime, processTree, progressPrompt, quietMark } from './overseer-text.ts'
+import {
+  askPrompt,
+  descendants,
+  describeToolUse,
+  frozenNote,
+  parseCpuTime,
+  processTree,
+  progressPrompt,
+  quietMark,
+} from './overseer-text.ts'
 
 describe('reading ps', () => {
   test('the TIME column in every form ps prints', () => {
@@ -68,7 +77,7 @@ describe('the classifier prompts', () => {
     expect(progressPrompt({ brief: 'b', calls, session: 'resolve-1' })).toContain('An agent is settling a merge conflict')
   })
 
-  test('a killed call\'s note names the tool and gives the evidence (#build-overseer-inflight)', () => {
+  test("a killed call's note names the tool and gives the evidence (#build-overseer-inflight)", () => {
     const n = frozenNote({ tool: 'Bash', evidence: { cpuMs: 1234, flatMs: 60_000, pids: [41, 42], runningMs: 75_050 } })
     expect(n).toContain('cancelled this Bash call because it was frozen')
     expect(n).toContain('the call ran for 75.1s')

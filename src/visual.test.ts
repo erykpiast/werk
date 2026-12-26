@@ -48,7 +48,9 @@ describe('the visual judge (#pipe-visual-review)', () => {
     const folder = join(realpathSync(repo), '.werk', 'runs', 'B1', 'shots-1')
     expect(call.prompt).toContain(`- ${folder}/home.png\n  A new screen`)
     expect(call.prompt).toContain('Text never leaves its box.')
-    expect(call.prompt).toMatch(/head\.png \(on #kid, "Head"\)\n {2}Text around it: The header looks exactly like this:\n {2}\(a cited card\)/)
+    expect(call.prompt).toMatch(
+      /head\.png \(on #kid, "Head"\)\n {2}Text around it: The header looks exactly like this:\n {2}\(a cited card\)/,
+    )
     // Read is its whole tool set, and it may read the screenshot folder outside the worktree.
     expect(call.argv).toContain('--restricted')
     expect(call.argv[call.argv.indexOf('--tools') + 1]).toBe('Read')
@@ -57,13 +59,26 @@ describe('the visual judge (#pipe-visual-review)', () => {
     // #ms-visual-cost: the judge is a step of its own in the pipeline log, with its time and cost.
     const steps = readPipeline(join(repo, '.werk', 'pipeline.jsonl')).filter((e) => (e.payload as { name?: string }).name === 'visual-1')
     expect(steps.map((e) => e.type)).toEqual(['step.started', 'step.ended'])
-    expect(steps[1].payload).toMatchObject({ step: 'session', pass: 1, result: 'ok', ms: expect.any(Number), costUsd: expect.any(Number), tokens: expect.any(Object) })
+    expect(steps[1].payload).toMatchObject({
+      step: 'session',
+      pass: 1,
+      result: 'ok',
+      ms: expect.any(Number),
+      costUsd: expect.any(Number),
+      tokens: expect.any(Object),
+    })
   })
 
   test('the judge looks only after the code review passed', async () => {
     const { repo, id } = setup()
     const blocking = JSON.stringify([{ area: 'tests', severity: 'HIGH', impact: 'no test' }])
-    const fake = fakeClaude([JUDGES[0], { role: 'reviewer', times: 1, result: blocking }, JUDGES[1], judge('[]'), { files: { 'done.txt': 'v1' } }])
+    const fake = fakeClaude([
+      JUDGES[0],
+      { role: 'reviewer', times: 1, result: blocking },
+      JUDGES[1],
+      judge('[]'),
+      { files: { 'done.txt': 'v1' } },
+    ])
     await buildTicket(repo, fake, id)
     const order = fake.calls().flatMap((c) => (c.role === 'reviewer' ? ['review'] : c.role === 'visual-judge' ? ['visual'] : []))
     expect(order).toEqual(['review', 'review', 'visual'])
@@ -71,7 +86,13 @@ describe('the visual judge (#pipe-visual-review)', () => {
 
   test('a HIGH finding fails the pass, the next brief names the screenshot, and the next pass starts with an empty folder', async () => {
     const { repo, id } = setup()
-    const fake = fakeClaude([...JUDGES, judge(high, 1), judge('[]'), { match: 'You are pass 1 of', files: { 'done.txt': 'v1' } }, { files: { 'done.txt': 'v2' } }])
+    const fake = fakeClaude([
+      ...JUDGES,
+      judge(high, 1),
+      judge('[]'),
+      { match: 'You are pass 1 of', files: { 'done.txt': 'v1' } },
+      { files: { 'done.txt': 'v2' } },
+    ])
     const r = await buildTicket(repo, fake, id)
     expect(r).toMatchObject({ result: 'green', passes: 2 })
     expect(passesOf(repo)[0]).toMatchObject({ green: false, failure: 'review', visual: [{ area: 'visual', severity: 'HIGH' }] })

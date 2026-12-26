@@ -35,7 +35,10 @@ function log() {
   }
   const park = (id: string) => add('ticket.moved', { id, to: 'blocked', reason: 'stuck: its cap', check: 'stuck' })
   /** A full run on the last merge. `ms`: a green time of `make test`, or the checks. */
-  const full = (ms: number | NonNullable<BoardEventMap['run.full-suite']['checks']>, o: { failed?: string[]; at?: string; error?: string } = {}) =>
+  const full = (
+    ms: number | NonNullable<BoardEventMap['run.full-suite']['checks']>,
+    o: { failed?: string[]; at?: string; error?: string } = {},
+  ) =>
     add('run.full-suite', {
       run: 'r1',
       ticket: 'r1/01',
@@ -74,7 +77,14 @@ describe('a slow check (#build-run-monitor)', () => {
     expect(l.look()).toEqual([])
     l.full([{ cmd: TEST, ms: 133_000, ok: true, slow: ['a.test.ts > slow 9000 ms'] }])
     expect(l.look()).toEqual([
-      { act: 'file', key: SLOW, cmd: TEST, medianMs: 130_000, times: [130_000, 130_000, 130_000, 130_000, 133_000], slow: ['a.test.ts > slow 9000 ms'] },
+      {
+        act: 'file',
+        key: SLOW,
+        cmd: TEST,
+        medianMs: 130_000,
+        times: [130_000, 130_000, 130_000, 130_000, 133_000],
+        slow: ['a.test.ts > slow 9000 ms'],
+      },
     ])
   })
 
@@ -171,7 +181,7 @@ describe('a slow check (#build-run-monitor)', () => {
 })
 
 describe('what an agent judged (#build-run-monitor)', () => {
-  test('a problem that no ticket can fix gives no more findings in the run, and a killed check is then the red line\'s', () => {
+  test("a problem that no ticket can fix gives no more findings in the run, and a killed check is then the red line's", () => {
     const l = started()
     times(l, 133_000, 133_000, 133_000, 133_000, 133_000)
     expect(l.red([{ cmd: TEST, limit: true }])).toEqual({ act: 'none' })
@@ -353,7 +363,14 @@ describe('flaky tests (#build-flaky-ticket)', () => {
     l.saw(['a'])
     expect(l.look()).toEqual([])
     l.saw(['b'], 'r1/01', 'make e2e')
-    expect(l.file('r1/02')).toEqual({ act: 'evidence', ticket: 'r1/02', key: FLAKY, tests: ['a', 'b'], cmds: [TEST, 'make e2e'], of: 'r1/01' })
+    expect(l.file('r1/02')).toEqual({
+      act: 'evidence',
+      ticket: 'r1/02',
+      key: FLAKY,
+      tests: ['a', 'b'],
+      cmds: [TEST, 'make e2e'],
+      of: 'r1/01',
+    })
     expect(l.look()).toEqual([])
     l.move('r1/02', 'building')
     l.saw(['c'])

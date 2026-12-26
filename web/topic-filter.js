@@ -12,8 +12,7 @@ import { textUnder, topicChip, topicOfText, topicSlot } from './topics.js'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
-const classOf = (m) =>
-  m.from === 'tool' ? 'tool-group thread-call' : `msg ${m.from}${m.error ? ' failed' : ''}${m.late ? ' late' : ''}`
+const classOf = (m) => (m.from === 'tool' ? 'tool-group thread-call' : `msg ${m.from}${m.error ? ' failed' : ''}${m.late ? ' late' : ''}`)
 
 const atEndOf = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 80
 

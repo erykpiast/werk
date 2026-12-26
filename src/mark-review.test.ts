@@ -3,7 +3,15 @@ import type { SpawnOptions } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { markedByAmend, readReviewRecord, REVIEW_LOG, REVIEW_RECORD, reviewBrief, reviewingCards, startReviewAfterAccept } from './mark-review.ts'
+import {
+  markedByAmend,
+  readReviewRecord,
+  REVIEW_LOG,
+  REVIEW_RECORD,
+  reviewBrief,
+  reviewingCards,
+  startReviewAfterAccept,
+} from './mark-review.ts'
 import type { Event, EventType } from './types.ts'
 
 type Raw = [EventType, Record<string, unknown>]
@@ -136,7 +144,12 @@ describe('the review record', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mark-review-'))
     dirs.push(dir)
     const logPath = join(dir, 'log.jsonl')
-    writeFileSync(logPath, log(...base, amend('a'), accept('a')).map((e) => JSON.stringify(e)).join('\n') + '\n')
+    writeFileSync(
+      logPath,
+      log(...base, amend('a'), accept('a'))
+        .map((e) => JSON.stringify(e))
+        .join('\n') + '\n',
+    )
     const spawnFn = () => ({ pid: 1234, on: () => undefined, unref: () => undefined })
     startReviewAfterAccept({ logPath, werkDir: dir, cwd: dir, fromSeq: 3, spawnFn })
     expect(readReviewRecord(dir)).toMatchObject({ cards: ['b'], pid: 1234 })

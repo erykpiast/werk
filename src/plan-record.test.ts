@@ -4,7 +4,13 @@ import { planCopy, scopeEntries } from './plan-record.ts'
 import type { Event } from './types.ts'
 
 let seq = 0
-const ev = (type: string, payload: object): Event => ({ seq: ++seq, at: '2026-10-24T10:00:00.000Z', actor: 'agent', type: type as Event['type'], payload })
+const ev = (type: string, payload: object): Event => ({
+  seq: ++seq,
+  at: '2026-10-24T10:00:00.000Z',
+  actor: 'agent',
+  type: type as Event['type'],
+  payload,
+})
 
 describe('scopeEntries (#ms-store-scope)', () => {
   test('each card gets its tier and the last log position of what the planner reads of it', () => {
@@ -35,15 +41,41 @@ describe('scopeEntries (#ms-store-scope)', () => {
 })
 
 describe('planCopy (#ms-store-plancopy)', () => {
-  const before = { spec: 'spec v1', open: new Map([[2, 'two'], [3, 'three'], [5, 'five']]), known: new Set([1, 2, 3, 4, 5]) }
+  const before = {
+    spec: 'spec v1',
+    open: new Map([
+      [2, 'two'],
+      [3, 'three'],
+      [5, 'five'],
+    ]),
+    known: new Set([1, 2, 3, 4, 5]),
+  }
 
   test('marks the spec and each open or new ticket as changed, kept, new or archived', () => {
-    const after = { spec: 'spec v2', tickets: new Map([[1, 'done one'], [2, 'two, rewritten'], [3, 'three'], [5, 'five'], [6, 'six']]) }
-    expect(planCopy(before, after, new Set([5]))).toEqual({ spec: 'changed', tickets: { '02': 'changed', '03': 'kept', '05': 'archived', '06': 'new' } })
+    const after = {
+      spec: 'spec v2',
+      tickets: new Map([
+        [1, 'done one'],
+        [2, 'two, rewritten'],
+        [3, 'three'],
+        [5, 'five'],
+        [6, 'six'],
+      ]),
+    }
+    expect(planCopy(before, after, new Set([5]))).toEqual({
+      spec: 'changed',
+      tickets: { '02': 'changed', '03': 'kept', '05': 'archived', '06': 'new' },
+    })
   })
 
   test('an open ticket whose file is gone is archived, and an unchanged spec is kept', () => {
-    const after = { spec: 'spec v1', tickets: new Map([[3, 'three'], [5, 'five']]) }
+    const after = {
+      spec: 'spec v1',
+      tickets: new Map([
+        [3, 'three'],
+        [5, 'five'],
+      ]),
+    }
     expect(planCopy(before, after, new Set())).toEqual({ spec: 'kept', tickets: { '02': 'archived', '03': 'kept', '05': 'kept' } })
   })
 

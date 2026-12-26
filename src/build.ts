@@ -39,7 +39,17 @@ import { paths } from './project.ts'
 import { decisionTrigger, firstDecision, personGaps, proposalsOf } from './decision-pass.ts'
 import { fold } from './fold.ts'
 import { citePrints } from './ticket-watch.ts'
-import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, REPORT_ENV, REPORT_FILE, softOrderSection, storyLines } from './build-prompt.ts'
+import {
+  asksCause,
+  buildPrompt,
+  causeNamed,
+  gateOf,
+  rejectedOf,
+  REPORT_ENV,
+  REPORT_FILE,
+  softOrderSection,
+  storyLines,
+} from './build-prompt.ts'
 import { leftoverMessage, porcelainPaths, tipInMessage, type PassEnd } from './commit-message.ts'
 import type { Failure, GateDetail, NamedCause } from './build-prompt.ts'
 import { appendPipeline, foldPasses, NO_USAGE, readPipeline } from './pipeline.ts'

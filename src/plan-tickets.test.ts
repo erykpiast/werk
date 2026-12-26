@@ -142,7 +142,17 @@ describe('what the planner is shown', () => {
     const s = planScope(mg, 'app', new Set(['mail']))
     expect(s.cards.map((n) => n.id)).toEqual(['app', 'app-login', 'mail'])
     expect(s.context.map((n) => n.id)).toEqual([])
-    const dg = fold(log(node('app'), node('app-login'), node('mail'), node('smtp'), edge('app-login', 'app', 'refines'), edge('app-login', 'mail', 'depends_on'), edge('mail', 'smtp', 'depends_on')))
+    const dg = fold(
+      log(
+        node('app'),
+        node('app-login'),
+        node('mail'),
+        node('smtp'),
+        edge('app-login', 'app', 'refines'),
+        edge('app-login', 'mail', 'depends_on'),
+        edge('mail', 'smtp', 'depends_on'),
+      ),
+    )
     expect(planScope(dg, 'app', new Set(['mail'])).context.map((n) => n.id)).toEqual([])
     expect(planScope(dg, 'app').context.map((n) => n.id)).toEqual(['smtp'])
   })
@@ -173,5 +183,4 @@ describe('what the planner is shown', () => {
   test('mapIndex lists every real card, never a ghost or an option', () => {
     expect(mapIndex(g).split('\n')).toEqual(['root: T root', 'a: T a', 'b: T b', 'c: T c', 'out: T out'])
   })
-
 })

@@ -15,7 +15,7 @@ const FILTERS = ['all', ...STATUSES, 'stale', 'postponed', 'proposed', 'removed'
 /** A card is in a status filter by its status, in a mark filter by the mark set. */
 const inFilter = (G, id, f) => (STATUSES.includes(f) ? G.byId.get(id)?.status === f : G[f].has(id))
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 let opts = null // { root, graph, openCard, openScope, rollupBar, chats? }
 let flows = null // the last /api/flow
@@ -264,13 +264,17 @@ function tile(label, value, color, filterKey) {
 function loopHtml(st) {
   const label = (from, to, text) => {
     const x = st.arrows.get(`${from}>${to}`)
-    const reasons = x && Object.keys(x.reasons).length
-      ? `<small>${Object.entries(x.reasons).map(([k, v]) => `${v} ${k}`).join(' · ')}</small>`
-      : ''
+    const reasons =
+      x && Object.keys(x.reasons).length
+        ? `<small>${Object.entries(x.reasons)
+            .map(([k, v]) => `${v} ${k}`)
+            .join(' · ')}</small>`
+        : ''
     return `<span class="lab"><b>${x?.n ?? 0}</b> ${text}</span>${reasons}`
   }
   // A short arrow between two neighbor boxes. `fwd` points toward decided, `back` toward open.
-  const step = (from, to, dir) => `<div class="fl-step ${dir}"><i class="ln"></i><span class="fl-txt">${label(from, to, `${from} → ${to}`)}</span></div>`
+  const step = (from, to, dir) =>
+    `<div class="fl-step ${dir}"><i class="ln"></i><span class="fl-txt">${label(from, to, `${from} → ${to}`)}</span></div>`
   const box = (k) => `<div class="flow-box fl-${k}" style="--c:var(--${k})">
       <b>${k}</b>
       <span>holds <em>${dur(st.held[k])}</em> before it moves <small>(${st.heldN[k]} moves)</small></span>
@@ -308,9 +312,7 @@ function subtreesHtml(G, kids, byFlow, deps) {
     const inScope = subtree(G, kids, scope)
     rows = [...inScope].filter((id) => id !== scope && (kids.get(id) ?? []).some((k) => G.byId.get(k)?.kind === 'card'))
   }
-  rows = rows
-    .map((id) => ({ id, r: G.rollup?.[id] ?? { cards: 1 } }))
-    .sort((x, y) => y.r.cards - x.r.cards)
+  rows = rows.map((id) => ({ id, r: G.rollup?.[id] ?? { cards: 1 } })).sort((x, y) => y.r.cards - x.r.cards)
   if (!rows.length) return '<p class="flow-note">No subtrees below this card.</p>'
   const now = Date.now()
   // Rows for every parent nest, so one edge is out for a child and internal to its parent.
@@ -341,9 +343,7 @@ function subtreesHtml(G, kids, byFlow, deps) {
  *  counts as inside when its held parent edge points into the scope. */
 function proposals(G, ids) {
   const parentOfGhost = new Map(G.ghostEdges.filter((e) => e.type === 'refines').map((e) => [e.from, e.to]))
-  return G.nodes.filter(
-    (n) => (n.proposed && (scope === WHAT || ids.has(parentOfGhost.get(n.id)))) || (n.pending && ids.has(n.id)),
-  )
+  return G.nodes.filter((n) => (n.proposed && (scope === WHAT || ids.has(parentOfGhost.get(n.id)))) || (n.pending && ids.has(n.id)))
 }
 
 function filterCount(G, ids, proposed, f) {

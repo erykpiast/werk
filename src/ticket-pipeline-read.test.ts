@@ -12,7 +12,8 @@ let log: string
 let server: Server
 let base: string
 
-const line = (seq: number, payload: Record<string, unknown>, type = 'step.ended') => JSON.stringify({ seq, at: '2026-10-29T10:00:00Z', actor: 'agent', type, payload })
+const line = (seq: number, payload: Record<string, unknown>, type = 'step.ended') =>
+  JSON.stringify({ seq, at: '2026-10-29T10:00:00Z', actor: 'agent', type, payload })
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'werk-tpr-'))
@@ -26,7 +27,17 @@ beforeAll(async () => {
     log,
     [
       line(1, { build: 'b1', ticket: 'r/01', step: 'build', cap: 5 }, 'step.started'),
-      line(2, { build: 'b1', ticket: 'r/01', step: 'check', pass: 1, name: 'make lint', ms: 5, result: 'ok', code: 0, file: '.werk/runs/b1/check-1-1.txt' }),
+      line(2, {
+        build: 'b1',
+        ticket: 'r/01',
+        step: 'check',
+        pass: 1,
+        name: 'make lint',
+        ms: 5,
+        result: 'ok',
+        code: 0,
+        file: '.werk/runs/b1/check-1-1.txt',
+      }),
       line(3, { build: 'b1', ticket: 'r/01', step: 'check', pass: 1, name: 'big', ms: 5, result: 'ok', file: '.werk/runs/b1/big.txt' }),
       line(4, { build: 'b1', ticket: 'r/01', step: 'check', pass: 1, name: 'gone', ms: 5, result: 'ok', file: '.werk/runs/b1/gone.txt' }),
       line(5, { build: 'b2', ticket: 'r/02', step: 'build' }, 'step.started'),
@@ -34,7 +45,11 @@ beforeAll(async () => {
     ].join('\n') + '\n',
   )
   const boardPath = join(dir, 'board.jsonl')
-  appendBoard('ticket.planned', { id: 'r/01', run: 'r', file: join(dir, 'tickets', 'r', '01.md'), title: 'One', blockedBy: [] }, { path: boardPath })
+  appendBoard(
+    'ticket.planned',
+    { id: 'r/01', run: 'r', file: join(dir, 'tickets', 'r', '01.md'), title: 'One', blockedBy: [] },
+    { path: boardPath },
+  )
   const routes = boardRoutes({ boardPath, ticketsDir: join(dir, 'tickets'), pipelinePath: log, cwd: dir })
   server = createServer((req, res) => {
     if (!routes.handle(req, res)) res.writeHead(404).end()
@@ -86,7 +101,13 @@ describe('a step output', () => {
 
 describe('the routes', () => {
   test('the pipeline route folds the ticket events, with the ticket checks planned', async () => {
-    writeFileSync(log, line(1, { build: 'b1', ticket: 'r/01', step: 'build', cap: 5 }, 'step.started') + '\n' + line(2, { build: 'b1', ticket: 'r/01', step: 'build', ms: 1, result: 'green' }) + '\n')
+    writeFileSync(
+      log,
+      line(1, { build: 'b1', ticket: 'r/01', step: 'build', cap: 5 }, 'step.started') +
+        '\n' +
+        line(2, { build: 'b1', ticket: 'r/01', step: 'build', ms: 1, result: 'green' }) +
+        '\n',
+    )
     const out = (await (await fetch(`${base}/api/ticket/pipeline?id=r/01`)).json()) as any
     expect(out.id).toBe('r/01')
     expect(out.attempts).toHaveLength(1)

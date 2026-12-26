@@ -25,10 +25,15 @@ describe('each test sees the globals its own code expects', () => {
   })
 
   test('timers and streams are the runtime ones', async () => {
-    await new Promise(resolve => setTimeout(resolve, 1))
-    const text = await new Response(new ReadableStream({
-      start(c) { c.enqueue(new TextEncoder().encode('x')); c.close() },
-    })).text()
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    const text = await new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('x'))
+          c.close()
+        },
+      }),
+    ).text()
     expect(text).toBe('x')
   })
 })

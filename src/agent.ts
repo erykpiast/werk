@@ -16,16 +16,7 @@ import { shownInAssistant } from '../web/assistant-view.js'
 import { agentEnv, instructionArgs, type AgentRole } from './instructions.ts'
 import { lastTopicNumber, topicMark, topicNamed } from './topic-thread.ts'
 import { lateResultLine, parseNotification, splitTopicBlocks, type TaskNotice, type Topic, topicOf } from './topics.ts'
-import {
-  addAlways,
-  appendAsk,
-  Asks,
-  dirStrings,
-  readAlways,
-  ruleStrings,
-  type Ask,
-  type PermissionUpdate,
-} from './permission.ts'
+import { addAlways, appendAsk, Asks, dirStrings, readAlways, ruleStrings, type Ask, type PermissionUpdate } from './permission.ts'
 import { personRequest, type Reply } from './requests.ts'
 
 export function readSession(dir: string = paths.werk): string | null {

@@ -298,7 +298,10 @@ function addOrder(ctx: TicketStepCtx, entries: OutlineEntry[], edges: Array<{ ti
     const path = join(ctx.dir, `${nn(e.num)}.md`)
     if (existsSync(path)) writeFileSync(path, composeTicket(next, readFileSync(path, 'utf8')))
     if (more.length) console.error(`  ticket review: ticket ${nn(e.num)} now waits on ${more.map(nn).join(', ')}`)
-    if (later.length) console.error(`  ticket review: ticket ${nn(e.num)} builds after ${later.map(nn).join(', ')} when it can: a blocked_by would fail the plan's shape check`)
+    if (later.length)
+      console.error(
+        `  ticket review: ticket ${nn(e.num)} builds after ${later.map(nn).join(', ')} when it can: a blocked_by would fail the plan's shape check`,
+      )
     return next
   })
   return { entries: out, refused }

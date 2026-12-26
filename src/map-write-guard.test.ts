@@ -16,7 +16,7 @@ describe('the map write guard', () => {
   })
 })
 
-describe('the person\'s own verbs', () => {
+describe("the person's own verbs", () => {
   test('the map manager runs no accept, remove or restore', () => {
     for (const verb of ['accept', 'remove', 'restore']) expect(personVerbRefusal('map-manager', verb)).toContain('propose')
   })

@@ -36,7 +36,8 @@ export const devMode = () => process.env.WERK_DEV === '1'
 /** The stored list. Only a list that is not there yet is empty (#proj-list): a file that cannot
  *  be read or does not parse is an error, so no save writes an empty list over it. */
 function read(): Stored {
-  const unreadable = (why: string) => new Error(`werk cannot read the project list ${listPath()}: ${why}. Fix or move the file; werk does not change it.`)
+  const unreadable = (why: string) =>
+    new Error(`werk cannot read the project list ${listPath()}: ${why}. Fix or move the file; werk does not change it.`)
   let stored: Partial<Stored> | null
   try {
     stored = JSON.parse(readFileSync(listPath(), 'utf8'))
@@ -45,7 +46,8 @@ function read(): Stored {
     throw unreadable((err as Error).message)
   }
   const { projects, last } = stored ?? {}
-  if (!Array.isArray(projects) || !projects.every((p) => typeof p?.root === 'string')) throw unreadable('it holds no list of project folders')
+  if (!Array.isArray(projects) || !projects.every((p) => typeof p?.root === 'string'))
+    throw unreadable('it holds no list of project folders')
   return { projects, last: typeof last === 'string' ? last : undefined }
 }
 
@@ -77,7 +79,8 @@ const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
 /** One folder has one path on the list, whatever link it was reached through. */
 const canonical = (path: string) => (existsSync(path) ? realpathSync(path) : resolve(path))
 
-export const isGitRepo = (root: string) => spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, encoding: 'utf8' }).stdout.trim() === 'true'
+export const isGitRepo = (root: string) =>
+  spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, encoding: 'utf8' }).stdout.trim() === 'true'
 
 /** True when git would take this file into a commit: it is in a repository and no ignore rule
  *  names it. False outside a repository. */

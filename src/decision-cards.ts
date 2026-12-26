@@ -23,7 +23,12 @@ const CLI_PATH = join(import.meta.dirname, 'cli.ts')
  *  stays uncarded and the next run end tries again. */
 export function cardDecisions(cwd: string, o: { logPath: string; boardPath: string; tickets: Ticket[] }): string[] {
   const made: string[] = []
-  const cli = (args: string[]) => spawnSync(process.execPath, [CLI_PATH, ...args], { cwd, encoding: 'utf8', env: { ...process.env, WERK_LOG: o.logPath, WERK_BOARD: o.boardPath } })
+  const cli = (args: string[]) =>
+    spawnSync(process.execPath, [CLI_PATH, ...args], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, WERK_LOG: o.logPath, WERK_BOARD: o.boardPath },
+    })
   const said = (r: ReturnType<typeof cli>) => (r.stderr || r.stdout).trim().split('\n')[0]
   for (const t of o.tickets) {
     for (const d of t.decisions) {
@@ -38,7 +43,18 @@ export function cardDecisions(cwd: string, o: { logPath: string; boardPath: stri
       const decision = { ...d, cards: parent ? [parent, ...d.cards.filter((c) => c !== parent)] : d.cards }
       const id = cardIdOf(decision, (x) => g.nodes.has(x))
       const text = cardTextOf(decision)
-      const add = cli(['add', id, '--who', 'you', '--title', text.title, '--why', text.why || d.question, ...(text.body ? ['--body', text.body] : []), ...(parent ? ['--parent', parent] : [])])
+      const add = cli([
+        'add',
+        id,
+        '--who',
+        'you',
+        '--title',
+        text.title,
+        '--why',
+        text.why || d.question,
+        ...(text.body ? ['--body', text.body] : []),
+        ...(parent ? ['--parent', parent] : []),
+      ])
       if (add.status !== 0) {
         console.error(`  decision ${t.id} ${d.decision} was not proposed: ${said(add)}`)
         continue
@@ -55,7 +71,11 @@ export function cardDecisions(cwd: string, o: { logPath: string; boardPath: stri
       let options = 0
       text.rejected.forEach((r, i) => {
         const opt = `${id}:opt${i}`
-        if (step(['add', opt, '--kind', 'option', '--title', r.title, '--why_not', r.whyNot]) && step(['link', opt, id, '--type', 'alternative_to'])) options++
+        if (
+          step(['add', opt, '--kind', 'option', '--title', r.title, '--why_not', r.whyNot]) &&
+          step(['link', opt, id, '--type', 'alternative_to'])
+        )
+          options++
       })
       let basis = 0
       const cited = [...new Set(decision.cards.filter((c) => c !== parent && c !== id && live(c)))]
@@ -63,7 +83,13 @@ export function cardDecisions(cwd: string, o: { logPath: string; boardPath: stri
         const why = d.basis?.[c]?.trim() || `The choice rests on this card, which the decision cites: ${g.nodes.get(c)?.title ?? c}.`
         if (step(['link', id, c, '--type', 'depends_on', '--why', why])) basis++
       }
-      if (!basis) step(['edit', id, '--no-basis', parent ? 'The decision cites no card besides the one it refines.' : 'The decision cites no card on the map.'])
+      if (!basis)
+        step([
+          'edit',
+          id,
+          '--no-basis',
+          parent ? 'The decision cites no card besides the one it refines.' : 'The decision cites no card on the map.',
+        ])
       // #build-decision-card-builder-decision-only-one: the card carries the statement as its
       // maker wrote it. The conversion writes none of its own, so a record with no statement
       // cannot become decided and stays uncarded.

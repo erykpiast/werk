@@ -101,7 +101,10 @@ describe('one queue of what agents wait for', () => {
     await waitFor(() => a.child.replies().length, 'the reply')
     expect(a.child.replies()[0]).toMatchObject({ request_id: 'r1', response: { behavior: 'allow' } })
     // The ask log says which subagent asked.
-    const logged = readFileSync(paths.asks, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    const logged = readFileSync(paths.asks, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
     expect(logged.map((l) => [l.convo, l.agent])).toEqual([
       ['map-manager', undefined],
       ['assistant', '[t4] merge queue'],

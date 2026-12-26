@@ -71,7 +71,17 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
     const steps = (await o.steps()).filter((s) => !out.has(s.id))
     if (!steps.length || o.signal?.aborted) return { record: {} }
     const commit = (await runGit(ctx.worktree, ['rev-parse', 'HEAD'])).stdout.trim()
-    const limits = { timeoutMs: o.timeoutMs, silenceMs: o.silenceMs, sessionDir: o.sessionDir, inflight: o.inflight, signal: o.signal, pipelinePath: o.pipelinePath, repo: o.repo, run: o.run, after: o.ticketId }
+    const limits = {
+      timeoutMs: o.timeoutMs,
+      silenceMs: o.silenceMs,
+      sessionDir: o.sessionDir,
+      inflight: o.inflight,
+      signal: o.signal,
+      pipelinePath: o.pipelinePath,
+      repo: o.repo,
+      run: o.run,
+      after: o.ticketId,
+    }
     const label = `own-${num}-${ctx.pass}`
     /** The red steps in a row are counted from the start of this pass, so the extra try before
      *  the merge counts them again over the whole pass, never twice. */
@@ -79,12 +89,16 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
     /** Run `list` on the candidate. A passing test not yet proven then runs on the base: green
      *  there too means it tests nothing new. */
     const runOn = async (list: Step[], at: string): Promise<StepVerdict[]> => {
-      const h = await inTurn(() => runHeldout(cwd, { ...limits, steps: list, label: at, tip: commit, unmerged: o.unmerged(), rerunRed: true }))
+      const h = await inTurn(() =>
+        runHeldout(cwd, { ...limits, steps: list, label: at, tip: commit, unmerged: o.unmerged(), rerunRed: true }),
+      )
       o.cost(h.costUsd)
       const byId = new Map(h.verdicts.map((v) => [v.id, v]))
       const unproven = list.filter((s) => byId.get(s.id)?.result === 'pass' && !proven.has(s.id))
       if (unproven.length) {
-        const base = await inTurn(() => runHeldout(cwd, { ...limits, steps: unproven, label: `${at}-base`, tip: ctx.base, unmerged: [], noRebind: true }))
+        const base = await inTurn(() =>
+          runHeldout(cwd, { ...limits, steps: unproven, label: `${at}-base`, tip: ctx.base, unmerged: [], noRebind: true }),
+        )
         o.cost(base.costUsd)
         for (const v of base.verdicts) {
           if (v.result === 'fail') proven.add(v.id)
@@ -121,7 +135,12 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
       const text = (id: string) => steps.find((s) => s.id === id)!.text
       return {
         record,
-        failure: { kind: 'check', cmd: `held-out step ${red.map((v) => v.id).join(', ')}`, code: 1, tail: red.map((v) => `${text(v.id)}\n\nWhat the test saw: ${v.detail}`).join('\n\n') },
+        failure: {
+          kind: 'check',
+          cmd: `held-out step ${red.map((v) => v.id).join(', ')}`,
+          code: 1,
+          tail: red.map((v) => `${text(v.id)}\n\nWhat the test saw: ${v.detail}`).join('\n\n'),
+        },
       }
     }
     const verdicts = await runOn(steps, label)

@@ -38,7 +38,10 @@ describe('convos.ts', () => {
 
   test('1b. a card id two conversations sit on is ambiguous, never auto-picked', () => {
     convo('one', 's1', [{ text: 'x', card: 'werk-test' }])
-    convo('two', 's2', [{ text: 'y', card: 'other' }, { text: 'z', card: 'werk-test' }])
+    convo('two', 's2', [
+      { text: 'y', card: 'other' },
+      { text: 'z', card: 'werk-test' },
+    ])
     const found = resolveConvo('#werk-test')
     expect(found && 'ambiguous' in found && names(found.ambiguous)).toEqual(['one', 'two'])
     expect(resolveConvo('#other')).toMatchObject({ convo: { name: 'two' } })
@@ -80,12 +83,7 @@ describe('convos.ts', () => {
   })
 
   test('4. recall --grep keeps only messages matching every term', () => {
-    convo('g', 's', [
-      { text: 'alpha only' },
-      { text: 'beta only' },
-      { text: 'Alpha and BETA together' },
-      { text: 'neither' },
-    ])
+    convo('g', 's', [{ text: 'alpha only' }, { text: 'beta only' }, { text: 'Alpha and BETA together' }, { text: 'neither' }])
     const [c] = listConvos()
     const out = recall(c, { grep: ['alpha', 'beta'], context: 0 })
     expect(out).toHaveLength(1)

@@ -19,7 +19,15 @@ describe('gateKeys', () => {
   test('one key per thing that failed, without duplicates', () => {
     expect(gateKeys({ gate: 'grader', cards: ['a', 'b', 'a'] })).toEqual(['grader: #a', 'grader: #b'])
     expect(gateKeys({ gate: 'grader', cards: [] })).toEqual(['grader'])
-    expect(gateKeys({ gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }, { area: 'tests', severity: 'HIGH' }] })).toEqual(['review: tests HIGH'])
+    expect(
+      gateKeys({
+        gate: 'review',
+        findings: [
+          { area: 'tests', severity: 'HIGH' },
+          { area: 'tests', severity: 'HIGH' },
+        ],
+      }),
+    ).toEqual(['review: tests HIGH'])
     expect(gateKeys({ gate: 'review', findings: [] })).toEqual(['review'])
     expect(gateKeys({ gate: 'step', name: 'grader' })).toEqual(['step: grader'])
     expect(gateKeys({ gate: 'merge', name: 'make test' })).toEqual(['merge: make test'])
@@ -42,7 +50,13 @@ describe('failReport', () => {
       [2, ['check: make lint'], 'flaky-check', undefined],
       [3, ['review: tests HIGH'], 'unknown', undefined],
     ])
-    expect(r).toMatchObject({ builds: 1, passes: 3, firstPassGreen: 0, capHit: 1, byCause: { 'spec-gap': 1, 'flaky-check': 1, unknown: 1 } })
+    expect(r).toMatchObject({
+      builds: 1,
+      passes: 3,
+      firstPassGreen: 0,
+      capHit: 1,
+      byCause: { 'spec-gap': 1, 'flaky-check': 1, unknown: 1 },
+    })
   })
 
   test('an own held-out step green only on its second run is counted flaky on a green pass (#val-heldout-own-rerun)', () => {
@@ -62,10 +76,18 @@ describe('failReport', () => {
   })
 
   test('a sent-back build counts the red merge it started from, and is not a first-pass green', () => {
-    const r = failReport([rec('B', 1, { green: true, gateOfLast: { gate: 'merge', name: 'make test' }, causeOfLast: { cause: 'conflict', why: 'x' } })])
-    expect(r.fails).toEqual([{ ticket: 't-B', loopRun: 'B', pass: 0, at: expect.any(String), keys: ['merge: make test'], cause: 'conflict', why: 'x' }])
+    const r = failReport([
+      rec('B', 1, { green: true, gateOfLast: { gate: 'merge', name: 'make test' }, causeOfLast: { cause: 'conflict', why: 'x' } }),
+    ])
+    expect(r.fails).toEqual([
+      { ticket: 't-B', loopRun: 'B', pass: 0, at: expect.any(String), keys: ['merge: make test'], cause: 'conflict', why: 'x' },
+    ])
     expect(r.firstPassGreen).toBe(0)
-    const plain = failReport([rec('C', 1, { green: true }), rec('D', 1, { gateOfLast: { gate: 'merge', name: 'm' } }), rec('D', 2, { green: true })])
+    const plain = failReport([
+      rec('C', 1, { green: true }),
+      rec('D', 1, { gateOfLast: { gate: 'merge', name: 'm' } }),
+      rec('D', 2, { green: true }),
+    ])
     expect(plain.firstPassGreen).toBe(1)
     expect(plain.fails.map((f) => [f.loopRun, f.pass, f.cause])).toEqual([
       ['D', 0, 'unknown'],
@@ -104,7 +126,9 @@ describe('signals (#ms-fail thresholds)', () => {
     const nine = failReport([capped(0), capped(1), ...Array.from({ length: 7 }, (_, i) => green(i))])
     expect(nine.signals.some((s) => s.includes('retry cap'))).toBe(false)
     const ten = failReport([capped(0), capped(1), ...Array.from({ length: 8 }, (_, i) => green(i))])
-    expect(ten.signals).toContain('2 of 10 builds (20%) reached the retry cap, above 10%: look at ticket size and spec quality before the builder')
+    expect(ten.signals).toContain(
+      '2 of 10 builds (20%) reached the retry cap, above 10%: look at ticket size and spec quality before the builder',
+    )
     expect(THRESHOLDS.capHitMinBuilds).toBe(10)
   })
 
@@ -121,13 +145,34 @@ describe('signals (#ms-fail thresholds)', () => {
       rec(b, 1, { gate: { gate: 'review', findings: [{ area, severity: 'HIGH' }] } }),
       rec(b, 2, { green: true, causeOfLast: { cause, why: '' } }),
     ]
-    const r = failReport([...fail('a', 'false-finding'), ...fail('b', 'false-finding'), ...fail('c', 'builder-error'), ...fail('d', 'builder-error', 'design'), ...fail('e', 'builder-error')])
+    const r = failReport([
+      ...fail('a', 'false-finding'),
+      ...fail('b', 'false-finding'),
+      ...fail('c', 'builder-error'),
+      ...fail('d', 'builder-error', 'design'),
+      ...fail('e', 'builder-error'),
+    ])
     // Four fails for tests: under the minimum sample.
     expect(r.signals.some((s) => s.includes('false findings'))).toBe(false)
-    const g = (b: string, cause: 'false-finding' | 'builder-error') => [rec(b, 1, { gate: { gate: 'grader', cards: ['x'] } }), rec(b, 2, { green: true, causeOfLast: { cause, why: '' } })]
-    const s = failReport([...g('a', 'false-finding'), ...g('b', 'false-finding'), ...g('c', 'builder-error'), ...g('d', 'builder-error'), ...g('e', 'builder-error')])
+    const g = (b: string, cause: 'false-finding' | 'builder-error') => [
+      rec(b, 1, { gate: { gate: 'grader', cards: ['x'] } }),
+      rec(b, 2, { green: true, causeOfLast: { cause, why: '' } }),
+    ]
+    const s = failReport([
+      ...g('a', 'false-finding'),
+      ...g('b', 'false-finding'),
+      ...g('c', 'builder-error'),
+      ...g('d', 'builder-error'),
+      ...g('e', 'builder-error'),
+    ])
     expect(s.signals).toContain('grader: 2 of 5 fails (40%) were false findings, above 20%: its prompt needs a fix')
-    const t = failReport([...fail('a', 'false-finding'), ...fail('b', 'false-finding'), ...fail('c', 'builder-error'), ...fail('d', 'builder-error'), ...fail('e', 'builder-error')])
+    const t = failReport([
+      ...fail('a', 'false-finding'),
+      ...fail('b', 'false-finding'),
+      ...fail('c', 'builder-error'),
+      ...fail('d', 'builder-error'),
+      ...fail('e', 'builder-error'),
+    ])
     expect(t.signals).toContain('review: tests: 2 of 5 fails (40%) were false findings, above 20%: its prompt needs a fix')
   })
 })
@@ -138,7 +183,10 @@ describe('renderFailReport', () => {
   })
 
   test('the rates, the causes, the gate table and the signals', () => {
-    const red = (b: string) => [rec(b, 1, { gate: check('make lint') }), rec(b, 2, { green: true, causeOfLast: { cause: 'builder-error', why: '' } })]
+    const red = (b: string) => [
+      rec(b, 1, { gate: check('make lint') }),
+      rec(b, 2, { green: true, causeOfLast: { cause: 'builder-error', why: '' } }),
+    ]
     const lines = renderFailReport(failReport([...red('a'), ...red('b'), ...red('c'), rec('d', 1, { green: true })]))
     expect(lines).toEqual([
       '7 passes over 4 builds',

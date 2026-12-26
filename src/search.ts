@@ -20,9 +20,7 @@ export function mapIndex(g: Graph): Array<{ id: string; title: string }> {
 
 /** The words a search reads on one card: its title, why, body, and its options' why-not. */
 function wordsOf(g: Graph, n: GraphNode): string {
-  const whyNots = g.edges
-    .filter((e) => e.type === 'alternative_to' && e.to === n.id)
-    .map((e) => g.nodes.get(e.from)?.why_not ?? '')
+  const whyNots = g.edges.filter((e) => e.type === 'alternative_to' && e.to === n.id).map((e) => g.nodes.get(e.from)?.why_not ?? '')
   return [n.title, n.why ?? '', n.body ?? '', ...whyNots].join('\n').toLowerCase()
 }
 

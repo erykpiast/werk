@@ -45,7 +45,8 @@ export function stepFiles(events: PipelineEvent[]): Set<string> {
  */
 export function readStepOutput(id: string, file: string, opts: { path?: string; cwd?: string } = {}): { text: string | null; cut: number } {
   const events = readTicketEvents(id, opts.path)
-  if (!stepFiles(events).has(file)) throw Object.assign(new Error(`no step of ${id} names the file ${JSON.stringify(file)}`), { status: 404 })
+  if (!stepFiles(events).has(file))
+    throw Object.assign(new Error(`no step of ${id} names the file ${JSON.stringify(file)}`), { status: 404 })
   const cwd = opts.cwd ?? projectRoot()
   const abs = isAbsolute(file) ? file : join(cwd, file)
   const rel = relative(cwd, abs)

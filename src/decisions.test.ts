@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { becomesCard, cardIdOf,cardTextOf, chosenIndexOf, decisionLine, decisionsSection, markChosen, nextDecisionId, sameAnswer, splitOption } from './decisions.ts'
+import {
+  becomesCard,
+  cardIdOf,
+  cardTextOf,
+  chosenIndexOf,
+  decisionLine,
+  decisionsSection,
+  markChosen,
+  nextDecisionId,
+  sameAnswer,
+  splitOption,
+} from './decisions.ts'
 import type { AgentDecision } from './decisions.ts'
 import { arbiterPrompt, arbitrate, parseRuling } from './arbiter.ts'
 import type { Session } from './build.ts'
@@ -48,16 +59,38 @@ describe('the decisions agents make (#build-agent-decisions)', () => {
       review: 'Two people edit one list.',
       rejected: [{ title: 'A database', whyNot: 'more moving parts' }],
     })
-    expect(cardTextOf(d({ options: [{ label: 'One file', why: '' }, { label: 'Two', why: '' }] }))).toEqual({ title: 'The list lives in one file per project', why: 'It is the smallest change.', body: '', rejected: [{ title: 'Two', whyNot: 'not chosen' }] })
+    expect(
+      cardTextOf(
+        d({
+          options: [
+            { label: 'One file', why: '' },
+            { label: 'Two', why: '' },
+          ],
+        }),
+      ),
+    ).toEqual({
+      title: 'The list lives in one file per project',
+      why: 'It is the smallest change.',
+      body: '',
+      rejected: [{ title: 'Two', whyNot: 'not chosen' }],
+    })
     // A body that only repeats the why is left out.
     expect(cardTextOf(d({ options: [{ label: 'One file', why: 'It is the smallest change.' }] })).body).toBe('')
   })
 
   test('the chosen option is marked by its place and is never among the rejected ones', () => {
     // The place wins over the words: the label at the index is the chosen one.
-    expect(cardTextOf(d({ chosen: 'something else', chosenIndex: 1 })).rejected).toEqual([{ title: 'One file', whyNot: 'the smallest change' }])
+    expect(cardTextOf(d({ chosen: 'something else', chosenIndex: 1 })).rejected).toEqual([
+      { title: 'One file', whyNot: 'the smallest change' },
+    ])
     // With an index, a second option that only shares a prefix is a real alternative.
-    const prefix = d({ options: [{ label: 'One file', why: '' }, { label: 'One file, split per user', why: 'more files' }], chosenIndex: 0 })
+    const prefix = d({
+      options: [
+        { label: 'One file', why: '' },
+        { label: 'One file, split per user', why: 'more files' },
+      ],
+      chosenIndex: 0,
+    })
     expect(cardTextOf(prefix).rejected).toEqual([{ title: 'One file, split per user', whyNot: 'more files' }])
     // An index past the options falls back to the label.
     expect(chosenIndexOf(d({ chosenIndex: 7 }))).toBe(0)
@@ -72,9 +105,19 @@ describe('the decisions agents make (#build-agent-decisions)', () => {
         { label: 'src/ and web/', why: 'the names werk uses' },
       ],
     })
-    expect(cardTextOf(old)).toMatchObject({ body: 'plain names, one folder per runtime', rejected: [{ title: 'src/ and web/', whyNot: 'the names werk uses' }] })
+    expect(cardTextOf(old)).toMatchObject({
+      body: 'plain names, one folder per runtime',
+      rejected: [{ title: 'src/ and web/', whyNot: 'the names werk uses' }],
+    })
     // The chosen text shortened, the option with a clause added after a comma.
-    const short = d({ chosen: 'A proxy to Vite', options: [{ label: 'A proxy to Vite', why: '' }, { label: 'A proxy to Vite, with its own update channel', why: 'x' }, { label: 'Adapt each request', why: 'y' }] })
+    const short = d({
+      chosen: 'A proxy to Vite',
+      options: [
+        { label: 'A proxy to Vite', why: '' },
+        { label: 'A proxy to Vite, with its own update channel', why: 'x' },
+        { label: 'Adapt each request', why: 'y' },
+      ],
+    })
     expect(cardTextOf(short).rejected.map((r) => r.title)).toEqual(['Adapt each request'])
     // A chosen text that names no option leaves every option rejected.
     expect(chosenIndexOf(d({ chosen: 'Neither' }))).toBe(-1)
@@ -95,22 +138,47 @@ describe('the decisions agents make (#build-agent-decisions)', () => {
     ]
     expect(markChosen(options, 'One file')).toEqual({ options, chosen: 'One file', chosenIndex: 1 })
     expect(markChosen(options, 'One file — simplest of all')).toEqual({ options, chosen: 'One file', chosenIndex: 1 })
-    expect(markChosen(options, 'Two files -- for each user')).toEqual({ options: [{ label: 'Two files', why: 'for each user' }, ...options], chosen: 'Two files', chosenIndex: 0 })
+    expect(markChosen(options, 'Two files -- for each user')).toEqual({
+      options: [{ label: 'Two files', why: 'for each user' }, ...options],
+      chosen: 'Two files',
+      chosenIndex: 0,
+    })
     expect(splitOption('a — b — c')).toEqual({ label: 'a', why: 'b — c' })
   })
 
   test('as text for a brief and a digest', () => {
-    expect(decisionLine(d({ by: 'arbiter' }))).toBe('The list lives in one file per project. (the arbiter answered: Where does the list live?)')
+    expect(decisionLine(d({ by: 'arbiter' }))).toBe(
+      'The list lives in one file per project. (the arbiter answered: Where does the list live?)',
+    )
     expect(decisionsSection([])).toBe('')
     expect(decisionsSection([d()])).toContain('- v0/03 d1: The list lives in one file per project. It is the smallest change.')
   })
 })
 
 describe('the arbiter (#build-arbiter)', () => {
-  const ticket = { file: '03.md', num: 3, title: 'Lists', cites: ['proj-store'], blockedBy: [], stories: [], touches: [], whatToBuild: 'Keep lists.', acceptance: ['A list survives a restart'], checks: [], namesFiles: false }
+  const ticket = {
+    file: '03.md',
+    num: 3,
+    title: 'Lists',
+    cites: ['proj-store'],
+    blockedBy: [],
+    stories: [],
+    touches: [],
+    whatToBuild: 'Keep lists.',
+    acceptance: ['A list survives a restart'],
+    checks: [],
+    namesFiles: false,
+  }
 
   test('the prompt asks for the recommended answer and keeps blocking for questions with no rankable option', () => {
-    const p = arbiterPrompt({ question: 'Which order?', source: 'grader', ticket, cards: [], made: [d()], options: [{ label: 'Insertion', why: 'now' }] })
+    const p = arbiterPrompt({
+      question: 'Which order?',
+      source: 'grader',
+      ticket,
+      cards: [],
+      made: [d()],
+      options: [{ label: 'Insertion', why: 'now' }],
+    })
     expect(p).toContain('Pick the option a careful engineer would recommend.')
     expect(p).toContain('A question of naming, wording, layout, error handling, scope or taste is never blocking.')
     expect(p).toContain('The grader raised it')
@@ -120,13 +188,34 @@ describe('the arbiter (#build-arbiter)', () => {
   })
 
   test('a ruling is read from a JSON object, fenced or bare; the chosen option joins the options', () => {
-    const r = parseRuling('```json\n{"rule": "Insertion order.", "options": [{"label": "Sorted"}], "chosen": "Insertion", "reason": "least change", "cards": ["#proj-store"], "blocking": false}\n```', 'Which order?')
-    expect(r).toEqual({ question: 'Which order?', rule: 'Insertion order.', options: [{ label: 'Insertion', why: '' }, { label: 'Sorted', why: '' }], chosen: 'Insertion', chosenIndex: 0, reason: 'least change', cards: ['proj-store'] })
+    const r = parseRuling(
+      '```json\n{"rule": "Insertion order.", "options": [{"label": "Sorted"}], "chosen": "Insertion", "reason": "least change", "cards": ["#proj-store"], "blocking": false}\n```',
+      'Which order?',
+    )
+    expect(r).toEqual({
+      question: 'Which order?',
+      rule: 'Insertion order.',
+      options: [
+        { label: 'Insertion', why: '' },
+        { label: 'Sorted', why: '' },
+      ],
+      chosen: 'Insertion',
+      chosenIndex: 0,
+      reason: 'least change',
+      cards: ['proj-store'],
+    })
     // The review condition is kept, and a chosen text with its reason marks its option by place.
-    expect(parseRuling('{"rule": "Sorted.", "options": [{"label": "Insertion"}, {"label": "Sorted"}], "chosen": "Sorted — readable", "review": " A list over 1000 items is slow. "}', 'q')).toMatchObject({ chosen: 'Sorted', chosenIndex: 1, review: 'A list over 1000 items is slow.' })
+    expect(
+      parseRuling(
+        '{"rule": "Sorted.", "options": [{"label": "Insertion"}, {"label": "Sorted"}], "chosen": "Sorted — readable", "review": " A list over 1000 items is slow. "}',
+        'q',
+      ),
+    ).toMatchObject({ chosen: 'Sorted', chosenIndex: 1, review: 'A list over 1000 items is slow.' })
     expect(parseRuling('{"rule": "x", "chosen": "a", "blocking": true}', 'q')).toMatchObject({ blocking: true })
     // #build-decision-card: the short title of a ruling becomes the title of its card.
-    expect(parseRuling('{"title": "Items keep their insertion order", "rule": "Insertion order.", "chosen": "a"}', 'q')).toMatchObject({ title: 'Items keep their insertion order' })
+    expect(parseRuling('{"title": "Items keep their insertion order", "rule": "Insertion order.", "chosen": "a"}', 'q')).toMatchObject({
+      title: 'Items keep their insertion order',
+    })
     expect(parseRuling('no json', 'q')).toBe('the arbiter did not answer with a JSON object')
     expect(parseRuling('{"rule": ""}', 'q')).toBe('the arbiter gave no rule or no chosen option')
   })
@@ -137,10 +226,25 @@ describe('the arbiter (#build-arbiter)', () => {
       calls++
       return { stdout: '', result: 'no json' }
     }
-    const r = await arbitrate(broken, 'arb', { question: 'Which order?', source: 'grader', ticket, cards: [], made: [], options: [{ label: 'Insertion', why: 'now' }] })
+    const r = await arbitrate(broken, 'arb', {
+      question: 'Which order?',
+      source: 'grader',
+      ticket,
+      cards: [],
+      made: [],
+      options: [{ label: 'Insertion', why: 'now' }],
+    })
     expect(calls).toBe(2)
     expect(r).toMatchObject({ rule: 'Insertion', chosen: 'Insertion', fallback: true })
     const ok: Session = async () => ({ stdout: '', result: '{"rule": "Sorted by name.", "chosen": "Sorted", "reason": "r"}' })
-    expect(await arbitrate(ok, 'arb', { question: 'q', source: 'builder', ticket, cards: [{ id: 'proj-store', kind: 'card', title: 't', status: 'decided' } as never], made: [] })).toMatchObject({ rule: 'Sorted by name.', cards: ['proj-store'] })
+    expect(
+      await arbitrate(ok, 'arb', {
+        question: 'q',
+        source: 'builder',
+        ticket,
+        cards: [{ id: 'proj-store', kind: 'card', title: 't', status: 'decided' } as never],
+        made: [],
+      }),
+    ).toMatchObject({ rule: 'Sorted by name.', cards: ['proj-store'] })
   })
 })

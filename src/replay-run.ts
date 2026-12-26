@@ -118,7 +118,16 @@ function writeAttemptFolder(dir: string, t: ReplayTicket, repo: string, logPath:
 async function escapesOf(
   heldout: typeof realHeldout,
   dir: string,
-  o: { t: ReplayTicket; repo: string; commit: string; timeoutMs: number; silenceMs: number; pipelinePath: string; signal?: AbortSignal; inflight?: InflightWatch },
+  o: {
+    t: ReplayTicket
+    repo: string
+    commit: string
+    timeoutMs: number
+    silenceMs: number
+    pipelinePath: string
+    signal?: AbortSignal
+    inflight?: InflightWatch
+  },
 ): Promise<{ verdicts: StepVerdict[]; costUsd: number }> {
   const steps = readSteps(dir, o.t.run)
   if (!steps.length) return { verdicts: [], costUsd: 0 }

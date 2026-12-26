@@ -52,7 +52,7 @@ const EDGE_STYLE = {
   'alt-out': { stroke: 'var(--opt)', w: 1.4, dash: '6 4' },
 }
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 let opts = null // { root, graph, openCard, classOf, titleOf, fallback }
@@ -145,7 +145,11 @@ export function refreshGraphTree() {
 function indexGraph(G) {
   const parentOf = new Map()
   const childrenOf = new Map()
-  const links = { depends_on: { out: new Map(), in: new Map() }, supported_by: { out: new Map(), in: new Map() }, alternative_to: { out: new Map(), in: new Map() } }
+  const links = {
+    depends_on: { out: new Map(), in: new Map() },
+    supported_by: { out: new Map(), in: new Map() },
+    alternative_to: { out: new Map(), in: new Map() },
+  }
   const push = (m, k, v) => {
     const a = m.get(k)
     if (!a) m.set(k, [v])
@@ -314,7 +318,8 @@ function layout(fid, W, H) {
       g.hs = g.list.map((id) => fit(id, 'col'))
     }
     const groupH = (g) => {
-      const shown = g.list.length > g.cap ? g.hs.slice(0, g.cap - 1).reduce((s, h) => s + h + BG, MH + BG) : g.hs.reduce((s, h) => s + h + BG, 0)
+      const shown =
+        g.list.length > g.cap ? g.hs.slice(0, g.cap - 1).reduce((s, h) => s + h + BG, MH + BG) : g.hs.reduce((s, h) => s + h + BG, 0)
       return HH + shown
     }
     const need = () => gs.reduce((s, g) => s + groupH(g), 0) + (gs.length - 1) * GG
@@ -364,7 +369,9 @@ function boxClass(it) {
 function boxHTML(it) {
   if (it.role === 'more') return `<span class="gt-t">${esc(it.label)}</span>`
   const open =
-    it.role === 'focus' ? '<button type="button" class="gt-open" data-open title="Open this card in the map" aria-label="Open this card in the map">Open ↗</button>' : ''
+    it.role === 'focus'
+      ? '<button type="button" class="gt-open" data-open title="Open this card in the map" aria-label="Open this card in the map">Open ↗</button>'
+      : ''
   return `<span class="gt-t">${esc(opts.titleOf(it.id))}</span>${open}`
 }
 
@@ -593,7 +600,12 @@ function openPop(rec, box) {
     const pages = Math.ceil(rec.more.length / PAGE)
     const rows = rec.more.slice(page * PAGE, (page + 1) * PAGE)
     pop.innerHTML =
-      rows.map((id) => `<button type="button" data-id="${esc(id)}"><i class="dot ${esc(opts.classOf(id).split(' ')[0])}"></i><span>${esc(opts.titleOf(id))}</span></button>`).join('') +
+      rows
+        .map(
+          (id) =>
+            `<button type="button" data-id="${esc(id)}"><i class="dot ${esc(opts.classOf(id).split(' ')[0])}"></i><span>${esc(opts.titleOf(id))}</span></button>`,
+        )
+        .join('') +
       (pages > 1
         ? `<div class="gt-pager"><button type="button" data-page="-1"${page === 0 ? ' disabled' : ''}>‹</button><span>${page + 1} / ${pages}</span><button type="button" data-page="1"${page === pages - 1 ? ' disabled' : ''}>›</button></div>`
         : '')

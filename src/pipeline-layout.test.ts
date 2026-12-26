@@ -49,7 +49,10 @@ describe('the columns follow the recorded times', () => {
 })
 
 describe('a step that never ran', () => {
-  const ran = new Map([['impl', t(0, 10)], ['lint', t(11, 12)]])
+  const ran = new Map([
+    ['impl', t(0, 10)],
+    ['lint', t(11, 12)],
+  ])
 
   test('without a reference it takes the column of its stage, or a new one in stage order', () => {
     const cols = layoutColumns(STEPS, ran)
@@ -68,7 +71,11 @@ describe('a step that never ran', () => {
 
   test('a pass that has run nothing yet draws the stages layout', () => {
     const none = new Map([['impl', t(0, Infinity)]])
-    expect(layoutColumns(STEPS, none, [['impl'], ['lint'], ['types'], ['test'], ['grader'], ['rev']])).toEqual([['impl'], ['lint', 'types'], ['test', 'grader', 'rev']])
+    expect(layoutColumns(STEPS, none, [['impl'], ['lint'], ['types'], ['test'], ['grader'], ['rev']])).toEqual([
+      ['impl'],
+      ['lint', 'types'],
+      ['test', 'grader', 'rev'],
+    ])
   })
 
   test('with a reference that shares a column with a step that ran, it joins that column', () => {

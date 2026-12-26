@@ -54,7 +54,7 @@ describe('the port range of a tree (#build-tree-ports)', () => {
     expect(FIRST_PORT + RANGES * RANGE_SIZE).toBeLessThanOrEqual(49_152)
   })
 
-  test('a check gets its tree\'s range in its environment', async () => {
+  test("a check gets its tree's range in its environment", async () => {
     const tree = fresh()
     const r = await runCheck(tree, `echo "$${PORT_FIRST_ENV}-$${PORT_LAST_ENV}"`)
     const env = portsFor(tree)
@@ -118,7 +118,7 @@ describe('the port range of an agent session (#build-tree-ports)', () => {
     expect(existsSync(join(tree, 'session-env'))).toBe(false)
   })
 
-  test('the builder\'s instructions name the range, and forbid a fixed port', () => {
+  test("the builder's instructions name the range, and forbid a fixed port", () => {
     expect(PORTS_LINE).toContain(`$${PORT_FIRST_ENV}`)
     expect(PORTS_LINE).toContain(`$${PORT_LAST_ENV}`)
     expect(PORTS_LINE).toContain('Never fix one port in code or in a test.')

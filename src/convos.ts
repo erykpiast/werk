@@ -322,10 +322,7 @@ export type QuoteMatch = {
  * inside one message is as much a guess as a repeat across two, so both fail: `ambiguous`
  * counts the messages, `repeated` counts the matches inside the one message.
  */
-export function findQuote(
-  convo: Convo,
-  needle: string,
-): QuoteMatch | { ambiguous: number } | { repeated: number } | null {
+export function findQuote(convo: Convo, needle: string): QuoteMatch | { ambiguous: number } | { repeated: number } | null {
   if (!needle) return null
   const all = readChat(convo.chatPath)
   const hits: { i: number; count: number }[] = []

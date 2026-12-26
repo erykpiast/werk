@@ -3,7 +3,7 @@
 
 import { PROJECT } from './project.js'
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const el = (id) => document.getElementById(id)
 const go = (name) => location.assign(`/p/${encodeURIComponent(name)}`)
 
@@ -28,14 +28,17 @@ function renderButton() {
 function renderMenu() {
   const rows = list.projects.map((p) => {
     const cls = ['pj-row', p.name === PROJECT ? 'current' : '', p.missing ? 'missing' : ''].filter(Boolean).join(' ')
-    const dot = p.running.length ? `<span class="pj-dot busy" title="An agent turn is running: ${esc(p.running.join(', '))}"></span>` : '<span class="pj-dot"></span>'
+    const dot = p.running.length
+      ? `<span class="pj-dot busy" title="An agent turn is running: ${esc(p.running.join(', '))}"></span>`
+      : '<span class="pj-dot"></span>'
     return `<div class="${cls}" data-name="${esc(p.name)}">
       ${dot}<span class="pj-name">${esc(p.name)}</span>
       <span class="pj-path">${esc(shortPath(p.root))}${p.missing ? ' (missing)' : ''}</span>
       ${p.self ? '' : `<button type="button" class="pj-x" data-remove="${esc(p.name)}" title="Remove from the list. The folder and its map stay.">×</button>`}
     </div>`
   })
-  el('project-menu').innerHTML = `${rows.join('')}<div class="pj-sep"></div><button type="button" class="pj-add" data-add>+ Add project…</button>`
+  el('project-menu').innerHTML =
+    `${rows.join('')}<div class="pj-sep"></div><button type="button" class="pj-add" data-add>+ Add project…</button>`
 }
 
 async function post(path, body) {
@@ -63,7 +66,8 @@ async function addProject() {
 async function removeProject(name) {
   let r = await post('/api/projects/remove', { name })
   if (r.status === 409 && r.body.running) {
-    if (!confirm(`"${name}" has running agent turns: ${r.body.running.join(', ')}.\n\nStop them and remove the project from the list?`)) return
+    if (!confirm(`"${name}" has running agent turns: ${r.body.running.join(', ')}.\n\nStop them and remove the project from the list?`))
+      return
     r = await post('/api/projects/remove', { name, force: true })
   }
   if (!r.body.ok) return alert(r.body.error)
@@ -74,7 +78,9 @@ async function removeProject(name) {
 /** The page in place of the map: no project yet, an unknown name, or a missing folder. */
 function renderPage(p) {
   const known = list.projects.filter((x) => !x.missing && x.name !== PROJECT)
-  const others = known.length ? `<p>Open one of: ${known.map((x) => `<a href="/p/${encodeURIComponent(x.name)}">${esc(x.name)}</a>`).join(', ')}</p>` : ''
+  const others = known.length
+    ? `<p>Open one of: ${known.map((x) => `<a href="/p/${encodeURIComponent(x.name)}">${esc(x.name)}</a>`).join(', ')}</p>`
+    : ''
   const text = list.error
     ? `<h1>werk cannot read the project list</h1><p>${esc(list.error)}</p>`
     : PROJECT === null
@@ -82,7 +88,8 @@ function renderPage(p) {
       : p
         ? `<h1>The folder of ${esc(p.name)} is missing</h1><p>${esc(p.root)} was moved or deleted. Remove the project from the list, or put the folder back.</p>${p.self ? '' : `<button type="button" class="pj-page-btn" data-remove="${esc(p.name)}">Remove ${esc(p.name)} from the list</button>`}`
         : `<h1>No project named ${esc(PROJECT)}</h1>`
-  el('project-page').innerHTML = `<div class="pj-page-body">${text}${others}<button type="button" class="pj-page-btn" data-add>+ Add project…</button></div>`
+  el('project-page').innerHTML =
+    `<div class="pj-page-body">${text}${others}<button type="button" class="pj-page-btn" data-add>+ Add project…</button></div>`
   el('project-page').hidden = false
   document.body.classList.add('no-project')
 }

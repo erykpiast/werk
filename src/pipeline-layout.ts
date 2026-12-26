@@ -19,12 +19,22 @@ export type StepKind = 'implement' | 'resolve' | 'static' | 'check' | 'grader' |
 export type Interval = { s: number; e: number }
 
 const KIND_ORDER: StepKind[] = ['implement', 'resolve', 'static', 'check', 'grader', 'review', 'heldout']
-const KIND_NAME: Record<StepKind, string> = { implement: 'Implement', resolve: 'Resolve', static: 'Static checks', check: 'Checks', grader: 'Grader', review: 'Review', heldout: 'Held-out' }
+const KIND_NAME: Record<StepKind, string> = {
+  implement: 'Implement',
+  resolve: 'Resolve',
+  static: 'Static checks',
+  check: 'Checks',
+  grader: 'Grader',
+  review: 'Review',
+  heldout: 'Held-out',
+}
 
 /** A column's title, from the kinds of the steps in it: "Static checks", "Checks + Grader + Review". */
 export function columnTitle(kinds: Iterable<StepKind>): string {
   const set = new Set(kinds)
-  return KIND_ORDER.filter((k) => set.has(k)).map((k) => KIND_NAME[k]).join(' + ')
+  return KIND_ORDER.filter((k) => set.has(k))
+    .map((k) => KIND_NAME[k])
+    .join(' + ')
 }
 
 type Step = { key: string; kind: StepKind }
@@ -35,7 +45,8 @@ const stageOf = (k: StepKind) => (k === 'implement' || k === 'resolve' ? 0 : k =
 /** True when the reference puts the static checks in one column that comes before every column
  *  holding another check, the grader or the review (#build-stages). */
 function followsStages(reference: string[][], kind: Map<string, StepKind>): boolean {
-  const colsOf = (pred: (k: StepKind) => boolean) => new Set(reference.flatMap((c, i) => (c.some((key) => kind.has(key) && pred(kind.get(key)!)) ? [i] : [])))
+  const colsOf = (pred: (k: StepKind) => boolean) =>
+    new Set(reference.flatMap((c, i) => (c.some((key) => kind.has(key) && pred(kind.get(key)!)) ? [i] : [])))
   const stat = colsOf((k) => k === 'static')
   const rest = colsOf((k) => k !== 'static' && k !== 'implement' && k !== 'resolve' && k !== 'heldout')
   if (stat.size > 1 || rest.size > 1) return false
@@ -50,7 +61,14 @@ export function layoutColumns(steps: Step[], times: ReadonlyMap<string, Interval
   const order = new Map(steps.map((s, i) => [s.key, i]))
   const kind = new Map(steps.map((s) => [s.key, s.kind]))
   if (!followsStages(reference, kind)) reference = []
-  const ran = steps.filter((s) => times.has(s.key)).sort((a, b) => times.get(a.key)!.s - times.get(b.key)!.s || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || order.get(a.key)! - order.get(b.key)!)
+  const ran = steps
+    .filter((s) => times.has(s.key))
+    .sort(
+      (a, b) =>
+        times.get(a.key)!.s - times.get(b.key)!.s ||
+        KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+        order.get(a.key)! - order.get(b.key)!,
+    )
   const cols: { keys: string[]; end: number }[] = []
   for (const s of ran) {
     const t = times.get(s.key)!
@@ -92,5 +110,7 @@ export function layoutColumns(steps: Step[], times: ReadonlyMap<string, Interval
     }
     out[at].push(s.key)
   }
-  return out.map((c) => [...c].sort((a, b) => KIND_ORDER.indexOf(kind.get(a)!) - KIND_ORDER.indexOf(kind.get(b)!) || order.get(a)! - order.get(b)!))
+  return out.map((c) =>
+    [...c].sort((a, b) => KIND_ORDER.indexOf(kind.get(a)!) - KIND_ORDER.indexOf(kind.get(b)!) || order.get(a)! - order.get(b)!),
+  )
 }

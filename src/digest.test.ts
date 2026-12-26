@@ -6,7 +6,13 @@ import { digestOf, reviewLines } from './digest.ts'
 import type { PassFacts } from './pipeline.ts'
 
 let seq = 0
-const ev = (type: string, payload: object): BoardEvent => ({ seq: ++seq, at: `2026-10-31T10:00:${String(seq).padStart(2, '0')}Z`, actor: 'agent', type: type as never, payload: payload as never })
+const ev = (type: string, payload: object): BoardEvent => ({
+  seq: ++seq,
+  at: `2026-10-31T10:00:${String(seq).padStart(2, '0')}Z`,
+  actor: 'agent',
+  type: type as never,
+  payload: payload as never,
+})
 
 describe('the run digest (#build-run-digest)', () => {
   const events = [
@@ -22,12 +28,44 @@ describe('the run digest (#build-run-digest)', () => {
     ev('ticket.over-budget', { id: 'r/02', loopRun: 'b2', pass: 1, spentUsd: 5, lineUsd: 1.5 }),
     ev('ticket.build.ended', { id: 'r/02', loopRun: 'b2', result: 'cap', costUsd: 5 }),
     ev('ticket.moved', { id: 'r/02', to: 'blocked', reason: 'stuck: no progress', check: 'stuck' }),
-    ev('ticket.decision', { id: 'r/01', decision: 'd1', question: 'Where?', rule: 'One file.', options: [{ label: 'One file', why: '' }], chosen: 'One file', reason: 'small', by: 'builder', source: 'builder', cards: [] }),
-    ev('ticket.decision', { id: 'r/02', decision: 'd1', question: 'Which provider?', rule: 'Wait.', options: [], chosen: 'Wait', reason: 'no account', by: 'arbiter', source: 'grader', cards: [], blocking: true }),
+    ev('ticket.decision', {
+      id: 'r/01',
+      decision: 'd1',
+      question: 'Where?',
+      rule: 'One file.',
+      options: [{ label: 'One file', why: '' }],
+      chosen: 'One file',
+      reason: 'small',
+      by: 'builder',
+      source: 'builder',
+      cards: [],
+    }),
+    ev('ticket.decision', {
+      id: 'r/02',
+      decision: 'd1',
+      question: 'Which provider?',
+      rule: 'Wait.',
+      options: [],
+      chosen: 'Wait',
+      reason: 'no account',
+      by: 'arbiter',
+      source: 'grader',
+      cards: [],
+      blocking: true,
+    }),
     ev('ticket.decision.carded', { id: 'r/01', decision: 'd1', card: 'store-one-file' }),
   ]
   const tickets = [...foldBoard(events).tickets.values()]
-  const pass = (o: Partial<PassFacts>): PassFacts => ({ ticket: 'r/01', loopRun: 'b', pass: 1, at: '2026-10-31T11:00:00Z', ms: 1, costUsd: 0, green: true, ...o })
+  const pass = (o: Partial<PassFacts>): PassFacts => ({
+    ticket: 'r/01',
+    loopRun: 'b',
+    pass: 1,
+    at: '2026-10-31T11:00:00Z',
+    ms: 1,
+    costUsd: 0,
+    green: true,
+    ...o,
+  })
   const passes = [
     // A pass of an older board's ticket with the same id: not this run's.
     pass({ ticket: 'r/01', green: false, at: '2026-10-01T00:00:00Z' }),
@@ -38,9 +76,18 @@ describe('the run digest (#build-run-digest)', () => {
   ]
 
   test('counts, questions first, parked with what waits, decisions with their cards, masked tests, measures', () => {
-    const d = digestOf({ run: 'r', tickets, events, passes, heldout: { id: 'r/01', green: false, failed: ['01.1 shows'], binderErrors: ['01.2: no screen'] }, behind: (id) => (id === 'r/02' ? ['r/03'] : []) })
+    const d = digestOf({
+      run: 'r',
+      tickets,
+      events,
+      passes,
+      heldout: { id: 'r/01', green: false, failed: ['01.1 shows'], binderErrors: ['01.2: no screen'] },
+      behind: (id) => (id === 'r/02' ? ['r/03'] : []),
+    })
     expect(d).toMatchObject({ merged: 1, parked: 1, decisions: 2, questions: 1 })
-    expect(d.text).toContain('1 merged, 1 parked, 1 waiting, 2 decisions made by agents, 1 open question. Cost $7.00. Pipeline abcdef12+ff00ff00ff00.')
+    expect(d.text).toContain(
+      '1 merged, 1 parked, 1 waiting, 2 decisions made by agents, 1 open question. Cost $7.00. Pipeline abcdef12+ff00ff00ff00.',
+    )
     expect(d.text.indexOf('## Questions only you can answer')).toBeLessThan(d.text.indexOf('## Parked'))
     expect(d.text).toContain('- r/02: Which provider?')
     expect(d.text).toContain('- r/02 Sort — stuck: no progress; 1 ticket(s) wait on it: r/03')
@@ -63,7 +110,12 @@ describe('the run digest (#build-run-digest)', () => {
       green: false,
       failed: ['01.1 a', '02.1 b', '03.1 c'],
       groups: [
-        { error: 'request is not a function', steps: ['01.1 a', '02.1 b'], cause: 'test' as const, why: 'the test calls the client wrongly' },
+        {
+          error: 'request is not a function',
+          steps: ['01.1 a', '02.1 b'],
+          cause: 'test' as const,
+          why: 'the test calls the client wrongly',
+        },
         { error: 'unknown card', steps: ['03.1 c'], cause: 'product' as const, why: 'the command rejects a removed card' },
       ],
     }
@@ -78,11 +130,25 @@ describe('the run digest (#build-run-digest)', () => {
   test('a ruling on a dispute is listed and counted, and marked as kept on the board (#build-dispute)', () => {
     const own = [
       ev('ticket.planned', { id: 'z/01', run: 'z', file: 'f', title: 'List', blockedBy: [] }),
-      ev('ticket.decision', { id: 'z/01', decision: 'd1', question: 'Is the finding right?', rule: 'Waive the finding', options: [], chosen: 'Waive', reason: 'the builder read the cards right', by: 'arbiter', source: 'dispute', cards: [], waives: ['kid'] }),
+      ev('ticket.decision', {
+        id: 'z/01',
+        decision: 'd1',
+        question: 'Is the finding right?',
+        rule: 'Waive the finding',
+        options: [],
+        chosen: 'Waive',
+        reason: 'the builder read the cards right',
+        by: 'arbiter',
+        source: 'dispute',
+        cards: [],
+        waives: ['kid'],
+      }),
     ]
     const d = digestOf({ run: 'z', tickets: [...foldBoard(own).tickets.values()], events: own, passes: [], behind: () => [] })
     expect(d.decisions).toBe(1)
-    expect(d.text).toContain('- z/01 d1: Waive the finding (the arbiter answered: Is the finding right?) — a ruling on a dispute, kept on the board')
+    expect(d.text).toContain(
+      '- z/01 d1: Waive the finding (the arbiter answered: Is the finding right?) — a ruling on a dispute, kept on the board',
+    )
   })
 
   test('lists each own step that a green pass left not run after its extra try, and never one of a red pass (#val-heldout-notrun-before-merge)', () => {
@@ -90,7 +156,10 @@ describe('the run digest (#build-run-digest)', () => {
       run: 'r',
       tickets,
       events,
-      passes: [pass({ ticket: 'r/01', pass: 2, green: true, notRunSteps: ['01.3', '01.4'] }), pass({ ticket: 'r/02', pass: 1, green: false, notRunSteps: ['02.1'] })],
+      passes: [
+        pass({ ticket: 'r/01', pass: 2, green: true, notRunSteps: ['01.3', '01.4'] }),
+        pass({ ticket: 'r/02', pass: 1, green: false, notRunSteps: ['02.1'] }),
+      ],
       behind: () => [],
     })
     expect(d.text).toContain('## Held-out steps not run before the merge')
@@ -115,7 +184,13 @@ describe('the card review in the digest (#build-run-review)', () => {
     ran: true,
     result: {
       groups: [
-        { title: 'Where data lives', cards: [{ id: 'list-one-file', sentence: 'The list lives in one file per project.' }, { id: 'backup-copy', sentence: '' }] },
+        {
+          title: 'Where data lives',
+          cards: [
+            { id: 'list-one-file', sentence: 'The list lives in one file per project.' },
+            { id: 'backup-copy', sentence: '' },
+          ],
+        },
         { title: 'Naming', cards: [{ id: 'plain-names', sentence: 'Folders have plain names.' }] },
       ],
       notes: [
@@ -143,7 +218,9 @@ describe('the card review in the digest (#build-run-review)', () => {
   })
 
   test('a review with no merge, move or discard and every card found has no notes section', () => {
-    const text = reviewLines({ ran: true, result: { groups: [{ title: 'One', cards: [{ id: 'a', sentence: 'A.' }] }], notes: [] } }).join('\n')
+    const text = reviewLines({ ran: true, result: { groups: [{ title: 'One', cards: [{ id: 'a', sentence: 'A.' }] }], notes: [] } }).join(
+      '\n',
+    )
     expect(text).not.toContain('Merged, moved or discarded')
     expect(text).not.toContain('Not found in the map')
   })

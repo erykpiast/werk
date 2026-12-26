@@ -1,8 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 import { actedOn, changedRanges, reviewActed, reviewFindingsIn, reviewOnRed, reviewOnRedDue } from './review-waste.ts'
 
-const pass = (build: string, n: number, checks: boolean[]) => ({ type: 'step.ended', payload: { build, ticket: 't', step: 'pass', pass: n, ms: 1, result: 'x', pass_end: { green: false, checks: checks.map((ok) => ({ ok })) } } })
-const review = (build: string, n: number, area: string, costUsd = 0.1) => ({ type: 'step.ended', payload: { build, ticket: 't', step: 'session', name: `review-${area}-${n}`, ms: 1, result: 'ok', costUsd } })
+const pass = (build: string, n: number, checks: boolean[]) => ({
+  type: 'step.ended',
+  payload: {
+    build,
+    ticket: 't',
+    step: 'pass',
+    pass: n,
+    ms: 1,
+    result: 'x',
+    pass_end: { green: false, checks: checks.map((ok) => ({ ok })) },
+  },
+})
+const review = (build: string, n: number, area: string, costUsd = 0.1) => ({
+  type: 'step.ended',
+  payload: { build, ticket: 't', step: 'session', name: `review-${area}-${n}`, ms: 1, result: 'ok', costUsd },
+})
 
 describe('reviewOnRed (#build-stages)', () => {
   test('counts the reviewer sessions of a pass with a red check, and what they cost', () => {
@@ -56,13 +70,22 @@ diff --git a/src/new.ts b/src/new.ts
 describe('what the next pass does with a review finding (#ms-review-acted)', () => {
   test('reads the changed lines of the old side, by file', () => {
     const r = changedRanges(DIFF)
-    expect(r.get('src/a.ts')).toEqual([[10, 11], [40, 40]])
+    expect(r.get('src/a.ts')).toEqual([
+      [10, 11],
+      [40, 40],
+    ])
     expect(r.has('src/new.ts')).toBe(false)
   })
 
   test('a finding is acted on when code changed near its line, or anywhere in its file with no line', () => {
     const r = changedRanges(DIFF)
-    const spots = [{ file: 'src/a.ts', line: 15 }, { file: './src/a.ts', line: 60 }, { file: 'src/a.ts' }, { file: 'src/b.ts', line: 1 }, {}]
+    const spots = [
+      { file: 'src/a.ts', line: 15 },
+      { file: './src/a.ts', line: 60 },
+      { file: 'src/a.ts' },
+      { file: 'src/b.ts', line: 1 },
+      {},
+    ]
     expect(actedOn(spots, r)).toEqual({ placed: 4, acted: 2, unplaced: 1 })
   })
 
@@ -74,8 +97,15 @@ describe('what the next pass does with a review finding (#ms-review-acted)', () 
   })
 
   test('the share folds the pass records, and is 0 with none', () => {
-    const p = (reviewActed: unknown) => ({ type: 'step.ended', payload: { build: 'b', ticket: 't', step: 'pass', pass: 2, ms: 1, result: 'red', pass_end: { green: false, reviewActed } } })
-    expect(reviewActed([p({ placed: 4, acted: 3, unplaced: 1 }), p({ placed: 2, acted: 0, unplaced: 0 }), p(undefined)])).toEqual({ inBrief: 6, acted: 3, share: 0.5 })
+    const p = (reviewActed: unknown) => ({
+      type: 'step.ended',
+      payload: { build: 'b', ticket: 't', step: 'pass', pass: 2, ms: 1, result: 'red', pass_end: { green: false, reviewActed } },
+    })
+    expect(reviewActed([p({ placed: 4, acted: 3, unplaced: 1 }), p({ placed: 2, acted: 0, unplaced: 0 }), p(undefined)])).toEqual({
+      inBrief: 6,
+      acted: 3,
+      share: 0.5,
+    })
     expect(reviewActed([])).toEqual({ inBrief: 0, acted: 0, share: 0 })
   })
 })

@@ -6,8 +6,7 @@
  *  https:, mailto:, a slash, a hash or a dot. Anything else stays as its written text. */
 const SAFE_URL = /^(?:https?:|mailto:|[/#.])/i
 
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 /** The marker that holds a code span's place. A null byte cannot occur in the text. */
 const MARK = String.fromCharCode(0)
@@ -98,7 +97,11 @@ function inline(s, knows, links = true) {
       !SAFE_URL.test(src) ? whole : links ? tag(`<img src="${local(src)}" alt="${alt}" loading="lazy">`) : alt,
     )
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, text, href) =>
-      !SAFE_URL.test(href) ? whole : links ? tag(`<a href="${local(href)}"${/^https?:|^mailto:/i.test(href) ? ' target="_blank" rel="noreferrer"' : ''}>${text}</a>`) : text,
+      !SAFE_URL.test(href)
+        ? whole
+        : links
+          ? tag(`<a href="${local(href)}"${/^https?:|^mailto:/i.test(href) ? ' target="_blank" rel="noreferrer"' : ''}>${text}</a>`)
+          : text,
     )
     .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>')
     .replace(/(^|[\s(])\*(?=\S)([^*\n]*?\S)\*/g, '$1<em>$2</em>')
@@ -123,9 +126,7 @@ function codeSpan(code, knows) {
 /** `| a | b |` -> ['a', 'b']. A `\|` is a literal bar inside a cell, not a separator. */
 function cells(line) {
   const row = line.trim().replace(/^\|/, '').replace(/\|$/, '')
-  return row
-    .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim().replace(/\\\|/g, '|'))
+  return row.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
 /** The `|---|:--:|` line under a table's head. It also carries the column alignment. */
@@ -186,9 +187,7 @@ function blocks(text, knows) {
       }
       out.push(
         `<table><thead><tr>${head.map((h, n) => cell('th', h, n)).join('')}</tr></thead>` +
-          `<tbody>${rows
-            .map((row) => `<tr>${head.map((_, n) => cell('td', row[n], n)).join('')}</tr>`)
-            .join('')}</tbody></table>`,
+          `<tbody>${rows.map((row) => `<tr>${head.map((_, n) => cell('td', row[n], n)).join('')}</tr>`).join('')}</tbody></table>`,
       )
       continue
     }

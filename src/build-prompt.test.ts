@@ -196,7 +196,12 @@ describe('renderFailure', () => {
       // #build-merge-red: a red check on the merged tree keeps the work too.
       [
         { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red', resolving: [] },
-        ['a check failed on the tree', 'the main line did not move', 'the earlier work is still here', 'Command that failed in the merge queue: `make merged` (exit 1)'],
+        [
+          'a check failed on the tree',
+          'the main line did not move',
+          'the earlier work is still here',
+          'Command that failed in the merge queue: `make merged` (exit 1)',
+        ],
       ],
       [
         { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red', resolving: ['src/list.ts'], resolver: 'two names' },
@@ -462,7 +467,13 @@ describe('buildPrompt: the time limits (#build-check-time-hard, #build-check-sil
 
   test('the last full run says how much room is left, also when it did not finish', () => {
     const p = brief({
-      limits: { ...limits, lastFullRun: [{ cmd: 'make test', ms: 133_400 }, { cmd: 'make e2e', ms: 300_000, limit: true }] },
+      limits: {
+        ...limits,
+        lastFullRun: [
+          { cmd: 'make test', ms: 133_400 },
+          { cmd: 'make e2e', ms: 300_000, limit: true },
+        ],
+      },
     })
     expect(p).toContain('`make test` took 133 s; `make e2e` was killed after 300 s, so it did not finish.')
   })
@@ -474,7 +485,8 @@ describe('buildPrompt: the time limits (#build-check-time-hard, #build-check-sil
 })
 
 describe('softOrderSection (#plan-tickets-review-order)', () => {
-  const at = (seq: number, type: string, payload: Record<string, unknown>) => ({ seq, at: 't', actor: 'agent', type, payload }) as BoardEvent
+  const at = (seq: number, type: string, payload: Record<string, unknown>) =>
+    ({ seq, at: 't', actor: 'agent', type, payload }) as BoardEvent
   const planned = (seq: number, id: string, title: string, after?: string[]) =>
     at(seq, 'ticket.planned', { id, run: 'r', file: 'f', title, blockedBy: [], ...(after ? { after } : {}) })
   const merged = (seq: number, id: string) => [
@@ -482,12 +494,15 @@ describe('softOrderSection (#plan-tickets-review-order)', () => {
     at(seq + 1, 'ticket.moved', { id, to: 'merging' }),
     at(seq + 2, 'ticket.moved', { id, to: 'done' }),
   ]
-  const board = (...more: BoardEvent[]) => foldBoard([planned(1, 'r/11', 'The edit verb'), planned(2, 'r/12', 'Edit flags', ['r/11']), ...more]).tickets
+  const board = (...more: BoardEvent[]) =>
+    foldBoard([planned(1, 'r/11', 'The edit verb'), planned(2, 'r/12', 'Edit flags', ['r/11']), ...more]).tickets
 
   test('the later ticket, built first, is told to build only what it needs', () => {
     const text = softOrderSection('r/12', board())
     expect(text).toContain('## Tickets with a soft order')
-    expect(text).toContain('- Ticket r/11 "The edit verb" builds what this ticket uses, and is not merged. Build only what this ticket needs.')
+    expect(text).toContain(
+      '- Ticket r/11 "The edit verb" builds what this ticket uses, and is not merged. Build only what this ticket needs.',
+    )
     // The ticket it needs has nothing to connect yet.
     expect(softOrderSection('r/11', board())).toBe('')
   })
@@ -498,7 +513,9 @@ describe('softOrderSection (#plan-tickets-review-order)', () => {
   })
 
   test('once the needed ticket merged, the later one is told to use it', () => {
-    expect(softOrderSection('r/12', board(...merged(3, 'r/11')))).toContain('and is merged. Use what it built, and keep no stand-in for it.')
+    expect(softOrderSection('r/12', board(...merged(3, 'r/11')))).toContain(
+      'and is merged. Use what it built, and keep no stand-in for it.',
+    )
   })
 
   test('an archived ticket, a ticket with no soft order and an unknown id say nothing', () => {

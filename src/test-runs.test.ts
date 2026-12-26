@@ -63,7 +63,10 @@ describe('slow tests', () => {
 
   test('a passing test over a third of the limit is listed, slowest first; a failed one is not', async () => {
     const { slowTests } = await import('./test-runs.ts')
-    expect(slowTests(xml).map((t) => [t.name, t.ms])).toEqual([['slower', 11000], ['slow one', 6500]])
+    expect(slowTests(xml).map((t) => [t.name, t.ms])).toEqual([
+      ['slower', 11000],
+      ['slow one', 6500],
+    ])
   })
 
   test('the lines the test command prints read back as the same tests', async () => {

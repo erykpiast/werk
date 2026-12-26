@@ -26,7 +26,15 @@ const scene = (over: Partial<ResolvedGrid> = {}): ResolvedGrid => ({
   width: 200,
   height: 220,
   cards: [
-    { id: 'a', cls: 'state', titleLines: ['A'], descLines: ['first card'], contentH: 40, box: { x: 30, y: 30, w: 40, h: 40 }, cards: ['werk-test', 'werk-x'] },
+    {
+      id: 'a',
+      cls: 'state',
+      titleLines: ['A'],
+      descLines: ['first card'],
+      contentH: 40,
+      box: { x: 30, y: 30, w: 40, h: 40 },
+      cards: ['werk-test', 'werk-x'],
+    },
     { id: 'b', cls: '', titleLines: ['B'], descLines: [], contentH: 40, box: { x: 30, y: 130, w: 40, h: 60 }, cards: [] },
   ],
   groups: [],
@@ -73,7 +81,9 @@ describe('render', () => {
 
   test('a group is a dashed frame with its title in the top-left corner', () => {
     const svg = render(scene({ groups: [{ id: 'g', title: 'TOP', box: { x: 10.123, y: 10, w: 100, h: 100 } }] }))
-    expect(svg).toContain('<rect x="10.12" y="10" width="100" height="100" rx="12" fill="none" stroke="#2a3a4d" stroke-width="1" stroke-dasharray="3 4"/>')
+    expect(svg).toContain(
+      '<rect x="10.12" y="10" width="100" height="100" rx="12" fill="none" stroke="#2a3a4d" stroke-width="1" stroke-dasharray="3 4"/>',
+    )
     expect(svg).toContain('<text x="22.12" y="26"')
   })
 
@@ -93,7 +103,9 @@ describe('render', () => {
   test('a label is centred in its box in the edge colour; an inline one gets a background plate first', () => {
     const labelBox = { x: 20, y: 90, w: 60, h: 34 }
     const beside = render(scene({ edges: [edge({ label: 'go far', labelLines: ['go', 'far'], labelBox })] }))
-    expect(beside).toContain('<text text-anchor="middle" font-size="9.5" fill="#5c8fd6"><tspan x="50" y="104">go</tspan><tspan x="50" y="116">far</tspan></text>')
+    expect(beside).toContain(
+      '<text text-anchor="middle" font-size="9.5" fill="#5c8fd6"><tspan x="50" y="104">go</tspan><tspan x="50" y="116">far</tspan></text>',
+    )
     expect(beside).not.toContain('rx="3"')
     const inline = render(scene({ edges: [edge({ label: 'go', labelLines: ['go'], labelBox, labelInline: true })] }))
     expect(inline).toContain('<rect x="20" y="90" width="60" height="34" rx="3" fill="#0a0d12"/>')
@@ -106,21 +118,58 @@ describe('render', () => {
   })
 
   test('a horizontal line hops a crossing with an arc that bows north, either way it travels', () => {
-    const right = edge({ points: [{ x: 0, y: 50 }, { x: 40, y: 50 }, { x: 80, y: 50 }], hops: [{ x: 40, y: 50 }] })
+    const right = edge({
+      points: [
+        { x: 0, y: 50 },
+        { x: 40, y: 50 },
+        { x: 80, y: 50 },
+      ],
+      hops: [{ x: 40, y: 50 }],
+    })
     expect(render(scene({ edges: [right] }))).toContain('d="M0,50 L35,50 A5,5 0 0 1 45,50 L80,50"')
-    const left = edge({ points: [{ x: 80, y: 50 }, { x: 40, y: 50 }, { x: 0, y: 50 }], hops: [{ x: 40, y: 50 }] })
+    const left = edge({
+      points: [
+        { x: 80, y: 50 },
+        { x: 40, y: 50 },
+        { x: 0, y: 50 },
+      ],
+      hops: [{ x: 40, y: 50 }],
+    })
     expect(render(scene({ edges: [left] }))).toContain('d="M80,50 L45,50 A5,5 0 0 0 35,50 L0,50"')
   })
 
   test('a vertical line hops a crossing with an arc that bows east', () => {
-    const down = edge({ points: [{ x: 50, y: 0 }, { x: 50, y: 40 }, { x: 50, y: 80 }], hops: [{ x: 50, y: 40 }] })
+    const down = edge({
+      points: [
+        { x: 50, y: 0 },
+        { x: 50, y: 40 },
+        { x: 50, y: 80 },
+      ],
+      hops: [{ x: 50, y: 40 }],
+    })
     expect(render(scene({ edges: [down] }))).toContain('d="M50,0 L50,35 A5,5 0 0 1 50,45 L50,80"')
-    const up = edge({ points: [{ x: 50, y: 80 }, { x: 50, y: 40 }, { x: 50, y: 0 }], hops: [{ x: 50, y: 40 }] })
+    const up = edge({
+      points: [
+        { x: 50, y: 80 },
+        { x: 50, y: 40 },
+        { x: 50, y: 0 },
+      ],
+      hops: [{ x: 50, y: 40 }],
+    })
     expect(render(scene({ edges: [up] }))).toContain('d="M50,80 L50,45 A5,5 0 0 0 50,35 L50,0"')
   })
 
   test('a hop on the first or last point is not drawn: there is no line on both sides of it', () => {
-    const e = edge({ points: [{ x: 0, y: 50 }, { x: 80, y: 50 }], hops: [{ x: 0, y: 50 }, { x: 80, y: 50 }] })
+    const e = edge({
+      points: [
+        { x: 0, y: 50 },
+        { x: 80, y: 50 },
+      ],
+      hops: [
+        { x: 0, y: 50 },
+        { x: 80, y: 50 },
+      ],
+    })
     expect(render(scene({ edges: [e] }))).toContain('d="M0,50 L80,50"')
   })
 
@@ -172,11 +221,23 @@ describe('a blank edge (#ui-diagram-ask)', () => {
 
 describe('midpoint', () => {
   test('is halfway along the whole path length, across a turn', () => {
-    expect(midpoint([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 30 }])).toEqual({ x: 10, y: 10 })
+    expect(
+      midpoint([
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 30 },
+      ]),
+    ).toEqual({ x: 10, y: 10 })
   })
 
   test('skips a zero-length segment, and a single point is its own midpoint', () => {
-    expect(midpoint([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 8 }])).toEqual({ x: 0, y: 4 })
+    expect(
+      midpoint([
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 8 },
+      ]),
+    ).toEqual({ x: 0, y: 4 })
     expect(midpoint([{ x: 3, y: 4 }])).toEqual({ x: 3, y: 4 })
     expect(midpoint([])).toEqual({ x: 0, y: 0 })
   })

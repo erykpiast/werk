@@ -45,11 +45,7 @@ describe('cardFlows', () => {
 
   test('skips non-card nodes and keeps removed cards marked', () => {
     const r = cardFlows(
-      log(
-        ['node.added', { id: 's', kind: 'source' }],
-        ['node.added', { id: 'a', kind: 'card' }],
-        ['node.removed', { id: 'a' }],
-      ),
+      log(['node.added', { id: 's', kind: 'source' }], ['node.added', { id: 'a', kind: 'card' }], ['node.removed', { id: 'a' }]),
     )
     expect(r.cards.map((c) => c.id)).toEqual(['a'])
     expect(r.removed).toEqual(['a'])

@@ -6,7 +6,8 @@ let seq = 0
 const ev = (type: 'step.started' | 'step.ended', payload: Record<string, unknown>): PipelineEvent =>
   ({ seq: ++seq, at: '2026-11-07T10:00:00.000Z', actor: 'agent', type, payload }) as unknown as PipelineEvent
 
-const session = (ticket: string, pass: number, name: string, costUsd: number, ms: number) => ev('step.ended', { build: `b-${ticket}`, ticket, step: 'session', pass, name, costUsd, ms, result: 'ok' })
+const session = (ticket: string, pass: number, name: string, costUsd: number, ms: number) =>
+  ev('step.ended', { build: `b-${ticket}`, ticket, step: 'session', pass, name, costUsd, ms, result: 'ok' })
 const passEnd = (ticket: string, pass: number, ms: number, rec: Record<string, unknown> = {}) => [
   ev('step.started', { build: `b-${ticket}`, ticket, step: 'pass', pass }),
   ev('step.ended', { build: `b-${ticket}`, ticket, step: 'pass', pass, ms, result: 'green', pass_end: { green: true, ...rec } }),
@@ -34,7 +35,19 @@ describe('the visual judge cost (#ms-visual-cost)', () => {
       ...passEnd('U', 1, 600_000),
     ]
     const c = visualCost(events)
-    expect(c.tickets).toEqual([{ ticket: 'T', at: expect.any(String), costUsd: 2.7, ms: 2_100_000, judgeUsd: expect.closeTo(0.3, 9), judgeMs: 240_000, costShare: expect.closeTo(0.3 / 2.7, 9), timeShare: expect.closeTo(240 / 2100, 9), blocking: 1 }])
+    expect(c.tickets).toEqual([
+      {
+        ticket: 'T',
+        at: expect.any(String),
+        costUsd: 2.7,
+        ms: 2_100_000,
+        judgeUsd: expect.closeTo(0.3, 9),
+        judgeMs: 240_000,
+        costShare: expect.closeTo(0.3 / 2.7, 9),
+        timeShare: expect.closeTo(240 / 2100, 9),
+        blocking: 1,
+      },
+    ])
     expect(c.costShare).toMatchObject({ n: 1, max: expect.closeTo(0.3 / 2.7, 9) })
   })
 

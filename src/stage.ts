@@ -52,7 +52,8 @@ export function acceptClosure(g: Graph, id: string): string[] {
     const target = out[i]
     if (g.nodes.get(target)?.kind !== 'card') continue
     for (const e of g.ghostEdges) {
-      const other = e.type === 'alternative_to' && e.to === target ? e.from : e.type === 'supported_by' && e.from === target ? e.to : undefined
+      const other =
+        e.type === 'alternative_to' && e.to === target ? e.from : e.type === 'supported_by' && e.from === target ? e.to : undefined
       if (other && g.nodes.get(other)?.kind !== 'card') take(other)
     }
   }

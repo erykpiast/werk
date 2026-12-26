@@ -319,7 +319,9 @@ const seconds = (ms: number) => `${Math.round(ms / 1000)} s`
 export function limitsSection(l: TimeLimits): string {
   const last = l.lastFullRun?.length
     ? `\n- The last full run on the main line: ${l.lastFullRun
-        .map((c) => (c.limit ? `\`${c.cmd}\` was killed after ${seconds(c.ms)}, so it did not finish` : `\`${c.cmd}\` took ${seconds(c.ms)}`))
+        .map((c) =>
+          c.limit ? `\`${c.cmd}\` was killed after ${seconds(c.ms)}, so it did not finish` : `\`${c.cmd}\` took ${seconds(c.ms)}`,
+        )
         .join('; ')}.`
     : ''
   const silent = l.silenceMs

@@ -84,7 +84,10 @@ agent.onMessage((m) => {
 before = seen.length
 await turn(agent, one('curl -sS -o /dev/null -w "%{http_code}" https://example.com'))
 check(seen.length === before + 1, 'the same network call asks again — nothing was widened')
-check(ran.some((r) => /200/.test(r.text)), `an allowed call runs in the same turn (${ran.map((r) => r.text.slice(0, 40)).join(' | ') || 'no tool result'})`)
+check(
+  ran.some((r) => /200/.test(r.text)),
+  `an allowed call runs in the same turn (${ran.map((r) => r.text.slice(0, 40)).join(' | ') || 'no tool result'})`,
+)
 
 // 4. Deny has to reach the model as a refusal, not as silence.
 const second = new Asks()

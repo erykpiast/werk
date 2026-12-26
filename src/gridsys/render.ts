@@ -118,14 +118,14 @@ function blankBadge(e: ResolvedGridEdge, color: string): string {
 export function render(g: ResolvedGrid, debugColumns = false): string {
   const parts: string[] = []
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.width} ${g.height}" width="${g.width}" height="${g.height}" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.width} ${g.height}" width="${g.width}" height="${g.height}" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif">`,
   )
   parts.push(`<rect x="0" y="0" width="${g.width}" height="${g.height}" fill="${BG}"/>`)
   parts.push(renderColumnBands(g, debugColumns))
   parts.push('<defs>')
   for (const [cls, color] of Object.entries(COLORS)) {
     parts.push(
-      `<marker id="arrow-${cls}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker>`
+      `<marker id="arrow-${cls}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker>`,
     )
   }
   parts.push('</defs>')
@@ -134,7 +134,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
   for (const group of g.groups) {
     parts.push(
       `<rect x="${r2(group.box.x)}" y="${r2(group.box.y)}" width="${r2(group.box.w)}" height="${r2(group.box.h)}" rx="12" fill="none" stroke="#2a3a4d" stroke-width="1" stroke-dasharray="3 4"/>` +
-        `<text x="${r2(group.box.x + 12)}" y="${r2(group.box.y + 16)}" font-size="11" letter-spacing="0.06em" fill="#5c7086">${esc(group.title)}</text>`
+        `<text x="${r2(group.box.x + 12)}" y="${r2(group.box.y + 16)}" font-size="11" letter-spacing="0.06em" fill="#5c7086">${esc(group.title)}</text>`,
     )
   }
 
@@ -161,7 +161,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
       `<g class="wd-node" data-node="${esc(card.id)}" data-cards="${esc(card.cards.join(','))}">` +
         `<rect x="${r2(card.box.x)}" y="${r2(card.box.y)}" width="${r2(card.box.w)}" height="${r2(card.box.h)}" rx="8" fill="#1b2536" stroke="#3a4a5f" stroke-width="1.4"/>` +
         `<text text-anchor="middle" fill="#eef2f7">${tspans.join('')}</text>` +
-        `</g>`
+        `</g>`,
     )
   }
 
@@ -174,13 +174,13 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
     // The line, its plate and its label go in one group, so clicking the label selects the
     // connection — a 1.6px line is a hard target, its text is not. #ui-diagram-link.
     parts.push(
-      `<g class="wd-edge${e.blank ? ' wd-blank' : ''}" data-edge="${esc(e.id)}" data-cards="${esc(e.cards.join(','))}"${e.blank ? ' data-blank="1"' : ''}>`
+      `<g class="wd-edge${e.blank ? ' wd-blank' : ''}" data-edge="${esc(e.id)}" data-cards="${esc(e.cards.join(','))}"${e.blank ? ' data-blank="1"' : ''}>`,
     )
     // An invisible 11px-wide copy of the same path, under the real one: a 1.6px line is not a
     // pointer target a hand can hit. It carries no marker, so it adds nothing to the picture.
     parts.push(`<path class="wd-hitarea" d="${d}" fill="none" stroke="transparent" stroke-width="11"/>`)
     parts.push(
-      `<path class="wd-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"${e.blank ? ` stroke-dasharray="${BLANK_DASH}"` : ''} marker-end="url(#arrow-${marker})"/>`
+      `<path class="wd-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"${e.blank ? ` stroke-dasharray="${BLANK_DASH}"` : ''} marker-end="url(#arrow-${marker})"/>`,
     )
     if (!e.labelLines.length || !e.labelBox) {
       if (e.blank) parts.push(blankBadge(e, color))
@@ -192,7 +192,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
     // text, reads as a gap in the line without the geometry needing one.
     if (e.labelInline) {
       parts.push(
-        `<rect x="${r2(e.labelBox.x)}" y="${r2(e.labelBox.y)}" width="${r2(e.labelBox.w)}" height="${r2(e.labelBox.h)}" rx="3" fill="${BG}"/>`
+        `<rect x="${r2(e.labelBox.x)}" y="${r2(e.labelBox.y)}" width="${r2(e.labelBox.w)}" height="${r2(e.labelBox.h)}" rx="3" fill="${BG}"/>`,
       )
     }
     const cx = e.labelBox.x + e.labelBox.w / 2

@@ -77,7 +77,7 @@ test('a busy tab is never parked, and the strip parks down to five once a busy t
   expect(await names(page)).toEqual([made[0], made[2], made[3], made[4], sixth])
 })
 
-test('every chip but the assistant\'s closes, the last one too, and a close parks that tab at once (#chat-tabs-park)', async ({ page }) => {
+test("every chip but the assistant's closes, the last one too, and a close parks that tab at once (#chat-tabs-park)", async ({ page }) => {
   const assistant = page.locator('#tab-pinned .tab-chip.assistant')
   const close = async (name: string) => {
     await page.locator(`.tab-chip[data-tab="${name}"]`).hover()

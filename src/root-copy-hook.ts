@@ -22,7 +22,9 @@ export function hookOutput(input: string, env: Record<string, string | undefined
   if (call?.tool_name !== 'Bash' || typeof command !== 'string') return ''
   const v = rootCopyVerdict(command, { env, cwd: typeof call.cwd === 'string' ? call.cwd : undefined })
   if (!v.deny) return ''
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: v.reason } })
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: v.reason },
+  })
 }
 
 if (import.meta.main) {

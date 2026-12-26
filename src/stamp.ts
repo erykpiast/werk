@@ -28,7 +28,9 @@ export async function pipelineStamp(root: string = WERK_ROOT, patchDir?: string)
   if (head.code !== 0) return undefined
   const commit = head.stdout.trim()
   const diff = await runGit(root, ['diff', 'HEAD', '--', ...PIPELINE_PATHS])
-  const untracked = (await runGit(root, ['ls-files', '--others', '--exclude-standard', '--', ...PIPELINE_PATHS])).stdout.split('\n').filter(Boolean)
+  const untracked = (await runGit(root, ['ls-files', '--others', '--exclude-standard', '--', ...PIPELINE_PATHS])).stdout
+    .split('\n')
+    .filter(Boolean)
   // An untracked file joins the patch as a whole-file diff, so the patch rebuilds it too.
   const added = await Promise.all(untracked.map(async (f) => (await runGit(root, ['diff', '--no-index', '--', '/dev/null', f])).stdout))
   const patch = [diff.stdout, ...added].join('')

@@ -107,9 +107,7 @@ export function alwaysFrom(suggestions: unknown): Ask['always'] | undefined {
   })
   if (updates.length === 0) return undefined
 
-  const label = updates
-    .flatMap((u) => (u.type === 'addRules' ? ruleStrings(u) : (u.directories ?? []).map((d) => `${d}/**`)))
-    .join(', ')
+  const label = updates.flatMap((u) => (u.type === 'addRules' ? ruleStrings(u) : (u.directories ?? []).map((d) => `${d}/**`))).join(', ')
   return { label, updates }
 }
 

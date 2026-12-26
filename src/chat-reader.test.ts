@@ -81,7 +81,10 @@ describe('the list', () => {
 
 describe('the pages of a log', () => {
   test('the last lines first, then the lines before them', () => {
-    write('long', Array.from({ length: PAGE + 30 }, (_, i) => ({ from: 'you', text: `line ${i}` })))
+    write(
+      'long',
+      Array.from({ length: PAGE + 30 }, (_, i) => ({ from: 'you', text: `line ${i}` })),
+    )
     const last = chatPage('long')
     expect(last.messages).toHaveLength(PAGE)
     expect(last).toMatchObject({ start: 30, more: true, lines: PAGE + 30, turns: PAGE + 30 })
@@ -136,8 +139,7 @@ describe('the routes', () => {
     const before = readdirSync(paths.convos, { recursive: true }).sort()
     ask('/api/chats')
     ask('/api/chats/log?convo=kept')
-    for (const name of ['absent', '..', '../..', 'a%2Fb', '.hidden', ''])
-      expect(ask(`/api/chats/log?convo=${name}`).status).toBe(404)
+    for (const name of ['absent', '..', '../..', 'a%2Fb', '.hidden', '']) expect(ask(`/api/chats/log?convo=${name}`).status).toBe(404)
     expect(readdirSync(paths.convos, { recursive: true }).sort()).toEqual(before)
     expect(existsSync(join(paths.convos, 'absent'))).toBe(false)
   })

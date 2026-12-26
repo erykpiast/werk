@@ -233,7 +233,23 @@ function assignedNames(tokens: Token[]): { names: Set<string>; all: boolean } {
     if (setter && /^[A-Za-z_]\w*$/.test(text)) names.add(text)
     if (head && !m) {
       if (['source', '.', 'eval'].includes(text)) all = true
-      if (['export', 'read', 'local', 'declare', 'typeset', 'readonly', 'unset', 'for', 'select', 'getopts', 'mapfile', 'readarray', 'printf'].includes(text))
+      if (
+        [
+          'export',
+          'read',
+          'local',
+          'declare',
+          'typeset',
+          'readonly',
+          'unset',
+          'for',
+          'select',
+          'getopts',
+          'mapfile',
+          'readarray',
+          'printf',
+        ].includes(text)
+      )
         setter = true
       head = KEYWORDS.has(text)
     }
@@ -392,26 +408,65 @@ function parseCopy(name: string, args: Arg[], cwd: Cwd): Parsed | undefined {
   }
   if (name === 'rsync') {
     let rec = false
-    const argOpts = ['--exclude', '--include', '--filter', '--rsh', '--rsync-path', '--temp-dir', '--partial-dir', '--block-size', '--log-file',
-      '--files-from', '--exclude-from', '--include-from', '--chmod', '--chown', '--remote-option', '--max-size', '--min-size', '--bwlimit',
-      '--timeout', '--port', '--password-file', '--compare-dest', '--copy-dest', '--link-dest', '--backup-dir', '--suffix', '--usermap', '--groupmap']
+    const argOpts = [
+      '--exclude',
+      '--include',
+      '--filter',
+      '--rsh',
+      '--rsync-path',
+      '--temp-dir',
+      '--partial-dir',
+      '--block-size',
+      '--log-file',
+      '--files-from',
+      '--exclude-from',
+      '--include-from',
+      '--chmod',
+      '--chown',
+      '--remote-option',
+      '--max-size',
+      '--min-size',
+      '--bwlimit',
+      '--timeout',
+      '--port',
+      '--password-file',
+      '--compare-dest',
+      '--copy-dest',
+      '--link-dest',
+      '--backup-dir',
+      '--suffix',
+      '--usermap',
+      '--groupmap',
+    ]
     const long: Record<string, string> = Object.fromEntries(argOpts.map((o) => [o, 'arg=']))
     Object.assign(long, { '--recursive': 'rec', '--archive': 'rec', '--no-recursive': 'norec', '--no-r': 'norec' })
-    walk(args, { a: 'rec', r: 'rec', e: 'arg=', f: 'arg=', T: 'arg=', B: 'arg=', M: 'arg=' }, long, (f) => {
-      if (f === 'rec') rec = true
-      if (f === 'norec') rec = false
-    }, (a) => {
-      // A remote path (host:path or rsync://) is not this machine's root folder.
-      if (a.text !== undefined && /^[^/]*:/.test(a.text)) operands.push({ arg: { ...a, text: undefined } })
-      else plain(a)
-    })
+    walk(
+      args,
+      { a: 'rec', r: 'rec', e: 'arg=', f: 'arg=', T: 'arg=', B: 'arg=', M: 'arg=' },
+      long,
+      (f) => {
+        if (f === 'rec') rec = true
+        if (f === 'norec') rec = false
+      },
+      (a) => {
+        // A remote path (host:path or rsync://) is not this machine's root folder.
+        if (a.text !== undefined && /^[^/]*:/.test(a.text)) operands.push({ arg: { ...a, text: undefined } })
+        else plain(a)
+      },
+    )
     return { copies: rec, operands }
   }
   if (name === 'ditto') {
     let extract = false
-    walk(args, { x: 'x' }, { '--arch': 'arg=', '--bom': 'arg=', '--zlibCompressionLevel': 'arg=' }, (f) => {
-      if (f === 'x') extract = true
-    }, plain)
+    walk(
+      args,
+      { x: 'x' },
+      { '--arch': 'arg=', '--bom': 'arg=', '--zlibCompressionLevel': 'arg=' },
+      (f) => {
+        if (f === 'x') extract = true
+      },
+      plain,
+    )
     return { copies: !extract, operands }
   }
   if (name === 'tar' || name === 'gtar' || name === 'bsdtar') {
@@ -421,8 +476,22 @@ function parseCopy(name: string, args: Arg[], cwd: Cwd): Parsed | undefined {
     const short: Record<string, string> = { c: 'create' }
     for (const ch of withArg) short[ch] = ch === 'C' ? 'dir=' : 'arg='
     const long: Record<string, string> = { '--create': 'create', '--directory': 'dir=' }
-    for (const o of ['--file', '--files-from', '--exclude', '--exclude-from', '--format', '--owner', '--group', '--mode', '--transform',
-      '--use-compress-program', '--listed-incremental', '--newer', '--label', '--blocking-factor'])
+    for (const o of [
+      '--file',
+      '--files-from',
+      '--exclude',
+      '--exclude-from',
+      '--format',
+      '--owner',
+      '--group',
+      '--mode',
+      '--transform',
+      '--use-compress-program',
+      '--listed-incremental',
+      '--newer',
+      '--label',
+      '--blocking-factor',
+    ])
       long[o] = 'arg='
     const onFlag = (f: string, v?: Arg) => {
       if (f === 'create') create = true

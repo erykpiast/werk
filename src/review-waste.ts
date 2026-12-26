@@ -36,7 +36,12 @@ export function reviewOnRed(events: ReadonlyArray<{ type: string; payload: unkno
     }
   }
   const red = sessions.filter((s) => redPass.has(s.key))
-  return { reviews: sessions.length, onRed: red.length, share: sessions.length ? red.length / sessions.length : 0, wastedUsd: red.reduce((n, s) => n + s.costUsd, 0) }
+  return {
+    reviews: sessions.length,
+    onRed: red.length,
+    share: sessions.length ? red.length / sessions.length : 0,
+    wastedUsd: red.reduce((n, s) => n + s.costUsd, 0),
+  }
 }
 
 /** True when the share is over the limit, and enough reviews ran to say so. */
@@ -84,7 +89,9 @@ export function actedOn(findings: readonly FindingSpot[], ranges: Map<string, Ar
 }
 
 /** The review findings that a failure carries into the next brief, the extra failures too. */
-export function reviewFindingsIn(f: { kind: string; findings?: FindingSpot[]; also?: Array<{ kind: string; findings?: FindingSpot[] }> } | undefined): FindingSpot[] {
+export function reviewFindingsIn(
+  f: { kind: string; findings?: FindingSpot[]; also?: Array<{ kind: string; findings?: FindingSpot[] }> } | undefined,
+): FindingSpot[] {
   if (!f) return []
   return [f, ...(f.also ?? [])].flatMap((x) => (x.kind === 'review' ? (x.findings ?? []) : []))
 }

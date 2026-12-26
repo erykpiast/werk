@@ -18,19 +18,34 @@ const card = (id: string, extra: Record<string, unknown> = {}): [string, Record<
   { id, kind: 'card', title: id, why: `why ${id}`, status: 'decided', ...extra },
 ]
 const refines = (from: string, to: string): [string, Record<string, unknown>] => ['edge.added', { from, to, type: 'refines' }]
-const dependsOn = (from: string, to: string): [string, Record<string, unknown>] => ['edge.added', { from, to, type: 'depends_on', why: 'w' }]
+const dependsOn = (from: string, to: string): [string, Record<string, unknown>] => [
+  'edge.added',
+  { from, to, type: 'depends_on', why: 'w' },
+]
 
 /** A map with a root, two children, and a planned board whose tickets cite them. */
-const base = () => [card('root'), card('a'), refines('a', 'root'), card('b'), refines('b', 'root'), dependsOn('a', 'b')] as Array<[string, Record<string, unknown>]>
+const base = () =>
+  [card('root'), card('a'), refines('a', 'root'), card('b'), refines('b', 'root'), dependsOn('a', 'b')] as Array<
+    [string, Record<string, unknown>]
+  >
 
 const planned = (id: string, blockedBy: string[] = []) =>
   ['ticket.planned', { id, run: 'root', file: `${id}.md`, title: id, blockedBy }] as ['ticket.planned', BoardEventMap['ticket.planned']]
-const cites = (id: string, cards: Record<string, CardPrint>) => ['ticket.cites', { id, cards }] as ['ticket.cites', BoardEventMap['ticket.cites']]
+const cites = (id: string, cards: Record<string, CardPrint>) =>
+  ['ticket.cites', { id, cards }] as ['ticket.cites', BoardEventMap['ticket.cites']]
 
 /** A board planned against `before`: root/01 cites root and a, root/02 cites b. */
 function boardAt(before: Event[], ...more: Array<{ [T in BoardEventType]: [T, BoardEventMap[T]] }[BoardEventType]>) {
   const g = fold(before)
-  return foldBoard(boardLog(planned('root/01'), planned('root/02'), cites('root/01', citePrints(g, ['root', 'a'])), cites('root/02', citePrints(g, ['b'])), ...more))
+  return foldBoard(
+    boardLog(
+      planned('root/01'),
+      planned('root/02'),
+      cites('root/01', citePrints(g, ['root', 'a'])),
+      cites('root/02', citePrints(g, ['b'])),
+      ...more,
+    ),
+  )
 }
 
 /** The allowed moves that take a ready ticket to `col` (#pipe-ticket-moves). */
@@ -41,7 +56,9 @@ const movesTo = (id: string, col: 'building' | 'merging' | 'done') => {
 
 describe('cardPrint', () => {
   test('a card with no status prints as decided, and its depends_on targets come sorted', () => {
-    const g = fold(mapLog(card('x', { status: undefined }), card('z'), card('y'), dependsOn('x', 'z'), dependsOn('x', 'y'), refines('x', 'y')))
+    const g = fold(
+      mapLog(card('x', { status: undefined }), card('z'), card('y'), dependsOn('x', 'z'), dependsOn('x', 'y'), refines('x', 'y')),
+    )
     const p = cardPrint(g, 'x')
     expect(p.status).toBe('decided')
     expect(p.deps).toEqual(['y', 'z'])
@@ -111,13 +128,26 @@ describe('ticketWatch: a changed cited card', () => {
 
   test('an open ticket that cites a changed card goes to blocked, with every change in the reason', () => {
     const before = mapLog(...base())
-    const after = mapLog(...base(), ['node.retitled', { id: 'a', title: 'new' }], ['reopened', { id: 'root', reason: 'invalidated' }], ['node.removed', { id: 'b' }])
+    const after = mapLog(
+      ...base(),
+      ['node.retitled', { id: 'a', title: 'new' }],
+      ['reopened', { id: 'root', reason: 'invalidated' }],
+      ['node.removed', { id: 'b' }],
+    )
     expect(ticketWatch(fold(after), boardAt(before))).toEqual([
       {
         type: 'ticket.moved',
-        payload: { id: 'root/01', to: 'blocked', check: CITED_CHANGED, reason: 'a cited card changed since the plan: #root decided → open; #a reworded, marked stale, depends_on removed: #b' },
+        payload: {
+          id: 'root/01',
+          to: 'blocked',
+          check: CITED_CHANGED,
+          reason: 'a cited card changed since the plan: #root decided → open; #a reworded, marked stale, depends_on removed: #b',
+        },
       },
-      { type: 'ticket.moved', payload: { id: 'root/02', to: 'blocked', check: CITED_CHANGED, reason: 'a cited card changed since the plan: #b removed' } },
+      {
+        type: 'ticket.moved',
+        payload: { id: 'root/02', to: 'blocked', check: CITED_CHANGED, reason: 'a cited card changed since the plan: #b removed' },
+      },
     ])
   })
 
@@ -147,7 +177,9 @@ describe('ticketWatch: a changed cited card', () => {
     expect(ticketWatch(fold(once), held)).toEqual([])
 
     const twice = mapLog(...base(), ['node.retitled', { id: 'b', title: 'new' }], ['status.set', { id: 'b', status: 'proto' }])
-    expect(ticketWatch(fold(twice), held).map((e) => (e.payload as { reason: string }).reason)).toEqual(['a cited card changed since the plan: #b reworded, decided → proto'])
+    expect(ticketWatch(fold(twice), held).map((e) => (e.payload as { reason: string }).reason)).toEqual([
+      'a cited card changed since the plan: #b reworded, decided → proto',
+    ])
   })
 })
 
@@ -155,7 +187,9 @@ describe('ticketWatch: a card no ticket cites', () => {
   test('a new decided card in the subtree fails the cards-cited result of the plan', () => {
     const before = mapLog(...base())
     const after = mapLog(...base(), card('c'), refines('c', 'root'), card('d', { status: 'open' }), refines('d', 'root'))
-    expect(ticketWatch(fold(after), boardAt(before))).toEqual([{ type: 'run.cited', payload: { run: 'root', ok: false, detail: 'not cited: c' } }])
+    expect(ticketWatch(fold(after), boardAt(before))).toEqual([
+      { type: 'run.cited', payload: { run: 'root', ok: false, detail: 'not cited: c' } },
+    ])
   })
 
   test('the same result is not recorded twice, and a pass after a failure is recorded', () => {
@@ -164,7 +198,9 @@ describe('ticketWatch: a card no ticket cites', () => {
     const failed = boardAt(before, ['run.cited', { run: 'root', ok: false, detail: 'not cited: c' }])
     expect(failed.runs.get('root')!.cited).toEqual({ ok: false, detail: 'not cited: c' })
     expect(ticketWatch(fold(after), failed)).toEqual([])
-    expect(ticketWatch(fold(before), failed)).toEqual([{ type: 'run.cited', payload: { run: 'root', ok: true, detail: 'every decided card is cited' } }])
+    expect(ticketWatch(fold(before), failed)).toEqual([
+      { type: 'run.cited', payload: { run: 'root', ok: true, detail: 'every decided card is cited' } },
+    ])
   })
 
   test('a plan with no open ticket, or whose root is gone, is not checked', () => {
@@ -217,9 +253,17 @@ describe('builtCards (#plan-scope-built)', () => {
 describe('the board record of cited cards', () => {
   test('a new record lifts a hold for a changed cited card, back to the column its blockers give', () => {
     const before = mapLog(...base())
-    const hold = (id: string) => ['ticket.moved', { id, to: 'blocked', reason: 'r', check: CITED_CHANGED }] as ['ticket.moved', BoardEventMap['ticket.moved']]
+    const hold = (id: string) =>
+      ['ticket.moved', { id, to: 'blocked', reason: 'r', check: CITED_CHANGED }] as ['ticket.moved', BoardEventMap['ticket.moved']]
     const b = foldBoard(
-      boardLog(planned('root/01'), planned('root/02', ['root/01']), hold('root/01'), hold('root/02'), cites('root/01', {}), cites('root/02', {})),
+      boardLog(
+        planned('root/01'),
+        planned('root/02', ['root/01']),
+        hold('root/01'),
+        hold('root/02'),
+        cites('root/01', {}),
+        cites('root/02', {}),
+      ),
     )
     expect(b.tickets.get('root/01')).toMatchObject({ column: 'ready', heldBy: undefined, reason: undefined, since: 'b4', cites: {} })
     expect(b.tickets.get('root/02')).toMatchObject({ column: 'blocked', heldBy: undefined, since: 'b1' })
@@ -227,7 +271,14 @@ describe('the board record of cited cards', () => {
   })
 
   test('a hold by another check stays, and a record for no ticket does nothing', () => {
-    const b = foldBoard(boardLog(planned('t'), ['ticket.moved', { id: 't', to: 'blocked', reason: 'cycle', check: 'blocked_by' }], cites('t', {}), cites('nope', {})))
+    const b = foldBoard(
+      boardLog(
+        planned('t'),
+        ['ticket.moved', { id: 't', to: 'blocked', reason: 'cycle', check: 'blocked_by' }],
+        cites('t', {}),
+        cites('nope', {}),
+      ),
+    )
     expect(b.tickets.get('t')).toMatchObject({ column: 'blocked', heldBy: 'blocked_by', reason: 'cycle' })
     expect(b.tickets.has('nope')).toBe(false)
   })
@@ -236,7 +287,9 @@ describe('the board record of cited cards', () => {
 describe('ticketWatch: a proposal a ticket was built on (#build-missing-decision)', () => {
   /** A builder's ghost proposal, decided, with a held depends_on edge to b. */
   const ghost = () =>
-    [...base(), ['node.proposed', { id: 'p', kind: 'card', title: 'P', why: 'why p', status: 'decided' }], dependsOn('p', 'b')] as Array<[string, Record<string, unknown>]>
+    [...base(), ['node.proposed', { id: 'p', kind: 'card', title: 'P', why: 'why p', status: 'decided' }], dependsOn('p', 'b')] as Array<
+      [string, Record<string, unknown>]
+    >
   const proposals = (id: string, g: ReturnType<typeof fold>) =>
     ['ticket.proposals', { id, cards: citePrints(g, ['p'], { held: true }) }] as ['ticket.proposals', BoardEventMap['ticket.proposals']]
 
@@ -252,7 +305,10 @@ describe('ticketWatch: a proposal a ticket was built on (#build-missing-decision
     const done = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'))
     const reason = 'a decision it was built on changed: #p removed'
     expect(ticketWatch(after, done)).toEqual([{ type: 'decision.changed', payload: { id: 'root/01', reason, changes: ['#p removed'] } }])
-    const filed = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'), ['ticket.decision-changed', { id: 'root/01', reason, followUp: 'root/03' }])
+    const filed = boardAt(before, proposals('root/01', fold(before)), ...movesTo('root/01', 'done'), [
+      'ticket.decision-changed',
+      { id: 'root/01', reason, followUp: 'root/03' },
+    ])
     expect(ticketWatch(after, filed)).toEqual([])
   })
 
@@ -261,7 +317,10 @@ describe('ticketWatch: a proposal a ticket was built on (#build-missing-decision
     const after = fold(mapLog(...ghost(), ['change.discarded', { id: 'p' }]))
     const open = boardAt(before, proposals('root/01', fold(before)))
     expect(ticketWatch(after, open)).toEqual([
-      { type: 'ticket.moved', payload: { id: 'root/01', to: 'blocked', check: CITED_CHANGED, reason: 'a cited card changed since the plan: #p removed' } },
+      {
+        type: 'ticket.moved',
+        payload: { id: 'root/01', to: 'blocked', check: CITED_CHANGED, reason: 'a cited card changed since the plan: #p removed' },
+      },
     ])
   })
 })

@@ -20,7 +20,12 @@ describe('the child', () => {
   test('stops itself once its parent is gone, and not before', async () => {
     let up = true
     let stops = 0
-    watchParent(1, () => stops++, () => up, 10)
+    watchParent(
+      1,
+      () => stops++,
+      () => up,
+      10,
+    )
     await Bun.sleep(40)
     expect(stops).toBe(0)
     up = false

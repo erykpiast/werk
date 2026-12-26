@@ -136,7 +136,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
     // does. Both at once is a contradiction, not a diagram — #ui-diagram-ask.
     if (edge.blank && edge.cards.length) {
       errors.push(
-        `B1: edge "${edge.id}" is blank (-.->) but cites ${edge.cards.join(',')} — a decided edge is drawn with --> and its cards, a blank one cites none`
+        `B1: edge "${edge.id}" is blank (-.->) but cites ${edge.cards.join(',')} — a decided edge is drawn with --> and its cards, a blank one cites none`,
       )
     }
     const cells = index.pathCells.get(edge.id) ?? []
@@ -157,14 +157,14 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
         NEIGHBOURS.some(([dr, dc]) => index.cardAt.get(key(cells[0].r + dr, cells[0].c + dc)) === cardId)
       if (!touchesCard(edge.from) || !touchesCard(edge.to)) {
         errors.push(
-          `R3: edge "${edge.id}"'s single path cell (${cells[0].r},${cells[0].c}) must touch both "${edge.from}" and "${edge.to}"`
+          `R3: edge "${edge.id}"'s single path cell (${cells[0].r},${cells[0].c}) must touch both "${edge.from}" and "${edge.to}"`,
         )
       }
       // R4 rule: a one-cell path has no room to split around a label — a path cell on
       // each side needs at least two path cells to begin with. Widen the gap to fit one.
       if (labels.length) {
         errors.push(
-          `R4: label of edge "${edge.id}" has only one path cell to sit beside — a label needs the path split around it, which takes at least two path cells`
+          `R4: label of edge "${edge.id}" has only one path cell to sit beside — a label needs the path split around it, which takes at least two path cells`,
         )
       }
       continue
@@ -183,7 +183,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
     const branches = cells.filter((c) => (degree.get(key(c.r, c.c)) ?? 0) > 2)
     if (branches.length) {
       errors.push(
-        `R2: edge "${edge.id}" branches at ${branches.map((c) => `(${c.r},${c.c})`).join(' ')} — a path cell may have 1 or 2 neighbours, not more`
+        `R2: edge "${edge.id}" branches at ${branches.map((c) => `(${c.r},${c.c})`).join(' ')} — a path cell may have 1 or 2 neighbours, not more`,
       )
     }
 
@@ -233,7 +233,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
       // sitting next to the line, not in it. Widen the gap and put a path cell on each side.
       if (labels.length) {
         errors.push(
-          `R4: label of edge "${edge.id}" sits beside a fully-connected path instead of inside it — split the path around the label (a path cell touching each side), not next to it`
+          `R4: label of edge "${edge.id}" sits beside a fully-connected path instead of inside it — split the path around the label (a path cell touching each side), not next to it`,
         )
       }
     } else {
@@ -265,7 +265,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
         const bridgeBranches = cells.filter((c) => (total.get(key(c.r, c.c)) ?? 0) > 2)
         if (bridgeBranches.length) {
           errors.push(
-            `R2: edge "${edge.id}" branches at its inline label near ${bridgeBranches.map((c) => `(${c.r},${c.c})`).join(' ')} — a path cell may touch 1 or 2 same-edge cells, not more`
+            `R2: edge "${edge.id}" branches at its inline label near ${bridgeBranches.map((c) => `(${c.r},${c.c})`).join(' ')} — a path cell may touch 1 or 2 same-edge cells, not more`,
           )
         }
         ends = cells.filter((c) => (total.get(key(c.r, c.c)) ?? 0) === 1)
@@ -284,11 +284,10 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
     if (ends.length === 2 && (components.length <= 1 || bridged)) {
       const touches = (cell: Cell, cardId: string) =>
         NEIGHBOURS.some(([dr, dc]) => index.cardAt.get(key(cell.r + dr, cell.c + dc)) === cardId)
-      const ok =
-        (touches(ends[0], edge.from) && touches(ends[1], edge.to)) || (touches(ends[1], edge.from) && touches(ends[0], edge.to))
+      const ok = (touches(ends[0], edge.from) && touches(ends[1], edge.to)) || (touches(ends[1], edge.from) && touches(ends[0], edge.to))
       if (!ok) {
         errors.push(
-          `R3: edge "${edge.id}" ends at ${ends.map((c) => `(${c.r},${c.c})`).join(' and ')}, which do not touch "${edge.from}" and "${edge.to}"`
+          `R3: edge "${edge.id}" ends at ${ends.map((c) => `(${c.r},${c.c})`).join(' and ')}, which do not touch "${edge.from}" and "${edge.to}"`,
         )
       }
     }
@@ -308,7 +307,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
       const adjacent = labels.some((cell) => NEIGHBOURS.some(([dr, dc]) => own.has(key(cell.r + dr, cell.c + dc))))
       if (!adjacent) {
         errors.push(
-          `R4: label of edge "${edge.id}" at ${labels.map((c) => `(${c.r},${c.c})`).join(' ')} touches no cell of that edge's path`
+          `R4: label of edge "${edge.id}" at ${labels.map((c) => `(${c.r},${c.c})`).join(' ')} touches no cell of that edge's path`,
         )
       }
     }
@@ -332,7 +331,7 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
     for (const { id, axis } of axes) {
       if (!axis) {
         errors.push(
-          `R6: junction at (${j.r},${j.c}) — edge "${id}" does not pass straight through (needs exactly 2 opposite neighbours of its own)`
+          `R6: junction at (${j.r},${j.c}) — edge "${id}" does not pass straight through (needs exactly 2 opposite neighbours of its own)`,
         )
       }
     }

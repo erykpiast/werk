@@ -11,7 +11,9 @@ describe('reading a spec back', () => {
 
   test('a complete spec has no problem; a missing section and a story-less spec each say why', () => {
     expect(specProblem(SPEC)).toBeUndefined()
-    expect(specProblem('## Problem Statement\n\nx\n')).toBe('missing or empty sections: Solution, User Stories, Implementation Decisions, Testing Decisions, Out of Scope')
+    expect(specProblem('## Problem Statement\n\nx\n')).toBe(
+      'missing or empty sections: Solution, User Stories, Implementation Decisions, Testing Decisions, Out of Scope',
+    )
     const noStory = SPEC_SECTIONS.map((h) => `## ${h}\n\n${h === 'User Stories' ? 'A list, but not numbered.' : 'x'}`).join('\n\n')
     expect(specProblem(noStory)).toBe('no numbered user story')
   })

@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chatSessions, importMissingSessions, importPipelineCosts, importPlanTurns, importTurnSettings, readSession, recordTurn, sessionTree } from './cost-history.ts'
+import {
+  chatSessions,
+  importMissingSessions,
+  importPipelineCosts,
+  importPlanTurns,
+  importTurnSettings,
+  readSession,
+  recordTurn,
+  sessionTree,
+} from './cost-history.ts'
 import { foldModelUsage, foldPlanCost } from './cost.ts'
 import { readPipeline } from './pipeline.ts'
 import type { Event } from './types.ts'
@@ -23,23 +32,33 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const T = (min: number) => new Date(Date.UTC(2026, 9, 1, 12, min)).toISOString()
-const prompt = (text: string, min: number, extra: object = {}) => ({ type: 'user', timestamp: T(min), message: { role: 'user', content: text }, ...extra })
-const toolResult = (min: number) => ({ type: 'user', timestamp: T(min), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x' }] } })
+const prompt = (text: string, min: number, extra: object = {}) => ({
+  type: 'user',
+  timestamp: T(min),
+  message: { role: 'user', content: text },
+  ...extra,
+})
+const toolResult = (min: number) => ({
+  type: 'user',
+  timestamp: T(min),
+  message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x' }] },
+})
 /** One line of a response. A response written as several lines repeats its id. */
 const line = (id: string, min: number, content: object[] = [], output = 1_000_000, model = 'claude-sonnet-5-5') => ({
-  type: 'assistant', timestamp: T(min),
+  type: 'assistant',
+  timestamp: T(min),
   message: { id, model, content, usage: { input_tokens: 0, output_tokens: output } },
 })
 const bash = (command: string, id = 'tu1') => ({ type: 'tool_use', id, name: 'Bash', input: { command } })
 const edit = { type: 'tool_use', id: 'tu-e', name: 'Edit', input: { file_path: '/repo/src/a.ts' } }
 
 function session(id: string, entries: object[], raw = '') {
-  writeFileSync(join(dir, `${id}.jsonl`), entries.map(e => JSON.stringify(e)).join('\n') + '\n' + raw)
+  writeFileSync(join(dir, `${id}.jsonl`), entries.map((e) => JSON.stringify(e)).join('\n') + '\n' + raw)
 }
 function subagent(sessionId: string, name: string, entries: object[], meta?: string) {
   const sub = join(dir, sessionId, 'subagents')
   mkdirSync(sub, { recursive: true })
-  writeFileSync(join(sub, `${name}.jsonl`), entries.map(e => JSON.stringify(e)).join('\n'))
+  writeFileSync(join(sub, `${name}.jsonl`), entries.map((e) => JSON.stringify(e)).join('\n'))
   if (meta !== undefined) writeFileSync(join(sub, `${name}.meta.json`), meta)
 }
 /** A time long after every fixture file was written, so no session counts as live. */
@@ -52,7 +71,7 @@ const history = (events: Event[] = []) => {
 }
 
 describe('turns', () => {
-  test('only a person\'s prompt starts a turn; a response before the first prompt is dropped', () => {
+  test("only a person's prompt starts a turn; a response before the first prompt is dropped", () => {
     session('s1', [
       line('early', 0),
       prompt('one', 1),
@@ -64,7 +83,7 @@ describe('turns', () => {
       prompt('two', 5),
     ])
     const turns = readSession(dir, 's1')
-    expect(turns.map(t => t.responses.length)).toEqual([2, 0])
+    expect(turns.map((t) => t.responses.length)).toEqual([2, 0])
   })
 
   test('a response over several lines counts once, with the usage of its last line', () => {
@@ -78,7 +97,7 @@ describe('turns', () => {
 
   test('a response belongs to the turn its first line fell in', () => {
     session('s1', [prompt('one', 0), line('r1', 1), prompt('two', 2), line('r1', 3)])
-    expect(readSession(dir, 's1').map(t => t.responses.length)).toEqual([1, 0])
+    expect(readSession(dir, 's1').map((t) => t.responses.length)).toEqual([1, 0])
   })
 
   test('a cut line is skipped and the lines on both sides still count', () => {
@@ -91,14 +110,14 @@ describe('subagents', () => {
   test('a subagent goes to the turn whose tool call started it', () => {
     session('s1', [prompt('one', 0), line('r1', 1, [bash('ls', 'tu-a')]), prompt('two', 2), line('r2', 3)])
     subagent('s1', 'agent-a', [line('sa', 1)], JSON.stringify({ toolUseId: 'tu-a' }))
-    expect(readSession(dir, 's1').map(t => t.subagent.length)).toEqual([1, 0])
+    expect(readSession(dir, 's1').map((t) => t.subagent.length)).toEqual([1, 0])
   })
 
   test('with no meta file, or a meta file that is not JSON, it goes to the last turn', () => {
     session('s1', [prompt('one', 0), line('r1', 1), prompt('two', 2), line('r2', 3)])
     subagent('s1', 'agent-a', [line('sa', 1)])
     subagent('s1', 'agent-b', [line('sb', 1)], '{not json')
-    expect(readSession(dir, 's1').map(t => t.subagent.length)).toEqual([0, 2])
+    expect(readSession(dir, 's1').map((t) => t.subagent.length)).toEqual([0, 2])
   })
 })
 
@@ -122,7 +141,7 @@ describe('chat-pane sessions', () => {
     session('term', [prompt('hi', 0), line('r3', 1)])
     const h = history()
     expect(h.sessions).toEqual({ chatPane: 2, terminal: 1 })
-    expect(h.cards.map(c => c.card).sort()).toEqual(['home', 'x'])
+    expect(h.cards.map((c) => c.card).sort()).toEqual(['home', 'x'])
   })
 })
 
@@ -133,7 +152,7 @@ test('a missing transcript directory or store gives an empty result', () => {
 })
 
 describe('rollup', () => {
-  test('plan plus not plan is the total, each turn goes to its prompt\'s day, card shares add up', () => {
+  test("plan plus not plan is the total, each turn goes to its prompt's day, card shares add up", () => {
     session('term', [
       prompt('map', 0),
       line('r1', 1, [bash('node src/cli.ts add a --title t; node src/cli.ts add b --title t')]),
@@ -162,7 +181,7 @@ describe('rollup', () => {
 
   test('the per-day denominator counts the cards that first became decided that day', () => {
     session('s1', [prompt('[still on #a — "t"]', 0), line('r1', 1)])
-    const ev = (seq: number, type: string, payload: object): Event => ({ seq, at: T(seq), actor: 'agent', type, payload } as Event)
+    const ev = (seq: number, type: string, payload: object): Event => ({ seq, at: T(seq), actor: 'agent', type, payload }) as Event
     const h = history([
       ev(1, 'status.set', { id: 'a', status: 'decided' }),
       ev(2, 'status.set', { id: 'a', status: 'decided' }),
@@ -182,8 +201,11 @@ describe('import into the pipeline log', () => {
     session('s1', [prompt('[still on #a — "t"]', 0, { uuid: 'p1' }), line('r1', 1), prompt('more', 2, { uuid: 'p2' }), line('r2', 3)])
     expect(importAll()).toEqual({ added: 1, skipped: 1 })
     const events = readPipeline(pipeline)
-    expect(events.map(e => e.seq)).toEqual([1, 2])
-    expect(events.map(e => e.payload)).toMatchObject([{ turnId: 'p1', backfilled: true }, { turnId: 'p2', card: null }])
+    expect(events.map((e) => e.seq)).toEqual([1, 2])
+    expect(events.map((e) => e.payload)).toMatchObject([
+      { turnId: 'p1', backfilled: true },
+      { turnId: 'p2', card: null },
+    ])
   })
 
   test('an event is dated when its turn ended', () => {
@@ -203,7 +225,10 @@ describe('live record of a chat-pane turn (#ms-cost-plan-turn)', () => {
   const record = (session: string, home: string | null, endedAt: number) => recordTurn(session, home, endedAt, { dir, pipeline })
 
   test('writes the turn that ended, with its subagents, as a live event the backfill then skips', () => {
-    session('s1', [prompt('[still on #a — "t"]', 0, { uuid: 'p1' }), line('r1', 1, [{ type: 'tool_use', id: 'tu-sub', name: 'Agent', input: {} }])])
+    session('s1', [
+      prompt('[still on #a — "t"]', 0, { uuid: 'p1' }),
+      line('r1', 1, [{ type: 'tool_use', id: 'tu-sub', name: 'Agent', input: {} }]),
+    ])
     subagent('s1', 'agent-1', [line('sub1', 1)], JSON.stringify({ toolUseId: 'tu-sub' }))
     const turn = record('s1', 'home-card', Date.parse(T(2)))
     expect(turn).toMatchObject({ step: 'turn', session: 's1', turnId: 'p1', card: 'a', responses: 1 })
@@ -266,7 +291,16 @@ describe('live record of a chat-pane turn (#ms-cost-plan-turn)', () => {
   test('an event written before parts existed counts every subagent as recorded', () => {
     session('s1', [prompt('one', 0, { uuid: 'p1' }), line('r1', 1, [{ type: 'tool_use', id: 'tu-sub', name: 'Agent', input: {} }])])
     subagent('s1', 'agent-1', [line('sub1', 1)], JSON.stringify({ toolUseId: 'tu-sub' }))
-    writeFileSync(pipeline, JSON.stringify({ seq: 1, at: T(1), actor: 'agent', type: 'step.ended', payload: { step: 'turn', session: 's1', turnId: 'p1', responses: 1 } }) + '\n')
+    writeFileSync(
+      pipeline,
+      JSON.stringify({
+        seq: 1,
+        at: T(1),
+        actor: 'agent',
+        type: 'step.ended',
+        payload: { step: 'turn', session: 's1', turnId: 'p1', responses: 1 },
+      }) + '\n',
+    )
     expect(record('s1', null, Date.parse(T(2)))).toBeNull()
   })
 })
@@ -296,9 +330,20 @@ describe('a pipeline session costs its whole tree (#ms-cost-tree)', () => {
 
 describe('a correction rebuilds a past pipeline session (#ms-cost-tree)', () => {
   const ended = (file: string, costUsd: number | null) => ({
-    seq: 1, at: T(0), actor: 'agent',
+    seq: 1,
+    at: T(0),
+    actor: 'agent',
     type: 'step.ended',
-    payload: { build: 'b1', ticket: 't1', step: 'session', name: 'pass-1', result: 'ok', ms: 1, file, ...(costUsd === null ? {} : { costUsd, tokens: { input: 0, output: 1_000_000, cacheRead: 0, cacheWrite: 0 } }) },
+    payload: {
+      build: 'b1',
+      ticket: 't1',
+      step: 'session',
+      name: 'pass-1',
+      result: 'ok',
+      ms: 1,
+      file,
+      ...(costUsd === null ? {} : { costUsd, tokens: { input: 0, output: 1_000_000, cacheRead: 0, cacheWrite: 0 } }),
+    },
   })
   const runFile = (name: string, sid: string) => {
     const p = join(root, name)
@@ -345,7 +390,7 @@ describe('a pipeline session with no event is imported from its transcript (#ms-
     return d
   }
   const write = (d: string, id: string, text: string) =>
-    writeFileSync(join(d, `${id}.jsonl`), [prompt(text, 0), line('m1', 1)].map(e => JSON.stringify(e)).join('\n') + '\n')
+    writeFileSync(join(d, `${id}.jsonl`), [prompt(text, 0), line('m1', 1)].map((e) => JSON.stringify(e)).join('\n') + '\n')
 
   test('a binder with no event gets one, once, with its tree cost', () => {
     const d = temp('abc')
@@ -374,9 +419,12 @@ describe('chat usage per model setting (#ms-cost-model)', () => {
 
   test('each turn is counted under the setting its event records, and an old turn is unknown', () => {
     session('s1', [
-      prompt('one', 0, { uuid: 'p1' }), line('r1', 1, [], 1_000_000),
-      prompt('two', 5, { uuid: 'p2' }), line('r2', 6, [], 1_000_000),
-      prompt('three', 10, { uuid: 'p3' }), line('r3', 11, [], 1_000_000),
+      prompt('one', 0, { uuid: 'p1' }),
+      line('r1', 1, [], 1_000_000),
+      prompt('two', 5, { uuid: 'p2' }),
+      line('r2', 6, [], 1_000_000),
+      prompt('three', 10, { uuid: 'p3' }),
+      line('r3', 11, [], 1_000_000),
     ])
     recordTurn('s1', 'a', Date.parse(T(2)), { dir, pipeline, setting: sonnet })
     recordTurn('s1', 'a', Date.parse(T(7)), { dir, pipeline, setting: opus })
@@ -393,25 +441,36 @@ describe('chat usage per model setting (#ms-cost-model)', () => {
 })
 
 describe('a backfilled chat turn rebuilds its model setting (#chat-model-turn-record)', () => {
-  const request = (min: number, model: string, effort: string) => ({ type: 'api-request', timestamp: T(min), params: { model, output_config: { effort } } })
+  const request = (min: number, model: string, effort: string) => ({
+    type: 'api-request',
+    timestamp: T(min),
+    params: { model, output_config: { effort } },
+  })
   const convo = (name: string, sessionId: string, chat: object[]) => {
     mkdirSync(join(convoDir, name))
     writeFileSync(join(convoDir, name, 'session'), sessionId + '\n')
-    writeFileSync(join(convoDir, name, 'chat.jsonl'), chat.map(e => JSON.stringify(e)).join('\n') + '\n')
+    writeFileSync(join(convoDir, name, 'chat.jsonl'), chat.map((e) => JSON.stringify(e)).join('\n') + '\n')
   }
 
   test('the model and effort come from the transcript, and the advisor from the last switch line', () => {
     session('s1', [
-      prompt('one', 0, { uuid: 'p1' }), request(0, 'claude-sonnet-5-5', 'medium'), line('r1', 1),
-      prompt('two', 5, { uuid: 'p2' }), request(5, 'claude-opus-5-5', 'medium'), line('r2', 6, [], 1_000_000, 'claude-opus-5-5'),
-      prompt('three', 10, { uuid: 'p3' }), line('r3', 11),
+      prompt('one', 0, { uuid: 'p1' }),
+      request(0, 'claude-sonnet-5-5', 'medium'),
+      line('r1', 1),
+      prompt('two', 5, { uuid: 'p2' }),
+      request(5, 'claude-opus-5-5', 'medium'),
+      line('r2', 6, [], 1_000_000, 'claude-opus-5-5'),
+      prompt('three', 10, { uuid: 'p3' }),
+      line('r3', 11),
     ])
     convo('card-a', 's1', [
       { at: T(3), from: 'system', text: 'Switched to claude-opus-5-5[1m].' },
       { at: T(8), from: 'system', text: 'Switched to claude-sonnet-5-5[1m].' },
     ])
     importAll()
-    const settings = foldModelUsage(readPipeline(pipeline)).map(u => u.setting).sort()
+    const settings = foldModelUsage(readPipeline(pipeline))
+      .map((u) => u.setting)
+      .sort()
     expect(settings).toEqual([
       'claude-opus-5-5 @ medium',
       'claude-sonnet-5-5 + claude-opus-5-5 advisor @ medium',
@@ -421,15 +480,24 @@ describe('a backfilled chat turn rebuilds its model setting (#chat-model-turn-re
 
   test('a turn the log already holds gets its setting once, and a recorded one is kept', () => {
     session('s1', [
-      prompt('one', 0, { uuid: 'p1' }), request(0, 'claude-sonnet-5-5', 'medium'), line('r1', 1),
-      prompt('two', 5, { uuid: 'p2' }), line('r2', 6),
+      prompt('one', 0, { uuid: 'p1' }),
+      request(0, 'claude-sonnet-5-5', 'medium'),
+      line('r1', 1),
+      prompt('two', 5, { uuid: 'p2' }),
+      line('r2', 6),
     ])
     convo('card-a', 's1', [])
     recordTurn('s1', 'card-a', Date.parse(T(2)), { dir, pipeline })
-    recordTurn('s1', 'card-a', Date.parse(T(7)), { dir, pipeline, setting: { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' } })
+    recordTurn('s1', 'card-a', Date.parse(T(7)), {
+      dir,
+      pipeline,
+      setting: { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' },
+    })
     expect(importTurnSettings({ dir, convoDir, pipeline, now: LATER })).toEqual({ added: 1, lost: 0 })
     expect(importTurnSettings({ dir, convoDir, pipeline, now: LATER })).toEqual({ added: 0, lost: 0 })
-    const settings = foldModelUsage(readPipeline(pipeline)).map(u => u.setting).sort()
+    const settings = foldModelUsage(readPipeline(pipeline))
+      .map((u) => u.setting)
+      .sort()
     expect(settings).toEqual(['claude-sonnet-5-5 + claude-opus-5-5 advisor @ high', 'claude-sonnet-5-5 + claude-opus-5-5 advisor @ medium'])
   })
 })

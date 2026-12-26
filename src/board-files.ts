@@ -11,7 +11,10 @@ import { paths, projectRoot } from './project.ts'
 /** The file a ticket's text is in: its planned path, else <dir>/<run>/<NN>.md — the second
  *  only for an id of that shape, so an id never names a path outside <dir>. */
 export function ticketPath(t: Pick<Ticket, 'id' | 'file'>, dir = paths.tickets, cwd = projectRoot()): string | undefined {
-  const candidates = [t.file ? (isAbsolute(t.file) ? t.file : join(cwd, t.file)) : undefined, isTicketId(t.id) ? join(dir, `${t.id}.md`) : undefined]
+  const candidates = [
+    t.file ? (isAbsolute(t.file) ? t.file : join(cwd, t.file)) : undefined,
+    isTicketId(t.id) ? join(dir, `${t.id}.md`) : undefined,
+  ]
   return candidates.find((p): p is string => !!p && existsSync(p))
 }
 

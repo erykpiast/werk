@@ -10,14 +10,23 @@ function ev(seq: number, payload: unknown, type: 'step.ended' | 'step.started' =
   return { seq, at, actor: 'agent', type, payload } as PipelineEvent
 }
 
-const end = (p: Partial<DiagramRunEnded>): DiagramRunEnded => ({ stage: 'diagram', step: 'diagram', result: 'updated', cards: ['a'], ms: 10, ...p })
+const end = (p: Partial<DiagramRunEnded>): DiagramRunEnded => ({
+  stage: 'diagram',
+  step: 'diagram',
+  result: 'updated',
+  cards: ['a'],
+  ms: 10,
+  ...p,
+})
 
 const run = (p: Partial<DiagramRun>): DiagramRun => ({ at: ago(1), result: 'updated', cards: ['a'], ms: 10, ...p })
 
 describe('diagramRuns', () => {
   test('reads each diagram run with its time, and drops the stage and step names', () => {
     const runs = diagramRuns([ev(1, end({ kind: 'local', reason: 'renamed', costUsd: 0.5, detail: 'x' }), 'step.ended', ago(2))])
-    expect(runs).toEqual([{ at: ago(2), result: 'updated', kind: 'local', reason: 'renamed', cards: ['a'], ms: 10, costUsd: 0.5, detail: 'x' }])
+    expect(runs).toEqual([
+      { at: ago(2), result: 'updated', kind: 'local', reason: 'renamed', cards: ['a'], ms: 10, costUsd: 0.5, detail: 'x' },
+    ])
   })
 
   test('other steps, starts and unknown results are not runs', () => {
@@ -79,7 +88,14 @@ describe('redrawRate', () => {
   })
 
   test('only runs at or after the window start count', () => {
-    const r = redrawRate([run({ at: ago(10), kind: 'restructure', reason: 'out' }), run({ at: ago(3), kind: 'local' }), run({ at: 'not a date', kind: 'local' })], NOW - 7 * DAY)
+    const r = redrawRate(
+      [
+        run({ at: ago(10), kind: 'restructure', reason: 'out' }),
+        run({ at: ago(3), kind: 'local' }),
+        run({ at: 'not a date', kind: 'local' }),
+      ],
+      NOW - 7 * DAY,
+    )
     expect(r).toMatchObject({ local: 1, restructure: 0, n: 1, restructures: [] })
   })
 })
@@ -105,6 +121,10 @@ describe('redrawGauge', () => {
   })
 
   test('a criterion with an unreadable window falls back; a null fallback is all time', () => {
-    expect(redrawGauge([...runs, run({ at: ago(400), kind: 'local' })], { window: 'last 5' }, NOW, null)).toMatchObject({ criterion: true, days: null, n: 3 })
+    expect(redrawGauge([...runs, run({ at: ago(400), kind: 'local' })], { window: 'last 5' }, NOW, null)).toMatchObject({
+      criterion: true,
+      days: null,
+      n: 3,
+    })
   })
 })

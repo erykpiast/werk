@@ -201,10 +201,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     finish()
     // Read now: a next message raises `turn` before the timer fires, and two tasks need two ids.
     const taskId = `task-${turn}`
-    setTimeout(
-      () => out({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: call.id, status: 'completed' }),
-      300,
-    )
+    setTimeout(() => out({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: call.id, status: 'completed' }), 300)
     return
   }
   if (mode === 'ask' || marker === 'ask' || marker === 'question') {

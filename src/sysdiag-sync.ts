@@ -101,10 +101,19 @@ export function parseKind(report: string): ChangeKind | undefined {
     .filter((l) => l.toUpperCase().includes(KIND_LINE))
     .at(-1)
   if (!line) return undefined
-  const rest = line.slice(line.toUpperCase().indexOf(KIND_LINE) + KIND_LINE.length).replace(/\*/g, '').trim()
+  const rest = line
+    .slice(line.toUpperCase().indexOf(KIND_LINE) + KIND_LINE.length)
+    .replace(/\*/g, '')
+    .trim()
   const kind = (['local', 'restructure'] as const).find((k) => rest.toLowerCase().startsWith(k))
   if (!kind) return undefined
-  return { kind, reason: rest.slice(kind.length).replace(/^[\s—–:-]+/, '').trim() }
+  return {
+    kind,
+    reason: rest
+      .slice(kind.length)
+      .replace(/^[\s—–:-]+/, '')
+      .trim(),
+  }
 }
 
 /** The card ids that the change lines name, in order, without repeats. */

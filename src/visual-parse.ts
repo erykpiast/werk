@@ -61,7 +61,8 @@ export function changedShots(now: Record<string, string>, main: Record<string, s
 
 const cardText = (n: GraphNode) => [`### #${n.id} — ${n.title}`, n.why ? `why: ${n.why}` : '', n.body ?? ''].filter(Boolean).join('\n')
 
-const imageLine = (i: CardImage, dir: string) => `- ${dir}/${i.name} (on #${i.card}${i.alt ? `, "${i.alt}"` : ''})\n  Text around it: ${i.context.replace(/\n/g, ' / ') || '(none)'}`
+const imageLine = (i: CardImage, dir: string) =>
+  `- ${dir}/${i.name} (on #${i.card}${i.alt ? `, "${i.alt}"` : ''})\n  Text around it: ${i.context.replace(/\n/g, ' / ') || '(none)'}`
 
 export function visualPrompt(p: {
   ticket: ParsedTicket

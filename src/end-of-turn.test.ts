@@ -6,18 +6,42 @@ const line = (o: object) => JSON.stringify(o)
 const prompt = (text: string) => line({ type: 'user', message: { content: text } })
 const result = (id: string) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
 const tool = (name: string, file_path: unknown) =>
-  line({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name, input: { file_path } }] } })
+  line({
+    type: 'assistant',
+    message: {
+      content: [
+        { type: 'text', text: 'x' },
+        { type: 'tool_use', name, input: { file_path } },
+      ],
+    },
+  })
 const transcript = (...lines: string[]) => lines.join('\n')
 
 describe('isSourceFile', () => {
   test('counts the code, the tests and the check configuration', () => {
-    for (const p of ['src/a.ts', 'src/a.test.ts', 'web/app.js', 'web/app.css', 'e2e/map.spec.ts', 'lint-rules/x.grit', '.claude/hooks/h.ts']) {
+    for (const p of [
+      'src/a.ts',
+      'src/a.test.ts',
+      'web/app.js',
+      'web/app.css',
+      'e2e/map.spec.ts',
+      'lint-rules/x.grit',
+      '.claude/hooks/h.ts',
+    ]) {
       expect(isSourceFile(p)).toBe(true)
     }
     for (const p of ['package.json', 'biome.jsonc', 'tsconfig.json', 'playwright.config.ts']) expect(isSourceFile(p)).toBe(true)
   })
   test('skips data, notes, fixtures and paths a shell would split', () => {
-    for (const p of ['.werk/log.jsonl', 'README.md', 'src/notes.md', 'e2e/fixtures/a.ts', 'decision-map-data.json', 'src/a b.ts', 'src/(x)/a.ts']) {
+    for (const p of [
+      '.werk/log.jsonl',
+      'README.md',
+      'src/notes.md',
+      'e2e/fixtures/a.ts',
+      'decision-map-data.json',
+      'src/a b.ts',
+      'src/(x)/a.ts',
+    ]) {
       expect(isSourceFile(p)).toBe(false)
     }
   })
@@ -37,7 +61,13 @@ describe('editedFilesInTurn', () => {
     expect(editedFilesInTurn(t, root)).toEqual(['src/a.ts', 'src/b.ts'])
   })
   test('a turn with no source edit gives no file', () => {
-    const t = transcript(prompt('hi'), tool('Edit', '/repo/README.md'), tool('Read', '/repo/src/a.ts'), tool('Write', '/elsewhere/src/a.ts'), tool('Edit', 42))
+    const t = transcript(
+      prompt('hi'),
+      tool('Edit', '/repo/README.md'),
+      tool('Read', '/repo/src/a.ts'),
+      tool('Write', '/elsewhere/src/a.ts'),
+      tool('Edit', 42),
+    )
     expect(editedFilesInTurn(t, root)).toEqual([])
   })
   test('the hook feedback and tool results do not start a turn, so a second pass keeps the first pass files', () => {
@@ -47,7 +77,11 @@ describe('editedFilesInTurn', () => {
   })
   test('a prompt that is an array of text blocks starts a turn, and a subagent edit does not count', () => {
     const blocks = line({ type: 'user', message: { content: [{ type: 'text', text: 'again' }] } })
-    const side = line({ type: 'assistant', isSidechain: true, message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/repo/src/s.ts' } }] } })
+    const side = line({
+      type: 'assistant',
+      isSidechain: true,
+      message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/repo/src/s.ts' } }] },
+    })
     expect(editedFilesInTurn(transcript(tool('Edit', '/repo/src/a.ts'), blocks, side), root)).toEqual([])
   })
   test('skips a line that is not JSON', () => {

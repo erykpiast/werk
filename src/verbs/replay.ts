@@ -1,7 +1,18 @@
 import { join } from 'node:path'
 import { psProbe } from '../overseer.ts'
 import { readPipeline } from '../pipeline.ts'
-import { addToSet, compareReplays, dropFromSet, MIN_ATTEMPTS, parseVariant, renderComparison, renderSet, setRefusal, settingsText, VARIANT_FLAGS } from '../replay.ts'
+import {
+  addToSet,
+  compareReplays,
+  dropFromSet,
+  MIN_ATTEMPTS,
+  parseVariant,
+  renderComparison,
+  renderSet,
+  setRefusal,
+  settingsText,
+  VARIANT_FLAGS,
+} from '../replay.ts'
 import { runReplay } from '../replay-run.ts'
 import { readSet, readVariants, replayDir, saveVariant, ticketForSet, writeSet } from '../replay-set.ts'
 import { targetFor } from '../target.ts'
@@ -18,7 +29,11 @@ const USAGE = [
 ]
 
 const str = (flags: Flags, name: string) => (typeof flags[name] === 'string' ? (flags[name] as string) : undefined)
-const list = (flags: Flags, name: string) => (str(flags, name) ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+const list = (flags: Flags, name: string) =>
+  (str(flags, name) ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 
 function repo(): string {
   const t = targetFor()
@@ -29,7 +44,8 @@ function repo(): string {
 /** `werk replay` (#ms-replay): the replay set, the variants, a replay run and the comparison. */
 registerVerb({
   name: 'replay',
-  summary: 'replay add|drop|list|variant|variants|run|compare ..   compare pipeline variants on a fixed replay set of tickets; "werk replay" prints each form (#ms-replay)',
+  summary:
+    'replay add|drop|list|variant|variants|run|compare ..   compare pipeline variants on a fixed replay set of tickets; "werk replay" prints each form (#ms-replay)',
   run: async ({ positional, flags }) => {
     const [sub, ...args] = positional
     switch (sub) {
@@ -39,7 +55,10 @@ registerVerb({
         const t = ticketForSet({ ticket, source: archive ? `archive/${archive}` : 'board', start: str(flags, 'start'), repo: repo() })
         const set = addToSet(readSet(), t)
         writeSet(set)
-        return [`added ${t.ticket}, starting at ${t.start.slice(0, 10)}, ${Object.keys(t.steps).length} steps files`, ...renderSet(set).slice(0, 1)]
+        return [
+          `added ${t.ticket}, starting at ${t.start.slice(0, 10)}, ${Object.keys(t.steps).length} steps files`,
+          ...renderSet(set).slice(0, 1),
+        ]
       }
       case 'drop': {
         const set = dropFromSet(readSet(), args[0] ?? fail('replay drop needs <ticket>'))
@@ -74,7 +93,9 @@ registerVerb({
         const stop = new AbortController()
         process.on('SIGTERM', () => stop.abort())
         process.on('SIGINT', () => stop.abort())
-        console.error(`replay ${replay}: ${tickets.length} tickets, ${attempts} attempts each, variant ${name} (${settingsText(variant.settings)})`)
+        console.error(
+          `replay ${replay}: ${tickets.length} tickets, ${attempts} attempts each, variant ${name} (${settingsText(variant.settings)})`,
+        )
         const out = await runReplay({
           replay,
           variant,

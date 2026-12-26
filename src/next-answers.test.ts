@@ -60,7 +60,15 @@ describe('nextAnswers (#chat-next-clicks, #chat-next-typed)', () => {
   test('offers of every conversation come out in time order, and a cut-off line is skipped', () => {
     const a = log({ at: '2026-11-07T12:00:00.000Z', from: 'agent', text: 'Next: say "late"' })
     const b = [line({ at: '2026-11-07T11:00:00.000Z', from: 'agent', text: 'Next: say "early"' }), '{"at":"cut off', ''].join('\n')
-    expect(nextAnswers([{ convo: 'a', text: a }, { convo: 'b', text: b }], nextOffers).map((o) => o.convo)).toEqual(['b', 'a'])
+    expect(
+      nextAnswers(
+        [
+          { convo: 'a', text: a },
+          { convo: 'b', text: b },
+        ],
+        nextOffers,
+      ).map((o) => o.convo),
+    ).toEqual(['b', 'a'])
   })
 
   test('a long typed answer is cut, and a line with no time or text still pairs', () => {

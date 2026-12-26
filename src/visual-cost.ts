@@ -13,7 +13,17 @@ export const isVisualSession = (name: string | undefined) => /^visual-\d+$/.test
 
 /** One judged ticket, over all its builds. `ms` and `costUsd` are the ticket's whole passes,
  *  the judge included. `at` is when its last pass started; the tickets come oldest first. */
-export type VisualTicket = { ticket: string; at: string; costUsd: number; ms: number; judgeUsd: number; judgeMs: number; costShare: number; timeShare: number; blocking: number }
+export type VisualTicket = {
+  ticket: string
+  at: string
+  costUsd: number
+  ms: number
+  judgeUsd: number
+  judgeMs: number
+  costShare: number
+  timeShare: number
+  blocking: number
+}
 
 export type VisualCost = { tickets: VisualTicket[]; costShare: ReturnType<typeof distribution>; timeShare: ReturnType<typeof distribution> }
 
@@ -38,7 +48,17 @@ export function visualCost(events: PipelineEvent[]): VisualCost {
   const tickets = [...all]
     .map(([ticket, t]) => {
       const j = judge.get(ticket)!
-      return { ticket, at: t.at, costUsd: t.usd, ms: t.ms, judgeUsd: j.usd, judgeMs: j.ms, costShare: t.usd > 0 ? j.usd / t.usd : 0, timeShare: t.ms > 0 ? j.ms / t.ms : 0, blocking: t.blocking }
+      return {
+        ticket,
+        at: t.at,
+        costUsd: t.usd,
+        ms: t.ms,
+        judgeUsd: j.usd,
+        judgeMs: j.ms,
+        costShare: t.usd > 0 ? j.usd / t.usd : 0,
+        timeShare: t.ms > 0 ? j.ms / t.ms : 0,
+        blocking: t.blocking,
+      }
     })
     .sort((a, b) => a.at.localeCompare(b.at))
   return { tickets, costShare: distribution(tickets.map((t) => t.costShare)), timeShare: distribution(tickets.map((t) => t.timeShare)) }

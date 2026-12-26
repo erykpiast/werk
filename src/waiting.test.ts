@@ -98,7 +98,11 @@ describe('the card of a request', () => {
 
   test('a request of an older agent, with no card, still gets one', () => {
     const always = { label: 'Bash(curl)', updates: [] }
-    expect(cardOf(ask('1', 'main', 'now', { always })).buttons.map((b: { answer: string }) => b.answer)).toEqual(['allow', 'always', 'deny'])
+    expect(cardOf(ask('1', 'main', 'now', { always })).buttons.map((b: { answer: string }) => b.answer)).toEqual([
+      'allow',
+      'always',
+      'deny',
+    ])
     expect(cardOf(ask('1', 'main', 'now')).buttons.map((b: { answer: string }) => b.answer)).toEqual(['allow', 'deny'])
     const questions = [{ question: 'Which?' }]
     expect(cardOf(ask('1', 'main', 'now', { tool: 'AskUserQuestion', input: { questions } })).questions).toEqual(questions)

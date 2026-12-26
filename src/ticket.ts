@@ -47,7 +47,7 @@ export type ParsedTicket = {
 
 /** #plan-ticket-checks: the checks on one ticket file, each read from the file alone.
  *  `touches` exists because the scheduler reads the module names (#build-parallel). */
-export const OWN_CHECKS = ['title', 'shape', 'size','what-to-build', 'acceptance', 'no-file-paths', 'make-targets', 'touches'] as const
+export const OWN_CHECKS = ['title', 'shape', 'size', 'what-to-build', 'acceptance', 'no-file-paths', 'make-targets', 'touches'] as const
 /** #plan-ticket-set-checks: the three checks on the whole set. */
 export const SET_CHECKS = ['cards-cited', 'stories', 'blocked_by'] as const
 export type CheckName = (typeof OWN_CHECKS)[number] | (typeof SET_CHECKS)[number]
@@ -88,7 +88,13 @@ touches: <comma-separated names of the modules this ticket changes — concept n
 - \`make typecheck\`
 - \`make lint\``
 
-const csv = (s: string | undefined) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : [])
+const csv = (s: string | undefined) =>
+  s
+    ? s
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : []
 
 /** The text under `## <heading>`, up to the next `## ` heading. A heading in quoted output is
  *  no heading of the text. */
@@ -159,7 +165,8 @@ export function missingShape(text: string): string[] {
  *  an encoded byte, or it starts with a host name, or it starts at the root of a server and not
  *  at a folder of a disk. A `key=` before it does not count. */
 const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/|^www\.|%[0-9a-f]{2}/i
-const HOST_FIRST = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|edu|gov|eu|de|pl|uk|info|test|local|example))(?::\d+)?\//i
+const HOST_FIRST =
+  /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|edu|gov|eu|de|pl|uk|info|test|local|example))(?::\d+)?\//i
 const DISK_ROOT = /^\/(?:Users|Volumes|Applications|Library|home|root|tmp|private|var|etc|opt|usr|mnt|srv|workspaces?)\//
 function isWebAddress(token: string): boolean {
   const value = token.replace(/^[\w-]+=/, '')
@@ -224,9 +231,19 @@ export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
       detail: missing.length ? `missing (#plan-ticket-shape): ${missing.join(', ')}` : 'every header line and section is there',
     },
     { file: t.file, check: 'size', ok: chars <= MAX_TICKET_CHARS, detail: `${chars} chars` },
-    { file: t.file, check: 'what-to-build', ok: t.whatToBuild.length > 0, detail: t.whatToBuild ? 'says what to build' : 'no "What to build" section' },
+    {
+      file: t.file,
+      check: 'what-to-build',
+      ok: t.whatToBuild.length > 0,
+      detail: t.whatToBuild ? 'says what to build' : 'no "What to build" section',
+    },
     { file: t.file, check: 'acceptance', ok: t.acceptance.length > 0, detail: `${t.acceptance.length} acceptance criteria` },
-    { file: t.file, check: 'no-file-paths', ok: paths.length === 0, detail: paths.length ? `names file paths: ${paths.join(', ')}` : 'names no file paths' },
+    {
+      file: t.file,
+      check: 'no-file-paths',
+      ok: paths.length === 0,
+      detail: paths.length ? `names file paths: ${paths.join(', ')}` : 'names no file paths',
+    },
     {
       file: t.file,
       check: 'make-targets',
@@ -318,7 +335,9 @@ export function checkTicketSet(tickets: ParsedTicket[], ctx: { cardIds: string[]
     ...(cycle.length ? ['blocked_by has a cycle'] : []),
     ...(dangling.length ? [`no such ticket: ${dangling.map((d) => `${d.ticket.file} → ${d.b}`).join(', ')}`] : []),
   ]
-  const named = [...new Set([...shared.map((t) => t.num), ...cycle, ...dangling.map((d) => d.ticket.num)])].filter(Number.isFinite).sort((a, b) => a - b)
+  const named = [...new Set([...shared.map((t) => t.num), ...cycle, ...dangling.map((d) => d.ticket.num)])]
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b)
   checks.push({
     file: '(blocked_by)',
     check: 'blocked_by',

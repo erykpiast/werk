@@ -100,7 +100,7 @@ function sizeCard(title: string, desc: string): { titleLines: string[]; descLine
   const textW = Math.max(
     ...titleLines.map((l) => measureText(l, TITLE_SIZE, 700)),
     ...descLines.map((l) => measureText(l, DESC_SIZE, 400)),
-    0
+    0,
   )
   const h = TOP_PAD + titleLines.length * TITLE_LINE_H + (descLines.length ? 6 + descLines.length * DESC_LINE_H : 0) + BOTTOM_PAD
   return { titleLines, descLines, w: textW + NODE_PAD_X * 2, h }
@@ -268,7 +268,13 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
     const b = frame.box
     const swallowed = cards
       .filter((c) => !members.has(c.id))
-      .filter((c) => c.box.x + c.box.w / 2 > b.x && c.box.x + c.box.w / 2 < b.x + b.w && c.box.y + c.box.h / 2 > b.y && c.box.y + c.box.h / 2 < b.y + b.h)
+      .filter(
+        (c) =>
+          c.box.x + c.box.w / 2 > b.x &&
+          c.box.x + c.box.w / 2 < b.x + b.w &&
+          c.box.y + c.box.h / 2 > b.y &&
+          c.box.y + c.box.h / 2 < b.y + b.h,
+      )
       .map((c) => c.id)
     if (swallowed.length) {
       warnings.push(`group "${frame.id}" frames ${swallowed.length} card(s) that are not its members: ${swallowed.join(', ')}`)
@@ -297,11 +303,7 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
       // with nothing to replace, both clips just add their own point, one on each side.
       if (points.length) {
         const startClip = clipToCard(points[0], neighbourDir(walked[0], idx, edge.from), cardBox.get(edge.from))
-        const endClip = clipToCard(
-          points[points.length - 1],
-          neighbourDir(walked[walked.length - 1], idx, edge.to),
-          cardBox.get(edge.to)
-        )
+        const endClip = clipToCard(points[points.length - 1], neighbourDir(walked[walked.length - 1], idx, edge.to), cardBox.get(edge.to))
         points = [startClip, ...points, endClip]
       }
     }
@@ -370,7 +372,9 @@ function offCentreLanes(edges: ResolvedGridEdge[], doc: GridDoc, cardBox: Map<st
     const mid = t.side === 'top' || t.side === 'bottom' ? b.x + b.w / 2 : b.y + b.h / 2
     const off = Math.round(t.lane - mid)
     if (Math.abs(off) > OFF_CENTRE_PX) {
-      out.push(`edge "${t.edge}" touches the ${t.side} of "${t.card}" ${Math.abs(off)}px off its middle — give the card an odd number of cells there, or put the edge in the middle cell`)
+      out.push(
+        `edge "${t.edge}" touches the ${t.side} of "${t.card}" ${Math.abs(off)}px off its middle — give the card an odd number of cells there, or put the edge in the middle cell`,
+      )
     }
   }
   return out
@@ -388,11 +392,7 @@ function offCentreLanes(edges: ResolvedGridEdge[], doc: GridDoc, cardBox: Map<st
 // The hop point is the junction cell's own centre, which is already a vertex of the
 // horizontal edge's path (walkPath emits one point per cell). render.ts finds it there and
 // swaps that vertex for the arc.
-function attachHops(
-  edges: ResolvedGridEdge[],
-  idx: CellIndex,
-  centre: (r: number, c: number) => Point
-): { over: string; under: string }[] {
+function attachHops(edges: ResolvedGridEdge[], idx: CellIndex, centre: (r: number, c: number) => Point): { over: string; under: string }[] {
   const byId = new Map(edges.map((e) => [e.id, e]))
   const crossings: { over: string; under: string }[] = []
   for (const j of idx.junctions) {
@@ -418,11 +418,7 @@ function attachHops(
 // the author gave it. A cycle (A hops B here, B hops A there) has no paint order that works;
 // the remaining edges keep document order and the build says so, because the alternative is
 // one crossing silently drawn the wrong way round.
-function paintOrder(
-  edges: ResolvedGridEdge[],
-  crossings: { over: string; under: string }[],
-  warnings: string[]
-): ResolvedGridEdge[] {
+function paintOrder(edges: ResolvedGridEdge[], crossings: { over: string; under: string }[], warnings: string[]): ResolvedGridEdge[] {
   const rank = new Map(edges.map((e, i) => [e.id, i]))
   const overs = new Map<string, string[]>() // an edge -> the edges that must come after it
   const waiting = new Map(edges.map((e) => [e.id, 0]))
@@ -443,7 +439,7 @@ function paintOrder(
   if (ordered.length < edges.length) {
     const stuck = edges.filter((e) => !done.has(e.id))
     warnings.push(
-      `hop paint order is circular (${stuck.map((e) => `"${e.id}"`).join(', ')}) — at least one crossing draws its arc under the line it jumps`
+      `hop paint order is circular (${stuck.map((e) => `"${e.id}"`).join(', ')}) — at least one crossing draws its arc under the line it jumps`,
     )
     ordered.push(...stuck)
   }
@@ -460,7 +456,8 @@ function findUTurn(points: Point[]): 'x' | 'y' | null {
   for (let i = 1; i < points.length; i++) {
     const dx = points[i].x - points[i - 1].x
     const dy = points[i].y - points[i - 1].y
-    const run: Run | null = Math.abs(dx) > 0.5 ? { axis: 'x', sign: Math.sign(dx) } : Math.abs(dy) > 0.5 ? { axis: 'y', sign: Math.sign(dy) } : null
+    const run: Run | null =
+      Math.abs(dx) > 0.5 ? { axis: 'x', sign: Math.sign(dx) } : Math.abs(dy) > 0.5 ? { axis: 'y', sign: Math.sign(dy) } : null
     if (!run) continue
     const last = runs[runs.length - 1]
     if (last && last.axis === run.axis && last.sign === run.sign) continue
@@ -526,7 +523,7 @@ function bridgedPathPoints(
   to: string,
   centre: (r: number, c: number) => Point,
   cardBox: Map<string, Rect>,
-  labelBox: Rect
+  labelBox: Rect,
 ): Point[] {
   const touchesCardId = (cell: Cell, cardId: string) =>
     (
@@ -670,10 +667,11 @@ function normalise(g: ResolvedGrid): ResolvedGrid {
     xs.push(b.x, b.x + b.w)
     ys.push(b.y, b.y + b.h)
   }
-  for (const e of g.edges) for (const p of e.points) {
-    xs.push(p.x)
-    ys.push(p.y)
-  }
+  for (const e of g.edges)
+    for (const p of e.points) {
+      xs.push(p.x)
+      ys.push(p.y)
+    }
   const dx = MARGIN - Math.min(...xs)
   const dy = MARGIN - Math.min(...ys)
   const shiftRect = (r: Rect) => {

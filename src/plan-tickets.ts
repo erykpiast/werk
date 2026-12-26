@@ -151,7 +151,6 @@ export function linkedCards(g: Graph, subtree: GraphNode[]): GraphNode[] {
   return out
 }
 
-
 /** `built`: the card is built (#plan-scope-built). It is shown in full, marked, so the planner
  *  reads it as an interface that exists and no ticket must cite it. */
 export function renderCard(g: Graph, n: GraphNode, o: { built?: boolean } = {}): string {

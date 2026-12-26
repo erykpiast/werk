@@ -74,7 +74,11 @@ const NUMBER_FLAGS: Record<string, keyof VariantSettings> = {
 }
 
 /** The flags a variant takes, for the usage line. */
-export const VARIANT_FLAGS = [...Object.keys(NUMBER_FLAGS).map((f) => `--${f} n`), '--no-asks', `--final ${FINAL_GATE_NAMES.join(',')}|none`]
+export const VARIANT_FLAGS = [
+  ...Object.keys(NUMBER_FLAGS).map((f) => `--${f} n`),
+  '--no-asks',
+  `--final ${FINAL_GATE_NAMES.join(',')}|none`,
+]
 
 /** A variant's settings from its flags, over the defaults. Refuses a flag it does not know and a
  *  value that is not a positive number, so a typo never becomes a silent default. */
@@ -369,7 +373,16 @@ export function compareReplays(events: PipelineEvent[], a: string, b: string, o:
   }
 }
 
-const CAUSE_ORDER: Cause[] = ['builder-error', 'spec-gap', 'false-finding', 'test-wrong', 'flaky-check', 'check-infra', 'conflict', 'unknown']
+const CAUSE_ORDER: Cause[] = [
+  'builder-error',
+  'spec-gap',
+  'false-finding',
+  'test-wrong',
+  'flaky-check',
+  'check-infra',
+  'conflict',
+  'unknown',
+]
 
 const usd = (n: number) => `$${n.toFixed(2)}`
 const spreadText = (s: Spread, f: (n: number) => string = String) =>

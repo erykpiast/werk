@@ -47,7 +47,14 @@ describe('runHeadless', () => {
   test('every session gets the hook that refuses a copy of the root folder (#agent-root-copy-hook)', async () => {
     const fake = use([{ result: 'ok' }])
     await runHeadless(dir, 'hello', { role: 'builder', timeoutMs: 5000, logPath: join(dir, 'e.jsonl') })
-    await runHeadless(dir, 'hello', { role: 'binder', timeoutMs: 5000, logPath: join(dir, 'e.jsonl'), tools: ['Read', 'Bash'], onlyTools: true, onAsk: async () => ({ allow: true, message: '' }) })
+    await runHeadless(dir, 'hello', {
+      role: 'binder',
+      timeoutMs: 5000,
+      logPath: join(dir, 'e.jsonl'),
+      tools: ['Read', 'Bash'],
+      onlyTools: true,
+      onAsk: async () => ({ allow: true, message: '' }),
+    })
     for (const { argv } of fake.calls()) {
       const at = argv.indexOf('--settings')
       expect(at).toBeGreaterThan(-1)

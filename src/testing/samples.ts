@@ -5,10 +5,17 @@ import type { FakeRule } from './fake-claude.ts'
  *  (#how-agent-role). First, so a builder catch-all does not shadow them. */
 export const JUDGES: FakeRule[] = [
   // The sample ticket's one criterion, and kid with base, its closure — #pipe-grader.
-  { role: 'grader', result: JSON.stringify([{ card: 'criterion-1', score: 4, gap: '' }, { card: 'scope-line', score: 4, gap: '' }, { card: 'kid', score: 4, gap: '' }, { card: 'base', score: 4, gap: '' }]) },
+  {
+    role: 'grader',
+    result: JSON.stringify([
+      { card: 'criterion-1', score: 4, gap: '' },
+      { card: 'scope-line', score: 4, gap: '' },
+      { card: 'kid', score: 4, gap: '' },
+      { card: 'base', score: 4, gap: '' },
+    ]),
+  },
   { role: 'reviewer', result: '[]' },
 ]
-
 
 export const SPEC = `## Problem Statement
 
@@ -38,7 +45,14 @@ Sync.
 
 /** `touches` defaults to a module named after the title, so two sample tickets with different
  *  titles share no module and may build at the same time (#build-parallel). */
-export const ticket = (o: { title: string; cites: string; blocked?: string; stories: string; checks?: string; touches?: string }) => `title: ${o.title}
+export const ticket = (o: {
+  title: string
+  cites: string
+  blocked?: string
+  stories: string
+  checks?: string
+  touches?: string
+}) => `title: ${o.title}
 cites: ${o.cites}
 blocked_by: ${o.blocked ?? ''}
 stories: ${o.stories}

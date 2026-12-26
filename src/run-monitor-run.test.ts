@@ -28,7 +28,8 @@ const verdict = (o: Record<string, unknown> = {}) =>
   })
 /** A session that fails, so the program files its template. */
 const BROKEN: FakeRule[] = [{ role: 'monitor-judge', exitCode: 1 }]
-const answers = (...results: string[]): FakeRule[] => results.map((result, i) => ({ role: 'monitor-judge', result, ...(i < results.length - 1 ? { times: 1 } : {}) }))
+const answers = (...results: string[]): FakeRule[] =>
+  results.map((result, i) => ({ role: 'monitor-judge', result, ...(i < results.length - 1 ? { times: 1 } : {}) }))
 
 /** A project with a run that has one merged ticket, `r1/01`. `rules`: the judging sessions. */
 function project(rules: FakeRule[] = BROKEN) {
@@ -61,7 +62,9 @@ function project(rules: FakeRule[] = BROKEN) {
   }
   const state = () => foldBoard(readBoard(boardPath))
   const events = <T extends keyof BoardEventMap>(type: T) =>
-    readBoard(boardPath).filter((e): e is BoardEvent<T> => e.type === type).map((e) => e.payload as BoardEventMap[T])
+    readBoard(boardPath)
+      .filter((e): e is BoardEvent<T> => e.type === type)
+      .map((e) => e.payload as BoardEventMap[T])
   const fileOf = (id: string) => readFileSync(join(cwd, state().tickets.get(id)!.file), 'utf8')
   const red = (o: { failed?: Array<{ cmd: string; tail: string }>; touches?: string[] } = {}) => {
     const failed = o.failed ?? [{ cmd: 'make test', tail: '(fail) the sum is wrong' }]
@@ -97,7 +100,9 @@ describe('the run monitor at work (#build-run-monitor)', () => {
     for (let i = 0; i < 3; i++) p.full(200_000)
     await p.look()
     expect(p.fileOf('r1/02')).toContain('takes a median of 200 s')
-    expect(p.events('ticket.revised')).toEqual([{ id: 'r1/02', title: 'Make `make test` take less than 120 s on the main line', blockedBy: [] }])
+    expect(p.events('ticket.revised')).toEqual([
+      { id: 'r1/02', title: 'Make `make test` take less than 120 s on the main line', blockedBy: [] },
+    ])
   })
 
   test('what it tells goes to the board once, from the checks of the pipeline log', async () => {
@@ -109,7 +114,9 @@ describe('the run monitor at work (#build-run-monitor)', () => {
     )
     await p.look()
     await p.look()
-    expect(p.events('run.monitor')).toEqual([{ run: 'r1', key: 'left:make test', text: '`make test` left 3 process(es) behind in r1/01. werk stopped them.' }])
+    expect(p.events('run.monitor')).toEqual([
+      { run: 'r1', key: 'left:make test', text: '`make test` left 3 process(es) behind in r1/01. werk stopped them.' },
+    ])
     expect(p.state().runs.get('r1')!.told).toHaveLength(1)
   })
 
@@ -146,7 +153,15 @@ describe('the run monitor at work (#build-run-monitor)', () => {
     const pass = (ticket: string, tests: string[]) =>
       appendPipeline(
         'step.ended',
-        { build: `b-${ticket}`, ticket, step: 'pass', pass: 1, ms: 1, result: 'green', pass_end: { green: true, flakyChecks: ['make test'], flakyTests: tests } },
+        {
+          build: `b-${ticket}`,
+          ticket,
+          step: 'pass',
+          pass: 1,
+          ms: 1,
+          result: 'green',
+          pass_end: { green: true, flakyChecks: ['make test'], flakyTests: tests },
+        },
         { path: p.pipelinePath },
       )
     pass('r1/02', ['sum > adds two numbers', 'sum > a test of this ticket'])
@@ -186,7 +201,9 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
     return p
   }
   const sessions = (p: ReturnType<typeof project>) =>
-    readPipeline(p.pipelinePath).filter((e) => e.type === 'step.ended' && e.payload.step === 'session').map((e) => e.payload)
+    readPipeline(p.pipelinePath)
+      .filter((e) => e.type === 'step.ended' && e.payload.step === 'session')
+      .map((e) => e.payload)
 
   test('the ticket has the words of the agent, which read the last green output in a tree that goes away', async () => {
     const seen = join(mkdtempSync(join(tmpdir(), 'werk-judge-')), 'seen.txt')
@@ -195,7 +212,11 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
     writeFileSync(join(p.m.cwd, '.werk', 'runs', 'r1-main', 'c1-1.txt'), '(pass) removal > removes [6700.00ms]\n')
     for (let i = 0; i < 5; i++) {
       p.board('run.full-suite', {
-        run: 'r1', ticket: 'r1/01', commit: 'c1', ms: 1, failed: [],
+        run: 'r1',
+        ticket: 'r1/01',
+        commit: 'c1',
+        ms: 1,
+        failed: [],
         checks: [{ cmd: 'make test', ms: 150_000, ok: true, file: '.werk/runs/r1-main/c1-1.txt' }],
       })
     }
@@ -222,7 +243,10 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
   test('a session that fails leaves the finding on a ticket of the program, and tells why', async () => {
     const p = slowRun(BROKEN)
     await p.look()
-    expect(p.state().tickets.get('r1/02')).toMatchObject({ column: 'ready', title: 'Make `make test` take less than 120 s on the main line' })
+    expect(p.state().tickets.get('r1/02')).toMatchObject({
+      column: 'ready',
+      title: 'Make `make test` take less than 120 s on the main line',
+    })
     expect(p.events('run.monitor')).toMatchObject([{ key: 'unjudged:slow-check:make test' }])
     expect(p.events('run.monitor')[0].text).toContain('the session failed')
     expect(sessions(p)).toMatchObject([{ result: 'error' }])
@@ -242,7 +266,10 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
     const p = slowRun(answers('I looked at the tests.'))
     await p.look()
     expect(p.calls()).toHaveLength(2)
-    expect(p.state().tickets.get('r1/02')).toMatchObject({ column: 'ready', title: 'Make `make test` take less than 120 s on the main line' })
+    expect(p.state().tickets.get('r1/02')).toMatchObject({
+      column: 'ready',
+      title: 'Make `make test` take less than 120 s on the main line',
+    })
     expect(p.events('run.monitor')[0].text).toContain('its answer cannot be filed')
   })
 
@@ -253,7 +280,9 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
     await p.look()
     expect([...p.state().tickets.keys()]).toEqual(['r1/01'])
     expect(p.calls()).toHaveLength(1)
-    expect(p.events('run.judged')).toEqual([{ run: 'r1', key: 'slow-check:make test', why: 'the machine ran three other builds', closed: true }])
+    expect(p.events('run.judged')).toEqual([
+      { run: 'r1', key: 'slow-check:make test', why: 'the machine ran three other builds', closed: true },
+    ])
     expect(p.events('run.monitor').map((e) => e.text)).toEqual([
       'An agent judged `slow-check:make test` and filed no ticket: the machine ran three other builds',
     ])
@@ -266,10 +295,21 @@ describe('the session that judges a finding (#build-run-monitor)', () => {
     writeFileSync(join(p.m.cwd, '.werk', 'tickets', 'r1', '02.md'), 'title: T2\n')
     p.board('ticket.merge', { id: 'r1/02', green: true, commit: 'c2' })
     mkdirSync(join(p.m.cwd, '.werk', 'runs', 'r1-main'), { recursive: true })
-    writeFileSync(join(p.m.cwd, '.werk', 'runs', 'r1-main', 'c1-1.txt'), 'error: offline\n(fail) net > fetches [1ms]\n(fail) sum > adds [1ms]\n')
+    writeFileSync(
+      join(p.m.cwd, '.werk', 'runs', 'r1-main', 'c1-1.txt'),
+      'error: offline\n(fail) net > fetches [1ms]\n(fail) sum > adds [1ms]\n',
+    )
     appendPipeline(
       'step.ended',
-      { build: 'b', ticket: 'r1/02', step: 'pass', pass: 1, ms: 1, result: 'green', pass_end: { green: true, flakyChecks: ['make test'], flakyTests: ['net > fetches', 'sum > adds'] } },
+      {
+        build: 'b',
+        ticket: 'r1/02',
+        step: 'pass',
+        pass: 1,
+        ms: 1,
+        result: 'green',
+        pass_end: { green: true, flakyChecks: ['make test'], flakyTests: ['net > fetches', 'sum > adds'] },
+      },
       { path: p.pipelinePath },
     )
     await p.look()

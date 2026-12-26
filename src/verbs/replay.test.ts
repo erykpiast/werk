@@ -7,7 +7,10 @@ import { cli, scratchDir } from '../test/harness.ts'
 function project() {
   const dir = scratchDir('werk-replay-cli-')
   mkdirSync(join(dir, '.werk'), { recursive: true })
-  writeFileSync(join(dir, '.werk', 'board.jsonl'), JSON.stringify({ seq: 1, at: '2026-10-01T10:00:00.000Z', actor: 'agent', type: 'project.target', payload: { repo: dir } }) + '\n')
+  writeFileSync(
+    join(dir, '.werk', 'board.jsonl'),
+    JSON.stringify({ seq: 1, at: '2026-10-01T10:00:00.000Z', actor: 'agent', type: 'project.target', payload: { repo: dir } }) + '\n',
+  )
   return (...args: string[]) => cli(args, { cwd: dir, log: join(dir, '.werk', 'log.jsonl') })
 }
 

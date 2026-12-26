@@ -249,7 +249,17 @@ export type BoardEventMap = {
     commit: string
     ms: number
     failed: string[]
-    checks?: Array<{ cmd: string; ms: number; ok: boolean; limit?: true; silent?: true; left?: number; slow?: string[]; flaky?: string[]; file?: string }>
+    checks?: Array<{
+      cmd: string
+      ms: number
+      ok: boolean
+      limit?: true
+      silent?: true
+      left?: number
+      slow?: string[]
+      flaky?: string[]
+      file?: string
+    }>
     followUp?: string
     error?: string
   }

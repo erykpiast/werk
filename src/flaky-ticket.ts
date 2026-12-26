@@ -44,7 +44,11 @@ export function testsOf(flakes: Flake[]): Map<string, FlakyTest> {
 }
 
 /** The title of a test inside its runner's name: what its source file holds. */
-export const testTitle = (name: string): string => name.split(/ [>›] |::/).at(-1)!.trim()
+export const testTitle = (name: string): string =>
+  name
+    .split(/ [>›] |::/)
+    .at(-1)!
+    .trim()
 
 /**
  * The tests that need a ticket. `listed`: the tests each ticket of the problem lists.

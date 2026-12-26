@@ -46,7 +46,11 @@ export function parseJunit(xml: string, at: string): TestRun {
       file: attr(m[1], 'file'),
       ms: Math.round(Number(attr(m[1], 'time')) * 1000),
       timeout: attr(f[1], 'type') === 'TimeoutError' || TIMEOUT_TEXT.test(message),
-      message: message.split('\n').find((l) => l.trim())?.slice(0, 240) ?? '',
+      message:
+        message
+          .split('\n')
+          .find((l) => l.trim())
+          ?.slice(0, 240) ?? '',
     })
   }
   return { at, tests, failed }
@@ -94,6 +98,11 @@ export function slowTests(xml: string, limitMs = TEST_LIMIT_MS * SLOW_TEST_SHARE
 
 const SLOW_LINE = 'slow test: '
 /** One line per slow test, in the output of the test command, for the build to read back. */
-export const slowTestLines = (tests: SlowTest[]) => tests.map((t) => `${SLOW_LINE}${t.file}: ${t.name} (${(t.ms / 1000).toFixed(1)}s of ${TEST_LIMIT_MS / 1000}s)`)
+export const slowTestLines = (tests: SlowTest[]) =>
+  tests.map((t) => `${SLOW_LINE}${t.file}: ${t.name} (${(t.ms / 1000).toFixed(1)}s of ${TEST_LIMIT_MS / 1000}s)`)
 /** The slow-test lines in the output of a check. */
-export const slowTestsIn = (output: string) => output.split('\n').filter((l) => l.startsWith(SLOW_LINE)).map((l) => l.slice(SLOW_LINE.length))
+export const slowTestsIn = (output: string) =>
+  output
+    .split('\n')
+    .filter((l) => l.startsWith(SLOW_LINE))
+    .map((l) => l.slice(SLOW_LINE.length))

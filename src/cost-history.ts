@@ -8,11 +8,37 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { appendCorrections, appendPipeline, appendPipelineMany, appendTurnSettings, readPipeline, readPipelineRaw, type BuildStepEnded, type PlanTurnEnded, type SessionCorrected, type TurnSetting, type TurnSettingAdded } from './pipeline.ts'
+import {
+  appendCorrections,
+  appendPipeline,
+  appendPipelineMany,
+  appendTurnSettings,
+  readPipeline,
+  readPipelineRaw,
+  type BuildStepEnded,
+  type PlanTurnEnded,
+  type SessionCorrected,
+  type TurnSetting,
+  type TurnSettingAdded,
+} from './pipeline.ts'
 import { paths, projectRoot } from './project.ts'
 import {
-  activeSeconds, addTokens, classify, dollars, IDLE_SEC, inferSetting, nextPart, openCard, planTurn, planTurns, tokensOf,
-  ZERO_TOKENS, type Block, type Response, type Tokens, type Turn,
+  activeSeconds,
+  addTokens,
+  classify,
+  dollars,
+  IDLE_SEC,
+  inferSetting,
+  nextPart,
+  openCard,
+  planTurn,
+  planTurns,
+  tokensOf,
+  ZERO_TOKENS,
+  type Block,
+  type Response,
+  type Tokens,
+  type Turn,
 } from './cost.ts'
 
 /** The directory Claude Code keeps this checkout's transcripts in. */
@@ -60,7 +86,10 @@ function promptText(e: any): string | null {
   const c = e.message?.content
   if (typeof c === 'string') return c
   if (!Array.isArray(c) || c.some((b: any) => b.type === 'tool_result')) return null
-  const text = c.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n')
+  const text = c
+    .filter((b: any) => b.type === 'text')
+    .map((b: any) => b.text)
+    .join('\n')
   return text || null
 }
 
@@ -110,7 +139,11 @@ export function sessionTree(
   const main = join(dir, `${session}.jsonl`)
   if (!existsSync(main)) return null
   const subDir = join(dir, session, 'subagents')
-  const subs = existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).map(f => join(subDir, f)) : []
+  const subs = existsSync(subDir)
+    ? readdirSync(subDir)
+        .filter((f) => f.endsWith('.jsonl'))
+        .map((f) => join(subDir, f))
+    : []
   const seen = new Set<string>()
   let costUsd = 0
   let tokens = ZERO_TOKENS
@@ -139,8 +172,15 @@ export function readSession(dir: string, session: string): Turn[] {
     const text = promptText(e)
     if (text !== null) {
       turns.push({
-        session, turnId: e.uuid ?? e.timestamp, at: e.timestamp, endAt: e.timestamp, wallSec: 0,
-        openCard: openCard(text), responses: [], subagent: [], toolUses: new Set(),
+        session,
+        turnId: e.uuid ?? e.timestamp,
+        at: e.timestamp,
+        endAt: e.timestamp,
+        wallSec: 0,
+        openCard: openCard(text),
+        responses: [],
+        subagent: [],
+        toolUses: new Set(),
       })
       continue
     }
@@ -165,9 +205,9 @@ export function readSession(dir: string, session: string): Turn[] {
   })
   const subDir = join(dir, session, 'subagents')
   if (existsSync(subDir)) {
-    for (const f of readdirSync(subDir).filter(f => f.endsWith('.jsonl'))) {
+    for (const f of readdirSync(subDir).filter((f) => f.endsWith('.jsonl'))) {
       const toolUseId = metaToolUse(join(subDir, f.replace(/\.jsonl$/, '.meta.json')))
-      const turn = (toolUseId && turns.find(x => x.toolUses.has(toolUseId))) || turns[turns.length - 1]
+      const turn = (toolUseId && turns.find((x) => x.toolUses.has(toolUseId))) || turns[turns.length - 1]
       if (turn) turn.subagent.push(...responses(lines(join(subDir, f))).map(priced))
     }
   }
@@ -204,20 +244,27 @@ export function switchLines(convoDir = paths.convos): Map<string, { at: string; 
   for (const name of readdirSync(convoDir)) {
     const chat = join(convoDir, name, 'chat.jsonl')
     if (!existsSync(chat)) continue
-    const list = lines(chat).filter(e => e.from === 'system' && typeof e.text === 'string' && e.text.startsWith('Switched to '))
-    out.set(name, list.map(e => ({ at: e.at, text: e.text })))
+    const list = lines(chat).filter((e) => e.from === 'system' && typeof e.text === 'string' && e.text.startsWith('Switched to '))
+    out.set(
+      name,
+      list.map((e) => ({ at: e.at, text: e.text })),
+    )
   }
   return out
 }
 
-function readFinishedTurns(opts: { dir?: string; convoDir?: string; now?: number }): { at: string; turn: PlanTurnEnded; raw: Turn; home: string | null }[] {
+function readFinishedTurns(opts: {
+  dir?: string
+  convoDir?: string
+  now?: number
+}): { at: string; turn: PlanTurnEnded; raw: Turn; home: string | null }[] {
   const dir = opts.dir ?? transcriptDir()
   const now = opts.now ?? Date.now()
   const chat = chatSessions(opts.convoDir)
   const switches = switchLines(opts.convoDir)
   const out: { at: string; turn: PlanTurnEnded; raw: Turn; home: string | null }[] = []
   if (!existsSync(dir)) return out
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.jsonl'))) {
     const session = f.slice(0, -'.jsonl'.length)
     const home = chat.get(session) ?? chat.get(session.slice(0, 8)) ?? null
     const turns = readSession(dir, session)
@@ -266,7 +313,9 @@ export function recordTurn(
 ): PlanTurnEnded | null {
   const dir = opts.dir ?? transcriptDir()
   if (!existsSync(join(dir, `${session}.jsonl`))) return null
-  const turn = readSession(dir, session).filter(t => Date.parse(t.at) <= endedAt).at(-1)
+  const turn = readSession(dir, session)
+    .filter((t) => Date.parse(t.at) <= endedAt)
+    .at(-1)
   if (!turn) return null
   const part = partEvent(turn, recordedParts(opts.pipeline).get(`${session}\u0000${turn.turnId}`) ?? [], homeCard)
   if (!part) return null
@@ -307,7 +356,7 @@ export function importPipelineCosts(opts: { pipeline?: string; root?: string; cw
 } {
   const cwd = opts.cwd ?? projectRoot()
   const raw = readPipelineRaw(opts.pipeline)
-  const done = new Set(raw.flatMap(e => (e.type === 'step.corrected' ? [e.payload.file] : [])))
+  const done = new Set(raw.flatMap((e) => (e.type === 'step.corrected' ? [e.payload.file] : [])))
   const dirs = sessionDirs(opts.root)
   const fresh: SessionCorrected[] = []
   const counts = { corrected: 0, unchanged: 0, skipped: 0, notRebuilt: 0 }
@@ -352,7 +401,11 @@ function roleOfPrompt(text: string): string | null {
  * nothing, and one that wrote to its transcript in the last 15 minutes waits. A session whose
  * first prompt names no role is counted as unclassified and left out.
  */
-export function importMissingSessions(opts: { pipeline?: string; root?: string; cwd?: string; now?: number } = {}): { added: number; unclassified: number; unclassifiedUsd: number } {
+export function importMissingSessions(opts: { pipeline?: string; root?: string; cwd?: string; now?: number } = {}): {
+  added: number
+  unclassified: number
+  unclassifiedUsd: number
+} {
   const root = opts.root ?? join(homedir(), '.claude', 'projects')
   const cwd = opts.cwd ?? projectRoot()
   const now = opts.now ?? Date.now()
@@ -378,7 +431,7 @@ export function importMissingSessions(opts: { pipeline?: string; root?: string; 
       const sid = f.slice(0, -6)
       if (have.has(sid) || now - statSync(join(dir, f)).mtimeMs < 15 * 60_000) continue
       const entries = lines(join(dir, f))
-      const prompt = entries.map(promptText).find(t => t !== null)
+      const prompt = entries.map(promptText).find((t) => t !== null)
       const role = prompt ? roleOfPrompt(prompt) : null
       if (!role) {
         unclassified++
@@ -387,16 +440,25 @@ export function importMissingSessions(opts: { pipeline?: string; root?: string; 
       }
       const tree = sessionTree(dir, sid)
       if (!tree) continue
-      const ats = entries.filter(e => e.type === 'assistant' && e.timestamp).map(e => e.timestamp as string)
-      const first = entries.find(e => e.timestamp)?.timestamp ?? ats[0]
+      const ats = entries.filter((e) => e.type === 'assistant' && e.timestamp).map((e) => e.timestamp as string)
+      const first = entries.find((e) => e.timestamp)?.timestamp ?? ats[0]
       if (!ats.length) continue
       fresh.push({
         type: 'step.ended',
         at: ats.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)),
         payload: {
-          build: 'unlogged', ticket: 'unlogged', step: 'session', name: role, result: 'unknown',
-          ms: Math.round(activeSeconds(first, ats) * 1000), costUsd: tree.costUsd, tokens: tree.tokens,
-          responses: tree.responses, subagents: tree.subagents, session: sid, imported: true,
+          build: 'unlogged',
+          ticket: 'unlogged',
+          step: 'session',
+          name: role,
+          result: 'unknown',
+          ms: Math.round(activeSeconds(first, ats) * 1000),
+          costUsd: tree.costUsd,
+          tokens: tree.tokens,
+          responses: tree.responses,
+          subagents: tree.subagents,
+          session: sid,
+          imported: true,
         },
       })
     }
@@ -432,7 +494,10 @@ export function importPlanTurns(opts: { dir?: string; convoDir?: string; pipelin
  * chat log rebuild (#chat-model-turn-record). The turn event stays as it was; a read merges the
  * setting in. A turn that already has one, recorded or rebuilt, is left alone.
  */
-export function importTurnSettings(opts: { dir?: string; convoDir?: string; pipeline?: string; now?: number } = {}): { added: number; lost: number } {
+export function importTurnSettings(opts: { dir?: string; convoDir?: string; pipeline?: string; now?: number } = {}): {
+  added: number
+  lost: number
+} {
   const done = new Set<string>()
   for (const { turn } of planTurns(readPipeline(opts.pipeline))) if (turn.setting) done.add(`${turn.session}\u0000${turn.turnId}`)
   const rebuilt = new Map<string, TurnSetting>()

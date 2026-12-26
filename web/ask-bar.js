@@ -13,9 +13,7 @@ import { answerMessage, answerPicks, cardOf, convoName, convoOf, listFor, reques
 export function createAskBar({ bar, inbox, active, label, goTo, changed, stashed }) {
   // Picks in forms, kept outside the DOM, so a redraw does not clear a half-filled form.
   // Keyed by request id, then by question, to a set of labels. #chat-tabs-reload.
-  const picks = new Map(
-    Object.entries(stashed).map(([id, byQ]) => [id, new Map(byQ.map(([qi, picked]) => [Number(qi), new Set(picked)]))]),
-  )
+  const picks = new Map(Object.entries(stashed).map(([id, byQ]) => [id, new Map(byQ.map(([qi, picked]) => [Number(qi), new Set(picked)]))]))
   let all = []
   /** The drawn cards by request id, and how often each one's picks changed by a click. */
   const drawn = new Map()

@@ -18,7 +18,12 @@ export function runChild(command: string[], env: Record<string, string>): Promis
 
 /** Check twice a second that the parent lives, and call `stop` once it does not. Returns
  *  the timer so a test can end it. */
-export function watchParent(parent: number, stop: () => void, isAlive: (pid: number) => boolean = alive, everyMs = 500): ReturnType<typeof setInterval> {
+export function watchParent(
+  parent: number,
+  stop: () => void,
+  isAlive: (pid: number) => boolean = alive,
+  everyMs = 500,
+): ReturnType<typeof setInterval> {
   const timer = setInterval(() => {
     if (isAlive(parent)) return
     clearInterval(timer)

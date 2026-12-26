@@ -3,7 +3,9 @@ import { checkTicket, checkTicketFile, checkTicketSet, filePaths, parseTicket, t
 import { PRODUCTION_RUBRIC } from './rubric.ts'
 import type { ParsedTicket } from './ticket.ts'
 
-const text = (over: Partial<Record<'cites' | 'blocked' | 'stories' | 'touches' | 'extra' | 'checks', string>> = {}) => `title: Show the balance
+const text = (
+  over: Partial<Record<'cites' | 'blocked' | 'stories' | 'touches' | 'extra' | 'checks', string>> = {},
+) => `title: Show the balance
 cites: ${over.cites ?? 'a, #b'}
 blocked_by: ${over.blocked ?? ''}
 stories: ${over.stories ?? '1, 3'}
@@ -58,7 +60,9 @@ describe('parseTicket', () => {
 describe('checkTicket', () => {
   const failing = (over: Parameters<typeof text>[0] = {}, pad = 0) => {
     const body = text(over) + 'x'.repeat(pad)
-    return checkTicket(parseTicket('01.md', body)!, body).filter((c) => !c.ok).map((c) => `${c.check}: ${c.detail}`)
+    return checkTicket(parseTicket('01.md', body)!, body)
+      .filter((c) => !c.ok)
+      .map((c) => `${c.check}: ${c.detail}`)
   }
 
   test('a well-formed ticket passes every check, each result named', () => {
@@ -92,7 +96,9 @@ describe('checkTicket', () => {
   })
 
   test('a module name that reads as a file path fails the touches check, a folder or a file name included', () => {
-    expect(failing({ touches: 'balance view, src/gridsys, run.ts' })).toEqual(['touches: a module name is a file path: src/gridsys, run.ts'])
+    expect(failing({ touches: 'balance view, src/gridsys, run.ts' })).toEqual([
+      'touches: a module name is a file path: src/gridsys, run.ts',
+    ])
   })
 
   test('a missing header line or section heading fails the shape check, and each one is named (#plan-ticket-shape)', () => {
@@ -101,7 +107,12 @@ describe('checkTicket', () => {
       .replace(/^stories:.*\n/m, '')
       .replace('## Checks', '')
     const shape = checkTicket(parseTicket('01.md', body)!, body).find((c) => c.check === 'shape')
-    expect(shape).toEqual({ file: '01.md', check: 'shape', ok: false, detail: 'missing (#plan-ticket-shape): blocked_by:, stories:, ## Checks' })
+    expect(shape).toEqual({
+      file: '01.md',
+      check: 'shape',
+      ok: false,
+      detail: 'missing (#plan-ticket-shape): blocked_by:, stories:, ## Checks',
+    })
   })
 
   test('an empty header line passes the shape check, and a heading matches in any case', () => {
@@ -128,7 +139,9 @@ describe('filePaths (#plan-ticket-checks no-file-paths)', () => {
   })
 
   test('a URL, a bare file name, a slash command, a card id, a make target, and a folder do not count', () => {
-    expect(filePaths('See https://example.com/a/b.html and Makefile. Run /implement for #plan-ticket via make test in src/gridsys.')).toEqual([])
+    expect(
+      filePaths('See https://example.com/a/b.html and Makefile. Run /implement for #plan-ticket via make test in src/gridsys.'),
+    ).toEqual([])
   })
 
   test('a web address does not count, with or without a scheme (#plan-ticket-checks)', () => {
@@ -150,7 +163,15 @@ describe('filePaths (#plan-ticket-checks no-file-paths)', () => {
   })
 
   test('a path of a disk, a relative path and a path behind a flag still count', () => {
-    const paths = ['/Users/ana/app/a.ts', '/tmp/x/out.log', '/private/var/a.json', './a.ts', '../src/a.ts', '--out=src/a.ts', 'web/v2.0/app.js']
+    const paths = [
+      '/Users/ana/app/a.ts',
+      '/tmp/x/out.log',
+      '/private/var/a.json',
+      './a.ts',
+      '../src/a.ts',
+      '--out=src/a.ts',
+      'web/v2.0/app.js',
+    ]
     expect(filePaths(paths.join(' ')).map((p) => p.path)).toEqual(paths)
   })
 
@@ -180,7 +201,10 @@ describe('filePaths (#plan-ticket-checks no-file-paths)', () => {
 
 describe('checkTicketSet', () => {
   const ctx = { cardIds: ['a', 'b'], stories: [1, 2, 3] }
-  const failing = (tickets: ParsedTicket[], c = ctx) => checkTicketSet(tickets, c).filter((x) => !x.ok).map((x) => x.detail)
+  const failing = (tickets: ParsedTicket[], c = ctx) =>
+    checkTicketSet(tickets, c)
+      .filter((x) => !x.ok)
+      .map((x) => x.detail)
 
   test('every card cited and every story delivered passes', () => {
     expect(failing([ticket('01.md'), ticket('02.md', { stories: '2' })])).toEqual([])
@@ -209,7 +233,10 @@ describe('checkTicketSet', () => {
   })
 
   test('only a failed blocked_by check names tickets (#plan-ticket-checks)', () => {
-    const named = (tickets: ParsedTicket[], c = ctx) => checkTicketSet(tickets, c).filter((x) => !x.ok).map((x) => [x.check, x.tickets])
+    const named = (tickets: ParsedTicket[], c = ctx) =>
+      checkTicketSet(tickets, c)
+        .filter((x) => !x.ok)
+        .map((x) => [x.check, x.tickets])
     // The tickets in a cycle, not the one outside it.
     const cyc1 = ticket('01.md', { cites: 'a', stories: '1,2,3', blocked: '2' })
     const cyc2 = ticket('02.md', { cites: 'b', stories: '', blocked: '1' })

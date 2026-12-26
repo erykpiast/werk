@@ -70,9 +70,20 @@ describe('summarizeLogLine', () => {
   test('reads the rest of the stream-json shapes', () => {
     expect(summarizeLogLine(JSON.stringify({ type: 'user', message: { content: 'go on' } }))).toBe('← go on')
     expect(summarizeLogLine(JSON.stringify({ type: 'assistant', message: { content: 'plain' } }))).toBe('plain')
-    const failed = { type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: [{ text: 'exit 1' }, { type: 'image' }] }] } }
+    const failed = {
+      type: 'user',
+      message: { content: [{ type: 'tool_result', is_error: true, content: [{ text: 'exit 1' }, { type: 'image' }] }] },
+    }
     expect(summarizeLogLine(JSON.stringify(failed))).toBe('✗ exit 1')
-    const bare = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'TodoWrite' }, { type: 'text', text: '  ' }] } }
+    const bare = {
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'tool_use', name: 'TodoWrite' },
+          { type: 'text', text: '  ' },
+        ],
+      },
+    }
     expect(summarizeLogLine(JSON.stringify(bare))).toBe('▸ TodoWrite')
     expect(summarizeLogLine(JSON.stringify({ type: 'assistant', message: {} }))).toBeUndefined()
     expect(summarizeLogLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }))).toBe('session s1 started')
@@ -80,12 +91,14 @@ describe('summarizeLogLine', () => {
     expect(summarizeLogLine(JSON.stringify({ type: 'result' }))).toBe('result:')
   })
 
-  test('reads the overseer\'s other acts', () => {
+  test("reads the overseer's other acts", () => {
     expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'progress', looping: false }))).toBe('overseer: progress ok')
     expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'progress', looping: true }))).toBe('overseer: looping —')
     expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'frozen' }))).toBe('overseer: stopped: used no CPU')
     expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'ask', allow: true }))).toBe('overseer: allowed')
-    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'budget', reason: 'cap reached' }))).toBe('overseer: budget — cap reached')
+    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'budget', reason: 'cap reached' }))).toBe(
+      'overseer: budget — cap reached',
+    )
     expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer' }))).toBe('overseer:')
   })
 
@@ -97,7 +110,15 @@ describe('summarizeLogLine', () => {
   })
 
   test('reads Claude Code stream-json', () => {
-    const asst = { type: 'assistant', message: { content: [{ type: 'text', text: 'Reading the board.' }, { type: 'tool_use', name: 'Bash', input: { command: 'bun test' } }] } }
+    const asst = {
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'text', text: 'Reading the board.' },
+          { type: 'tool_use', name: 'Bash', input: { command: 'bun test' } },
+        ],
+      },
+    }
     expect(summarizeLogLine(JSON.stringify(asst))).toBe('Reading the board.\n▸ Bash bun test')
     const user = { type: 'user', message: { content: [{ type: 'tool_result', content: '3 pass', is_error: false }] } }
     expect(summarizeLogLine(JSON.stringify(user))).toBe('← 3 pass')
@@ -105,10 +126,16 @@ describe('summarizeLogLine', () => {
     expect(summarizeLogLine(JSON.stringify({ type: 'system', subtype: 'hook' }))).toBeUndefined()
   })
 
-  test('reads the overseer\'s lines', () => {
-    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'progress', looping: true, reason: 'same edit 3 times' }))).toBe('overseer: looping — same edit 3 times')
-    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'ask', tool: 'Bash', allow: false, comment: 'outside the tree' }))).toBe('overseer: denied Bash — outside the tree')
-    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'frozen', tool: 'Bash', act: 'kill the call' }))).toBe('overseer: kill the call: Bash used no CPU')
+  test("reads the overseer's lines", () => {
+    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'progress', looping: true, reason: 'same edit 3 times' }))).toBe(
+      'overseer: looping — same edit 3 times',
+    )
+    expect(
+      summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'ask', tool: 'Bash', allow: false, comment: 'outside the tree' })),
+    ).toBe('overseer: denied Bash — outside the tree')
+    expect(summarizeLogLine(JSON.stringify({ type: 'werk_overseer', kind: 'frozen', tool: 'Bash', act: 'kill the call' }))).toBe(
+      'overseer: kill the call: Bash used no CPU',
+    )
   })
 
   test('keeps a line it does not know, clipped', () => {

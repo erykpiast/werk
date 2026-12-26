@@ -218,7 +218,15 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
     const { cwd, boardPath, board } = setup()
     const of = board().tickets.get('r1/01')!
     const text = 'Scenario: open a note\nGiven a project with the file notes/a.md\nWhen I open /notes/a.md\nThen I see it'
-    const id = fileFollowUp(map(), cwd, { run: 'r1', of, steps: [{ id: '01.1', ticket: 'r1/01', text }], cites: ['a'], checks: ['make test'], touches: ['x'], boardPath })
+    const id = fileFollowUp(map(), cwd, {
+      run: 'r1',
+      of,
+      steps: [{ id: '01.1', ticket: 'r1/01', text }],
+      cites: ['a'],
+      checks: ['make test'],
+      touches: ['x'],
+      boardPath,
+    })
     expect(board().tickets.get(id)).toMatchObject({ column: 'ready' })
     const ticket = parseTicket('02.md', readFileSync(join(cwd, board().tickets.get(id)!.file), 'utf8'))!
     expect(parseSteps(ticket.whatToBuild)).toEqual([text])

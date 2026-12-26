@@ -70,7 +70,10 @@ describe('the failure record (#build-failure-record)', () => {
     expect(classify({ failure: { kind: 'died', detail: 'gone' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'looping', reason: 'again' } })).toMatchObject({ class: 'looping', charged: true })
     // #build-overseer-loop: a builder session that ended at the wall-clock cap counts against the cap.
-    expect(classify({ failure: { kind: 'timeout', detail: 'killed after 2400ms wall-clock cap' } })).toMatchObject({ class: 'looping', charged: true })
+    expect(classify({ failure: { kind: 'timeout', detail: 'killed after 2400ms wall-clock cap' } })).toMatchObject({
+      class: 'looping',
+      charged: true,
+    })
     expect(classify({ failure: { kind: 'merge', cmd: 'git merge main', code: 1, tail: '', conflict: true } })).toMatchObject({
       class: 'conflict',
       charged: false,
@@ -80,7 +83,10 @@ describe('the failure record (#build-failure-record)', () => {
     expect(classify({ failure: { kind: 'step', step: 'held-out', detail: 'x' } }).class).toBe('infra')
     expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x', person: true }] } }).class).toBe('person-gap')
     // #build-failure-record-person-gap: one line the builder can fix makes the grade a judge failure.
-    const mixed = [{ card: 'kid', score: 2, gap: 'x', person: true as const }, { card: 'kid2', score: 2, gap: 'y' }]
+    const mixed = [
+      { card: 'kid', score: 2, gap: 'x', person: true as const },
+      { card: 'kid2', score: 2, gap: 'y' },
+    ]
     expect(classify({ failure: { kind: 'grade', lines: mixed } })).toMatchObject({ class: 'judge', charged: true })
     expect(classify({ failure: { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'x' }] }, named })).toMatchObject({
       class: 'judge',

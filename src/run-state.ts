@@ -112,7 +112,10 @@ export function nextToBuild(tickets: Ticket[], inFlight: (id: string) => boolean
       return a && !a.archived && !a.heldBy && a.column !== 'done' ? [a] : []
     })
   const delayed = (t: Ticket) =>
-    t.column === 'ready' && !t.triggered && !urgent(t) && unmerged(t).some((a) => inFlight(a.id) || a.column === 'building' || a.column === 'merging')
+    t.column === 'ready' &&
+    !t.triggered &&
+    !urgent(t) &&
+    unmerged(t).some((a) => inFlight(a.id) || a.column === 'building' || a.column === 'merging')
   const rest = ready.filter((t) => !t.triggered).sort((a, b) => Number(unmerged(a).length > 0) - Number(unmerged(b).length > 0))
   const order = [
     ...[...building, ...ready].filter(urgent).sort((a, b) => Number(!!b.redMain) - Number(!!a.redMain)),
@@ -121,10 +124,12 @@ export function nextToBuild(tickets: Ticket[], inFlight: (id: string) => boolean
     ...rest.filter((t) => t.loopStop),
     ...rest.filter((t) => !t.loopStop),
   ]
-  return order.filter((t) => !inFlight(t.id) && !delayed(t)).find((t) => {
-    const own = urgent(t) ? [] : touchesOf(t)
-    return urgent(t) || busy.every((other) => !touchesOverlap(own, other))
-  })
+  return order
+    .filter((t) => !inFlight(t.id) && !delayed(t))
+    .find((t) => {
+      const own = urgent(t) ? [] : touchesOf(t)
+      return urgent(t) || busy.every((other) => !touchesOverlap(own, other))
+    })
 }
 
 /** The green merges of the run's tickets that no full run has tested yet, oldest first
@@ -134,7 +139,9 @@ export function sinceFullRun(events: BoardEvent[], tickets: Ticket[]): { covered
   const merges = ofTickets(events, tickets)
     .filter(isGreenMerge)
     .map((e) => e.payload as BoardEventMap['ticket.merge'])
-  const tested = new Set(events.filter((e) => e.type === 'run.full-suite').map((e) => (e.payload as BoardEventMap['run.full-suite']).commit))
+  const tested = new Set(
+    events.filter((e) => e.type === 'run.full-suite').map((e) => (e.payload as BoardEventMap['run.full-suite']).commit),
+  )
   const fresh = merges.slice(merges.findLastIndex((m) => m.commit !== undefined && tested.has(m.commit)) + 1)
   return { covered: fresh.map((m) => m.id), failed: [...new Set(fresh.flatMap((m) => m.failedChecks ?? []))] }
 }
@@ -200,7 +207,13 @@ function ofTickets(events: BoardEvent[], tickets: Ticket[]): BoardEvent[] {
 /** The open follow-up of one kind for a merged ticket: a step follow-up carries held-out steps,
  *  a rework follow-up reworks a changed decision (#st-followup-one-open). `started` says it left
  *  ready and blocked, so its file can no longer take more. */
-export function openFollowUp(tickets: Ticket[], source: string, kind: 'steps' | 'rework'): { ticket: Ticket; started: boolean } | undefined {
-  const open = tickets.find((t) => !t.archived && t.column !== 'done' && t.followUpOf === source && (kind === 'rework' ? t.rework : !t.rework && !!t.steps?.length))
+export function openFollowUp(
+  tickets: Ticket[],
+  source: string,
+  kind: 'steps' | 'rework',
+): { ticket: Ticket; started: boolean } | undefined {
+  const open = tickets.find(
+    (t) => !t.archived && t.column !== 'done' && t.followUpOf === source && (kind === 'rework' ? t.rework : !t.rework && !!t.steps?.length),
+  )
   return open && { ticket: open, started: open.column !== 'ready' && open.column !== 'blocked' }
 }

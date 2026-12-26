@@ -43,7 +43,9 @@ async function patchGraph(page: Page, edit: (data: any) => void) {
   })
 }
 
-test('a page that cannot reach the server keeps its content, shows a banner with a countdown, and disables writes (#ui-unreachable)', async ({ page }) => {
+test('a page that cannot reach the server keeps its content, shows a banner with a countdown, and disables writes (#ui-unreachable)', async ({
+  page,
+}) => {
   // The page's live channel, with a hook to drop it the way a stopping server would.
   await page.addInitScript(() => {
     const Native = window.EventSource
@@ -138,7 +140,9 @@ test('the page reconnects by itself when the countdown ends (#ui-unreachable)', 
   await expect(page.locator('#live')).toHaveClass(/\bon\b/)
 })
 
-test('a card page that waits shows the id and title at once and shimmering blocks for the rest (#ui-card-page-loading)', async ({ page }) => {
+test('a card page that waits shows the id and title at once and shimmering blocks for the rest (#ui-card-page-loading)', async ({
+  page,
+}) => {
   let releaseGraph: () => void = () => {}
   const graphGate = new Promise<void>((resolve) => (releaseGraph = resolve))
   await page.route('**/api/graph', async (route) => {
@@ -181,7 +185,9 @@ test('the server answers an index of ids and titles with no bodies (#ui-header-i
   expect(Object.keys(nodes[0]).sort()).toEqual(['id', 'title'])
 })
 
-test('a removed card shows its last title struck through, the removal date and a restore hint (#ui-card-page-notfound)', async ({ page }) => {
+test('a removed card shows its last title struck through, the removal date and a restore hint (#ui-card-page-notfound)', async ({
+  page,
+}) => {
   const at = new Date(new Date().getFullYear(), 5, 3, 12).toISOString()
   await patchGraph(page, (data) => {
     data.removed = [{ id: 'pay-retry', title: 'Retry a payment', at }]
@@ -217,7 +223,9 @@ test('an unknown id says no such card and links the nearest ids (#ui-card-page-n
   await expect(page.locator('[data-notfound]')).toHaveCount(0)
 })
 
-test('a top card with no sub-cards shows a panel whose button fills the composer and sends nothing (#ui-card-page-empty)', async ({ page }) => {
+test('a top card with no sub-cards shows a panel whose button fills the composer and sends nothing (#ui-card-page-empty)', async ({
+  page,
+}) => {
   await patchGraph(page, (data) => {
     data.nodes = data.nodes.filter((n: any) => n.id !== 'real-db')
     data.edges = data.edges.filter((e: any) => e.from !== 'real-db' && e.to !== 'real-db')

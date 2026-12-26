@@ -15,13 +15,23 @@ import { readEvents } from './log.ts'
 import type { Event } from './types.ts'
 
 export const REVIEWER = 'mark-reviewer' as const
-export const REVIEWER_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(werk show:*)', 'Bash(werk stale:*)', 'Bash(werk rederive:*)', 'Bash(werk propose:*)']
+export const REVIEWER_TOOLS = [
+  'Read',
+  'Grep',
+  'Glob',
+  'Bash(werk show:*)',
+  'Bash(werk stale:*)',
+  'Bash(werk rederive:*)',
+  'Bash(werk propose:*)',
+]
 
 /** The stale cards that an amend accepted after `fromSeq` marked, in the order to review them. */
 export function markedByAmend(events: Event[], fromSeq: number): string[] {
   const since = events.find((e) => e.seq === fromSeq)?.at ?? ''
   const graph = fold(events)
-  return graph.rederiveOrder.filter((id) => graph.stale.has(id) && (graph.flagWhy.get(id) ?? []).some((t) => t.kind === 'stale' && t.reason === 'amended' && t.at > since))
+  return graph.rederiveOrder.filter(
+    (id) => graph.stale.has(id) && (graph.flagWhy.get(id) ?? []).some((t) => t.kind === 'stale' && t.reason === 'amended' && t.at > since),
+  )
 }
 
 export function reviewBrief(cards: string[]): string {
@@ -76,13 +86,24 @@ export function reviewingCards(record: ReviewRecord | null, stale: Set<string>, 
  * beside the log, which is outside version control. `fromSeq` is the log position before the
  * accept. Returns the cards the reviewer was given, none when the accept marked nothing.
  */
-export function startReviewAfterAccept(opts: { logPath: string; werkDir: string; cwd: string; fromSeq: number; spawnFn?: Spawn }): string[] {
+export function startReviewAfterAccept(opts: {
+  logPath: string
+  werkDir: string
+  cwd: string
+  fromSeq: number
+  spawnFn?: Spawn
+}): string[] {
   const cards = markedByAmend(readEvents(opts.logPath), opts.fromSeq)
   if (cards.length === 0) return []
   const out = openSync(join(opts.werkDir, REVIEW_LOG), 'a')
   // The prompt goes first: --allowedTools is variadic and swallows what follows it.
   const args = ['--print', reviewBrief(cards), '--agent', REVIEWER, '--no-session-persistence', '--allowedTools', ...REVIEWER_TOOLS]
-  const proc = (opts.spawnFn ?? spawn)('claude', args, { cwd: opts.cwd, detached: true, stdio: ['ignore', out, out], env: agentEnv(REVIEWER) })
+  const proc = (opts.spawnFn ?? spawn)('claude', args, {
+    cwd: opts.cwd,
+    detached: true,
+    stdio: ['ignore', out, out],
+    env: agentEnv(REVIEWER),
+  })
   proc.on('error', () => {})
   proc.unref()
   if (proc.pid !== undefined) {

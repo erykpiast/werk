@@ -16,7 +16,15 @@ const answer = (o: Record<string, unknown> = {}) =>
     ...o,
   })
 
-const slow = { key: 'slow-check:make test', cmd: 'make test', medianMs: 133_000, times: [133_000], slow: [], limitMs: 300_000, checks: ['make test'] }
+const slow = {
+  key: 'slow-check:make test',
+  cmd: 'make test',
+  medianMs: 133_000,
+  times: [133_000],
+  slow: [],
+  limitMs: 300_000,
+  checks: ['make test'],
+}
 const failed = (text: string) => checkTicketFile('01.md', text).checks.filter((c) => !c.ok)
 
 describe('the answer of the judging session (#build-run-monitor)', () => {
@@ -27,7 +35,8 @@ describe('the answer of the judging session (#build-run-monitor)', () => {
   })
 
   test('a ticket with no title, cause, change or evidence cannot be used, nor an answer with no verdict', () => {
-    for (const missing of ['title', 'cause', 'changes', 'evidence']) expect(parseJudgement(answer({ [missing]: undefined }))).toBeUndefined()
+    for (const missing of ['title', 'cause', 'changes', 'evidence'])
+      expect(parseJudgement(answer({ [missing]: undefined }))).toBeUndefined()
     expect(parseJudgement(answer({ file: 'yes' }))).toBeUndefined()
     expect(parseJudgement('I found nothing.')).toBeUndefined()
     expect(parseJudgement('{ not json }')).toBeUndefined()
@@ -61,7 +70,7 @@ describe('the ticket with the words of the agent (#build-run-monitor)', () => {
     expect(failed(t.text)).toEqual([])
   })
 
-  test('flaky tests: the list stays the program\'s, and the ticket passes the ticket checks', () => {
+  test("flaky tests: the list stays the program's, and the ticket passes the ticket checks", () => {
     const t = flakyTicket({ tests: ['sum > adds', 'sum > takes'], checks: ['make test'], judged: judged(parseJudgement(answer())!) })
     expect(t.text).toContain('```\nsum > adds\nsum > takes\n```')
     expect(t.text).toContain('take 674 of 802 s')
@@ -82,12 +91,22 @@ describe('the ticket with the words of the agent (#build-run-monitor)', () => {
 
 describe('the prompts of the judging session (#build-run-monitor)', () => {
   test('the slow check: the numbers, the evidence files and the marked tests', () => {
-    const p = slowPrompt({ cmd: 'make test', medianS: 133, timesS: [130, 133], lineS: 120, limitS: 300, slow: ['a > b 9 s'], files: ['monitor-evidence/green-run.txt'] })
+    const p = slowPrompt({
+      cmd: 'make test',
+      medianS: 133,
+      timesS: [130, 133],
+      lineS: 120,
+      limitS: 300,
+      slow: ['a > b 9 s'],
+      files: ['monitor-evidence/green-run.txt'],
+    })
     expect(p).toContain('median of 133 s')
     expect(p).toContain('(130, 133 s)')
     expect(p).toContain('monitor-evidence/green-run.txt')
     expect(p).toContain('a > b 9 s')
-    expect(slowPrompt({ cmd: 'make test', medianS: 1, timesS: [1], lineS: 1, limitS: 1, slow: [], files: [] })).toContain('No output of a full run')
+    expect(slowPrompt({ cmd: 'make test', medianS: 1, timesS: [1], lineS: 1, limitS: 1, slow: [], files: [] })).toContain(
+      'No output of a full run',
+    )
   })
 
   test('flaky tests: each name, and a way to skip one', () => {

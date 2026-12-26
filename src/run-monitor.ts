@@ -198,7 +198,10 @@ function closed(key: string, p: Problem | undefined): Tell | undefined {
   if (!p) return undefined
   const stop = (why: string, text: string): Tell => ({ act: 'tell', key: `${key}:${why}`, text })
   if (p.noEffect >= NO_EFFECT_STOP)
-    return stop('no-effect', `${p.noEffect} tickets for \`${key}\` merged in a row with no effect. The run monitor files no more. Look at it.`)
+    return stop(
+      'no-effect',
+      `${p.noEffect} tickets for \`${key}\` merged in a row with no effect. The run monitor files no more. Look at it.`,
+    )
   if (p.filed.length >= TICKETS_PER_PROBLEM)
     return stop('cap', `The run filed ${p.filed.length} tickets for \`${key}\`, its limit. The problem is still there. Look at it.`)
   return undefined
@@ -275,7 +278,12 @@ function checkTells(records: CheckRecord[], h: History, limitMs: number): Tell[]
         key: `hang:${c.cmd}`,
         text: `\`${c.cmd}\` hung in ${c.ticket}: werk killed it at its limit, and it takes ${seconds(median(times))} s on the main line.`,
       })
-    if (c.left) out.push({ act: 'tell', key: `left:${c.cmd}`, text: `\`${c.cmd}\` left ${c.left} process(es) behind in ${c.ticket}. werk stopped them.` })
+    if (c.left)
+      out.push({
+        act: 'tell',
+        key: `left:${c.cmd}`,
+        text: `\`${c.cmd}\` left ${c.left} process(es) behind in ${c.ticket}. werk stopped them.`,
+      })
     return out
   })
 }
@@ -383,8 +391,7 @@ export function slowTicket(o: Slow & { limitMs: number; checks: string[]; judged
   const line = seconds(MONITOR_LINE * o.limitMs)
   const title = o.judged?.title ?? `Make \`${o.cmd}\` take less than ${line} s on the main line`
   const slow = o.slow.slice(0, SLOW_LINES).map((l) => l.slice(0, 160))
-  const keep =
-    'Keep each behaviour that a test checks today. Remove or merge a test only when another test checks the same behaviour.'
+  const keep = 'Keep each behaviour that a test checks today. Remove or merge a test only when another test checks the same behaviour.'
   const what = o.judged
     ? `Get it under ${line} s.\n\n${analysis(o.judged)}\n\n${seen(o.judged, 'Where the time goes:')}\n\n${keep} Do not raise a time limit, and do not take tests out of the check.\n`
     : `Shorten the tests of this check until it takes less than ${line} s.\n\n${keep} First make the tests cheaper: run code in the test process and not in a new program, build a shared setup once, wait for a signal and not for a time, and let test files run at the same time. Do not raise a time limit, and do not take tests out of the check.\n${slow.length ? `\nSlow tests of the last full run:\n\n${fenced(slow.join('\n'))}\n` : ''}`

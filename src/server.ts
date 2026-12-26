@@ -811,7 +811,12 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           if (!['allow', 'always', 'deny'].includes(decision)) throw new Error('decision must be allow, always or deny')
           // The picks of a form, one list of texts for each question (#chat-question-form).
           const form = Array.isArray(picks) && picks.every((p) => Array.isArray(p) && p.every((v) => typeof v === 'string'))
-          const found = asks.answer(String(id), decision as Decision, typeof message === 'string' ? message : undefined, form ? picks : undefined)
+          const found = asks.answer(
+            String(id),
+            decision as Decision,
+            typeof message === 'string' ? message : undefined,
+            form ? picks : undefined,
+          )
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, found }))
         })
         .catch((err) => {
@@ -1252,7 +1257,9 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       const folds = foldTimes(readText(paths.foldTimes), since)
       const chats = readChats()
       // #ui-diagram-redraw-rate: the window is the redraw card's own metric criterion, if any.
-      const redrawKill = foldLog('/api/measure').nodes.get('ui-diagram-redraw')?.kill?.find((k) => k.form === 'metric')
+      const redrawKill = foldLog('/api/measure')
+        .nodes.get('ui-diagram-redraw')
+        ?.kill?.find((k) => k.form === 'metric')
       const diagramRedraw = redrawGauge(diagramRuns(readPipeline()), redrawKill, Date.now(), since === 0 ? null : 30)
       const body = JSON.stringify({
         diagramRedraw,
@@ -1339,7 +1346,16 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
             for (const q of questions)
               append(
                 'node.proposed',
-                { id: q.id, kind: 'card', title: q.title, why: q.why, body: q.body, status: 'open', who: 'you', ...(q.parent ? { parent: q.parent } : {}) },
+                {
+                  id: q.id,
+                  kind: 'card',
+                  title: q.title,
+                  why: q.why,
+                  body: q.body,
+                  status: 'open',
+                  who: 'you',
+                  ...(q.parent ? { parent: q.parent } : {}),
+                },
                 { actor: 'agent' },
               )
           },

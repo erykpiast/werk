@@ -252,7 +252,11 @@ function lastSeq(path: string): number {
   return last ? (JSON.parse(last) as PipelineEvent).seq : 0
 }
 
-export function appendPipeline<T extends PipelineEventType>(type: T, payload: PipelineEventMap[T], opts: { path?: string; at?: string } = {}): PipelineEvent<T> {
+export function appendPipeline<T extends PipelineEventType>(
+  type: T,
+  payload: PipelineEventMap[T],
+  opts: { path?: string; at?: string } = {},
+): PipelineEvent<T> {
   const path = opts.path ?? paths.pipeline
   mkdirSync(dirname(path), { recursive: true })
   const event: PipelineEvent<T> = { seq: lastSeq(path) + 1, at: opts.at ?? new Date().toISOString(), actor: 'agent', type, payload }
@@ -271,9 +275,7 @@ export function appendPipelineMany(
   if (events.length === 0) return 0
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
-  const text = events
-    .map((e) => JSON.stringify({ seq: ++seq, at: e.at, actor: 'agent', type: e.type, payload: e.payload }) + '\n')
-    .join('')
+  const text = events.map((e) => JSON.stringify({ seq: ++seq, at: e.at, actor: 'agent', type: e.type, payload: e.payload }) + '\n').join('')
   appendFileSync(path, text)
   return events.length
 }
@@ -284,7 +286,10 @@ export function appendTurnSettings(list: TurnSettingAdded[], path = paths.pipeli
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
   const at = new Date().toISOString()
-  appendFileSync(path, list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'turn.setting', payload }) + '\n').join(''))
+  appendFileSync(
+    path,
+    list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'turn.setting', payload }) + '\n').join(''),
+  )
   return list.length
 }
 
@@ -294,7 +299,10 @@ export function appendCorrections(list: SessionCorrected[], path = paths.pipelin
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
   const at = new Date().toISOString()
-  appendFileSync(path, list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'step.corrected', payload }) + '\n').join(''))
+  appendFileSync(
+    path,
+    list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'step.corrected', payload }) + '\n').join(''),
+  )
   return list.length
 }
 

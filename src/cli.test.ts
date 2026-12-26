@@ -624,7 +624,10 @@ describe('cli.ts', () => {
     r.run('add', 'draft', '--title', 'draft')
     // #build-card-obligation: the obligations are on the board, beside their tickets.
     const boardPath = join(r.dir, '.werk', 'board.jsonl')
-    const planned = (id: string) => ({ type: 'ticket.planned', payload: { id, run: 't', file: `.werk/tickets/${id}.md`, title: id, blockedBy: [] } })
+    const planned = (id: string) => ({
+      type: 'ticket.planned',
+      payload: { id, run: 't', file: `.werk/tickets/${id}.md`, title: id, blockedBy: [] },
+    })
     const board = [
       planned('t/1'),
       planned('t/2'),

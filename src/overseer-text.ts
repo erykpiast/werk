@@ -65,7 +65,10 @@ export const IDLE_CPU_SHARE = 0.01
 /** The quiet window after one more sample. It starts again when the check wrote output since it
  *  began, when its processes used the processor, or when one of them ended (its time leaves the
  *  sum). A check is stuck when one window lasts the whole silence limit. */
-export function quietMark(mark: QuietMark | undefined, s: { cpuMs: number; now: number; lastOutput: number; silenceMs: number }): QuietMark {
+export function quietMark(
+  mark: QuietMark | undefined,
+  s: { cpuMs: number; now: number; lastOutput: number; silenceMs: number },
+): QuietMark {
   const active = mark && (s.lastOutput > mark.at || s.cpuMs < mark.cpuMs || s.cpuMs - mark.cpuMs > s.silenceMs * IDLE_CPU_SHARE)
   return !mark || active ? { at: s.now, cpuMs: s.cpuMs } : mark
 }

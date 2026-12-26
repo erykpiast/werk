@@ -18,8 +18,7 @@ const card = (id: string, extra: Record<string, unknown> = {}) =>
   ['node.added', { id, kind: 'card', title: id, status: 'open', ...extra }] as [EventType, Record<string, unknown>]
 const ghost = (id: string, extra: Record<string, unknown> = {}) =>
   ['node.proposed', { id, kind: 'card', title: id, status: 'open', ...extra }] as [EventType, Record<string, unknown>]
-const edge = (from: string, to: string, type = 'refines') =>
-  ['edge.added', { from, to, type }] as [EventType, Record<string, unknown>]
+const edge = (from: string, to: string, type = 'refines') => ['edge.added', { from, to, type }] as [EventType, Record<string, unknown>]
 
 describe('a proposed node', () => {
   test('is in nodes, flagged, and out of the live edge list', () => {
@@ -70,13 +69,7 @@ describe('a proposed node', () => {
   })
 
   test('a staged edit on a real card still accepts as an edit, not as a node', () => {
-    const g = fold(
-      log(
-        card('c', { body: 'one' }),
-        ['change.proposed', { id: 'c', title: 'two' }],
-        ['change.accepted', { id: 'c' }],
-      ),
-    )
+    const g = fold(log(card('c', { body: 'one' }), ['change.proposed', { id: 'c', title: 'two' }], ['change.accepted', { id: 'c' }]))
     expect(g.nodes.get('c')!.title).toBe('two')
     expect(g.nodes.get('c')!.pending).toBeUndefined()
   })
@@ -106,7 +99,10 @@ describe('a card added under a parent (#map-log)', () => {
 
   test('an excerpt whose span is not as long as its words is set aside (#map-excerpt-frozen)', () => {
     const ex = (span: unknown, msgIndex: unknown = 0) =>
-      ['node.proposed', { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'seats', msgIndex, span, citedBy: 'c' }] as [EventType, Record<string, unknown>]
+      ['node.proposed', { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'seats', msgIndex, span, citedBy: 'c' }] as [
+        EventType,
+        Record<string, unknown>,
+      ]
     expect(fold(log(card('c'), ex([0, 5]))).nodes.has('c:ex0')).toBe(true)
     expect(fold(log(card('c'), ex([0, 4]))).nodes.has('c:ex0')).toBe(false)
     expect(fold(log(card('c'), ex([-1, 4]))).nodes.has('c:ex0')).toBe(false)
@@ -128,23 +124,22 @@ describe('a card added under a parent (#map-log)', () => {
 
   test('discard takes the parent with it, so a new proposal sits only where it says', () => {
     const g = fold(
-      log(
-        card('a'),
-        card('b'),
-        ghost('kid', { parent: 'a' }),
-        ['change.discarded', { id: 'kid' }],
-        ghost('kid', { parent: 'b' }),
-      ),
+      log(card('a'), card('b'), ghost('kid', { parent: 'a' }), ['change.discarded', { id: 'kid' }], ghost('kid', { parent: 'b' })),
     )
     expect(g.ghostEdges).toEqual([{ from: 'kid', to: 'b', type: 'refines' }])
   })
 
   test('a quote is one event: the excerpt and its held supported_by link from the citing card', () => {
-    const quote = ['node.proposed', { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'w', msgIndex: 0, span: [0, 1], citedBy: 'c' }] as [EventType, Record<string, unknown>]
+    const quote = ['node.proposed', { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'w', msgIndex: 0, span: [0, 1], citedBy: 'c' }] as [
+      EventType,
+      Record<string, unknown>,
+    ]
     const g = fold(log(card('c'), quote))
     expect(g.ghostEdges).toEqual([{ from: 'c', to: 'c:ex0', type: 'supported_by' }])
     expect(g.nodes.get('c:ex0')!).not.toHaveProperty('citedBy')
-    expect(fold(log(card('c'), quote, ['change.accepted', { id: 'c:ex0' }])).edges).toEqual([{ from: 'c', to: 'c:ex0', type: 'supported_by' }])
+    expect(fold(log(card('c'), quote, ['change.accepted', { id: 'c:ex0' }])).edges).toEqual([
+      { from: 'c', to: 'c:ex0', type: 'supported_by' },
+    ])
     const gone = fold(log(card('c'), quote, ['change.discarded', { id: 'c:ex0' }]))
     expect([gone.edges, gone.ghostEdges, gone.nodes.has('c:ex0')]).toEqual([[], [], false])
   })
@@ -165,9 +160,7 @@ describe('a removed node', () => {
   })
 
   test('comes back whole when restored', () => {
-    const g = fold(
-      log(card('root'), card('kid'), edge('kid', 'root'), ['node.removed', { id: 'kid' }], ['node.restored', { id: 'kid' }]),
-    )
+    const g = fold(log(card('root'), card('kid'), edge('kid', 'root'), ['node.removed', { id: 'kid' }], ['node.restored', { id: 'kid' }]))
     expect(g.nodes.has('kid')).toBe(true)
     expect(g.edges).toEqual([{ from: 'kid', to: 'root', type: 'refines' }])
     expect(g.removed).toEqual([])
@@ -413,7 +406,15 @@ describe('edits to a live card', () => {
   test('a duplicate edge is kept once, and an unlink takes it out', () => {
     const g = fold(log(card('a'), card('b'), edge('a', 'b', 'depends_on'), edge('a', 'b', 'depends_on')))
     expect(g.edges).toHaveLength(1)
-    const gone = fold(log(card('a'), card('b'), edge('a', 'b', 'depends_on'), ev('edge.removed', { from: 'a', to: 'b', type: 'depends_on' }), ev('edge.removed', { from: 'x', to: 'y', type: 'refines' })))
+    const gone = fold(
+      log(
+        card('a'),
+        card('b'),
+        edge('a', 'b', 'depends_on'),
+        ev('edge.removed', { from: 'a', to: 'b', type: 'depends_on' }),
+        ev('edge.removed', { from: 'x', to: 'y', type: 'refines' }),
+      ),
+    )
     expect(gone.edges).toEqual([])
   })
 
@@ -442,7 +443,13 @@ describe('edits to a live card', () => {
   })
 
   test('option.chosen keeps the card body when the option has none', () => {
-    const g = fold(log(card('a', { body: 'kept' }), ev('node.added', { id: 'o', kind: 'option', title: 'B' }), ev('option.chosen', { card: 'a', option: 'o' })))
+    const g = fold(
+      log(
+        card('a', { body: 'kept' }),
+        ev('node.added', { id: 'o', kind: 'option', title: 'B' }),
+        ev('option.chosen', { card: 'a', option: 'o' }),
+      ),
+    )
     expect(g.nodes.get('a')!.body).toBe('kept')
   })
 })
@@ -489,7 +496,14 @@ describe('a staged change on a real card', () => {
   })
 
   test('a change on a missing id, or an accept with nothing pending, does nothing', () => {
-    const g = fold(log(card('a'), ev('change.proposed', { id: 'nope', title: 'T' }), ev('change.accepted', { id: 'a' }), ev('change.discarded', { id: 'nope' })))
+    const g = fold(
+      log(
+        card('a'),
+        ev('change.proposed', { id: 'nope', title: 'T' }),
+        ev('change.accepted', { id: 'a' }),
+        ev('change.discarded', { id: 'nope' }),
+      ),
+    )
     expect(g.nodes.get('a')!.title).toBe('a')
   })
 })
@@ -543,7 +557,14 @@ describe('staleness', () => {
   })
 
   test("the postponed card itself is a postponed slice of its parent's bar", () => {
-    const g = fold(log(ev('node.added', { id: 'p', kind: 'card', title: 'p', status: 'open' }), ev('node.added', { id: 'k', kind: 'card', title: 'k', status: 'proto' }), ev('edge.added', { from: 'k', to: 'p', type: 'refines' }), ev('reopened', { id: 'k', reason: 'postponed' })))
+    const g = fold(
+      log(
+        ev('node.added', { id: 'p', kind: 'card', title: 'p', status: 'open' }),
+        ev('node.added', { id: 'k', kind: 'card', title: 'k', status: 'proto' }),
+        ev('edge.added', { from: 'k', to: 'p', type: 'refines' }),
+        ev('reopened', { id: 'k', reason: 'postponed' }),
+      ),
+    )
     expect(g.rollup.get('p')).toMatchObject({ cards: 2, postponed: 1, openPostponed: 1 })
   })
 
@@ -555,7 +576,9 @@ describe('staleness', () => {
   })
 
   test('stale wins over postponed on one card, and in its trace', () => {
-    const g = fold(log(...chain, card('x'), edge('c', 'x', 'depends_on'), ev('reopened', { id: 'x', reason: 'postponed' }), ev('reopened', { id: 'b' })))
+    const g = fold(
+      log(...chain, card('x'), edge('c', 'x', 'depends_on'), ev('reopened', { id: 'x', reason: 'postponed' }), ev('reopened', { id: 'b' })),
+    )
     expect(g.stale.has('c')).toBe(true)
     expect(g.postponed.has('c')).toBe(false)
     expect(g.flagWhy.get('c')!.map((t) => t.kind)).toEqual(['stale'])
@@ -583,7 +606,14 @@ describe('staleness', () => {
     })
 
     test('an option under the card is not marked', () => {
-      const g = fold(log(card('p'), ev('node.added', { id: 'p:opt0', kind: 'option', title: 'o' }), edge('p:opt0', 'p', 'refines'), ev('reopened', { id: 'p' })))
+      const g = fold(
+        log(
+          card('p'),
+          ev('node.added', { id: 'p:opt0', kind: 'option', title: 'o' }),
+          edge('p:opt0', 'p', 'refines'),
+          ev('reopened', { id: 'p' }),
+        ),
+      )
       expect(g.stale.size).toBe(0)
     })
 
@@ -613,7 +643,12 @@ describe('staleness', () => {
 
   test('a link removed and made again after the reopen counts as new', () => {
     const g = fold(
-      log(...chain, ev('reopened', { id: 'a' }), ev('edge.removed', { from: 'b', to: 'a', type: 'depends_on' }), edge('b', 'a', 'depends_on')),
+      log(
+        ...chain,
+        ev('reopened', { id: 'a' }),
+        ev('edge.removed', { from: 'b', to: 'a', type: 'depends_on' }),
+        edge('b', 'a', 'depends_on'),
+      ),
     )
     expect(g.stale.size).toBe(0)
   })
@@ -629,7 +664,17 @@ describe('staleness', () => {
   })
 
   test('a depends_on cycle still lists every flagged card', () => {
-    const g = fold(log(card('a'), card('b'), card('c'), edge('b', 'c', 'depends_on'), edge('c', 'b', 'depends_on'), edge('b', 'a', 'depends_on'), ev('reopened', { id: 'a', reason: 'postponed' })))
+    const g = fold(
+      log(
+        card('a'),
+        card('b'),
+        card('c'),
+        edge('b', 'c', 'depends_on'),
+        edge('c', 'b', 'depends_on'),
+        edge('b', 'a', 'depends_on'),
+        ev('reopened', { id: 'a', reason: 'postponed' }),
+      ),
+    )
     expect([...g.rederiveOrder].sort()).toEqual(['b', 'c'])
   })
 })
@@ -687,7 +732,9 @@ describe('rollup and unchallenged', () => {
 
 describe('toJSON', () => {
   test('turns every Map and Set into plain JSON the browser can read', () => {
-    const g = fold(log(card('a'), card('b'), edge('b', 'a', 'depends_on'), ev('reopened', { id: 'a' }), ev('note.added', { node: 'a', text: 'hi' })))
+    const g = fold(
+      log(card('a'), card('b'), edge('b', 'a', 'depends_on'), ev('reopened', { id: 'a' }), ev('note.added', { node: 'a', text: 'hi' })),
+    )
     const j = JSON.parse(JSON.stringify(toJSON(g)))
     expect(j.nodes.map((n: { id: string }) => n.id)).toEqual(['a', 'b'])
     expect(j.stale).toEqual(['b'])

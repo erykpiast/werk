@@ -20,7 +20,20 @@ const dep = (from: string, to: string) => ev('edge.added', { from, to, type: 'de
 const under = (from: string, to: string) => ev('edge.added', { from, to, type: 'refines' })
 
 // c depends on b depends on a. n is a new open card on b. a is reopened.
-const base = [card('root'), card('a'), card('b'), card('c'), card('n', 'open'), under('a', 'root'), under('b', 'root'), under('c', 'b'), under('n', 'b'), dep('b', 'a'), dep('c', 'b'), dep('n', 'b')]
+const base = [
+  card('root'),
+  card('a'),
+  card('b'),
+  card('c'),
+  card('n', 'open'),
+  under('a', 'root'),
+  under('b', 'root'),
+  under('c', 'b'),
+  under('n', 'b'),
+  dep('b', 'a'),
+  dep('c', 'b'),
+  dep('n', 'b'),
+]
 
 describe('markList', () => {
   test('nothing is marked on a clean map, and the output says so', () => {

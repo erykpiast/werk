@@ -4,12 +4,22 @@ import type { ParsedTicket } from './ticket.ts'
 import type { Event, GraphNode } from './types.ts'
 import { cardImages, changedShots, globalCards, UI_PRINCIPLES, visualPrompt } from './visual-parse.ts'
 
-const card = (id: string, body = '', extra: Partial<GraphNode> = {}): GraphNode => ({ id, kind: 'card', title: `Title of ${id}`, body, status: 'decided', ...extra })
+const card = (id: string, body = '', extra: Partial<GraphNode> = {}): GraphNode => ({
+  id,
+  kind: 'card',
+  title: `Title of ${id}`,
+  body,
+  status: 'decided',
+  ...extra,
+})
 
 const graph = (events: Array<{ type: string; payload: unknown; actor?: string }>) =>
   fold(events.map((e, i) => ({ seq: i + 1, at: '2026-11-07T10:00:00.000Z', actor: e.actor ?? 'agent', ...e }) as Event))
 
-const added = (id: string, o: { status?: string; body?: string } = {}) => ({ type: 'node.added', payload: { id, kind: 'card', title: id, body: o.body ?? '', status: o.status ?? 'decided', who: 'me', noBasis: true } })
+const added = (id: string, o: { status?: string; body?: string } = {}) => ({
+  type: 'node.added',
+  payload: { id, kind: 'card', title: id, body: o.body ?? '', status: o.status ?? 'decided', who: 'me', noBasis: true },
+})
 const refines = (from: string, to: string) => ({ type: 'edge.added', payload: { from, to, type: 'refines' } })
 
 const ticket: ParsedTicket = {
@@ -28,7 +38,10 @@ const ticket: ParsedTicket = {
 
 describe('cardImages', () => {
   test('finds each image with the paragraphs around it, and without the image text', () => {
-    const n = card('k', 'Intro line.\n\nThe header looks exactly like this:\n![Header](/api/image?name=head.png)\n\nOutro line.\n\n![Plain](/api/image?name=plain.png)')
+    const n = card(
+      'k',
+      'Intro line.\n\nThe header looks exactly like this:\n![Header](/api/image?name=head.png)\n\nOutro line.\n\n![Plain](/api/image?name=plain.png)',
+    )
     expect(cardImages(n)).toEqual([
       { card: 'k', name: 'head.png', alt: 'Header', context: 'Intro line.\nThe header looks exactly like this:\nOutro line.' },
       { card: 'k', name: 'plain.png', alt: 'Plain', context: 'Outro line.' },
@@ -58,13 +71,18 @@ describe('globalCards', () => {
 
   test('is empty when the map has no UI principles card, or only a proposal of one', () => {
     expect(globalCards(graph([added('other')]))).toEqual([])
-    expect(globalCards(graph([{ type: 'node.proposed', payload: { id: UI_PRINCIPLES, kind: 'card', title: 'x', status: 'open', who: 'me' } }]))).toEqual([])
+    expect(
+      globalCards(graph([{ type: 'node.proposed', payload: { id: UI_PRINCIPLES, kind: 'card', title: 'x', status: 'open', who: 'me' } }])),
+    ).toEqual([])
   })
 })
 
 describe('changedShots', () => {
   test('keeps the new and the changed screens, by name, and drops the unchanged ones', () => {
-    expect(changedShots({ 'b.png': '2', 'a.png': '1', 'same.png': 's' }, { 'b.png': 'old', 'same.png': 's', 'gone.png': 'g' })).toEqual(['a.png', 'b.png'])
+    expect(changedShots({ 'b.png': '2', 'a.png': '1', 'same.png': 's' }, { 'b.png': 'old', 'same.png': 's', 'gone.png': 'g' })).toEqual([
+      'a.png',
+      'b.png',
+    ])
   })
 })
 
@@ -77,7 +95,11 @@ describe('visualPrompt', () => {
       { name: 'new.png', path: '/s/new.png' },
     ],
     principles,
-    cards: [principles[0], card('header', 'The header looks exactly like this:\n![Head](/api/image?name=head.png)'), card('base', '![Sketch](/api/image?name=sketch.png)')],
+    cards: [
+      principles[0],
+      card('header', 'The header looks exactly like this:\n![Head](/api/image?name=head.png)'),
+      card('base', '![Sketch](/api/image?name=sketch.png)'),
+    ],
     attachments: '/att',
   })
 
@@ -90,8 +112,12 @@ describe('visualPrompt', () => {
     expect(prompt).toContain('Ticket: The chat header shows the turn state')
     expect(prompt).toContain('- The state shows while a turn runs')
     expect(prompt).toContain('Text never leaves its box.')
-    expect(prompt).toContain(`- /att/ref.png (on #${UI_PRINCIPLES}, "Ref")\n  Text around it: Text never leaves its box. / Match this density and type:`)
-    expect(prompt).toContain('- /att/head.png (on #header, "Head")\n  Text around it: The header looks exactly like this:\n  (a cited card)')
+    expect(prompt).toContain(
+      `- /att/ref.png (on #${UI_PRINCIPLES}, "Ref")\n  Text around it: Text never leaves its box. / Match this density and type:`,
+    )
+    expect(prompt).toContain(
+      '- /att/head.png (on #header, "Head")\n  Text around it: The header looks exactly like this:\n  (a cited card)',
+    )
     expect(prompt).toContain('- /att/sketch.png (on #base, "Sketch")\n  Text around it: (none)')
     // A principles card in the closure is listed once, with the principles.
     expect(prompt.split('/att/ref.png')).toHaveLength(2)

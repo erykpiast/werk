@@ -210,7 +210,7 @@ export function parseGrid(text: string): GridDoc {
       if (cardById.has(raw)) return { kind: 'card', id: raw }
       if (edgeById.has(raw)) return { kind: 'path', id: raw }
       return { kind: 'unknown', raw }
-    })
+    }),
   )
 
   return { cards, groups, edges, rows: typed, cardById, edgeById }

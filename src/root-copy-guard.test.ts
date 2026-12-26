@@ -58,7 +58,7 @@ describe('refuses a copy whose source resolves to the root folder', () => {
     ['( cp -R "$BASE/" dest )'],
     ['{ cp -R "$BASE/" dest; }'],
     ['bash -c "cp -R \\"$BASE/\\" dest"'],
-    ["sh -c 'cp -R \"$BASE/\" dest'"],
+    ['sh -c \'cp -R "$BASE/" dest\''],
     ['cp -R "${BASE:-}/" dest'],
     ['cp -R "${BASE-/}" dest'],
     ['cp -R "${UNSET:+/x}/" dest'],

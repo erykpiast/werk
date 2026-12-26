@@ -17,9 +17,19 @@ import type { AgentDecision, DecisionSource } from './decisions.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { GraphNode } from './types.ts'
 
-export type Ruling = Pick<AgentDecision, 'question' | 'rule' | 'title' | 'options' | 'chosen' | 'chosenIndex' | 'reason' | 'review' | 'cards'> & { blocking?: true }
+export type Ruling = Pick<
+  AgentDecision,
+  'question' | 'rule' | 'title' | 'options' | 'chosen' | 'chosenIndex' | 'reason' | 'review' | 'cards'
+> & { blocking?: true }
 
-export function arbiterPrompt(o: { question: string; source: DecisionSource; ticket: ParsedTicket; cards: GraphNode[]; made: AgentDecision[]; options?: Array<{ label: string; why: string }> }): string {
+export function arbiterPrompt(o: {
+  question: string
+  source: DecisionSource
+  ticket: ParsedTicket
+  cards: GraphNode[]
+  made: AgentDecision[]
+  options?: Array<{ label: string; why: string }>
+}): string {
   const from: Record<DecisionSource, string> = {
     builder: 'The builder raised it.',
     grader: 'The grader raised it: it says no code can close this gap until someone decides.',
@@ -69,7 +79,11 @@ export function parseRuling(text: string, question: string): Ruling | string {
   const raw = extractObject(text)
   if (!raw || typeof raw !== 'object') return 'the arbiter did not answer with a JSON object'
   const r = raw as Record<string, unknown>
-  const given = Array.isArray(r.options) ? r.options.filter((x): x is { label: string; why: string } => typeof x?.label === 'string').map((x) => ({ label: x.label, why: typeof x.why === 'string' ? x.why : '' })) : []
+  const given = Array.isArray(r.options)
+    ? r.options
+        .filter((x): x is { label: string; why: string } => typeof x?.label === 'string')
+        .map((x) => ({ label: x.label, why: typeof x.why === 'string' ? x.why : '' }))
+    : []
   const named = typeof r.chosen === 'string' ? r.chosen : given[0]?.label
   if (typeof r.rule !== 'string' || !r.rule.trim() || !named) return 'the arbiter gave no rule or no chosen option'
   // The chosen option is marked by its place, so it never shows among the rejected ones.
@@ -106,7 +120,11 @@ function extractObject(text: string): unknown {
 /** Ask the arbiter. A session that fails, or an answer that cannot be read, is asked once more;
  *  after that the question gets the first named option, so the run never waits on the arbiter
  *  itself. */
-export async function arbitrate(session: Session, name: string, o: Parameters<typeof arbiterPrompt>[0]): Promise<Ruling & { fallback?: true }> {
+export async function arbitrate(
+  session: Session,
+  name: string,
+  o: Parameters<typeof arbiterPrompt>[0],
+): Promise<Ruling & { fallback?: true }> {
   const prompt = arbiterPrompt(o)
   for (const n of [1, 2]) {
     const out = await session(n === 1 ? name : `${name}-again`, prompt, JUDGE_TOOLS, { role: 'arbiter', onlyTools: true })
@@ -116,5 +134,14 @@ export async function arbitrate(session: Session, name: string, o: Parameters<ty
     if (typeof r !== 'string') return { ...r, cards: r.cards.length ? r.cards : o.cards.slice(0, 1).map((c) => c.id) }
   }
   const first = o.options?.[0] ?? { label: 'Build the plainest reading of the ticket', why: 'the arbiter gave no readable answer' }
-  return { question: o.question, rule: first.label, options: o.options?.length ? o.options : [first], chosen: first.label, chosenIndex: 0, reason: 'The arbiter gave no readable answer, so the first named option stands.', cards: o.cards.slice(0, 1).map((c) => c.id), fallback: true }
+  return {
+    question: o.question,
+    rule: first.label,
+    options: o.options?.length ? o.options : [first],
+    chosen: first.label,
+    chosenIndex: 0,
+    reason: 'The arbiter gave no readable answer, so the first named option stands.',
+    cards: o.cards.slice(0, 1).map((c) => c.id),
+    fallback: true,
+  }
 }

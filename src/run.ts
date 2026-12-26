@@ -502,7 +502,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const covered = new Set(all.filter((t) => t.followUpOf).flatMap((t) => t.steps ?? []))
     const byId = new Map(red.map((s) => [s.id, s]))
     const ids: string[] = []
-    for (const f of finalFollowUps(groups, red.map((s) => ({ id: s.id, ticket: s.ticket, name: stepName(s) })), covered)) {
+    for (const f of finalFollowUps(
+      groups,
+      red.map((s) => ({ id: s.id, ticket: s.ticket, name: stepName(s) })),
+      covered,
+    )) {
       const steps = f.steps.map((id) => byId.get(id)!)
       const sources = [...new Set(steps.map((s) => s.ticket))].flatMap((id) => all.find((t) => t.id === id) ?? [])
       const of = sources.find((t) => t.id === f.source)
@@ -747,24 +751,25 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
             })
           : undefined
       // #val-heldout-own: the ticket's own steps run in its own build, once its author wrote them.
-      const stepsGate = next.followUpOf || next.monitor
-        ? undefined
-        : ownStepsGate(cwd, {
-            ...limits,
-            signal,
-            run,
-            repo,
-            ticketId: next.id,
-            steps: async () => {
-              await authoring
-              // #val-heldout-fresh: steps written from an older card are rewritten first; a
-              // ticket whose steps could not be rewritten runs none of them.
-              const unfresh = await freshen(signal, next.id)
-              return unfresh.has(next.id) ? [] : readSteps(cwd, run).filter((s) => s.ticket === next.id)
-            },
-            unmerged: () => unmerged().filter((t) => t.id !== next.id),
-            cost: (usd) => (result.costUsd += usd),
-          })
+      const stepsGate =
+        next.followUpOf || next.monitor
+          ? undefined
+          : ownStepsGate(cwd, {
+              ...limits,
+              signal,
+              run,
+              repo,
+              ticketId: next.id,
+              steps: async () => {
+                await authoring
+                // #val-heldout-fresh: steps written from an older card are rewritten first; a
+                // ticket whose steps could not be rewritten runs none of them.
+                const unfresh = await freshen(signal, next.id)
+                return unfresh.has(next.id) ? [] : readSteps(cwd, run).filter((s) => s.ticket === next.id)
+              },
+              unmerged: () => unmerged().filter((t) => t.id !== next.id),
+              cost: (usd) => (result.costUsd += usd),
+            })
       const buildP = build(cwd, g, next.id, {
         ...opts,
         repo,
@@ -1083,7 +1088,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     board('run.digest', { run, ...d })
     console.error(d.text)
     // #build-full-suite-main: a person must not pass the gate with a red main line unseen.
-    const last = readBoard(boardPath).findLast((e) => e.type === 'run.full-suite' && (e.payload as BoardEventMap['run.full-suite']).run === run)
+    const last = readBoard(boardPath).findLast(
+      (e) => e.type === 'run.full-suite' && (e.payload as BoardEventMap['run.full-suite']).run === run,
+    )
     const red = (last?.payload as BoardEventMap['run.full-suite'] | undefined)?.failed ?? []
     return g2(
       `${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}${red.length ? `; ${mainLine} is red: ${red.join(', ')}` : ''}`,

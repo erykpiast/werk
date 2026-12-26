@@ -104,10 +104,10 @@ describe('resolveGrid: groups', () => {
   })
 
   test('a group frame contains the frame of a group nested in it', () => {
-    const nested = CONTENT.replace('    subgraph top [TOP]\n', '    subgraph outer [OUTER]\n      c["C"]\n      subgraph top [TOP]\n').replace(
-      '    end\n    c["C"]\n',
-      '      end\n    end\n'
-    )
+    const nested = CONTENT.replace(
+      '    subgraph top [TOP]\n',
+      '    subgraph outer [OUTER]\n      c["C"]\n      subgraph top [TOP]\n',
+    ).replace('    end\n    c["C"]\n', '      end\n    end\n')
     const r = resolveText(nested + '  "a a->b b c c->d d"')
     const outer = r.groups.find((g) => g.id === 'outer')!.box
     const inner = r.groups.find((g) => g.id === 'top')!.box
@@ -233,7 +233,6 @@ describe('resolveGrid: crossings', () => {
     const r = resolveText(swapped + '  ". . a . ."\n  ". . a->b . ."\n  "c c->d a->b+c->d c->d d"\n  ". . a->b . ."\n  ". . b . ."')
     expect(r.edges.map((e) => e.id)).toEqual(['a->b', 'c->d'])
   })
-
 })
 
 describe('resolveGrid: warnings', () => {

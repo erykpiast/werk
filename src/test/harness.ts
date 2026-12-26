@@ -32,8 +32,14 @@ export function fakeLog(path: string): FakeEntry[] {
     .map((l) => JSON.parse(l) as FakeEntry)
 }
 
-export const launches = (path: string) => fakeLog(path).filter((e) => e.argv).map((e) => e.argv!)
-export const stdinOf = (path: string) => fakeLog(path).filter((e) => e.stdin).map((e) => e.stdin)
+export const launches = (path: string) =>
+  fakeLog(path)
+    .filter((e) => e.argv)
+    .map((e) => e.argv!)
+export const stdinOf = (path: string) =>
+  fakeLog(path)
+    .filter((e) => e.stdin)
+    .map((e) => e.stdin)
 
 /** The value after a flag in an argv list, or undefined. */
 export const flag = (argv: string[], name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)
@@ -54,7 +60,10 @@ export function fakeEnv(vars: Record<string, string>): () => void {
 }
 
 /** Process ids of every fake claude launched, in launch order. */
-export const pids = (path: string) => fakeLog(path).filter((e) => e.pid).map((e) => e.pid!)
+export const pids = (path: string) =>
+  fakeLog(path)
+    .filter((e) => e.pid)
+    .map((e) => e.pid!)
 
 export function alive(pid: number): boolean {
   try {
@@ -66,7 +75,16 @@ export function alive(pid: number): boolean {
 }
 
 /** `auth` holds the headers that a change to this server carries (#proj-serve-trust). */
-export type Served = { url: string; dir: string; werk: string; log: string; proc: import('bun').Subprocess; out: () => string; auth: Record<string, string>; stop: () => Promise<void> }
+export type Served = {
+  url: string
+  dir: string
+  werk: string
+  log: string
+  proc: import('bun').Subprocess
+  out: () => string
+  auth: Record<string, string>
+  stop: () => Promise<void>
+}
 
 /** The token of a running server, read from its page as a browser does, as a request header. */
 export async function tokenHeaders(url: string): Promise<Record<string, string>> {
@@ -82,7 +100,10 @@ const CLI = join(import.meta.dir, '..', 'cli.ts')
  * behaviour tests; 4941 is the e2e server's. A tree with a port range takes them from it
  * instead (testPort in test-ports.ts, #build-tree-ports).
  */
-export async function serveScratch(port: number, opts: { dir?: string; env?: Record<string, string>; wait?: boolean } = {}): Promise<Served> {
+export async function serveScratch(
+  port: number,
+  opts: { dir?: string; env?: Record<string, string>; wait?: boolean } = {},
+): Promise<Served> {
   const dir = opts.dir ?? scratchDir('werk-serve-')
   const werk = join(dir, '.werk')
   const log = join(dir, 'fake.jsonl')
@@ -92,7 +113,13 @@ export async function serveScratch(port: number, opts: { dir?: string; env?: Rec
   if (!existsSync(join(dir, '.git'))) Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
   const proc = Bun.spawn(['bun', CLI, 'serve', '--port', String(port)], {
     cwd: dir,
-    env: { ...process.env, WERK_LOG: join(werk, 'log.jsonl'), WERK_CONFIG_DIR: join(dir, '.werk-config'), FAKE_CLAUDE_LOG: log, ...opts.env },
+    env: {
+      ...process.env,
+      WERK_LOG: join(werk, 'log.jsonl'),
+      WERK_CONFIG_DIR: join(dir, '.werk-config'),
+      FAKE_CLAUDE_LOG: log,
+      ...opts.env,
+    },
     stdout: 'pipe',
     stderr: 'pipe',
   })

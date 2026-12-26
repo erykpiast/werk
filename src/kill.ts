@@ -15,10 +15,12 @@ const REASON_TRIGGER: Record<KillReason, KillTrigger> = {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-export type KillInput = Partial<Record<
-  'form' | 'text' | 'source' | 'metric' | 'threshold' | 'window' | 'min-sample' | 'review-date' | 'reason' | 'fallback' | 'trigger',
-  string
->>
+export type KillInput = Partial<
+  Record<
+    'form' | 'text' | 'source' | 'metric' | 'threshold' | 'window' | 'min-sample' | 'review-date' | 'reason' | 'fallback' | 'trigger',
+    string
+  >
+>
 
 /**
  * One criterion from the flags of `werk kill`. A machine-checkable criterion has a source,

@@ -75,7 +75,11 @@ export const REVIEW_AREAS = [
     title: 'Tests',
     ask: 'assertions that fail without the change, edge cases, failure paths, and any test that the change made weaker',
   },
-  { key: 'security', title: 'Security and dependencies', ask: 'input validation, secret handling, each new dependency and the reason for it' },
+  {
+    key: 'security',
+    title: 'Security and dependencies',
+    ask: 'input validation, secret handling, each new dependency and the reason for it',
+  },
   { key: 'performance', title: 'Performance', ask: 'extra work, expensive queries, unbounded loops on the input' },
 ] as const
 

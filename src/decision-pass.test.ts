@@ -4,7 +4,10 @@ import { decisionFollowUpText, decisionTrigger, personGaps, proposalsOf, raisedB
 import { fold } from './fold.ts'
 import type { Event } from './types.ts'
 
-const review = (...findings: Array<[string, string]>): Failure => ({ kind: 'review', findings: findings.map(([area, severity]) => ({ area, severity, impact: 'x' })) })
+const review = (...findings: Array<[string, string]>): Failure => ({
+  kind: 'review',
+  findings: findings.map(([area, severity]) => ({ area, severity, impact: 'x' })),
+})
 const grade = (...cards: string[]): Failure => ({ kind: 'grade', lines: cards.map((card) => ({ card, score: 2, gap: 'x' })) })
 const check: Failure = { kind: 'check', cmd: 'make test', code: 2, tail: 'red' }
 
@@ -23,25 +26,38 @@ describe('raisedBy (#build-missing-decision)', () => {
 
 describe('decisionTrigger (#build-missing-decision)', () => {
   test('a named spec gap makes the next pass a decision pass, whatever failed', () => {
-    expect(decisionTrigger({ last: check, named: { cause: 'spec-gap', why: 'no card says who may call it' } })).toBe('a pass named a spec gap as the cause of a failure: no card says who may call it')
+    expect(decisionTrigger({ last: check, named: { cause: 'spec-gap', why: 'no card says who may call it' } })).toBe(
+      'a pass named a spec gap as the cause of a failure: no card says who may call it',
+    )
     expect(decisionTrigger({ last: check, named: { cause: 'builder-error', why: 'typo' } })).toBeUndefined()
   })
 
   test('a grader gap that only a person can settle triggers it at once (#build-retry-cap)', () => {
-    const asked: Failure = { kind: 'grade', lines: [{ card: 'criterion-2', score: 2, gap: 'the step asks for what #kid forbids', person: true }, { card: 'a', score: 2, gap: 'x' }] }
+    const asked: Failure = {
+      kind: 'grade',
+      lines: [
+        { card: 'criterion-2', score: 2, gap: 'the step asks for what #kid forbids', person: true },
+        { card: 'a', score: 2, gap: 'x' },
+      ],
+    }
     expect(personGaps(asked)).toEqual(['the step asks for what #kid forbids'])
     expect(personGaps(grade('a'))).toEqual([])
     expect(decisionTrigger({ last: asked })).toBe('the grader said a person must settle: the step asks for what #kid forbids')
   })
 
   test('a failed unrecorded-decision line is advice, not a gap that needs a decision (#build-unrecorded-advisory)', () => {
-    const unrecorded = (score: number): Failure => ({ kind: 'grade', lines: [{ card: 'unrecorded-decision', score, gap: 'a form sends partial picks' }] })
+    const unrecorded = (score: number): Failure => ({
+      kind: 'grade',
+      lines: [{ card: 'unrecorded-decision', score, gap: 'a form sends partial picks' }],
+    })
     expect(personGaps(unrecorded(2))).toEqual([])
     expect(decisionTrigger({ last: unrecorded(2) })).toBeUndefined()
   })
 
   test('the same area raised by the reviewers twice in a row triggers it; a new area does not', () => {
-    expect(decisionTrigger({ before: review(['security', 'HIGH']), last: review(['security', 'HIGH'], ['design', 'HIGH']) })).toBe('the reviewers raised security findings in two passes in a row')
+    expect(decisionTrigger({ before: review(['security', 'HIGH']), last: review(['security', 'HIGH'], ['design', 'HIGH']) })).toBe(
+      'the reviewers raised security findings in two passes in a row',
+    )
     expect(decisionTrigger({ before: review(['design', 'HIGH']), last: review(['security', 'HIGH']) })).toBeUndefined()
   })
 
@@ -57,7 +73,8 @@ describe('decisionTrigger (#build-missing-decision)', () => {
 })
 
 describe('proposalsOf (#build-missing-decision)', () => {
-  const log = (...events: Array<[string, Record<string, unknown>]>): Event[] => events.map(([type, payload], i) => ({ seq: i + 1, at: `t${i}`, actor: 'agent', type, payload }) as Event)
+  const log = (...events: Array<[string, Record<string, unknown>]>): Event[] =>
+    events.map(([type, payload], i) => ({ seq: i + 1, at: `t${i}`, actor: 'agent', type, payload }) as Event)
 
   test("the cards every build of the ticket proposed, ghost or accepted, and no other ticket's", () => {
     const g = fold(
@@ -78,7 +95,9 @@ describe('proposalsOf (#build-missing-decision)', () => {
 describe('decisionFollowUpText', () => {
   test('a ticket file that names each change, and carries the cites, the checks and the touches', () => {
     const text = decisionFollowUpText({ of: 'r/01', changes: ['#p1 removed'], cites: ['kid'], checks: ['make test'], touches: ['server'] })
-    expect(text).toStartWith('title: Rework r/01 for a decision that changed after it merged\ncites: kid\nblocked_by:\nstories:\ntouches: server\n')
+    expect(text).toStartWith(
+      'title: Rework r/01 for a decision that changed after it merged\ncites: kid\nblocked_by:\nstories:\ntouches: server\n',
+    )
     expect(text).toContain('- #p1 removed')
     expect(text).toContain('- [ ] The code follows the map after: #p1 removed')
     expect(text).toContain('- `make test`')

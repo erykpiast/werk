@@ -1898,12 +1898,25 @@ describe('the extra try of not-run held-out steps before the merge (#val-heldout
   const gateWith =
     (retry: Array<'pass' | 'fail' | 'binder-error'>, tries: number[]): Gate =>
     async (ctx) => ({
-      record: { ownSteps: [{ id: '01.1', result: 'pass' }, { id: '01.2', result: 'binder-error' }] },
+      record: {
+        ownSteps: [
+          { id: '01.1', result: 'pass' },
+          { id: '01.2', result: 'binder-error' },
+        ],
+      },
       beforeMerge: async () => {
         tries.push(ctx.pass)
         const result = retry[ctx.pass - 1]
-        const record = { ownSteps: [{ id: '01.1', result: 'pass' }, { id: '01.2', result }], ...(result === 'binder-error' ? { notRunSteps: ['01.2'] } : {}) }
-        return result === 'fail' ? { record, failure: { kind: 'check', cmd: 'held-out step 01.2', code: 1, tail: 'What the test saw: no item' } } : { record }
+        const record = {
+          ownSteps: [
+            { id: '01.1', result: 'pass' },
+            { id: '01.2', result },
+          ],
+          ...(result === 'binder-error' ? { notRunSteps: ['01.2'] } : {}),
+        }
+        return result === 'fail'
+          ? { record, failure: { kind: 'check', cmd: 'held-out step 01.2', code: 1, tail: 'What the test saw: no item' } }
+          : { record }
       },
     })
 
@@ -1911,7 +1924,11 @@ describe('the extra try of not-run held-out steps before the merge (#val-heldout
     const { repo, id } = setup()
     const tries: number[] = []
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }, { result: 'done' }])
-    const r = await buildTicket(repo, fake, id, { cap: 2, stepsGate: gateWith(['fail', 'pass'], tries), finalGates: [async () => ({ record: {} })] })
+    const r = await buildTicket(repo, fake, id, {
+      cap: 2,
+      stepsGate: gateWith(['fail', 'pass'], tries),
+      finalGates: [async () => ({ record: {} })],
+    })
     expect(r).toMatchObject({ result: 'green', passes: 2 })
     expect(tries).toEqual([1, 2])
     const passes = passesOf(repo)
@@ -1930,7 +1947,10 @@ describe('the extra try of not-run held-out steps before the merge (#val-heldout
     const { repo, id } = setup()
     const tries: number[] = []
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }])
-    const r = await buildTicket(repo, fake, id, { stepsGate: gateWith(['binder-error'], tries), finalGates: [async () => ({ record: {} })] })
+    const r = await buildTicket(repo, fake, id, {
+      stepsGate: gateWith(['binder-error'], tries),
+      finalGates: [async () => ({ record: {} })],
+    })
     expect(r).toMatchObject({ result: 'green', passes: 1 })
     expect(tries).toEqual([1])
     expect(passesOf(repo)[0]).toMatchObject({ green: true, notRunSteps: ['01.2'] })
@@ -1940,7 +1960,8 @@ describe('the extra try of not-run held-out steps before the merge (#val-heldout
     const { repo, id } = setup()
     const tries: number[] = []
     const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }, { result: 'done' }])
-    const review: Gate = async (ctx) => (ctx.pass === 1 ? { record: {}, failure: { kind: 'check', cmd: 'review', code: 1, tail: 'a finding' } } : { record: {} })
+    const review: Gate = async (ctx) =>
+      ctx.pass === 1 ? { record: {}, failure: { kind: 'check', cmd: 'review', code: 1, tail: 'a finding' } } : { record: {} }
     const r = await buildTicket(repo, fake, id, { cap: 2, stepsGate: gateWith(['pass', 'pass'], tries), finalGates: [review] })
     expect(r).toMatchObject({ result: 'green', passes: 2 })
     expect(tries).toEqual([2])

@@ -24,8 +24,12 @@ export { parseFindings, reviewPrompt, type Finding } from './review-parse.ts'
  * change back; the rest is advice kept on the pass record.
  */
 export const finalReview: Gate = async (ctx) => {
-  const out = await ctx.session(`review-${ctx.pass}`, finalReviewPrompt(ctx.base, await diffFor(ctx)), JUDGE_TOOLS, { role: 'reviewer', onlyTools: true })
-  if (out.silent) return { record: { review: null }, failure: { kind: 'step', step: 'review', detail: `cancelled for silence (${out.error})` } }
+  const out = await ctx.session(`review-${ctx.pass}`, finalReviewPrompt(ctx.base, await diffFor(ctx)), JUDGE_TOOLS, {
+    role: 'reviewer',
+    onlyTools: true,
+  })
+  if (out.silent)
+    return { record: { review: null }, failure: { kind: 'step', step: 'review', detail: `cancelled for silence (${out.error})` } }
   if (out.error) return { record: { review: null }, failure: { kind: 'step', step: 'review', detail: out.error } }
   const findings = parseFindings(out.result ?? '', 'review')
   if (typeof findings === 'string') return { record: { review: null }, failure: { kind: 'step', step: 'review', detail: findings } }
@@ -37,7 +41,10 @@ export const reviewers: Gate = async (ctx) => {
   const diff = await diffFor(ctx)
   const answers = await Promise.all(
     REVIEW_AREAS.map(async (area) => {
-      const out = await ctx.session(`review-${area.key}-${ctx.pass}`, reviewPrompt(area, ctx.base, diff), JUDGE_TOOLS, { role: reviewerRole(area.key), onlyTools: true })
+      const out = await ctx.session(`review-${area.key}-${ctx.pass}`, reviewPrompt(area, ctx.base, diff), JUDGE_TOOLS, {
+        role: reviewerRole(area.key),
+        onlyTools: true,
+      })
       // #build-overseer-silence: a silent reviewer is cancelled and counts as a failed step.
       if (out.silent) return { area: area.key, error: `cancelled for silence (${out.error})` }
       if (out.error) return { area: area.key, error: out.error }
@@ -54,6 +61,7 @@ export const reviewers: Gate = async (ctx) => {
   }
   let failure: Failure | undefined
   if (blocking.length) failure = { kind: 'review', findings: blocking }
-  else if (broken.length) failure = { kind: 'step', step: `review (${broken.map((a) => a.area).join(', ')})`, detail: broken.map((a) => a.error).join('; ') }
+  else if (broken.length)
+    failure = { kind: 'step', step: `review (${broken.map((a) => a.area).join(', ')})`, detail: broken.map((a) => a.error).join('; ') }
   return { record, failure }
 }

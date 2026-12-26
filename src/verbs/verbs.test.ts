@@ -7,7 +7,13 @@ import { findVerb, loadVerbs, registeredVerbs, registerVerb } from '../verbs.ts'
 
 function run(...args: string[]) {
   const dir = scratchDir('werk-verbs-')
-  return { dir, ...cli(args.map((a) => a.replace('$DIR', dir)), { cwd: dir, log: join(dir, 'log.jsonl') }) }
+  return {
+    dir,
+    ...cli(
+      args.map((a) => a.replace('$DIR', dir)),
+      { cwd: dir, log: join(dir, 'log.jsonl') },
+    ),
+  }
 }
 
 describe('verb registry', () => {
@@ -15,7 +21,11 @@ describe('verb registry', () => {
     await loadVerbs()
     expect(findVerb('ticket')).toBeDefined()
     expect(findVerb('ticket-check')).toBeUndefined()
-    expect(registeredVerbs().map((v) => v.name)).toEqual(registeredVerbs().map((v) => v.name).sort())
+    expect(registeredVerbs().map((v) => v.name)).toEqual(
+      registeredVerbs()
+        .map((v) => v.name)
+        .sort(),
+    )
   })
 
   test('2. a second registration of a name replaces the first', async () => {

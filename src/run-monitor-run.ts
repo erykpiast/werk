@@ -183,7 +183,15 @@ export async function judgeFinding(m: Monitor, finding: Finding, doneChecks: () 
 /** One ticket of the monitor, placed on the board. */
 function file(m: Monitor, a: Finding, t: { title: string; text: string }): string {
   const flaky = 'tests' in a ? { of: a.of, flaky: a.tests } : {}
-  const id = fileMonitorTicket(m.cwd, { g: m.graph(), run: m.run, key: a.key, title: t.title, text: t.text, ...flaky, boardPath: m.boardPath })
+  const id = fileMonitorTicket(m.cwd, {
+    g: m.graph(),
+    run: m.run,
+    key: a.key,
+    title: t.title,
+    text: t.text,
+    ...flaky,
+    boardPath: m.boardPath,
+  })
   console.error(`  run monitor: \`${a.key}\`: it filed ${id}`)
   return id
 }
@@ -217,7 +225,11 @@ function settle(m: Monitor, a: Finding, answer: Answer, checks: string[]): void 
   const id = file(m, kept, t)
   record({ why: j.why, ticket: id, judged: t.judged, ...(skipped.length ? { skipped } : {}) })
   if (skipped.length)
-    tell(m, { act: 'tell', key: `dropped:${a.key}:${skipped[0]}`, text: `No ticket takes the flaky test(s) ${skipped.join(', ')}: ${j.why}` })
+    tell(m, {
+      act: 'tell',
+      key: `dropped:${a.key}:${skipped[0]}`,
+      text: `No ticket takes the flaky test(s) ${skipped.join(', ')}: ${j.why}`,
+    })
 }
 
 /** The session, in a tree of the main line with the evidence beside it. A first answer that
@@ -266,7 +278,11 @@ async function askAgent(m: Monitor, a: Finding, checks: string[], o: JudgeLimits
     for (let second = false; ; second = true) {
       if (out.error) return { error: `the session failed: ${out.error}` }
       const judgement = parseJudgement(out.result ?? '')
-      const why = !judgement ? 'the answer is not the JSON object with every field' : judgement.file ? refusal(m, a, checks, judgement) : undefined
+      const why = !judgement
+        ? 'the answer is not the JSON object with every field'
+        : judgement.file
+          ? refusal(m, a, checks, judgement)
+          : undefined
       if (judgement && !why) return { judgement }
       if (second) return { error: `its answer cannot be filed: ${why}` }
       out = await session(rewritePrompt({ answer: out.result ?? '', why: why! }), [])
@@ -320,7 +336,9 @@ function writeEvidence(m: Monitor, a: Finding, dir: string): string[] {
   for (const source of red) {
     if (!left.size) break
     const output = readFileSync(source, 'utf8')
-    const here = redTestsIn(output).map(testKey).filter((t) => left.has(t))
+    const here = redTestsIn(output)
+      .map(testKey)
+      .filter((t) => left.has(t))
     if (!here.length) continue
     for (const t of here) left.delete(t)
     const file = join(dir, `red-${written.length + 1}.txt`)
@@ -346,7 +364,10 @@ export function repairRedMain(
   },
 ): string | undefined {
   const past = readBoard(m.boardPath)
-  const events: BoardEvent[] = [...past, { seq: past.length + 1, at: new Date().toISOString(), actor: 'agent', type: 'run.full-suite', payload: o.full }]
+  const events: BoardEvent[] = [
+    ...past,
+    { seq: past.length + 1, at: new Date().toISOString(), actor: 'agent', type: 'run.full-suite', payload: o.full },
+  ]
   const tickets = ticketsOf(events, m.run)
   const verdict = redMain({ events, tickets, run: m.run, limitMs: m.limitMs, commit: o.full.commit, failed: o.failed, covered: o.covered })
   if (verdict.act === 'none') return undefined

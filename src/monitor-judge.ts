@@ -82,7 +82,13 @@ export function parseJudgement(text: string): Judgement | undefined {
 }
 
 /** The words that go into the ticket. */
-export const judged = (j: Judgement): Judged => ({ title: j.title, cause: j.cause, changes: j.changes, evidence: j.evidence, criteria: j.criteria })
+export const judged = (j: Judgement): Judged => ({
+  title: j.title,
+  cause: j.cause,
+  changes: j.changes,
+  evidence: j.evidence,
+  criteria: j.criteria,
+})
 
 /** The cause and the changes, as prose of the ticket. */
 export const analysis = (j: Judged): string => `${j.cause}\n\n${j.changes.map((c) => `- ${c}`).join('\n')}`
@@ -94,7 +100,10 @@ export const criteriaOf = (j: Judged | undefined): string => (j?.criteria ?? [])
 
 /** `compose` with `j`, with evidence lines dropped from the end until the ticket is under its
  *  size limit, one line kept at least. */
-export function fitted(j: Judged, compose: (j: Judged) => { title: string; text: string }): { title: string; text: string; judged: Judged } {
+export function fitted(
+  j: Judged,
+  compose: (j: Judged) => { title: string; text: string },
+): { title: string; text: string; judged: Judged } {
   let use = j
   let out = compose(use)
   while (out.text.length > MAX_TICKET_CHARS && use.evidence.length > 1) {
@@ -129,7 +138,15 @@ This folder is a tree of the main line of the project that the run builds. The e
 
 File a ticket ("file": true) when the problem is real and a builder can fix it in this project. File none ("file": false) when the signal is not real (a busy machine, one outlier, a limit that the machine passed), or the cause is outside this project (the pipeline tool, the machine, a program of the system).`
 
-export function slowPrompt(p: { cmd: string; medianS: number; timesS: number[]; lineS: number; limitS: number; slow: string[]; files: string[] }): string {
+export function slowPrompt(p: {
+  cmd: string
+  medianS: number
+  timesS: number[]
+  lineS: number
+  limitS: number
+  slow: string[]
+  files: string[]
+}): string {
   return `${ROLE}
 
 ## The finding

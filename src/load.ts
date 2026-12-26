@@ -41,7 +41,9 @@ export function processPressure(): number {
     const limitOut = spawnSync('sh', ['-c', 'sysctl -n kern.maxprocperuid 2>/dev/null || ulimit -u'], { encoding: 'utf8' }).stdout.trim()
     const limit = Number(limitOut)
     if (!Number.isFinite(limit) || limit <= 0) return 0
-    const count = spawnSync('ps', ['-U', String(process.getuid?.() ?? ''), '-o', 'pid='], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l.trim()).length
+    const count = spawnSync('ps', ['-U', String(process.getuid?.() ?? ''), '-o', 'pid='], { encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter((l) => l.trim()).length
     return count / limit
   } catch {
     return 0
@@ -84,7 +86,11 @@ export async function waitHealthy(
 }
 
 /** Wait until the machine is quiet, or `maxMs` has passed. Says whether it is quiet now. */
-export async function waitQuiet(maxMs = QUIET_WAIT_MS, read = loadPerCore, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<boolean> {
+export async function waitQuiet(
+  maxMs = QUIET_WAIT_MS,
+  read = loadPerCore,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+): Promise<boolean> {
   const until = Date.now() + maxMs
   while (isBusy(read())) {
     if (Date.now() >= until) return false

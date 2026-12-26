@@ -25,7 +25,8 @@ beforeEach(() => {
   sessionDir = mkdtempSync(join(tmpdir(), 'werk-overseer-'))
 })
 
-const progress = (timeoutMs = 10_000) => classifyProgress({ timeoutMs, sessionDir, brief: 'Build the list.', calls: ['Bash {"command":"make test"}'], name: 'progress-1-1' })
+const progress = (timeoutMs = 10_000) =>
+  classifyProgress({ timeoutMs, sessionDir, brief: 'Build the list.', calls: ['Bash {"command":"make test"}'], name: 'progress-1-1' })
 
 describe('the progress classifier (#build-overseer-loop)', () => {
   test('an answer with no verdict counts as not looping', async () => {
@@ -64,15 +65,34 @@ describe('the progress classifier (#build-overseer-loop)', () => {
 
 describe('the permission classifier (#build-overseer-asks)', () => {
   test('an answer with no readable verdict denies the call, with a comment', async () => {
-    use([{ match: 'You are the permission classifier', times: 1, result: 'Looks fine, I guess.' }, { match: 'You are the permission classifier', result: '{"comment": "fine"}' }])
-    const ask = () => classifyAsk({ timeoutMs: 10_000, sessionDir, brief: 'Build the list.', tool: 'Bash', input: { command: 'ls' }, name: 'ask-1' })
-    expect(await ask()).toEqual({ allow: false, comment: 'The overseer could not judge this call (no JSON object in the answer), so it is denied. Continue without it.', costUsd: 0.01 })
-    expect(await ask()).toEqual({ allow: false, comment: 'The overseer could not judge this call (no "allow" in the answer), so it is denied. Continue without it.', costUsd: 0.01 })
+    use([
+      { match: 'You are the permission classifier', times: 1, result: 'Looks fine, I guess.' },
+      { match: 'You are the permission classifier', result: '{"comment": "fine"}' },
+    ])
+    const ask = () =>
+      classifyAsk({ timeoutMs: 10_000, sessionDir, brief: 'Build the list.', tool: 'Bash', input: { command: 'ls' }, name: 'ask-1' })
+    expect(await ask()).toEqual({
+      allow: false,
+      comment: 'The overseer could not judge this call (no JSON object in the answer), so it is denied. Continue without it.',
+      costUsd: 0.01,
+    })
+    expect(await ask()).toEqual({
+      allow: false,
+      comment: 'The overseer could not judge this call (no "allow" in the answer), so it is denied. Continue without it.',
+      costUsd: 0.01,
+    })
   })
 
   test('an input too long to judge whole is denied with no classifier call (#build-overseer-asks-input)', async () => {
     const fake = use([{ match: 'You are the permission classifier', result: '{"allow": true, "comment": "fine"}' }])
-    const v = await classifyAsk({ timeoutMs: 10_000, sessionDir, brief: 'b', tool: 'Write', input: { content: 'x'.repeat(9000) }, name: 'ask-1' })
+    const v = await classifyAsk({
+      timeoutMs: 10_000,
+      sessionDir,
+      brief: 'b',
+      tool: 'Write',
+      input: { content: 'x'.repeat(9000) },
+      name: 'ask-1',
+    })
     expect(v.allow).toBe(false)
     expect(v.comment).toContain('too long to judge whole')
     expect(v.costUsd).toBe(0)
@@ -82,9 +102,18 @@ describe('the permission classifier (#build-overseer-asks)', () => {
   test('a classifier that times out denies the call, and says why', async () => {
     use([{ hangMs: 5000, result: '{"allow": true, "comment": "too late"}' }])
     const start = Date.now()
-    const v = await classifyAsk({ timeoutMs: 300, sessionDir, brief: 'Build the list.', tool: 'Bash', input: { command: 'ls' }, name: 'ask-1' })
+    const v = await classifyAsk({
+      timeoutMs: 300,
+      sessionDir,
+      brief: 'Build the list.',
+      tool: 'Bash',
+      input: { command: 'ls' },
+      name: 'ask-1',
+    })
     expect(Date.now() - start).toBeLessThan(3000)
     expect(v.allow).toBe(false)
-    expect(v.comment).toBe('The overseer could not judge this call (killed after 300ms wall-clock cap), so it is denied. Continue without it.')
+    expect(v.comment).toBe(
+      'The overseer could not judge this call (killed after 300ms wall-clock cap), so it is denied. Continue without it.',
+    )
   })
 })

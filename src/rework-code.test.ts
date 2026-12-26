@@ -19,7 +19,15 @@ function repo() {
   const git = (args: string[], date = iso(0)) => {
     const r = spawnSync('git', ['-C', dir, ...args], {
       encoding: 'utf8',
-      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: date,
+        GIT_COMMITTER_DATE: date,
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@t',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@t',
+      },
     })
     if (r.status !== 0) throw new Error(r.stderr)
     return r.stdout.trim()
@@ -54,15 +62,19 @@ describe('reworkedCode', () => {
     expect(out[0]).toMatchObject({ lines: 2, changed: 1, open: true })
   })
 
-  test('other tickets\' lines do not count, and a merge with no commit of its own is marked gone', () => {
+  test("other tickets' lines do not count, and a merge with no commit of its own is marked gone", () => {
     const r = repo()
     r.commit('b.ts', 'theirs\n', 'werk build app/09: pass 1', 0)
     const merged = r.commit('a.ts', 'mine\n', 'werk build app/03: pass 1', 0)
     r.commit('b.ts', 'changed\n', 'edit the other ticket', 1)
-    const out = reworkedCode(r.dir, [
-      { ticket: 'app/03', commit: merged, at: iso(0) },
-      { ticket: 'app/04', commit: merged, at: iso(0) },
-    ], { now: T0 + 30 * DAY })
+    const out = reworkedCode(
+      r.dir,
+      [
+        { ticket: 'app/03', commit: merged, at: iso(0) },
+        { ticket: 'app/04', commit: merged, at: iso(0) },
+      ],
+      { now: T0 + 30 * DAY },
+    )
     expect(out).toEqual([
       { ticket: 'app/03', commit: merged, at: iso(0), lines: 1, changed: 0, open: false },
       { ticket: 'app/04', commit: merged, at: iso(0), lines: 0, changed: 0, open: false, gone: true },

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { testPort } from './test-ports.ts'
 
-describe('the ports of werk\'s own tests (#build-tree-ports)', () => {
+describe("the ports of werk's own tests (#build-tree-ports)", () => {
   test('with no range the old fixed ports hold', () => {
     expect(testPort(0, {})).toBe(4941)
     expect(testPort(1, {})).toBe(4942)

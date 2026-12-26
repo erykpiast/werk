@@ -57,26 +57,35 @@ export type Classify = {
 }
 
 /** One classification call: no tools, a JSON object back, or undefined when there is none. */
-async function classify(prompt: string, name: string, role: AgentRole, o: Classify): Promise<{ value?: Record<string, unknown>; error?: string; costUsd: number }> {
+async function classify(
+  prompt: string,
+  name: string,
+  role: AgentRole,
+  o: Classify,
+): Promise<{ value?: Record<string, unknown>; error?: string; costUsd: number }> {
   const logPath = join(o.sessionDir, `${name}.jsonl`)
   const call = () => runHeadless(o.sessionDir, prompt, { timeoutMs: o.timeoutMs, tools: [], role, signal: o.signal, logPath })
   const out = await (o.record ? o.record(logPath, call) : call())
   const costUsd = out.costUsd ?? 0
   if (out.error) return { error: out.error, costUsd }
   const text = out.result ?? ''
-  const raw = extractJson(text) ?? (() => {
-    try {
-      return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
-    } catch {
-      return undefined
-    }
-  })()
+  const raw =
+    extractJson(text) ??
+    (() => {
+      try {
+        return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+      } catch {
+        return undefined
+      }
+    })()
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'no JSON object in the answer', costUsd }
   return { value: raw as Record<string, unknown>, costUsd }
 }
 
 /** #build-overseer-asks: allow or deny one ask. No verdict is a deny: nobody judged it safe. */
-export async function classifyAsk(o: Classify & { brief: string; tool: string; input: unknown; name: string }): Promise<{ allow: boolean; comment: string; costUsd: number }> {
+export async function classifyAsk(
+  o: Classify & { brief: string; tool: string; input: unknown; name: string },
+): Promise<{ allow: boolean; comment: string; costUsd: number }> {
   // #build-overseer-asks-input: an allow on part of an input runs code nobody judged.
   const length = askInput(o.input).length
   if (length > ASK_INPUT_MAX) {
@@ -86,16 +95,23 @@ export async function classifyAsk(o: Classify & { brief: string; tool: string; i
       costUsd: 0,
     }
   }
-  const r =await classify(askPrompt(o), o.name, 'ask-classifier', o)
+  const r = await classify(askPrompt(o), o.name, 'ask-classifier', o)
   if (!r.value || typeof r.value.allow !== 'boolean') {
-    return { allow: false, comment: `The overseer could not judge this call (${r.error ?? 'no "allow" in the answer'}), so it is denied. Continue without it.`, costUsd: r.costUsd }
+    return {
+      allow: false,
+      comment: `The overseer could not judge this call (${r.error ?? 'no "allow" in the answer'}), so it is denied. Continue without it.`,
+      costUsd: r.costUsd,
+    }
   }
   return { allow: r.value.allow, comment: typeof r.value.comment === 'string' ? r.value.comment : '', costUsd: r.costUsd }
 }
 
 /** #build-overseer-loop: no verdict counts as "not looping". */
-export async function classifyProgress(o: Classify & { brief: string; calls: string[]; name: string; session?: string }): Promise<{ looping: boolean; reason: string; costUsd: number }> {
+export async function classifyProgress(
+  o: Classify & { brief: string; calls: string[]; name: string; session?: string },
+): Promise<{ looping: boolean; reason: string; costUsd: number }> {
   const r = await classify(progressPrompt(o), o.name, 'progress-classifier', o)
-  if (!r.value || typeof r.value.looping !== 'boolean') return { looping: false, reason: `no verdict: ${r.error ?? 'no "looping" in the answer'}`, costUsd: r.costUsd }
+  if (!r.value || typeof r.value.looping !== 'boolean')
+    return { looping: false, reason: `no verdict: ${r.error ?? 'no "looping" in the answer'}`, costUsd: r.costUsd }
   return { looping: r.value.looping, reason: typeof r.value.reason === 'string' ? r.value.reason : '', costUsd: r.costUsd }
 }

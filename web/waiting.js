@@ -51,7 +51,9 @@ function olderCard(a) {
         { answer: 'deny', text: 'Submit answer', look: 'submit', answers: true },
       ],
     }
-  const always = a.always ? [{ answer: 'always', text: 'Always allow', code: a.always.label, hint: `Stops asking about ${a.always.label}` }] : []
+  const always = a.always
+    ? [{ answer: 'always', text: 'Always allow', code: a.always.label, hint: `Stops asking about ${a.always.label}` }]
+    : []
   return {
     subject: a.tool,
     says: 'wants to run.',

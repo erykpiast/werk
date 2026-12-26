@@ -29,7 +29,9 @@ export type SampleResult = {
  * one — it must pick and write down every pick instead. The one-line-per-field shape is what
  * `findForks` parses back apart. `writeRule` is the one sentence that differs by tier.
  */
-const NO_QUESTIONS_CONTRACT = (writeRule: string) => `You are one of several independent samples run from the same brief, to find where the brief is ambiguous. You may not ask a question, and you may not use AskUserQuestion. Where the brief leaves more than one reasonable reading, pick the one you think best and record the pick — never guess at what to write without also recording that you had to choose.
+const NO_QUESTIONS_CONTRACT = (
+  writeRule: string,
+) => `You are one of several independent samples run from the same brief, to find where the brief is ambiguous. You may not ask a question, and you may not use AskUserQuestion. Where the brief leaves more than one reasonable reading, pick the one you think best and record the pick — never guess at what to write without also recording that you had to choose.
 
 ${writeRule}
 
@@ -54,14 +56,7 @@ const DEFAULT_N = 3
 /** #build-overseer-loop: a sample run costs real tokens and minutes, so the cap is not optional. */
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000
 
-function runOne(
-  cwd: string,
-  brief: string,
-  id: number,
-  tools: string[],
-  timeoutMs: number,
-  outputDir?: string,
-): Promise<SampleResult> {
+function runOne(cwd: string, brief: string, id: number, tools: string[], timeoutMs: number, outputDir?: string): Promise<SampleResult> {
   return new Promise((resolve) => {
     const writeRule = outputDir ? outputWriteRule(outputDir) : PLAN_WRITE_RULE
     const prompt = `${NO_QUESTIONS_CONTRACT(writeRule)}\n\nBrief:\n${brief}`

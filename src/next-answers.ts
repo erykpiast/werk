@@ -53,8 +53,7 @@ export function nextAnswers(chats: { convo: string; text: string }[], offersOf: 
       if (m.from === 'you') {
         if (open && m.via !== 'button' && m.via !== 'typed') unrecorded.add(open)
         else if (open) {
-          const kind: NextAnswerKind =
-            m.via === 'button' ? 'click' : open.replies.some((r) => sameReply(said, r)) ? 'offered' : 'other'
+          const kind: NextAnswerKind = m.via === 'button' ? 'click' : open.replies.some((r) => sameReply(said, r)) ? 'offered' : 'other'
           open.answer = { at, text: said.length > KEEP ? `${said.slice(0, KEEP)}…` : said, kind }
         }
         open = undefined

@@ -152,7 +152,10 @@ describe('agent.ts', () => {
 
   test('8c. a conversation saved on a 5.5 model reads back on the 5.6 model of the same line', () => {
     const t = setup({ FAKE_CLAUDE_SESSION: 'sess-old' })
-    writeFileSync(join(t.dir, 'settings.json'), JSON.stringify({ model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' }))
+    writeFileSync(
+      join(t.dir, 'settings.json'),
+      JSON.stringify({ model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' }),
+    )
     const sonnet = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
     live.push(sonnet)
     expect(sonnet.modelSetting()).toEqual({ model: 'claude-sonnet-5-6[1m]', advisor: 'claude-opus-5-6', effort: 'high' })
@@ -169,7 +172,12 @@ describe('agent.ts', () => {
       FAKE_CLAUDE_MODE: 'ask',
       FAKE_CLAUDE_SESSION: 'sess-always',
       FAKE_CLAUDE_SUGGEST: JSON.stringify([
-        { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'curl example.com' }], behavior: 'allow', destination: 'localSettings' },
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Bash', ruleContent: 'curl example.com' }],
+          behavior: 'allow',
+          destination: 'localSettings',
+        },
         { type: 'addDirectories', directories: [dir], destination: 'session' },
       ]),
     })

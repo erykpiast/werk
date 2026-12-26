@@ -21,7 +21,9 @@ registerVerb({
     const tickets = [...new Set([...cards.map((c) => c.ticket), ...code.filter((c) => c.changed > 0).map((c) => c.ticket)])].sort()
     const rows = tickets.map((id) => {
       const reopened = cards.filter((c) => c.ticket === id).map((c) => `#${c.card}`)
-      const lines = code.filter((c) => c.ticket === id).reduce((a, c) => ({ changed: a.changed + c.changed, of: a.of + c.lines }), { changed: 0, of: 0 })
+      const lines = code
+        .filter((c) => c.ticket === id)
+        .reduce((a, c) => ({ changed: a.changed + c.changed, of: a.of + c.lines }), { changed: 0, of: 0 })
       return `  ${id.padEnd(16)} ${String(lines.changed).padStart(5)} of ${String(lines.of).padStart(5)} lines changed   ${reopened.length ? `reopened: ${reopened.join(', ')}` : ''}`.trimEnd()
     })
     return [

@@ -27,8 +27,10 @@ const post = async (path: string, body: unknown) => {
   const r = await fetch(url + path, { method: 'POST', headers: auth, body: JSON.stringify(body) })
   return { status: r.status, body: await r.json() }
 }
-const listed = async () => (await (await fetch(`${url}/api/projects`)).json()).projects as Array<{ name: string; root: string; running: string[] }>
-const titles = async (name: string) => (await (await fetch(`${url}/p/${name}/api/graph`)).json()).nodes.map((n: { title: string }) => n.title)
+const listed = async () =>
+  (await (await fetch(`${url}/api/projects`)).json()).projects as Array<{ name: string; root: string; running: string[] }>
+const titles = async (name: string) =>
+  (await (await fetch(`${url}/p/${name}/api/graph`)).json()).nodes.map((n: { title: string }) => n.title)
 const werk = (cwd: string, ...args: string[]) => Bun.spawnSync(['bun', CLI, ...args], { cwd, env })
 
 beforeAll(async () => {
@@ -127,7 +129,8 @@ describe('projects in one server', () => {
     const waiting = folder('waiting')
     mkdirSync(join(waiting, '.werk'), { recursive: true })
     const at = '2026-12-26T10:00:00.000Z'
-    const lines = (file: string, events: object[]) => writeFileSync(join(waiting, '.werk', file), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
+    const lines = (file: string, events: object[]) =>
+      writeFileSync(join(waiting, '.werk', file), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
     const event = (seq: number, type: string, payload: object) => ({ seq, at, actor: 'agent', type, payload })
     lines('map-requests.jsonl', [{ type: 'request', id: 'r1', at, brief: 'Retries are three', convo: 'assistant' }])
     lines('board.jsonl', [

@@ -141,7 +141,9 @@ describe('md: blocks', () => {
 
 describe('md: fenced code', () => {
   test('json, ts and bash tokens get a class; an unknown or missing language is plain', () => {
-    const out = md('```json\n{"a": 1, "b": true}\n```\n```ts\nconst x = 1 // c\n```\n```bash\nls -la "x" # c\n```\n```\n<b>\n```\n```nope\nz\n```')
+    const out = md(
+      '```json\n{"a": 1, "b": true}\n```\n```ts\nconst x = 1 // c\n```\n```bash\nls -la "x" # c\n```\n```\n<b>\n```\n```nope\nz\n```',
+    )
     expect(out).toContain('<span class="tok-prop">&quot;a&quot;</span>')
     expect(out).toContain('<span class="tok-bool">true</span>')
     expect(out).toContain('<span class="tok-kw">const</span>')
@@ -169,9 +171,7 @@ describe('md: fenced code', () => {
   })
 
   test('a fence closes only on a backtick line at least as long as its opener', () => {
-    expect(md('````md\n```\ninner\n```\n````\nafter')).toBe(
-      '<pre data-lang="md"><code>```\ninner\n```</code></pre><p>after</p>',
-    )
+    expect(md('````md\n```\ninner\n```\n````\nafter')).toBe('<pre data-lang="md"><code>```\ninner\n```</code></pre><p>after</p>')
   })
 
   test('a tag that names an object property renders plain, with its label', () => {

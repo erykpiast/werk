@@ -77,7 +77,15 @@ export function writeLog(repo: string, cards: CardSpec[], extra: Array<{ type: s
   for (const c of cards) {
     events.push({
       type: 'node.added',
-      payload: { id: c.id, kind: 'card', title: c.title ?? c.id, body: c.body ?? `body of ${c.id}`, status: c.status ?? 'decided', who: 'me', noBasis: true },
+      payload: {
+        id: c.id,
+        kind: 'card',
+        title: c.title ?? c.id,
+        body: c.body ?? `body of ${c.id}`,
+        status: c.status ?? 'decided',
+        who: 'me',
+        noBasis: true,
+      },
     })
     if (c.parent) events.push({ type: 'edge.added', payload: { from: c.id, to: c.parent, type: 'refines' } })
     for (const d of c.dependsOn ?? []) events.push({ type: 'edge.added', payload: { from: c.id, to: d, type: 'depends_on' } })
@@ -190,7 +198,10 @@ export async function buildTicket(repo: string, fake: Fake, id: string, o: Build
 }
 
 /** Put one planned ticket on the board, with its file and the plan's spec. */
-export function planTicket(repo: string, o: { run?: string; num?: string; text: string; spec?: string; blockedBy?: string[]; followUpOf?: string }): string {
+export function planTicket(
+  repo: string,
+  o: { run?: string; num?: string; text: string; spec?: string; blockedBy?: string[]; followUpOf?: string },
+): string {
   const run = o.run ?? 'r1'
   const num = o.num ?? '01'
   const file = join('.werk', 'tickets', run, `${num}.md`)
@@ -207,9 +218,16 @@ export function planTicket(repo: string, o: { run?: string; num?: string; text: 
   // #build-target: a build needs the project's target. The fixture keeps the map and the
   // code in one repository and writes the event directly, past the store-overlap refusal of
   // `werk target`, which its own tests cover.
-  if (events.length === 0) lines.push({ seq: 1, at: '2026-10-01T10:00:00.000Z', actor: 'you', type: 'project.target', payload: { repo: realpathSync(repo) } })
+  if (events.length === 0)
+    lines.push({ seq: 1, at: '2026-10-01T10:00:00.000Z', actor: 'you', type: 'project.target', payload: { repo: realpathSync(repo) } })
   const seq = events.length + lines.length + 1
-  lines.push({ seq, at: '2026-10-01T10:00:00.000Z', actor: 'agent', type: 'ticket.planned', payload: { id, run, file, title: num, blockedBy: o.blockedBy ?? [], ...(o.followUpOf ? { followUpOf: o.followUpOf } : {}) } })
+  lines.push({
+    seq,
+    at: '2026-10-01T10:00:00.000Z',
+    actor: 'agent',
+    type: 'ticket.planned',
+    payload: { id, run, file, title: num, blockedBy: o.blockedBy ?? [], ...(o.followUpOf ? { followUpOf: o.followUpOf } : {}) },
+  })
   writeFileSync(board, (existsSync(board) ? readFileSync(board, 'utf8') : '') + lines.map((l) => JSON.stringify(l) + '\n').join(''))
   return id
 }

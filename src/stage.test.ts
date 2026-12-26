@@ -30,7 +30,11 @@ describe('acceptClosure', () => {
   test('ghost refines ancestors come first, top-down', () => {
     const g = graph({
       nodes: ['root', 'a', 'b', 'c'],
-      held: [['a', 'root'], ['b', 'a'], ['c', 'b']],
+      held: [
+        ['a', 'root'],
+        ['b', 'a'],
+        ['c', 'b'],
+      ],
       ghosts: ['a', 'b', 'c'],
     })
     expect(acceptClosure(g, 'c')).toEqual(['a', 'b', 'c'])
@@ -42,7 +46,14 @@ describe('acceptClosure', () => {
   })
 
   test('a refines cycle among ghosts does not loop forever', () => {
-    const g = graph({ nodes: ['a', 'b'], held: [['a', 'b'], ['b', 'a']], ghosts: ['a', 'b'] })
+    const g = graph({
+      nodes: ['a', 'b'],
+      held: [
+        ['a', 'b'],
+        ['b', 'a'],
+      ],
+      ghosts: ['a', 'b'],
+    })
     expect(acceptClosure(g, 'a')).toEqual(['b', 'a'])
   })
 
@@ -81,7 +92,14 @@ describe('acceptClosure', () => {
   })
 
   test('accepting an option takes no attachments of its own', () => {
-    const g = graph({ nodes: ['c', 'o:option', 's:source'], held: [['o', 'c', 'alternative_to'], ['o', 's', 'supported_by']], ghosts: ['o', 's'] })
+    const g = graph({
+      nodes: ['c', 'o:option', 's:source'],
+      held: [
+        ['o', 'c', 'alternative_to'],
+        ['o', 's', 'supported_by'],
+      ],
+      ghosts: ['o', 's'],
+    })
     expect(acceptClosure(g, 'o')).toEqual(['o'])
   })
 
@@ -95,7 +113,12 @@ describe('discardClosure', () => {
   test('takes ghost children, grandchildren and their options', () => {
     const g = graph({
       nodes: ['root', 'a', 'b', 'c', 'o:option'],
-      held: [['a', 'root'], ['b', 'a'], ['c', 'b'], ['o', 'b', 'alternative_to']],
+      held: [
+        ['a', 'root'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['o', 'b', 'alternative_to'],
+      ],
       ghosts: ['a', 'b', 'c', 'o'],
     })
     expect(discardClosure(g, 'a')).toEqual(['a', 'b', 'c', 'o'])
@@ -104,7 +127,11 @@ describe('discardClosure', () => {
   test('leaves a real child and a depends_on dependent', () => {
     const g = graph({
       nodes: ['root', 'a', 'dep', 'real'],
-      held: [['a', 'root'], ['dep', 'a', 'depends_on'], ['real', 'a']],
+      held: [
+        ['a', 'root'],
+        ['dep', 'a', 'depends_on'],
+        ['real', 'a'],
+      ],
       ghosts: ['a', 'dep'],
     })
     expect(discardClosure(g, 'a')).toEqual(['a'])
@@ -166,12 +193,25 @@ describe('planRemoval', () => {
   })
 
   test('without reparent, removes the subtree and moves nothing', () => {
-    const g = graph({ nodes: ['root', 'a', 'b'], live: [['a', 'root'], ['b', 'a']] })
+    const g = graph({
+      nodes: ['root', 'a', 'b'],
+      live: [
+        ['a', 'root'],
+        ['b', 'a'],
+      ],
+    })
     expect(planRemoval(g, 'a')).toEqual({ moves: [], ids: ['a', 'b'] })
   })
 
   test('with reparent, lifts the children to the grandparent and removes the card alone', () => {
-    const g = graph({ nodes: ['root', 'a', 'b', 'c'], live: [['a', 'root'], ['b', 'a'], ['c', 'a']] })
+    const g = graph({
+      nodes: ['root', 'a', 'b', 'c'],
+      live: [
+        ['a', 'root'],
+        ['b', 'a'],
+        ['c', 'a'],
+      ],
+    })
     expect(planRemoval(g, 'a', true)).toEqual({
       moves: [
         { id: 'b', parent: 'root' },
@@ -195,7 +235,11 @@ describe('planRemoval', () => {
 describe('tree lookups', () => {
   const g = graph({
     nodes: ['what', 'a', 'b', 'c', 'ghost'],
-    live: [['a', 'what'], ['b', 'a'], ['c', 'a']],
+    live: [
+      ['a', 'what'],
+      ['b', 'a'],
+      ['c', 'a'],
+    ],
     held: [['ghost', 'b']],
     ghosts: ['ghost'],
   })
@@ -217,9 +261,22 @@ describe('tree lookups', () => {
   })
 
   test('ancestorsOf stops at a cycle', () => {
-    const cyc = graph({ nodes: ['x', 'y', 'z'], live: [['x', 'y'], ['y', 'z'], ['z', 'y']] })
+    const cyc = graph({
+      nodes: ['x', 'y', 'z'],
+      live: [
+        ['x', 'y'],
+        ['y', 'z'],
+        ['z', 'y'],
+      ],
+    })
     expect(ancestorsOf(cyc, 'x')).toEqual(['y', 'z'])
-    const self = graph({ nodes: ['x', 'y'], live: [['x', 'y'], ['y', 'x']] })
+    const self = graph({
+      nodes: ['x', 'y'],
+      live: [
+        ['x', 'y'],
+        ['y', 'x'],
+      ],
+    })
     expect(ancestorsOf(self, 'x')).toEqual(['y'])
   })
 })

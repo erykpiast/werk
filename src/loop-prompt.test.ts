@@ -23,14 +23,34 @@ describe('tail', () => {
 describe('decidedClosure', () => {
   test('walks depends_on past an open card, and keeps only decided, non-stale cards (s is stale)', () => {
     const g = fold(
-      log(card('a'), card('b', { status: 'open' }), card('c'), card('d'), card('s'), ['node.added', { id: 'src', kind: 'source', title: 's' }], dep('a', 'b'), dep('b', 'c'), dep('a', 'src'), dep('a', 'd'), dep('d', 'c'), dep('a', 's'), card('x'), dep('s', 'x'), ['reopened', { id: 'x' }], ['rederived', { id: 'a' }]),
+      log(
+        card('a'),
+        card('b', { status: 'open' }),
+        card('c'),
+        card('d'),
+        card('s'),
+        ['node.added', { id: 'src', kind: 'source', title: 's' }],
+        dep('a', 'b'),
+        dep('b', 'c'),
+        dep('a', 'src'),
+        dep('a', 'd'),
+        dep('d', 'c'),
+        dep('a', 's'),
+        card('x'),
+        dep('s', 'x'),
+        ['reopened', { id: 'x' }],
+        ['rederived', { id: 'a' }],
+      ),
     )
     expect(decidedClosure(g, ['a', 'missing']).map((n) => n.id)).toEqual(['a', 'd', 'c'])
   })
 })
 
 describe('the prompts', () => {
-  const cards = [{ id: 'a', kind: 'card' as const, title: 'A', why: 'because', body: 'the body' }, { id: 'b', kind: 'card' as const, title: 'B' }]
+  const cards = [
+    { id: 'a', kind: 'card' as const, title: 'A', why: 'because', body: 'the body' },
+    { id: 'b', kind: 'card' as const, title: 'B' },
+  ]
   const checks = ['make test', 'make lint']
 
   test('the first fresh pass is told it is first, and that nothing failed yet', () => {

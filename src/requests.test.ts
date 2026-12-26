@@ -57,7 +57,13 @@ describe('a question of the agent', () => {
 
 describe('an input request of an MCP server', () => {
   const form = (properties: object) =>
-    personRequest({ subtype: 'elicitation', mcp_server_name: 'probe', message: 'Which colour?', mode: 'form', requested_schema: { properties } })
+    personRequest({
+      subtype: 'elicitation',
+      mcp_server_name: 'probe',
+      message: 'Which colour?',
+      mode: 'form',
+      requested_schema: { properties },
+    })
 
   test('shows the server, the message and one question for each field', () => {
     const r = form({ colour: { type: 'string', enum: ['red', 'blue'] }, note: { type: 'string', title: 'Note', description: 'why' } })
@@ -71,7 +77,13 @@ describe('an input request of an MCP server', () => {
   })
 
   test('sends each value in the type of its field, and leaves an empty field out', () => {
-    const r = form({ n: { type: 'integer' }, ok: { type: 'boolean' }, s: { type: 'string' }, empty: { type: 'number' }, odd: { type: 'number' } })
+    const r = form({
+      n: { type: 'integer' },
+      ok: { type: 'boolean' },
+      s: { type: 'string' },
+      empty: { type: 'number' },
+      odd: { type: 'number' },
+    })
     expect(r.reply({ decision: 'allow', picks: [['4'], ['Yes'], ['hi'], [], ['four']] }, [])).toEqual({
       response: { action: 'accept', content: { n: 4, ok: true, s: 'hi', odd: 'four' } },
     })

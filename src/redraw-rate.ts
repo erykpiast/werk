@@ -50,7 +50,17 @@ export type RedrawRate = {
  * are counted beside it, so a small sample shows.
  */
 export function redrawRate(runs: DiagramRun[], since = -Infinity): RedrawRate {
-  const r: RedrawRate = { local: 0, restructure: 0, undeclared: 0, batched: 0, unchanged: 0, failed: 0, n: 0, share: null, restructures: [] }
+  const r: RedrawRate = {
+    local: 0,
+    restructure: 0,
+    undeclared: 0,
+    batched: 0,
+    unchanged: 0,
+    failed: 0,
+    n: 0,
+    share: null,
+    restructures: [],
+  }
   for (const run of runs) {
     if (!(Date.parse(run.at) >= since)) continue
     if (run.result === 'unchanged') r.unchanged++

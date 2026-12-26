@@ -118,7 +118,9 @@ export function summarizeLogLine(raw: string): string | undefined {
   if (e.type === 'werk_overseer') {
     const what =
       e.kind === 'progress'
-        ? e.looping ? `looping — ${e.reason ?? ''}` : 'progress ok'
+        ? e.looping
+          ? `looping — ${e.reason ?? ''}`
+          : 'progress ok'
         : e.kind === 'frozen'
           ? `${e.act ?? 'stopped'}: ${e.tool ?? ''} used no CPU`
           : e.kind === 'ask'

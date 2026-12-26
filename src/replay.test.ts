@@ -67,7 +67,17 @@ describe('parseVariant', () => {
   })
 
   test('each flag sets its setting; the cap is whole and at most 10', () => {
-    const s = parseVariant({ cap: '4.7', 'pass-timeout': '900', silence: '30', 'check-timeout': '120', progress: '200', 'classify-timeout': '20', inflight: '90', 'money-ceiling': '5', 'no-asks': true })
+    const s = parseVariant({
+      cap: '4.7',
+      'pass-timeout': '900',
+      silence: '30',
+      'check-timeout': '120',
+      progress: '200',
+      'classify-timeout': '20',
+      inflight: '90',
+      'money-ceiling': '5',
+      'no-asks': true,
+    })
     expect(s).toEqual({
       cap: 4,
       passTimeoutSec: 900,
@@ -101,7 +111,9 @@ describe('parseVariant', () => {
 describe('settingsText', () => {
   test('names only what differs from the defaults', () => {
     expect(settingsText(DEFAULT_SETTINGS)).toBe('(defaults)')
-    expect(settingsText(parseVariant({ cap: '3', 'no-asks': true, final: 'none', 'money-ceiling': '2' }))).toBe('--cap 3 --money-ceiling 2 --no-asks --final none')
+    expect(settingsText(parseVariant({ cap: '3', 'no-asks': true, final: 'none', 'money-ceiling': '2' }))).toBe(
+      '--cap 3 --money-ceiling 2 --no-asks --final none',
+    )
     expect(settingsText(parseVariant({ final: 'review' }))).toBe('--final review')
   })
 })
@@ -143,10 +155,15 @@ describe('the replay set', () => {
 
 describe('startOf', () => {
   test("a merge commit's first parent is the start", () => {
-    expect(startOf([{ sha: 'm', parents: 2, own: true }, { sha: 'p', parents: 1, own: false }])).toBe('p')
+    expect(
+      startOf([
+        { sha: 'm', parents: 2, own: true },
+        { sha: 'p', parents: 1, own: false },
+      ]),
+    ).toBe('p')
   })
 
-  test('a fast-forward starts at the newest commit that is not the ticket\'s own', () => {
+  test("a fast-forward starts at the newest commit that is not the ticket's own", () => {
     expect(
       startOf([
         { sha: 'c2', parents: 1, own: true },
@@ -197,7 +214,15 @@ describe('attemptRecord', () => {
     })
   const pass = (n: number, green: boolean, extra: Record<string, unknown> = {}) => [
     ev('step.started', { build: 'B', ticket: 'r1/01', step: 'pass', pass: n }),
-    ev('step.ended', { build: 'B', ticket: 'r1/01', step: 'pass', pass: n, ms: 1, result: green ? 'green' : 'red', pass_end: { green, ...extra } }),
+    ev('step.ended', {
+      build: 'B',
+      ticket: 'r1/01',
+      step: 'pass',
+      pass: n,
+      ms: 1,
+      result: green ? 'green' : 'red',
+      pass_end: { green, ...extra },
+    }),
   ]
 
   test('sums every session into cost, tokens and stages, and folds the fails by cause', () => {
@@ -247,15 +272,29 @@ describe('attemptRecord', () => {
 
 describe('compareReplays', () => {
   test('reads only replay records from the log', () => {
-    const events = [ev('step.ended', { build: 'B', ticket: 't', step: 'session', ms: 1, result: 'ok' }), ev('replay.attempt', attempt('a', 't', 1))]
+    const events = [
+      ev('step.ended', { build: 'B', ticket: 't', step: 'session', ms: 1, result: 'ok' }),
+      ev('replay.attempt', attempt('a', 't', 1)),
+    ]
     expect(replayAttempts(events).map((r) => r.variant)).toEqual(['a'])
   })
 
   test('each variant gets cost, fails by cause and escapes as a spread across attempts', () => {
     const events = [
       ev('replay.attempt', attempt('a', 't1', 1, { costUsd: 1, fails: 0 })),
-      ev('replay.attempt', attempt('a', 't1', 2, { costUsd: 3, fails: 2, byCause: { 'spec-gap': 1, 'builder-error': 1 }, escapes: { heldout: 1, failed: ['01.1'], notRun: 0 } })),
-      ev('replay.attempt', attempt('a', 't1', 3, { costUsd: 2, fails: 1, byCause: { 'spec-gap': 1 }, result: 'cap', escapes: null, passes: 10 })),
+      ev(
+        'replay.attempt',
+        attempt('a', 't1', 2, {
+          costUsd: 3,
+          fails: 2,
+          byCause: { 'spec-gap': 1, 'builder-error': 1 },
+          escapes: { heldout: 1, failed: ['01.1'], notRun: 0 },
+        }),
+      ),
+      ev(
+        'replay.attempt',
+        attempt('a', 't1', 3, { costUsd: 2, fails: 1, byCause: { 'spec-gap': 1 }, result: 'cap', escapes: null, passes: 10 }),
+      ),
       ev('replay.attempt', attempt('b', 't1', 1, { costUsd: 0.5 })),
       ev('replay.attempt', attempt('b', 't1', 2, { costUsd: 0.7 })),
       ev('replay.attempt', attempt('b', 't1', 3, { costUsd: 0.6 })),
@@ -330,7 +369,14 @@ describe('renderComparison', () => {
       ev('replay.attempt', attempt('a', 't1', 2, { costUsd: 2 })),
       ev('replay.attempt', attempt('a', 't1', 3, { costUsd: 3 })),
       ev('replay.attempt', attempt('a', 't9', 1)),
-      ev('replay.attempt', attempt('b', 't1', 1, { costUsd: 0.5, settings: parseVariant({ cap: '3' }), escapes: { heldout: 2, failed: ['1', '2'], notRun: 0 } })),
+      ev(
+        'replay.attempt',
+        attempt('b', 't1', 1, {
+          costUsd: 0.5,
+          settings: parseVariant({ cap: '3' }),
+          escapes: { heldout: 2, failed: ['1', '2'], notRun: 0 },
+        }),
+      ),
       ev('replay.attempt', attempt('b', 't8', 1, { settings: parseVariant({ cap: '3' }) })),
     ]
     const text = renderComparison(compareReplays(events, 'a', 'b')).join('\n')

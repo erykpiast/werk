@@ -4,7 +4,8 @@ import { hookOutput } from './root-copy-hook.ts'
 import { rootCopyHookArgs } from './prototype.ts'
 
 // See #agent-root-copy-hook.
-const call = (command: unknown, extra: object = {}) => JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: '/tmp/w', ...extra })
+const call = (command: unknown, extra: object = {}) =>
+  JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: '/tmp/w', ...extra })
 
 describe('hookOutput', () => {
   test('a copy of the root folder gets a deny decision with the reason', () => {

@@ -24,10 +24,24 @@ const grid = (...rows: string[]) => CONTENT + rows.map((r) => `  "${r}"`).join('
 describe('parseGrid', () => {
   test('reads cards, groups, edges, citations and classes', () => {
     const doc = parseGrid(grid('a a->b b c c->d d'))
-    expect(doc.cardById.get('a')).toEqual({ id: 'a', title: 'A', desc: 'first card', cls: 'state', cards: ['werk-test', 'werk-test-visual'] })
+    expect(doc.cardById.get('a')).toEqual({
+      id: 'a',
+      title: 'A',
+      desc: 'first card',
+      cls: 'state',
+      cards: ['werk-test', 'werk-test-visual'],
+    })
     expect(doc.cardById.get('c')).toEqual({ id: 'c', title: 'C', desc: '', cls: '', cards: [] })
     expect(doc.groups).toEqual([{ id: 'top', title: 'TOP', members: ['a', 'b'], subgroups: [] }])
-    expect(doc.edgeById.get('a->b')).toEqual({ id: 'a->b', from: 'a', to: 'b', label: 'go', cls: 'state', cards: ['werk-test'], blank: false })
+    expect(doc.edgeById.get('a->b')).toEqual({
+      id: 'a->b',
+      from: 'a',
+      to: 'b',
+      label: 'go',
+      cls: 'state',
+      cards: ['werk-test'],
+      blank: false,
+    })
     // An edge with no class of its own inherits its source card's, else read.
     expect(doc.edgeById.get('c->d')).toEqual({ id: 'c->d', from: 'c', to: 'd', label: '', cls: 'read', cards: [], blank: false })
   })
@@ -63,7 +77,7 @@ describe('parseGrid', () => {
 
   test('a subgraph inside a subgraph is a subgroup, and `end` closes only the inner one', () => {
     const doc = parseGrid(
-      'content\n  subgraph outer [OUTER]\n    subgraph inner [ INNER ]\n      x["X"]\n    end\n    y["Y"]\n  end\n  z["Z"]\n'
+      'content\n  subgraph outer [OUTER]\n    subgraph inner [ INNER ]\n      x["X"]\n    end\n    y["Y"]\n  end\n  z["Z"]\n',
     )
     expect(doc.groups).toEqual([
       { id: 'outer', title: 'OUTER', members: ['y'], subgroups: ['inner'] },

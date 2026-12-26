@@ -58,6 +58,11 @@ describe('the change set and the full suite (#pipe-affected-tests, #build-full-s
 describe('which checks have a hard time limit (#build-check-time-hard)', () => {
   test('a make check that runs the code; a static check, an install or a plain command has rounds', () => {
     expect(['make test', 'make test-coverage', 'make e2e'].map(isTestCheck)).toEqual([true, true, true])
-    expect(['make lint', 'make typecheck', 'bun install --frozen-lockfile', 'sleep 1'].map(isTestCheck)).toEqual([false, false, false, false])
+    expect(['make lint', 'make typecheck', 'bun install --frozen-lockfile', 'sleep 1'].map(isTestCheck)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
   })
 })

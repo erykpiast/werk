@@ -54,7 +54,11 @@ function startCommit(repo: string, ticket: string, merge: string, given?: string
   }
   const lines = git(repo, ['rev-list', '--first-parent', '--parents', '-n', '500', merge])
   if (lines === null) throw new Error(`the target repository has no merge commit ${merge} of ${ticket}; give the start with --start`)
-  const own = new Set((git(repo, ['log', '--first-parent', '--format=%H', '-E', `--grep=${ticketCommitPattern(ticket)}`, '-n', '500', merge]) ?? '').split('\n').filter(Boolean))
+  const own = new Set(
+    (git(repo, ['log', '--first-parent', '--format=%H', '-E', `--grep=${ticketCommitPattern(ticket)}`, '-n', '500', merge]) ?? '')
+      .split('\n')
+      .filter(Boolean),
+  )
   const chain: ChainCommit[] = lines
     .split('\n')
     .filter(Boolean)

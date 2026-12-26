@@ -53,9 +53,7 @@ export function decidedClosure(g: Graph, ids: string[]): GraphNode[] {
 
 export function renderCards(cards: GraphNode[]): string {
   if (cards.length === 0) return '(none given)'
-  return cards
-    .map((n) => [`### #${n.id} — ${n.title}`, n.why ? `why: ${n.why}` : '', n.body ?? ''].filter(Boolean).join('\n'))
-    .join('\n\n')
+  return cards.map((n) => [`### #${n.id} — ${n.title}`, n.why ? `why: ${n.why}` : '', n.body ?? ''].filter(Boolean).join('\n')).join('\n\n')
 }
 
 export const NO_QUESTIONS = `You run headless. You may not ask a question, and you may not use AskUserQuestion. If the brief leaves something open, pick a reasonable reading and say so in one short line at the end of your answer.`

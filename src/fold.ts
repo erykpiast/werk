@@ -53,7 +53,8 @@ export function fold(events: Event[]): Graph {
         if (rest.kind === 'excerpt') {
           const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0
           const [start, end] = Array.isArray(rest.span) ? rest.span : []
-          if (!whole(rest.msgIndex) || !whole(start) || !whole(end) || typeof rest.text !== 'string' || end - start !== rest.text.length) break
+          if (!whole(rest.msgIndex) || !whole(start) || !whole(end) || typeof rest.text !== 'string' || end - start !== rest.text.length)
+            break
           // A quote that marks its pointer as whole carries every part of it. An older
           // excerpt has no mark and keeps loading — #map-excerpt-frozen.
           if (rest.pointerWhole === true) {
@@ -267,7 +268,14 @@ export function fold(events: Event[]): Graph {
     if (n.obligation) answers.set(n.obligation, [...(answers.get(n.obligation) ?? []), n.id])
   }
 
-  const { stale, postponed, flagWhy, unread } = deriveStaleness(edges, reopenedAt, rederivedAt, linkedAt, (id) => nodes.get(id)?.kind === 'card', (id) => nodes.get(id)?.status === 'decided')
+  const { stale, postponed, flagWhy, unread } = deriveStaleness(
+    edges,
+    reopenedAt,
+    rederivedAt,
+    linkedAt,
+    (id) => nodes.get(id)?.kind === 'card',
+    (id) => nodes.get(id)?.status === 'decided',
+  )
   const rederiveOrder = topoOrderForRederive(edges, stale, postponed)
   const unchallenged = deriveUnchallenged(nodes, edges)
   // A reopen sets the card open, so a card that is decided now was decided after its last
@@ -279,9 +287,7 @@ export function fold(events: Event[]): Graph {
   )
   // A later decision ends the postponement; a later reopen overwrites its reason.
   const postponedOrigins = new Set(
-    [...reopenedAt]
-      .filter(([id, r]) => r.reason === 'postponed' && nodes.get(id)?.status !== 'decided')
-      .map(([id]) => id),
+    [...reopenedAt].filter(([id, r]) => r.reason === 'postponed' && nodes.get(id)?.status !== 'decided').map(([id]) => id),
   )
 
   return {
@@ -301,7 +307,13 @@ export function fold(events: Event[]): Graph {
     unchallenged,
     // A postponed card counts as postponed in its parents' bars, the same as one downstream of
     // it (#map-reopen). Stale still wins, as it does on the mark.
-    rollup: deriveRollup(nodes, edges, stale, new Set([...postponed, ...[...postponedOrigins].filter((id) => !stale.has(id))]), unchallenged),
+    rollup: deriveRollup(
+      nodes,
+      edges,
+      stale,
+      new Set([...postponed, ...[...postponedOrigins].filter((id) => !stale.has(id))]),
+      unchallenged,
+    ),
     answers,
   }
 }
@@ -446,7 +458,11 @@ function deriveStaleness(
   // card reads "stale" and the block under it only talks about a postponement.
   for (const id of stale) postponed.delete(id)
   for (const [id, list] of flagWhy) {
-    if (stale.has(id)) flagWhy.set(id, list.filter((t) => t.kind === 'stale'))
+    if (stale.has(id))
+      flagWhy.set(
+        id,
+        list.filter((t) => t.kind === 'stale'),
+      )
   }
   // #map-review: a confirm of a stale card must list every depends_on target whose
   // link is older than the card's newest stale mark. A newer link was written against the text

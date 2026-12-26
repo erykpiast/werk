@@ -41,7 +41,10 @@ export function freshShotsDir(runDir: string, pass: number): string {
 export function hashShots(dir: string): Record<string, string> {
   if (!existsSync(dir)) return {}
   const out: Record<string, string> = {}
-  for (const name of readdirSync(dir).filter((n) => n.endsWith('.png'))) out[name] = createHash('sha1').update(readFileSync(join(dir, name))).digest('hex')
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.png')))
+    out[name] = createHash('sha1')
+      .update(readFileSync(join(dir, name)))
+      .digest('hex')
   return out
 }
 
@@ -68,15 +71,33 @@ export const visualJudge: Gate = async (ctx) => {
   // #pipe-visual-review: a change that shows no changed screen has nothing to judge.
   if (!changed.length) return { record: {} }
   const judged = changed.slice(0, MAX_SHOTS)
-  const shots = judged.map((name) => ({ name, path: join(ctx.shots!, name), ...(main[name] ? { before: join(mainShotsDir(), name) } : {}) }))
-  const prompt = visualPrompt({ ticket: ctx.ticket, shots, principles: ctx.principles ?? [], cards: ctx.judged, attachments: paths.attachments })
+  const shots = judged.map((name) => ({
+    name,
+    path: join(ctx.shots!, name),
+    ...(main[name] ? { before: join(mainShotsDir(), name) } : {}),
+  }))
+  const prompt = visualPrompt({
+    ticket: ctx.ticket,
+    shots,
+    principles: ctx.principles ?? [],
+    cards: ctx.judged,
+    attachments: paths.attachments,
+  })
   const dirs = [ctx.shots!, mainShotsDir(), paths.attachments].filter((d) => existsSync(d))
   const out = await ctx.session(`visual-${ctx.pass}`, prompt, VISUAL_TOOLS, { role: 'visual-judge', onlyTools: true, dirs })
   const record = { visualShots: judged, ...(changed.length > judged.length ? { visualUnjudged: changed.slice(MAX_SHOTS) } : {}) }
-  if (out.silent) return { record: { ...record, visual: null }, failure: { kind: 'step', step: 'visual judge', detail: `cancelled for silence (${out.error})` } }
+  if (out.silent)
+    return {
+      record: { ...record, visual: null },
+      failure: { kind: 'step', step: 'visual judge', detail: `cancelled for silence (${out.error})` },
+    }
   if (out.error) return { record: { ...record, visual: null }, failure: { kind: 'step', step: 'visual judge', detail: out.error } }
   const findings = parseFindings(out.result ?? '', 'visual')
-  if (typeof findings === 'string') return { record: { ...record, visual: null }, failure: { kind: 'step', step: 'visual judge', detail: findings.replace('reviewer', 'visual judge') } }
+  if (typeof findings === 'string')
+    return {
+      record: { ...record, visual: null },
+      failure: { kind: 'step', step: 'visual judge', detail: findings.replace('reviewer', 'visual judge') },
+    }
   const visual = findings.map((f) => ({ ...f, area: 'visual' }))
   const blocking = visual.filter((f) => BLOCKING.includes(f.severity))
   return { record: { ...record, visual }, ...(blocking.length ? { failure: { kind: 'review' as const, findings: blocking } } : {}) }

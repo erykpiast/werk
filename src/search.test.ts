@@ -9,7 +9,16 @@ const log = (...events: Array<[Event['type'], Record<string, unknown>]>): Event[
 const g = fold(
   log(
     ['node.added', { id: 'root', kind: 'card', title: 'Root', status: 'decided' }],
-    ['node.added', { id: 'routes', kind: 'card', title: 'Each view has its own address', body: 'The address is /map/<id>. The address is encoded.', status: 'decided' }],
+    [
+      'node.added',
+      {
+        id: 'routes',
+        kind: 'card',
+        title: 'Each view has its own address',
+        body: 'The address is /map/<id>. The address is encoded.',
+        status: 'decided',
+      },
+    ],
     ['node.added', { id: 'page', kind: 'card', title: 'One card page', why: 'A page per address.', status: 'open' }],
     ['node.added', { id: 'routes:opt0', kind: 'option', title: 'Hash routes', why_not: 'a hash address breaks the server' }],
     ['node.added', { id: 'other', kind: 'card', title: 'Elsewhere', body: 'address', status: 'decided' }],

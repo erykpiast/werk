@@ -20,7 +20,8 @@ import {
 const ev = (type: string, payload: Record<string, unknown>, seq: number): BoardEvent =>
   ({ seq, at: '2026-10-01T10:00:00.000Z', actor: 'agent', type, payload }) as BoardEvent
 
-const planned = (id: string, seq: number) => ev('ticket.planned', { id, run: id.split('/')[0], file: `.werk/tickets/${id}.md`, title: id, blockedBy: [] }, seq)
+const planned = (id: string, seq: number) =>
+  ev('ticket.planned', { id, run: id.split('/')[0], file: `.werk/tickets/${id}.md`, title: id, blockedBy: [] }, seq)
 
 describe('mergeFailure', () => {
   test('a ticket with no merge, or a green one, has no failure to carry', () => {
@@ -58,7 +59,7 @@ describe('lastHeldout', () => {
     expect(lastHeldout(events.slice(0, 3), r1)).toBeUndefined()
   })
 
-  test('after a green merge, only that merge\'s own result counts, even when an older run ends later (#st-heldout-beside)', () => {
+  test("after a green merge, only that merge's own result counts, even when an older run ends later (#st-heldout-beside)", () => {
     const events = [
       planned('r1/01', 1),
       planned('r1/02', 2),
@@ -90,7 +91,11 @@ describe('nextToMerge (#build-conflict)', () => {
   })
 
   test('a repair of a red main line merges first, and a hold lets no other ticket merge (#build-run-monitor)', () => {
-    const repair = ev('ticket.planned', { id: 'r1/02', run: 'r1', file: 'f', title: 't', blockedBy: [], redMain: true, monitor: 'red-main' }, 2)
+    const repair = ev(
+      'ticket.planned',
+      { id: 'r1/02', run: 'r1', file: 'f', title: 't', blockedBy: [], redMain: true, monitor: 'red-main' },
+      2,
+    )
     const b = foldBoard([planned('r1/01', 1), repair])
     const [one, two] = [b.tickets.get('r1/01')!, b.tickets.get('r1/02')!]
     expect(nextToMerge([one, two])).toBe(two)
@@ -128,7 +133,8 @@ describe('mergedSteps (#st-heldout-merged-only)', () => {
   })
 })
 
-const fold = (...rest: Array<[string, Record<string, unknown>]>) => foldBoard([planned('r1/01', 1), ...rest.map(([type, payload], i) => ev(type, { id: 'r1/01', ...payload }, i + 2))]).tickets.get('r1/01')!
+const fold = (...rest: Array<[string, Record<string, unknown>]>) =>
+  foldBoard([planned('r1/01', 1), ...rest.map(([type, payload], i) => ev(type, { id: 'r1/01', ...payload }, i + 2))]).tickets.get('r1/01')!
 
 describe('resumeOf', () => {
   test('a ticket that never built starts fresh, with no failure', () => {
@@ -136,13 +142,27 @@ describe('resumeOf', () => {
   })
 
   test('a red check on the merged tree goes the conflict path, so the work is kept (#build-conflict)', () => {
-    const t = fold(['ticket.build.started', { loopRun: 'a' }], ['ticket.build.ended', { loopRun: 'a', result: 'green' }], ['ticket.merge', { green: false, branch: 'werk-build/a', cmd: 'make test', code: 2, detail: 'red' }])
+    const t = fold(
+      ['ticket.build.started', { loopRun: 'a' }],
+      ['ticket.build.ended', { loopRun: 'a', result: 'green' }],
+      ['ticket.merge', { green: false, branch: 'werk-build/a', cmd: 'make test', code: 2, detail: 'red' }],
+    )
     expect(resumeOf(t)).toEqual({ resolveFrom: 'werk-build/a', lastFailure: { kind: 'merge', cmd: 'make test', code: 2, tail: 'red' } })
   })
 
   test('a conflict resolves on the branch the merge took, with the conflict output as the failure (#build-conflict)', () => {
-    const t = fold(['ticket.build.started', { loopRun: 'a' }], ['ticket.build.ended', { loopRun: 'a', result: 'green' }], ['ticket.merge', { green: false, branch: 'werk-build/a', cmd: 'git merge werk-build/a', code: 1, detail: 'CONFLICT (content)', conflict: true }])
-    expect(resumeOf(t)).toEqual({ resolveFrom: 'werk-build/a', lastFailure: { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (content)', conflict: true } })
+    const t = fold(
+      ['ticket.build.started', { loopRun: 'a' }],
+      ['ticket.build.ended', { loopRun: 'a', result: 'green' }],
+      [
+        'ticket.merge',
+        { green: false, branch: 'werk-build/a', cmd: 'git merge werk-build/a', code: 1, detail: 'CONFLICT (content)', conflict: true },
+      ],
+    )
+    expect(resumeOf(t)).toEqual({
+      resolveFrom: 'werk-build/a',
+      lastFailure: { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (content)', conflict: true },
+    })
   })
 
   test('a green build the loop stopped before its merge goes on from its own branch (#build-column-live)', () => {
@@ -201,8 +221,9 @@ describe('a retry after a stuck stop (#build-retry-cap)', () => {
 })
 
 describe('nextToBuild (#build-parallel)', () => {
-  const board = (extra: BoardEvent[] = []) =>
-    [...foldBoard([planned('r1/01', 1), planned('r1/02', 2), planned('r1/03', 3), ...extra]).tickets.values()]
+  const board = (extra: BoardEvent[] = []) => [
+    ...foldBoard([planned('r1/01', 1), planned('r1/02', 2), planned('r1/03', 3), ...extra]).tickets.values(),
+  ]
   const modules: Record<string, string[]> = { 'r1/01': ['merge queue'], 'r1/02': ['Merge Queue '], 'r1/03': ['board'] }
   const touches = (t: { id: string }) => modules[t.id] ?? []
   const none = () => false
@@ -257,18 +278,18 @@ describe('nextToBuild (#build-parallel)', () => {
 
 describe('nextToBuild with a soft order (#plan-tickets-review-order)', () => {
   /** r1/02 builds after r1/01 when r1/01 can merge; r1/03 is free. */
-  const board = (...extra: BoardEvent[]) =>
-    [
-      ...foldBoard([
-        planned('r1/01', 1),
-        ev('ticket.planned', { id: 'r1/02', run: 'r1', file: 'f', title: 'two', blockedBy: [], after: ['r1/01'] }, 2),
-        planned('r1/03', 3),
-        ...extra,
-      ]).tickets.values(),
-    ]
+  const board = (...extra: BoardEvent[]) => [
+    ...foldBoard([
+      planned('r1/01', 1),
+      ev('ticket.planned', { id: 'r1/02', run: 'r1', file: 'f', title: 'two', blockedBy: [], after: ['r1/01'] }, 2),
+      planned('r1/03', 3),
+      ...extra,
+    ]).tickets.values(),
+  ]
   const move = (id: string, to: string, seq: number, more: Record<string, unknown> = {}) => ev('ticket.moved', { id, to, ...more }, seq)
   const touches = (t: { id: string }) => [t.id]
-  const next = (tickets: ReturnType<typeof board>, ...inFlight: string[]) => nextToBuild(tickets, (id) => inFlight.includes(id), touches)?.id
+  const next = (tickets: ReturnType<typeof board>, ...inFlight: string[]) =>
+    nextToBuild(tickets, (id) => inFlight.includes(id), touches)?.id
   const only = (tickets: ReturnType<typeof board>) => tickets.filter((t) => t.id !== 'r1/03')
 
   test('it is not a blocker: the ticket is ready, with no open blocker', () => {
@@ -317,11 +338,16 @@ describe('nextToBuild with a soft order (#plan-tickets-review-order)', () => {
 })
 
 describe('openFollowUp (#st-followup-one-open)', () => {
-  const followUp = (id: string, of: string, extra: Record<string, unknown>, seq: number) => ev('ticket.planned', { id, run: 'r1', file: `.werk/tickets/${id}.md`, title: id, blockedBy: [], followUpOf: of, ...extra }, seq)
+  const followUp = (id: string, of: string, extra: Record<string, unknown>, seq: number) =>
+    ev('ticket.planned', { id, run: 'r1', file: `.werk/tickets/${id}.md`, title: id, blockedBy: [], followUpOf: of, ...extra }, seq)
   const tickets = (events: BoardEvent[]) => [...foldBoard(events).tickets.values()]
 
   test('a step follow-up and a rework of the same ticket are told apart', () => {
-    const t = tickets([planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2), followUp('r1/03', 'r1/01', { rework: true }, 3)])
+    const t = tickets([
+      planned('r1/01', 1),
+      followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2),
+      followUp('r1/03', 'r1/01', { rework: true }, 3),
+    ])
     expect(openFollowUp(t, 'r1/01', 'steps')?.ticket.id).toBe('r1/02')
     expect(openFollowUp(t, 'r1/01', 'rework')?.ticket.id).toBe('r1/03')
   })
@@ -342,11 +368,17 @@ describe('openFollowUp (#st-followup-one-open)', () => {
     expect(openFollowUp(tickets(done), 'r1/01', 'steps')).toBeUndefined()
     const archived = [planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2), ev('ticket.archived', { id: 'r1/02' }, 3)]
     expect(openFollowUp(tickets(archived), 'r1/01', 'steps')).toBeUndefined()
-    expect(openFollowUp(tickets([planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2)]), 'r1/09', 'steps')).toBeUndefined()
+    expect(
+      openFollowUp(tickets([planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2)]), 'r1/09', 'steps'),
+    ).toBeUndefined()
   })
 
   test('a revision that adds steps changes what the follow-up carries', () => {
-    const t = tickets([planned('r1/01', 1), followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2), ev('ticket.revised', { id: 'r1/02', title: 'x', blockedBy: [], steps: ['01.1', '01.2'] }, 3)])
+    const t = tickets([
+      planned('r1/01', 1),
+      followUp('r1/02', 'r1/01', { steps: ['01.1'] }, 2),
+      ev('ticket.revised', { id: 'r1/02', title: 'x', blockedBy: [], steps: ['01.1', '01.2'] }, 3),
+    ])
     expect(openFollowUp(t, 'r1/01', 'steps')?.ticket.steps).toEqual(['01.1', '01.2'])
   })
 })
@@ -358,8 +390,14 @@ describe('how long the test checks take on the main line (#build-check-time-hard
   test('the latest green or killed time of each check; a red run that ended early says nothing', () => {
     expect(lastCheckTimes([full(1)])).toEqual([])
     const events = [
-      full(2, [{ cmd: 'make test', ms: 100, ok: true }, { cmd: 'make e2e', ms: 50, ok: true }]),
-      full(3, [{ cmd: 'make test', ms: 300, ok: false, limit: true }, { cmd: 'make e2e', ms: 5, ok: false }]),
+      full(2, [
+        { cmd: 'make test', ms: 100, ok: true },
+        { cmd: 'make e2e', ms: 50, ok: true },
+      ]),
+      full(3, [
+        { cmd: 'make test', ms: 300, ok: false, limit: true },
+        { cmd: 'make e2e', ms: 5, ok: false },
+      ]),
     ]
     expect(lastCheckTimes(events)).toEqual([
       { cmd: 'make test', ms: 300, limit: true },

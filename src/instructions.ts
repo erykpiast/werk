@@ -167,7 +167,15 @@ export function modelArgs(role: AgentRole): string[] {
   )
     return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
-  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer' || role === 'red-sorter' || role === 'monitor-judge')
+  if (
+    role === 'reviewer' ||
+    role.startsWith('reviewer-') ||
+    role === 'binder' ||
+    role === 'step-author' ||
+    role === 'body-writer' ||
+    role === 'red-sorter' ||
+    role === 'monitor-judge'
+  )
     return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]
   // #chat-title: a few words from two messages is the smallest job werk has.

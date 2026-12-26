@@ -12,7 +12,17 @@ function store() {
   const log = join(dir, 'log.jsonl')
   const run = (args: string[], role = '') => cli(args, { cwd: dir, log, env: { WERK_CONVO: '', WERK_ROLE: role } })
   const card = (id: string, parent?: string) => {
-    run(['add', id, '--title', `The ${id} rule holds`, '--why', 'It is needed.', ...(parent ? ['--parent', parent] : []), '--status', 'open'])
+    run([
+      'add',
+      id,
+      '--title',
+      `The ${id} rule holds`,
+      '--why',
+      'It is needed.',
+      ...(parent ? ['--parent', parent] : []),
+      '--status',
+      'open',
+    ])
     run(['accept', id, '--actor', 'you'])
   }
   card('what')

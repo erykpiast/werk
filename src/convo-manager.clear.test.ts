@@ -96,7 +96,12 @@ describe('a clear in a tab', () => {
     // `main` has nothing left on disk but the notice that it started empty.
     expect(existsSync(join(WERK, 'session'))).toBe(false)
     expect(manager.main().sessionId).toBeNull()
-    expect(manager.main().history().some((m) => m.text === 'first question')).toBe(false)
+    expect(
+      manager
+        .main()
+        .history()
+        .some((m) => m.text === 'first question'),
+    ).toBe(false)
   })
 })
 

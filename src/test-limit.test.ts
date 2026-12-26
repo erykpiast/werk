@@ -76,7 +76,10 @@ export function ownLimits(source: string): number[] {
       else if (source[j] === ',' && depth === 0) args++
     }
     // A trailing comma after the callback opens no third argument.
-    const tail = source.slice(open + 1, end - 1).replace(/\/\/.*$/gm, '').trimEnd()
+    const tail = source
+      .slice(open + 1, end - 1)
+      .replace(/\/\/.*$/gm, '')
+      .trimEnd()
     if (args - (tail.endsWith(',') ? 1 : 0) >= 3) found.push(lineOf(i))
     i = open + 1
   }

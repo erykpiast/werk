@@ -5,7 +5,8 @@ import { columnReport, columnTimes } from './col-time.ts'
 let seq = 0
 const ev = (time: string, type: string, payload: object): BoardEvent =>
   ({ seq: ++seq, at: `2026-10-24T${time}:00.000Z`, actor: 'agent', type, payload }) as BoardEvent
-const planned = (time: string, id: string, blockedBy: string[] = []) => ev(time, 'ticket.planned', { id, run: 'app', file: `${id}.md`, title: id, blockedBy })
+const planned = (time: string, id: string, blockedBy: string[] = []) =>
+  ev(time, 'ticket.planned', { id, run: 'app', file: `${id}.md`, title: id, blockedBy })
 const moved = (time: string, id: string, to: string) => ev(time, 'ticket.moved', { id, to })
 const MIN = 60_000
 
@@ -33,12 +34,19 @@ describe('columnTimes (#ms-col-time)', () => {
     const blocked = times.find((t) => t.column === 'blocked')!
     expect(blocked).toMatchObject({ ms: 0, visits: 1, openSince: '2026-10-24T10:42:00.000Z' })
     const report = columnReport(times, '2026-10-24T11:42:00.000Z')
-    expect(report.find((r) => r.column === 'blocked')).toEqual({ column: 'blocked', ms: { n: 1, median: 60 * MIN, p90: 60 * MIN, max: 60 * MIN }, open: ['app/01'] })
+    expect(report.find((r) => r.column === 'blocked')).toEqual({
+      column: 'blocked',
+      ms: { n: 1, median: 60 * MIN, p90: 60 * MIN, max: 60 * MIN },
+      open: ['app/01'],
+    })
     expect(report.find((r) => r.column === 'merging')!.ms.n).toBe(0)
   })
 
   test('a ticket planned with blockers starts in blocked, and a revision that drops them moves it to ready', () => {
-    const times = columnTimes([planned('10:00', 'app/02', ['app/01']), ev('10:20', 'ticket.revised', { id: 'app/02', title: 'x', blockedBy: [] })])
+    const times = columnTimes([
+      planned('10:00', 'app/02', ['app/01']),
+      ev('10:20', 'ticket.revised', { id: 'app/02', title: 'x', blockedBy: [] }),
+    ])
     expect(times.map(({ column, ms, openSince }) => [column, ms / MIN, openSince])).toEqual([
       ['blocked', 20, undefined],
       ['ready', 0, '2026-10-24T10:20:00.000Z'],

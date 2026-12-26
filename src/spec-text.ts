@@ -5,7 +5,14 @@
 import { section } from './ticket.ts'
 
 /** The spec's sections, in order. The first five are required. From the to-spec template. */
-export const SPEC_SECTIONS = ['Problem Statement', 'Solution', 'User Stories', 'Implementation Decisions', 'Testing Decisions', 'Out of Scope']
+export const SPEC_SECTIONS = [
+  'Problem Statement',
+  'Solution',
+  'User Stories',
+  'Implementation Decisions',
+  'Testing Decisions',
+  'Out of Scope',
+]
 
 /** The numbers of the spec's user stories. */
 export function specStories(spec: string): number[] {

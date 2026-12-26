@@ -65,9 +65,14 @@ export function planShape(tickets: ShapeTicket[]): PlanShape {
 export function shapeProblems(s: PlanShape): string[] {
   const out: string[] = []
   const nn = (n: number) => String(n).padStart(2, '0')
-  if (s.longest.length > MAX_DEPTH) out.push(`The longest chain of blocked_by holds ${s.longest.length} tickets (${s.longest.map(nn).join(' -> ')}); at most ${MAX_DEPTH} may follow one another.`)
+  if (s.longest.length > MAX_DEPTH)
+    out.push(
+      `The longest chain of blocked_by holds ${s.longest.length} tickets (${s.longest.map(nn).join(' -> ')}); at most ${MAX_DEPTH} may follow one another.`,
+    )
   if (s.count >= MIN_TICKETS_FOR_FANOUT && s.widest && s.widest.waiting * 2 > s.count - 1) {
-    out.push(`${s.widest.waiting} of the other ${s.count - 1} tickets wait on ticket ${nn(s.widest.num)}; no ticket may hold back more than half of the others.`)
+    out.push(
+      `${s.widest.waiting} of the other ${s.count - 1} tickets wait on ticket ${nn(s.widest.num)}; no ticket may hold back more than half of the others.`,
+    )
   }
   return out
 }

@@ -13,7 +13,18 @@ import { criterionId, parseGrade, gradePrompt, SCOPE_LINE, UNRECORDED_LINE } fro
 import { runGit } from './prototype.ts'
 import { GRADE_PASS } from './rubric.ts'
 
-export { criterionId, deferrable, extractJson, gradePrompt, isCriterion, parseGrade, recordedCards, SCOPE_LINE, UNRECORDED_LINE, type GradeLine } from './grade-parse.ts'
+export {
+  criterionId,
+  deferrable,
+  extractJson,
+  gradePrompt,
+  isCriterion,
+  parseGrade,
+  recordedCards,
+  SCOPE_LINE,
+  UNRECORDED_LINE,
+  type GradeLine,
+} from './grade-parse.ts'
 
 /** The diff in a judge's prompt is cut to this many characters. The judge can read the rest. */
 export const MAX_DIFF_CHARS = 60_000
@@ -33,12 +44,23 @@ export const grader: Gate = async (ctx) => {
   const criteria = ctx.ticket.acceptance
   if (ctx.judged.length === 0 && criteria.length === 0 && !ctx.followed) return { record: { grade: [] } }
   // #build-agent-decisions: the decisions of this run bind the diff like decided cards.
-  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild) + [ctx.order, ctx.decisions].filter(Boolean).map((s) => `\n\n${s}`).join('')
+  const prompt =
+    gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild) +
+    [ctx.order, ctx.decisions]
+      .filter(Boolean)
+      .map((s) => `\n\n${s}`)
+      .join('')
   const out = await ctx.session(`grade-${ctx.pass}`, prompt, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
   // #build-overseer-silence: a silent grader is cancelled and counts as a failed step.
-  if (out.silent) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: `cancelled for silence (${out.error})` } }
+  if (out.silent)
+    return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: `cancelled for silence (${out.error})` } }
   if (out.error) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: out.error } }
-  const ids = [...criteria.map((_, i) => criterionId(i)), SCOPE_LINE, ...(ctx.followed ? [UNRECORDED_LINE] : []), ...ctx.judged.map((n) => n.id)]
+  const ids = [
+    ...criteria.map((_, i) => criterionId(i)),
+    SCOPE_LINE,
+    ...(ctx.followed ? [UNRECORDED_LINE] : []),
+    ...ctx.judged.map((n) => n.id),
+  ]
   let lines = parseGrade(out.result ?? '', ids)
   if (typeof lines === 'string') return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: lines } }
   // #build-judge-reask: a line the grader left out is a defect of its answer, not of the code.
@@ -46,7 +68,12 @@ export const grader: Gate = async (ctx) => {
   const missing = lines.filter((l) => l.missing).map((l) => l.card)
   let unanswered: string[] = []
   if (missing.length) {
-    const again = await ctx.session(`grade-${ctx.pass}-again`, `${prompt}\n\n## Lines your answer left out\n\nAn earlier answer to this same grade had no line for: ${missing.join(', ')}. Answer now with a JSON array for these lines only.`, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
+    const again = await ctx.session(
+      `grade-${ctx.pass}-again`,
+      `${prompt}\n\n## Lines your answer left out\n\nAn earlier answer to this same grade had no line for: ${missing.join(', ')}. Answer now with a JSON array for these lines only.`,
+      JUDGE_TOOLS,
+      { role: 'grader', onlyTools: true },
+    )
     const more = !again.error ? parseGrade(again.result ?? '', missing) : 'no answer'
     const byCard = new Map(typeof more === 'string' ? [] : more.filter((l) => !l.missing).map((l) => [l.card, l]))
     unanswered = missing.filter((id) => !byCard.has(id))

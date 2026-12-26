@@ -20,7 +20,7 @@ const LODS = [
   [Infinity, 'detail', 'detail'],
 ]
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const clampK = (k) => Math.min(3, Math.max(0.03, k))
 // Fenced blocks become <pre>; the rest stays plain text, wrapped by the CSS.
@@ -238,8 +238,7 @@ function build(G) {
           p.stack.forEach((k, i) => {
             pos.set(k, { x: cx + Math.floor(i / ROWS) * (W + GX), y: ly + (i % ROWS) * (H + LG) })
           })
-        }
-        else place(p.id, cx, ly)
+        } else place(p.id, cx, ly)
         cx += p.w + GX
       }
       ly += ln.h + GY

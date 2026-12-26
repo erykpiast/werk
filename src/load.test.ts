@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { canStartBuild, HEALTHY_POLL_MS, isBusy, isHealthy, loadPerCore, MAX_CHECK_ROUNDS, nextCheckRound, waitHealthy, waitQuiet } from './load.ts'
+import {
+  canStartBuild,
+  HEALTHY_POLL_MS,
+  isBusy,
+  isHealthy,
+  loadPerCore,
+  MAX_CHECK_ROUNDS,
+  nextCheckRound,
+  waitHealthy,
+  waitQuiet,
+} from './load.ts'
 
 describe('machine load', () => {
   test('load is read per core, and a machine at 70% of its cores is busy', () => {
@@ -25,9 +35,21 @@ describe('machine load', () => {
   test('a wait ends when the load falls, or at its limit with the answer no', async () => {
     const reads = [1, 0.9, 0.4]
     let slept = 0
-    expect(await waitQuiet(60_000, () => reads.shift() ?? 0, async () => void slept++)).toBe(true)
+    expect(
+      await waitQuiet(
+        60_000,
+        () => reads.shift() ?? 0,
+        async () => void slept++,
+      ),
+    ).toBe(true)
     expect(slept).toBe(2)
-    expect(await waitQuiet(0, () => 1, async () => {})).toBe(false)
+    expect(
+      await waitQuiet(
+        0,
+        () => 1,
+        async () => {},
+      ),
+    ).toBe(false)
     expect(await waitQuiet(60_000, () => 0.1)).toBe(true)
   })
 
@@ -40,7 +62,11 @@ describe('machine load', () => {
   test('a wait for a healthy machine reads both facts together every 30 seconds (#build-machine-healthy)', async () => {
     const reads = [false, false, true]
     const slept: number[] = []
-    const healthy = await waitHealthy(undefined, () => reads.shift()!, async (ms) => void slept.push(ms))
+    const healthy = await waitHealthy(
+      undefined,
+      () => reads.shift()!,
+      async (ms) => void slept.push(ms),
+    )
     expect(healthy).toBe(true)
     expect(slept).toEqual([HEALTHY_POLL_MS, HEALTHY_POLL_MS])
     expect(HEALTHY_POLL_MS).toBe(30_000)
@@ -50,7 +76,11 @@ describe('machine load', () => {
     // A day of unhealthy reads, every 30 seconds: the wait still does not give up.
     let reads = 0
     const day = (24 * 60 * 60_000) / HEALTHY_POLL_MS
-    const healthy = await waitHealthy(undefined, () => ++reads > day, async () => {})
+    const healthy = await waitHealthy(
+      undefined,
+      () => ++reads > day,
+      async () => {},
+    )
     expect(healthy).toBe(true)
     expect(reads).toBe(day + 1)
   })

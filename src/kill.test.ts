@@ -15,7 +15,15 @@ describe('buildCriterion', () => {
       error: '--form metric also needs --metric --threshold --window --min-sample',
     })
     expect(
-      buildCriterion({ form: 'metric', source: 'posthog', metric: 'opens', threshold: '< 10', window: '7d', 'min-sample': '100', fallback: 'c:opt0' }),
+      buildCriterion({
+        form: 'metric',
+        source: 'posthog',
+        metric: 'opens',
+        threshold: '< 10',
+        window: '7d',
+        'min-sample': '100',
+        fallback: 'c:opt0',
+      }),
     ).toEqual({
       form: 'metric',
       trigger: 'metric',
@@ -56,7 +64,9 @@ describe('buildCriterion', () => {
     expect(buildCriterion({ form: 'no-metric', text: 'x', reason: 'slow' })).toEqual({
       error: '--reason slow is revisited by a review date. Add --review-date YYYY-MM-DD',
     })
-    expect(buildCriterion({ form: 'no-metric', text: 'x', reason: 'unclear', 'review-date': '2026-12-01' })).toMatchObject({ trigger: 'date' })
+    expect(buildCriterion({ form: 'no-metric', text: 'x', reason: 'unclear', 'review-date': '2026-12-01' })).toMatchObject({
+      trigger: 'date',
+    })
   })
 
   test('revisit keeps no trigger, even with a review date on record', () => {

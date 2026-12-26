@@ -90,7 +90,18 @@ export type FollowUpPlace = {
  */
 export function placeFollowUp(
   g: Graph,
-  o: { id: string; run: string; file: string; text: string; title: string; blockedBy: string[]; followUpOf?: string; boardPath: string; cwd: string; extra?: { rework?: true; redMain?: true; monitor?: string; steps?: string[]; flaky?: string[] } },
+  o: {
+    id: string
+    run: string
+    file: string
+    text: string
+    title: string
+    blockedBy: string[]
+    followUpOf?: string
+    boardPath: string
+    cwd: string
+    extra?: { rework?: true; redMain?: true; monitor?: string; steps?: string[]; flaky?: string[] }
+  },
 ): FollowUpPlace {
   const name = basename(o.file)
   const own = checkTicketFile(name, o.text)
@@ -100,18 +111,33 @@ export function placeFollowUp(
   try {
     record = JSON.parse(readFileSync(recordPath, 'utf8')) as TicketFileChecks[]
   } catch {}
-  record = [...record.filter((r) => r.file !== name), { file: name, chars: o.text.length, checks: own.checks.map(({ check, ok, detail }) => ({ check, ok, detail })) }]
+  record = [
+    ...record.filter((r) => r.file !== name),
+    { file: name, chars: o.text.length, checks: own.checks.map(({ check, ok, detail }) => ({ check, ok, detail })) },
+  ]
   writeFileSync(recordPath, JSON.stringify(record, null, 2) + '\n')
   const failed = own.checks.filter((c) => !c.ok)
   appendBoard(
     'ticket.planned',
-    { id: o.id, run: o.run, file: o.file, title: o.title, blockedBy: o.blockedBy, ...(o.followUpOf ? { followUpOf: o.followUpOf } : {}), ...(o.extra ?? {}) },
+    {
+      id: o.id,
+      run: o.run,
+      file: o.file,
+      title: o.title,
+      blockedBy: o.blockedBy,
+      ...(o.followUpOf ? { followUpOf: o.followUpOf } : {}),
+      ...(o.extra ?? {}),
+    },
     { path: o.boardPath },
   )
   appendBoard('ticket.cites', { id: o.id, cards: citePrints(g, own.ticket?.cites ?? []) }, { path: o.boardPath })
   if (failed.length) {
     const why = failed.map((c) => `${c.check}: ${c.detail}`).join('; ')
-    appendBoard('ticket.moved', { id: o.id, to: 'blocked', reason: `stuck: the ticket checks refused it: ${why}`, check: STUCK_HOLD }, { path: o.boardPath })
+    appendBoard(
+      'ticket.moved',
+      { id: o.id, to: 'blocked', reason: `stuck: the ticket checks refused it: ${why}`, check: STUCK_HOLD },
+      { path: o.boardPath },
+    )
   }
   return { failed }
 }
@@ -168,7 +194,12 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
     if (failed) {
       // An open ticket already on the board that its rewrite broke is held in blocked, not
       // built from text that fails its own checks.
-      if (open) appendBoard('ticket.moved', { id, to: 'blocked', reason: `own check ${failed.check} failed: ${failed.detail}`, check: failed.check }, { path: boardPath })
+      if (open)
+        appendBoard(
+          'ticket.moved',
+          { id, to: 'blocked', reason: `own check ${failed.check} failed: ${failed.detail}`, check: failed.check },
+          { path: boardPath },
+        )
       continue
     }
     const blockedBy = ticket.blockedBy.map(idOf)
@@ -181,7 +212,11 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
     // A planned event for an id already on the board is a replan (#pipe-board-replan). A rewrite
     // that changes nothing writes none.
     if (!open || open.title !== ticket.title || open.blockedBy.join() !== blockedBy.join() || (open.after ?? []).join() !== after.join())
-      appendBoard('ticket.planned', { id, run, file: relative(cwd, join(dir, ticket.file)), title: ticket.title, blockedBy, ...(after.length ? { after } : {}) }, { path: boardPath })
+      appendBoard(
+        'ticket.planned',
+        { id, run, file: relative(cwd, join(dir, ticket.file)), title: ticket.title, blockedBy, ...(after.length ? { after } : {}) },
+        { path: boardPath },
+      )
     // The cited cards as this place read them. A later change to one of them holds the ticket
     // (#plan-ticket-watch); this record lifts an earlier hold.
     appendBoard('ticket.cites', { id, cards: citePrints(g, ticket.cites) }, { path: boardPath })
@@ -194,7 +229,11 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
     for (const num of c.tickets ?? []) {
       const id = idOf(num)
       if (!planned.includes(id)) continue
-      appendBoard('ticket.moved', { id, to: 'blocked', reason: `set check ${c.check} failed: ${c.detail}`, check: c.check }, { path: boardPath })
+      appendBoard(
+        'ticket.moved',
+        { id, to: 'blocked', reason: `set check ${c.check} failed: ${c.detail}`, check: c.check },
+        { path: boardPath },
+      )
     }
   }
   // A hold that an earlier failed check put on a ticket goes when the checks pass for it, so no
@@ -205,7 +244,8 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
     const t = now.tickets.get(id)
     if (!t?.heldBy || heldNow.has(id) || t.heldBy === 'stuck' || t.heldBy === CITED_CHANGED) continue
     appendBoard('ticket.moved', { id, to: 'ready', reason: `the checks of the plan pass for it now` }, { path: boardPath })
-    if (t.openBlockers.length) appendBoard('ticket.moved', { id, to: 'blocked', reason: `waits on ${t.openBlockers.join(', ')}` }, { path: boardPath })
+    if (t.openBlockers.length)
+      appendBoard('ticket.moved', { id, to: 'blocked', reason: `waits on ${t.openBlockers.join(', ')}` }, { path: boardPath })
   }
   // The map can change while the agents write. Compare the prints with the map as it is now.
   watchTickets(readEvents(logPath), boardPath, logPath)

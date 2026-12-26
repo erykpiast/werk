@@ -38,8 +38,10 @@ export function followupCommand(positional: string[], flags: Flags, actor: 'you'
   const why = str(flags, 'why')
   if (!why) throw new Error('--why needs one line: what the person asked for, and why it is this class')
   const catchableFlag = str(flags, 'catchable')
-  if (cls === 'plan' && catchableFlag !== undefined) throw new Error('--catchable is for a build miss only: a plan miss has no defect a check could catch')
-  if (cls === 'build' && catchableFlag !== 'yes' && catchableFlag !== 'no') throw new Error('a build miss needs --catchable yes|no: could a check have caught it?')
+  if (cls === 'plan' && catchableFlag !== undefined)
+    throw new Error('--catchable is for a build miss only: a plan miss has no defect a check could catch')
+  if (cls === 'build' && catchableFlag !== 'yes' && catchableFlag !== 'no')
+    throw new Error('a build miss needs --catchable yes|no: could a check have caught it?')
   const ofFlag = str(flags, 'of')
   const of = ofFlag === undefined ? undefined : Number(ofFlag)
   if (of !== undefined && !(Number.isInteger(of) && of >= 1 && of <= records.length)) {

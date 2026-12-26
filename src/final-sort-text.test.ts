@@ -200,7 +200,12 @@ describe('finalFollowUps (#val-heldout-final-followup)', () => {
   })
 
   test('a group of another cause, or with no cause named, files nothing', () => {
-    const groups = [group(['01.1 rename'], 'test'), group(['01.2 move'], 'step'), group(['02.1 delete'], 'environment'), group(['03.1 open'])]
+    const groups = [
+      group(['01.1 rename'], 'test'),
+      group(['01.2 move'], 'step'),
+      group(['02.1 delete'], 'environment'),
+      group(['03.1 open']),
+    ]
     expect(finalFollowUps(groups, red, new Set())).toEqual([])
   })
 

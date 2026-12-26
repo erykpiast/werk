@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { criterionId, deferrable, extractJson, gradePrompt, isCriterion, parseGrade, SCOPE_LINE, UNRECORDED_LINE, recordedCards } from './grade-parse.ts'
+import {
+  criterionId,
+  deferrable,
+  extractJson,
+  gradePrompt,
+  isCriterion,
+  parseGrade,
+  SCOPE_LINE,
+  UNRECORDED_LINE,
+  recordedCards,
+} from './grade-parse.ts'
 import { GRADE_PASS } from './rubric.ts'
 
 describe('extractJson', () => {
@@ -55,7 +65,9 @@ describe('gradePrompt: delivery and contradiction lines (#pipe-grader)', () => {
     expect(p).toContain(`The line "${SCOPE_LINE}" is the scope line`)
     expect(p).toContain(`the ticket's "What to build", its acceptance criteria and its user stories all leave out`)
     // #build-judge-scope-text: "What to build" is in scope, so the grader reads it.
-    expect(gradePrompt([], ['c'], 'b', 'd', [], undefined, undefined, 'Add the inbox cut.')).toContain('## What to build\n\nAdd the inbox cut.')
+    expect(gradePrompt([], ['c'], 'b', 'd', [], undefined, undefined, 'Add the inbox cut.')).toContain(
+      '## What to build\n\nAdd the inbox cut.',
+    )
     expect(p).toContain('## User stories the ticket delivers\n\n3. As a reader, I open a card')
     expect(gradePrompt([], ['c'], 'b', 'd')).toContain('## User stories the ticket delivers\n\n(none)')
   })
@@ -70,7 +82,8 @@ describe('gradePrompt: delivery and contradiction lines (#pipe-grader)', () => {
 
 describe('parseGrade', () => {
   test('one line per cited card, in the cited order; a leading # is dropped and a missing gap is empty', () => {
-    const text = '[{"card": "#b", "score": 5}, {"card": "a", "score": 2, "gap": "no file"}, {"card": "x", "score": "high"}, {"score": 3}, {"card": "other", "score": 1}]'
+    const text =
+      '[{"card": "#b", "score": 5}, {"card": "a", "score": 2, "gap": "no file"}, {"card": "x", "score": "high"}, {"score": 3}, {"card": "other", "score": 1}]'
     expect(parseGrade(text, ['a', 'b'])).toEqual([
       { card: 'a', score: 2, gap: 'no file' },
       { card: 'b', score: 5, gap: '' },
@@ -145,7 +158,9 @@ describe('the unrecorded-decision line (#build-card-obligation)', () => {
 
   test('the line never passes as "not built": a low score on it stays low', () => {
     const text = JSON.stringify([{ card: UNRECORDED_LINE, score: 2, built: false, gap: 'picked a file format no named card gives' }])
-    expect(parseGrade(text, [UNRECORDED_LINE])).toEqual([{ card: UNRECORDED_LINE, score: 2, gap: 'picked a file format no named card gives' }])
+    expect(parseGrade(text, [UNRECORDED_LINE])).toEqual([
+      { card: UNRECORDED_LINE, score: 2, gap: 'picked a file format no named card gives' },
+    ])
   })
 })
 

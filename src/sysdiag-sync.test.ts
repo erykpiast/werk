@@ -89,13 +89,18 @@ describe('changesBetween', () => {
 describe('the change kind (#ui-diagram-redraw)', () => {
   test('reads the last CHANGE KIND line, in any case and with markdown bold', () => {
     expect(parseKind('Added node.\nCHANGE KIND: local — one title changed')).toEqual({ kind: 'local', reason: 'one title changed' })
-    expect(parseKind('change kind: local — x\n**CHANGE KIND:** Restructure: the agent group split')).toEqual({ kind: 'restructure', reason: 'the agent group split' })
+    expect(parseKind('change kind: local — x\n**CHANGE KIND:** Restructure: the agent group split')).toEqual({
+      kind: 'restructure',
+      reason: 'the agent group split',
+    })
     expect(parseKind('a local edit, no line')).toBeUndefined()
     expect(parseKind('CHANGE KIND: huge')).toBeUndefined()
   })
 
   test('the changed cards come from the change lines, once each', () => {
-    expect(changedCards(['card a became decided: "A"', 'linked a depends_on b', 'unlinked c refines d', 'card a retitled: "x" -> "y"'])).toEqual(['a', 'c'])
+    expect(
+      changedCards(['card a became decided: "A"', 'linked a depends_on b', 'unlinked c refines d', 'card a retitled: "x" -> "y"']),
+    ).toEqual(['a', 'c'])
   })
 })
 
@@ -275,7 +280,9 @@ describe('the background job', () => {
     const { logPath, write } = setup([card('a', 'open'), card('b', 'open')])
     const noted: [string[], string][] = []
     const scout = { ok: true, out: 'Edit line 3\nCHANGE KIND: local — scout guess' }
-    const { sync } = start(logPath, { scout, updater: { ok: true, out: 'done\nCHANGE KIND: restructure — group split' } }, (c, r) => noted.push([c, r]))
+    const { sync } = start(logPath, { scout, updater: { ok: true, out: 'done\nCHANGE KIND: restructure — group split' } }, (c, r) =>
+      noted.push([c, r]),
+    )
     write(status('a', 'decided'))
     sync.poke()
     await settle()

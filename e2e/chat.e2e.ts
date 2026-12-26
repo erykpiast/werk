@@ -174,7 +174,9 @@ test('a refused message goes back to the composer, and a toast gives the reason 
 test('an empty conversation offers starter messages that fill the composer and never send (#chat-pane-empty)', async ({ page }) => {
   // The server holds no empty conversation to open, so the history of `main` is served empty
   // for the first load only.
-  await page.route('**/api/chat/history*', (route) => route.fulfill({ json: { messages: [], busy: false, status: { state: 'idle' }, model: null, context: null, background: [] } }))
+  await page.route('**/api/chat/history*', (route) =>
+    route.fulfill({ json: { messages: [], busy: false, status: { state: 'idle' }, model: null, context: null, background: [] } }),
+  )
   const log = await openChat(page)
   const posts: string[] = []
   page.on('request', (r) => {
@@ -244,7 +246,10 @@ test('a turn that waits turns the question and the turn state amber (#chat-pane-
   })
   expect(await ask.evaluate((e) => getComputedStyle(e).borderLeftColor)).toBe(amber)
   expect(await ask.evaluate((e) => parseFloat(getComputedStyle(e).borderLeftWidth))).toBeGreaterThanOrEqual(3)
-  expect(await state.locator('.pulse').evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).animationName])).toEqual([amber, 'none'])
+  expect(await state.locator('.pulse').evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).animationName])).toEqual([
+    amber,
+    'none',
+  ])
   await evidence(page, 'chat-waiting')
 
   // The last open question is answered: the bar goes, and the turn goes on and ends.

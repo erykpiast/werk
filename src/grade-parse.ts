@@ -44,13 +44,25 @@ export const UNRECORDED_LINE = 'unrecorded-decision'
  *  #pipe-grader: one scope line, for a diff that builds what the ticket does not ask for.
  *  #pipe-grader-converge: `earlier` is the last failed grade of this build. The grader then checks
  *  those gaps and regressions only, so a ticket is not failed for a new detail on every pass. */
-export function gradePrompt(cards: GraphNode[], criteria: string[], base: string, diff: string, stories: string[] = [], followed?: GraphNode[], earlier?: GradeLine[], whatToBuild?: string): string {
+export function gradePrompt(
+  cards: GraphNode[],
+  criteria: string[],
+  base: string,
+  diff: string,
+  stories: string[] = [],
+  followed?: GraphNode[],
+  earlier?: GradeLine[],
+  whatToBuild?: string,
+): string {
   const record = followed
     ? `\n4. The line "${UNRECORDED_LINE}" checks the builder's record "no new decision". The builder says every choice in the diff came from the cards under "Cards the builder named" below. A card marked "proposed" is one that this build wrote and the person has not yet accepted: a choice it gives is recorded, so it never fails this line. Answer: does the diff make a choice that none of those cards gives, such as a name, a boundary, a data shape, an address or a trade-off? Name each such choice in the gap, so the person can review it after the run. This line is advice: it never fails the pass. A list of values, a configuration, or the inside of one helper is not a decision, so it never fails this line.\n`
     : ''
   const converge = earlier
     ? `\n\n## The earlier grade of this ticket\n\nAn earlier pass of this ticket was graded, and these lines failed:\n\n${
-        earlier.filter((l) => l.score < GRADE_PASS).map((l) => `- ${l.card} (score ${l.score}): ${l.gap}`).join('\n') || '(none)'
+        earlier
+          .filter((l) => l.score < GRADE_PASS)
+          .map((l) => `- ${l.card} (score ${l.score}): ${l.gap}`)
+          .join('\n') || '(none)'
       }\n\nThis grade checks those gaps, not a fresh reading. Fail a line that failed before only if its gap is still open. Fail a line that passed before only for a regression: something that worked at the earlier grade and the diff since then broke. Do not fail a line that passed before for a gap that was already there.`
     : `\n\nName every gap you find on a line in this one answer, not only the first. A later grade of this ticket checks only the gaps you name now, plus regressions.`
   return `You are the grader in a build loop. You run headless: you may not ask a question.
@@ -107,7 +119,12 @@ export function recordedCards(followed: GraphNode[] | undefined, proposed: Graph
  *  a card the diff builds with a small gap: one point under a pass, no person needed. An unmet
  *  criterion, the scope line, the record line and a plain contradiction still fail. */
 export function deferrable(failed: GradeLine[]): boolean {
-  return failed.length > 0 && failed.every((l) => !isCriterion(l.card) && l.card !== SCOPE_LINE && l.card !== UNRECORDED_LINE && !l.person && l.score === GRADE_PASS - 1)
+  return (
+    failed.length > 0 &&
+    failed.every(
+      (l) => !isCriterion(l.card) && l.card !== SCOPE_LINE && l.card !== UNRECORDED_LINE && !l.person && l.score === GRADE_PASS - 1,
+    )
+  )
 }
 
 /** The grade lines for `cardIds`, or why the answer is unreadable. A missing card scores 0.
@@ -123,7 +140,12 @@ export function parseGrade(text: string, cardIds: string[]): GradeLine[] | strin
     const unbuilt = x.built === false && !isCriterion(card) && card !== SCOPE_LINE && card !== UNRECORDED_LINE
     const person = x.person === true && x.score < GRADE_PASS ? { person: true as const } : {}
     const regression = x.regression === true && x.score < GRADE_PASS ? { regression: true as const } : {}
-    byCard.set(card, unbuilt ? { card, score: Math.max(x.score, GRADE_PASS), gap: '' } : { card, score: x.score, gap: typeof x.gap === 'string' ? x.gap : '', ...person, ...regression })
+    byCard.set(
+      card,
+      unbuilt
+        ? { card, score: Math.max(x.score, GRADE_PASS), gap: '' }
+        : { card, score: x.score, gap: typeof x.gap === 'string' ? x.gap : '', ...person, ...regression },
+    )
   }
   return cardIds.map((id) => byCard.get(id) ?? { card: id, score: 0, gap: 'the grader gave no line for this card', missing: true as const })
 }

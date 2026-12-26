@@ -166,25 +166,36 @@ describe('the ticket review (#plan-tickets-review)', () => {
   })
 
   test('a soft order never says the reverse of the final blocked_by, or of an earlier soft order', () => {
-    const line = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ num: from + i, blockedBy: i ? [from + i - 1] : [] }))
+    const line = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => ({ num: from + i, blockedBy: i ? [from + i - 1] : [] }))
     const pairs = (edges: Array<{ ticket: number; needs: number }>) => edges.map((e) => [e.ticket, e.needs])
     // 07 on 06 makes a chain of seven; 06 on 07 does not, so that one is blocked_by and wins.
-    const hard = orderEdges([...line(1, 6), { num: 7, blockedBy: [] }], [
-      { ticket: 7, needs: 6, finding: 'a' },
-      { ticket: 6, needs: 7, finding: 'b' },
-    ])
+    const hard = orderEdges(
+      [...line(1, 6), { num: 7, blockedBy: [] }],
+      [
+        { ticket: 7, needs: 6, finding: 'a' },
+        { ticket: 6, needs: 7, finding: 'b' },
+      ],
+    )
     expect(pairs(hard.added)).toEqual([[6, 7]])
     expect(hard.soft).toEqual([])
-    expect(hard.refused).toEqual(['ticket 07 uses what ticket 06 builds (a), but a soft order on 06 would make a cycle, so it is not added.'])
-    // Two chains of six: either direction between their ends is too deep, so both are soft.
-    const soft = orderEdges([...line(1, 6), ...line(7, 12)], [
-      { ticket: 12, needs: 6, finding: 'c' },
-      { ticket: 6, needs: 12, finding: 'd' },
-      { ticket: 12, needs: 6, finding: 'c again' },
+    expect(hard.refused).toEqual([
+      'ticket 07 uses what ticket 06 builds (a), but a soft order on 06 would make a cycle, so it is not added.',
     ])
+    // Two chains of six: either direction between their ends is too deep, so both are soft.
+    const soft = orderEdges(
+      [...line(1, 6), ...line(7, 12)],
+      [
+        { ticket: 12, needs: 6, finding: 'c' },
+        { ticket: 6, needs: 12, finding: 'd' },
+        { ticket: 12, needs: 6, finding: 'c again' },
+      ],
+    )
     expect(soft.added).toEqual([])
     expect(pairs(soft.soft)).toEqual([[12, 6]])
-    expect(soft.refused).toEqual(['ticket 06 uses what ticket 12 builds (d), but a soft order on 12 would make a cycle, so it is not added.'])
+    expect(soft.refused).toEqual([
+      'ticket 06 uses what ticket 12 builds (d), but a soft order on 12 would make a cycle, so it is not added.',
+    ])
   })
 
   test('of the tickets one finding names, the earliest stands; a lone ticket is rewritten', () => {
