@@ -47,6 +47,26 @@ describe('a session reaches the map and the board through its own werk command (
       process.env.WERK_BOARD = was.board
     }
   })
+
+  test('the session environment holds no other werk setting of the run, only the role and what the caller passes', () => {
+    const was = { dev: process.env.WERK_DEV, convo: process.env.WERK_CONVO }
+    process.env.WERK_DEV = '1'
+    process.env.WERK_CONVO = 'v0-6'
+    try {
+      const env = agentEnv('builder', { WERK_SESSION: 'build:t1' }, '/tmp/session-bin')
+      expect(env.WERK_DEV).toBeUndefined()
+      expect(env.WERK_CONVO).toBeUndefined()
+      expect(env.WERK_SESSION).toBe('build:t1')
+      expect(env.WERK_ROLE).toBe('builder')
+    } finally {
+      for (const [name, value] of [
+        ['WERK_DEV', was.dev],
+        ['WERK_CONVO', was.convo],
+      ] as const)
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+    }
+  })
 })
 
 describe("only the decisions and causes of the session's own ticket reach the board (#build-session-board)", () => {

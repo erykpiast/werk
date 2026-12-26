@@ -71,6 +71,12 @@ export function digestOf(o: {
   const charged = red.filter((p) => p.failureRecord?.charged !== false)
   const repeats = passes.filter((p) => p.rung)
   const masked = [...new Set(passes.flatMap((p) => (Array.isArray(p.masked) ? (p.masked as string[]) : [])))]
+  // #val-heldout-own-rerun: each own held-out step green only on its second run, with its passes.
+  const flakySteps = new Map<string, string[]>()
+  for (const p of passes) for (const id of p.flakySteps ?? []) flakySteps.set(`${p.ticket} step ${id}`, [...(flakySteps.get(`${p.ticket} step ${id}`) ?? []), `pass ${p.pass}`])
+  // #val-heldout-notrun-before-merge: each own held-out step a green pass left not run after its
+  // extra try, with the pass that merged without it.
+  const notRunSteps = passes.filter((p) => p.green).flatMap((p) => (p.notRunSteps ?? []).map((id) => `- ${p.ticket} step ${id} — pass ${p.pass}`))
   const total = [...cost.values()].reduce((a, b) => a + b, 0)
   const classes = new Map<string, number>()
   for (const p of red) {
@@ -107,6 +113,24 @@ export function digestOf(o: {
   if (merged.length) lines.push('## Merged', '', ...merged.map(ticketLine), '')
   if (waiting.length) lines.push('## Not built', '', ...waiting.map((t) => `- ${t.id} ${t.title} — ${t.column}${t.openBlockers.length ? `, waits on ${t.openBlockers.join(', ')}` : ''}`), '')
   if (masked.length) lines.push('## Tests that merged red', '', 'Each was red on the base commit too, under the same load, so no ticket answered for it.', '', ...masked.map((m) => `- ${m}`), '')
+  if (flakySteps.size)
+    lines.push(
+      '## Flaky held-out steps',
+      '',
+      'Each was red, then green when its test ran once more on the same candidate, so its pass went on. A fault that shows in one run of two can merge.',
+      '',
+      ...[...flakySteps].map(([step, at]) => `- ${step} — ${at.join(', ')}`),
+      '',
+    )
+  if (notRunSteps.length)
+    lines.push(
+      '## Held-out steps not run before the merge',
+      '',
+      "Each step's test writer could not run it on the green candidate, nor on one more try before the merge, so the ticket merged without it.",
+      '',
+      ...notRunSteps,
+      '',
+    )
   lines.push('## Held-out evidence', '')
   if (!o.heldout) lines.push('No held-out run on the last merge.', '')
   else {

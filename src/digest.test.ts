@@ -85,6 +85,20 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).toContain('- z/01 d1: Waive the finding (the arbiter answered: Is the finding right?) — a ruling on a dispute, kept on the board')
   })
 
+  test('lists each own step that a green pass left not run after its extra try, and never one of a red pass (#val-heldout-notrun-before-merge)', () => {
+    const d = digestOf({
+      run: 'r',
+      tickets,
+      events,
+      passes: [pass({ ticket: 'r/01', pass: 2, green: true, notRunSteps: ['01.3', '01.4'] }), pass({ ticket: 'r/02', pass: 1, green: false, notRunSteps: ['02.1'] })],
+      behind: () => [],
+    })
+    expect(d.text).toContain('## Held-out steps not run before the merge')
+    expect(d.text).toContain('- r/01 step 01.3 — pass 2\n- r/01 step 01.4 — pass 2')
+    expect(d.text).not.toContain('r/02 step 02.1')
+    expect(digestOf({ run: 'r', tickets, events, passes, behind: () => [] }).text).not.toContain('not run before the merge')
+  })
+
   test('a quiet run: no held-out run, no decisions, nothing merged', () => {
     const d = digestOf({ run: 'q', tickets: [], events: [], passes: [], behind: () => [] })
     expect(d.text).toContain('Pipeline unstamped.')

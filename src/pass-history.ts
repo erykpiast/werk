@@ -113,9 +113,10 @@ function classText(p: HistoryPass): string {
 }
 
 function stepsText(p: HistoryPass): string {
-  const steps = Array.isArray(p.ownSteps) ? (p.ownSteps as Array<{ id: string; result: string; out?: string }>) : []
+  const steps = Array.isArray(p.ownSteps) ? (p.ownSteps as Array<{ id: string; result: string; out?: string; flaky?: boolean }>) : []
   if (!steps.length) return ''
-  const by = (want: (r: string) => boolean) => steps.filter((s) => want(s.result)).map((s) => `${s.id}${s.out ? ` (${s.out})` : ''}`)
+  const note = (s: { out?: string; flaky?: boolean }) => [s.flaky ? 'flaky' : '', s.out ?? ''].filter(Boolean).join(', ')
+  const by = (want: (r: string) => boolean) => steps.filter((s) => want(s.result)).map((s) => `${s.id}${note(s) ? ` (${note(s)})` : ''}`)
   const red = by((r) => r === 'fail')
   const green = by((r) => r === 'pass')
   const other = steps.filter((s) => s.result !== 'fail' && s.result !== 'pass').map((s) => `${s.id} ${s.result}`)
@@ -124,9 +125,14 @@ function stepsText(p: HistoryPass): string {
 
 function flakyText(p: HistoryPass): string {
   const checks = p.flakyChecks ?? []
-  if (!checks.length) return ''
+  const steps = p.flakySteps ?? []
   const tests = p.flakyTests ?? []
-  return `${checks.map((c) => `\`${c}\``).join(', ')}${tests.length ? ` (red first: ${tests.map(testKey).join('; ')})` : ''}`
+  const checkText = checks.length
+    ? `${checks.map((c) => `\`${c}\``).join(', ')}${tests.length ? ` (red first: ${tests.map(testKey).join('; ')})` : ''}`
+    : ''
+  // #val-heldout-own-rerun: a held-out step green only on its second run on the same candidate.
+  const stepText = steps.length ? `held-out step ${steps.join(', ')}` : ''
+  return [checkText, stepText].filter(Boolean).join('; ')
 }
 
 /** One row of the table per pass, oldest first: what it ended with. */
@@ -189,6 +195,14 @@ export function passSignals(passes: HistoryPass[], current?: string): string[] {
   const flaky = new Map<string, string[]>()
   for (const p of passes) for (const c of p.flakyChecks ?? []) flaky.set(c, [...(flaky.get(c) ?? []), name(p)])
   for (const [cmd, at] of flaky) out.push(`Check \`${cmd}\` was red, then green on its rerun of the same commit, in ${at.join(', ')}.`)
+
+  // Held-out steps that went green only on their second run on the same candidate.
+  const flakySteps = new Map<string, string[]>()
+  for (const p of passes) for (const id of p.flakySteps ?? []) flakySteps.set(id, [...(flakySteps.get(id) ?? []), name(p)])
+  for (const [id, at] of flakySteps)
+    out.push(
+      `Held-out step ${id} was red, then green when its test ran once more on the same candidate, in ${at.join(', ')}: it is flaky. Make the code it tests stable.`,
+    )
 
   // Tests red in more than one pass, counting the red first run of a flaky check.
   const tests = new Map<string, string[]>()
@@ -295,7 +309,7 @@ export function historySection(o: { passes: HistoryPass[]; current?: string; fol
 Every pass of this ticket before you, in every build of it. Each line is what the records show. Read the patterns first: a failure that comes and goes across passes points at timing or shared state, not at a missing feature.`,
     signals.length
       ? `### Patterns across passes\n\n${signals.map((s) => `- ${s}`).join('\n')}`
-      : '### Patterns across passes\n\nNone: no step, check, test or gate failed in more than one pass, and no check passed only on its rerun.',
+      : '### Patterns across passes\n\nNone: no step, check, test or gate failed in more than one pass, and no check or step passed only on its rerun.',
     `### Passes\n\n${legend ? `${legend} ` : ''}"Cause named" is what that pass recorded as the cause of the failure before it.${left ? ` ${left} older passes are left out.` : ''}
 
 | Pass | Result | Failed on | Class | Cause named | Green only on rerun | Held-out steps |

@@ -11,6 +11,7 @@ import type { Ticket } from './board.ts'
 import { decisionFollowUpText } from './decision-pass.ts'
 import { decisionStepText, sourcesFile, stepsFile } from './heldout-text.ts'
 import type { Step } from './heldout-text.ts'
+import { failureLines } from './failure-record.ts'
 import { tail } from './loop-prompt.ts'
 import { MAX_TICKET_CHARS, parseTicket, ticketChecks, type ParsedTicket } from './ticket.ts'
 import { placeFollowUp } from './ticket-place.ts'
@@ -23,7 +24,8 @@ import type { Graph } from './types.ts'
 export function bareFileNames(text: string): string {
   return text.replace(PATH_TOKEN, (path) => path.split(/[\\/]/).pop()!)
 }
-const PATH_TOKEN = /(?<=^|[\s`'"()<>[\]{},;])(?![a-z][a-z0-9+.-]*:\/\/|www\.)[\w*.-]*(?:[\\/][\w*.-]+)+\.[A-Za-z0-9]{1,5}(?=[:.!?\s`'"()<>[\]{},;]|$)/gim
+const PATH_TOKEN =
+  /(?<=^|[\s`'"()<>[\]{},;])(?![a-z][a-z0-9+.-]*:\/\/|www\.)[\w*.-]*(?:[\\/][\w*.-]+)+\.[A-Za-z0-9]{1,5}(?=[:.!?\s`'"()<>[\]{},;]|$)/gim
 
 /** Write a follow-up's ticket file and place it alone (#build-followup-file). Returns its id,
  *  or undefined when it failed its own checks: then it stays off the board, and the reason goes
@@ -31,12 +33,22 @@ const PATH_TOKEN = /(?<=^|[\s`'"()<>[\]{},;])(?![a-z][a-z0-9+.-]*:\/\/|www\.)[\w
 function fileAndPlace(
   g: Graph,
   cwd: string,
-  o: { run: string; text: string; title: string; blockedBy: string[]; followUpOf: string; boardPath: string; extra?: { rework?: true; steps?: string[] } },
+  o: {
+    run: string
+    text: string
+    title: string
+    blockedBy: string[]
+    followUpOf: string
+    boardPath: string
+    extra?: { rework?: true; steps?: string[] }
+  },
 ): string | undefined {
   const { id, file } = writeTicketFile(cwd, o.run, o.text, o.boardPath)
   const placed = placeFollowUp(g, { id, file, cwd, ...o })
   if (placed.planned) return id
-  console.error(`werk: follow-up ${id} of ${o.followUpOf} stays off the board: ${placed.failed.map((c) => `${c.check}: ${c.detail}`).join('; ')}`)
+  console.error(
+    `werk: follow-up ${id} of ${o.followUpOf} stays off the board: ${placed.failed.map((c) => `${c.check}: ${c.detail}`).join('; ')}`,
+  )
   return undefined
 }
 
@@ -69,7 +81,10 @@ export function writeTicketFile(cwd: string, run: string, text: string, boardPat
 /** #st-grade-defer: file the small gaps a ticket merged with on its last pass, as a ticket that
  *  waits for it. It cites the cards of the gaps. Returns its id, or undefined when it failed its
  *  own checks and is not filed. */
-export function fileGapFollowUp(cwd: string, o: { g: Graph; of: string; run: string; gaps: Array<{ card: string; gap: string }>; ticket: ParsedTicket; boardPath: string }): string | undefined {
+export function fileGapFollowUp(
+  cwd: string,
+  o: { g: Graph; of: string; run: string; gaps: Array<{ card: string; gap: string }>; ticket: ParsedTicket; boardPath: string },
+): string | undefined {
   const title = `Close the gaps the grader found in ${o.of}`
   const text = `title: ${title}
 cites: ${[...new Set(o.gaps.map((g) => g.card))].join(', ')}
@@ -89,18 +104,30 @@ ${o.gaps.map((g) => `- [ ] The gap in #${g.card} is closed`).join('\n')}
 
 ## Checks
 
-${ticketChecks(o.ticket).map((c) => `- \`${c}\``).join('\n')}
+${ticketChecks(o.ticket)
+  .map((c) => `- \`${c}\``)
+  .join('\n')}
 `
   return fileAndPlace(o.g, cwd, { run: o.run, text, title, blockedBy: [o.of], followUpOf: o.of, boardPath: o.boardPath })
 }
 
-/** #ms-merge-red-follow-up: file the red checks a ticket merged with, as a ticket that waits for
- *  nothing, because the ticket is merged. It quotes each check's output and has the checks as its
- *  own. Returns its id, or undefined when it failed its own checks and is not filed.
- *  The ticket checks hold for it as for any ticket (#build-grade-defer): each output is quoted
- *  with file paths cut to the bare file name, and only as much of its end as keeps the ticket
- *  under the size limit. */
-export function fileRedCheckFollowUp(cwd: string, o: { g: Graph; of: string; run: string; failed: Array<{ cmd: string; tail: string }>; ticket: ParsedTicket; boardPath: string }): string | undefined {
+/** #build-merge-red: file the red checks a ticket merged with, as a ticket that waits for
+ *  nothing, because the ticket is merged. It quotes the lines of each check's output that show its
+ *  red tests, or the end of the output when none is marked, and has the checks as its own.
+ *  Returns its id, or undefined when it failed its own checks and is not filed.
+ *  The ticket checks hold for it as for any ticket (#build-grade-defer): each quote has file
+ *  paths cut to the bare file name, and is cut to what keeps the ticket under the size limit. */
+export function fileRedCheckFollowUp(
+  cwd: string,
+  o: {
+    g: Graph
+    of: string
+    run: string
+    failed: Array<{ cmd: string; tail: string; output?: string }>
+    ticket: ParsedTicket
+    boardPath: string
+  },
+): string | undefined {
   const title = `Fix the red checks of ${o.of}`
   const textOf = (tails: string[]) => `title: ${title}
 cites: ${(o.ticket.cites ?? []).join(', ')}
@@ -124,7 +151,17 @@ ${o.failed.map((c) => `- \`${c.cmd}\``).join('\n')}
 `
   // The room the outputs share, less the cut marker each one may get.
   const room = Math.max(1, Math.floor((MAX_TICKET_CHARS - textOf(o.failed.map(() => '')).length) / Math.max(1, o.failed.length)) - 64)
-  const text = textOf(o.failed.map((c) => tail(bareFileNames(c.tail), room)))
+  // #build-merge-red-follow-ticket-colours: a quote keeps the words and drops the colour codes.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a colour code starts with the ESC character
+  const clean = (text: string) => bareFileNames(text.replace(/\x1b\[[0-9;]*m/g, ''))
+  const quote = (c: { tail: string; output?: string }) => {
+    const lines = failureLines(c.output ?? c.tail)
+    if (lines === undefined) return tail(clean(c.tail), room)
+    // The first red tests come first, so a long quote keeps its start.
+    const short = clean(lines)
+    return short.length <= room ? short : `${short.slice(0, room)}\n[... ${short.length - room} characters cut ...]`
+  }
+  const text = textOf(o.failed.map(quote))
   return fileAndPlace(o.g, cwd, { run: o.run, text, title, blockedBy: [], followUpOf: o.of, boardPath: o.boardPath })
 }
 
@@ -133,11 +170,20 @@ ${o.failed.map((c) => `- \`${c.cmd}\``).join('\n')}
  *  the same ticket that has not started to build: it takes the changes in place, and no second
  *  ticket is filed (#st-followup-one-open), and it records the cited cards as they are now, as a
  *  placed follow-up does. Undefined when a new rework failed its own checks and is not filed. */
-export function fileDecisionFollowUp(cwd: string, o: { g: Graph; of: Ticket; changes: string[]; live: (id: string) => boolean; boardPath: string; open?: Ticket }): string | undefined {
+export function fileDecisionFollowUp(
+  cwd: string,
+  o: { g: Graph; of: Ticket; changes: string[]; live: (id: string) => boolean; boardPath: string; open?: Ticket },
+): string | undefined {
   const path = join(cwd, o.of.file)
   const parsed = existsSync(path) ? parseTicket(o.of.file.split('/').pop()!, readFileSync(path, 'utf8')) : undefined
   const cites = [...(parsed?.cites ?? []), ...Object.keys(o.of.proposals ?? {})].filter(o.live)
-  const text = decisionFollowUpText({ of: o.of.id, changes: o.changes, cites: [...new Set(cites)], checks: parsed ? ticketChecks(parsed) : [], touches: parsed?.touches })
+  const text = decisionFollowUpText({
+    of: o.of.id,
+    changes: o.changes,
+    cites: [...new Set(cites)],
+    checks: parsed ? ticketChecks(parsed) : [],
+    touches: parsed?.touches,
+  })
   const title = `Rework ${o.of.id}: a decision it was built on changed`
   if (o.open) {
     writeFileSync(join(cwd, o.open.file), text)
@@ -145,14 +191,34 @@ export function fileDecisionFollowUp(cwd: string, o: { g: Graph; of: Ticket; cha
     appendBoard('ticket.cites', { id: o.open.id, cards: citePrints(o.g, [...new Set(cites)]) }, { path: o.boardPath })
     return o.open.id
   }
-  return fileAndPlace(o.g, cwd, { run: o.of.run, text, title, blockedBy: [], followUpOf: o.of.id, boardPath: o.boardPath, extra: { rework: true } })
+  return fileAndPlace(o.g, cwd, {
+    run: o.of.run,
+    text,
+    title,
+    blockedBy: [],
+    followUpOf: o.of.id,
+    boardPath: o.boardPath,
+    extra: { rework: true },
+  })
 }
 
 /** #st-heldout-step-contradiction: file the ticket that judges held-out steps against the decided
  *  cards they contradict, for the ticket whose steps they are. It carries no steps of its own, so
  *  the steps count as held back, not as covered. Returns its id, or undefined when it failed its
  *  own checks and is not filed. */
-export function fileStepDecision(cwd: string, o: { g: Graph; run: string; of: Ticket; found: Array<{ step: Step; card: string; why: string }>; cites: string[]; checks: string[]; touches?: string[]; boardPath: string }): string | undefined {
+export function fileStepDecision(
+  cwd: string,
+  o: {
+    g: Graph
+    run: string
+    of: Ticket
+    found: Array<{ step: Step; card: string; why: string }>
+    cites: string[]
+    checks: string[]
+    touches?: string[]
+    boardPath: string
+  },
+): string | undefined {
   const text = decisionStepText({ of: o.of.id, steps: o.found, cites: o.cites, checks: o.checks, touches: o.touches })
   const title = `Judge held-out steps of ${o.of.id} against a card: ${o.found.map((f) => f.step.id).join(', ')}`
   return fileAndPlace(o.g, cwd, { run: o.run, text, title, blockedBy: [], followUpOf: o.of.id, boardPath: o.boardPath })
@@ -160,6 +226,18 @@ export function fileStepDecision(cwd: string, o: { g: Graph; run: string; of: Ti
 
 /** A follow-up for red held-out steps, in ready (#lp-heldout-feedback). Returns its id, or
  *  undefined when it failed its own checks and is not filed. */
-export function fileStepFollowUp(g: Graph, cwd: string, o: { run: string; of: string; text: string; title: string; steps: string[]; boardPath: string }): string | undefined {
-  return fileAndPlace(g, cwd, { run: o.run, text: o.text, title: o.title, blockedBy: [], followUpOf: o.of, boardPath: o.boardPath, extra: { steps: o.steps } })
+export function fileStepFollowUp(
+  g: Graph,
+  cwd: string,
+  o: { run: string; of: string; text: string; title: string; steps: string[]; boardPath: string },
+): string | undefined {
+  return fileAndPlace(g, cwd, {
+    run: o.run,
+    text: o.text,
+    title: o.title,
+    blockedBy: [],
+    followUpOf: o.of,
+    boardPath: o.boardPath,
+    extra: { steps: o.steps },
+  })
 }

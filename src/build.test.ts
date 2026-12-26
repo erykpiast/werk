@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
 import { build, freeSinceDeath } from './build.ts'
+import type { Gate } from './build.ts'
 import { MAX_DIFF_CHARS } from './grade.ts'
 import { followUpText } from './heldout-text.ts'
 import type { BoardEvent } from './board.ts'
@@ -111,6 +112,8 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(new Set(live.map((e) => e.werk_session))).toEqual(new Set(['pass-1', 'pass-2', 'grade-1', 'grade-2', 'review-2']))
     // #vi-board-session-file: each line carries its time.
     expect(live.every((e) => typeof (e.timestamp ?? e.at) === 'string')).toBe(true)
+    // Each session's prompt is kept beside its transcript, so a pass can be read back later.
+    expect(readFileSync(join(repo, '.werk', 'runs', 'B1', 'pass-2.prompt.md'), 'utf8')).toContain('You are pass 2 of')
     expect(passesOf(repo).map((x) => x.failure)).toEqual(['check', undefined])
     // #st-build-seam-role-env: every launch carries its role. #lp-prod-judge-read-only: only
     // the judges run with a fixed, read-only tool set.
@@ -1643,6 +1646,143 @@ describe('the ceiling on free passes in one build (#build-died, #build-retry-cap
     expect(freeSinceDeath([free(1), free(2), ev('ticket.build.ended', { result: 'cap' }, 3)], 'r/01')).toBe(0)
     expect(freeSinceDeath([free(1, 'offline'), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/01')).toBe(1)
     expect(freeSinceDeath([free(1), ev('ticket.build.ended', { result: 'died' }, 2)], 'r/02')).toBe(0)
+  })
+})
+
+describe('a held-out step red only after the main line merged in (#build-heldout-main-clash)', () => {
+  /** A ticket whose step 01.1 is green on pass 1 and red on pass 2, and whose final review sends
+   *  pass 1 back. `moveMain` lands another ticket's commit on the main line during pass 1, so the
+   *  tip-in of pass 2 merges it in. */
+  async function run(moveMain: boolean) {
+    const { repo, id } = setup()
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }, { result: 'done' }])
+    const results: Record<number, 'pass' | 'fail'> = { 1: 'pass', 2: 'fail', 3: 'pass' }
+    const stepsGate: Gate = async (ctx) => {
+      const result = results[ctx.pass]
+      const record = { ownSteps: [{ id: '01.1', result }] }
+      return result === 'fail'
+        ? { record, failure: { kind: 'check', cmd: 'held-out step 01.1', code: 1, tail: 'What the test saw: no list' } }
+        : { record }
+    }
+    const review: Gate = async (ctx) => {
+      if (ctx.pass !== 1) return { record: {} }
+      if (moveMain) {
+        writeFileSync(join(repo, 'other.txt'), 'another ticket\n')
+        git(repo, 'add', 'other.txt')
+        git(repo, 'commit', '-q', '-m', 'another ticket merged')
+      }
+      return { record: {}, failure: { kind: 'check', cmd: 'review', code: 1, tail: 'a finding' } }
+    }
+    const r = await buildTicket(repo, fake, id, { cap: 2, stepsGate, finalGates: [review] })
+    return { r, passes: passesOf(repo) }
+  }
+
+  test('steps green on the last candidate and red after the tip merged in cost no pass, and the builder still gets them', async () => {
+    const { r, passes } = await run(true)
+    // Cap 2: pass 1 is charged, pass 2 is free, so pass 3 still runs and goes green.
+    expect(r).toMatchObject({ result: 'green', passes: 3 })
+    expect(passes.map((p) => [p.failureRecord?.class, p.failureRecord?.charged])).toEqual([
+      ['code', true],
+      ['conflict', false],
+      [undefined, undefined],
+    ])
+    expect(passes[1].failureRecord!.why).toContain('held-out step 01.1')
+    expect(passes[1].green).toBe(false)
+  })
+
+  test('a conflict pass after a green build compares with the last candidate of that build', async () => {
+    const { repo, id } = setup()
+    const gate =
+      (results: Array<'pass' | 'fail'>): Gate =>
+      async (ctx) => {
+        const result = results[ctx.pass - 1]
+        const record = { ownSteps: [{ id: '01.1', result }] }
+        return result === 'fail'
+          ? { record, failure: { kind: 'check', cmd: 'held-out step 01.1', code: 1, tail: 'What the test saw: no list' } }
+          : { record }
+      }
+    const pass: Gate = async () => ({ record: {} })
+    const fake1 = judged([{ files: { 'done.txt': 'ok\n' } }])
+    expect(await buildTicket(repo, fake1, id, { stepsGate: gate(['pass']), finalGates: [pass] })).toMatchObject({ result: 'green' })
+    writeFileSync(join(repo, 'other.txt'), 'another ticket\n')
+    git(repo, 'add', 'other.txt')
+    git(repo, 'commit', '-q', '-m', 'another ticket merged first')
+    // The merge queue sends the conflicted ticket back to building.
+    appendBoard(repo, 'ticket.moved', { id, to: 'building' })
+    const fake2 = judged([{ result: 'done' }])
+    const r = await buildTicket(repo, fake2, id, {
+      cap: 1,
+      loopRun: 'B2',
+      resolveFrom: 'werk-build/B1',
+      stepsGate: gate(['fail', 'pass']),
+      finalGates: [pass],
+    })
+    expect(r).toMatchObject({ result: 'green', passes: 2 })
+    expect(passesOf(repo).filter((p) => p.loopRun === 'B2')[0].failureRecord).toMatchObject({ class: 'conflict', charged: false })
+  })
+
+  test('the same red step with no main-line change since the last candidate is charged', async () => {
+    const { r, passes } = await run(false)
+    expect(r).toMatchObject({ result: 'cap', passes: 2 })
+    expect(passes.map((p) => [p.failureRecord?.class, p.failureRecord?.charged])).toEqual([
+      ['code', true],
+      ['code', true],
+    ])
+  })
+})
+
+describe('the extra try of not-run held-out steps before the merge (#val-heldout-notrun-before-merge)', () => {
+  /** A steps gate whose step 01.2 is not run on every candidate. Its extra try on pass `n` ends
+   *  with `retry[n - 1]`, and records the pass in `tries`. */
+  const gateWith =
+    (retry: Array<'pass' | 'fail' | 'binder-error'>, tries: number[]): Gate =>
+    async (ctx) => ({
+      record: { ownSteps: [{ id: '01.1', result: 'pass' }, { id: '01.2', result: 'binder-error' }] },
+      beforeMerge: async () => {
+        tries.push(ctx.pass)
+        const result = retry[ctx.pass - 1]
+        const record = { ownSteps: [{ id: '01.1', result: 'pass' }, { id: '01.2', result }], ...(result === 'binder-error' ? { notRunSteps: ['01.2'] } : {}) }
+        return result === 'fail' ? { record, failure: { kind: 'check', cmd: 'held-out step 01.2', code: 1, tail: 'What the test saw: no item' } } : { record }
+      },
+    })
+
+  test('a step red on the extra try fails the pass, and the next pass builds with it', async () => {
+    const { repo, id } = setup()
+    const tries: number[] = []
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }, { result: 'done' }])
+    const r = await buildTicket(repo, fake, id, { cap: 2, stepsGate: gateWith(['fail', 'pass'], tries), finalGates: [async () => ({ record: {} })] })
+    expect(r).toMatchObject({ result: 'green', passes: 2 })
+    expect(tries).toEqual([1, 2])
+    const passes = passesOf(repo)
+    expect(passes.map((p) => [p.green, p.failure])).toEqual([
+      [false, 'check'],
+      [true, undefined],
+    ])
+    expect(passes[0].ownSteps).toEqual([
+      { id: '01.1', result: 'pass' },
+      { id: '01.2', result: 'fail' },
+    ])
+    expect(fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt).toContain('held-out step 01.2')
+  })
+
+  test('a step still not run after the extra try does not hold the merge, and the pass record lists it', async () => {
+    const { repo, id } = setup()
+    const tries: number[] = []
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }])
+    const r = await buildTicket(repo, fake, id, { stepsGate: gateWith(['binder-error'], tries), finalGates: [async () => ({ record: {} })] })
+    expect(r).toMatchObject({ result: 'green', passes: 1 })
+    expect(tries).toEqual([1])
+    expect(passesOf(repo)[0]).toMatchObject({ green: true, notRunSteps: ['01.2'] })
+  })
+
+  test('a candidate that a final gate sends back gets no extra try: the next candidate tries the step', async () => {
+    const { repo, id } = setup()
+    const tries: number[] = []
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': 'ok\n' } }, { result: 'done' }])
+    const review: Gate = async (ctx) => (ctx.pass === 1 ? { record: {}, failure: { kind: 'check', cmd: 'review', code: 1, tail: 'a finding' } } : { record: {} })
+    const r = await buildTicket(repo, fake, id, { cap: 2, stepsGate: gateWith(['pass', 'pass'], tries), finalGates: [review] })
+    expect(r).toMatchObject({ result: 'green', passes: 2 })
+    expect(tries).toEqual([2])
   })
 })
 

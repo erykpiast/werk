@@ -4,11 +4,14 @@ import {
   envSignature,
   fingerprintOf,
   gradeOf,
+  greenSteps,
   isCharged,
   moneyLines,
   nextRung,
   recurringTests,
+  redSteps,
   redTestsIn,
+  stepRows,
   withoutLines,
 } from './failure-record.ts'
 import type { Failure } from './build-prompt.ts'
@@ -112,6 +115,54 @@ describe('the failure record (#build-failure-record)', () => {
     expect(fingerprintOf(undefined, { kind: 'step', step: 'grader', detail: '' })).toMatch(/^[0-9a-f]{12}$/)
     expect(fingerprintOf('t', { kind: 'review', findings: [{ area: 'a', severity: 'HIGH', impact: '' }] })).toMatch(/^[0-9a-f]{12}$/)
     expect(fingerprintOf('t', { kind: 'merge', cmd: 'm', code: 1, tail: '' })).toMatch(/^[0-9a-f]{12}$/)
+  })
+})
+
+describe('a held-out step red only after the main line merged in (#build-heldout-main-clash)', () => {
+  const steps = (ids: string[]): Failure => ({
+    kind: 'check',
+    cmd: `held-out step ${ids.join(', ')}`,
+    code: 1,
+    tail: 'What the test saw: …',
+  })
+
+  test('steps that all passed on the last candidate make the pass a free clash with the main line', () => {
+    const r = classify({ failure: steps(['42.4', '42.5']), stepClash: { red: ['42.4', '42.5'], greenBefore: ['42.1', '42.4', '42.5'] } })
+    expect(r).toMatchObject({ class: 'conflict', charged: false })
+    expect(r.why).toContain('42.4, 42.5')
+    expect(r.why).toContain("after the main line's tip merged in")
+  })
+
+  test('a step that never passed before keeps the pass charged', () => {
+    expect(classify({ failure: steps(['42.4', '42.6']), stepClash: { red: ['42.4', '42.6'], greenBefore: ['42.4'] } })).toMatchObject({
+      class: 'code',
+      charged: true,
+    })
+  })
+
+  test('a pass that also failed another gate for its own reason keeps the pass charged', () => {
+    const grade: Failure = { kind: 'grade', lines: [{ card: 'kid', score: 2, gap: 'missing' }] } as Failure
+    const both = { ...steps(['42.4']), also: [grade] } as Failure
+    expect(classify({ failure: both, stepClash: { red: ['42.4'], greenBefore: ['42.4'] } })).toMatchObject({ class: 'code', charged: true })
+  })
+
+  test('without the fact, which the build gives only when the main line merged in, red steps are the code', () => {
+    expect(classify({ failure: steps(['42.4']) })).toMatchObject({ class: 'code', charged: true })
+  })
+
+  test('the failing steps are the red ones still in the gate, and a step green on its rerun passed', () => {
+    const rows = stepRows({
+      ownSteps: [
+        { id: '1', result: 'fail' },
+        { id: '2', result: 'fail', out: 'repeated' },
+        { id: '3', result: 'pass', flaky: true },
+        { id: '4', result: 'pass' },
+        { id: '5', result: 'not-run' },
+      ],
+    })
+    expect(redSteps(rows)).toEqual(['1'])
+    expect(greenSteps(rows)).toEqual(['3', '4'])
+    expect(stepRows({})).toEqual([])
   })
 })
 

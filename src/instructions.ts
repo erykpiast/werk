@@ -167,17 +167,23 @@ export function backgroundBrowserEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv 
   return { ...env, PATH: [BIN_DIR, env.PATH].filter(Boolean).join(delimiter), BROWSER: join(BIN_DIR, 'open') }
 }
 
+/** `env` with every setting of werk removed, by werk's prefix (#how-env-prefix). The target is
+ *  often a werk too and reads the same names, so a process that runs there must not inherit
+ *  this werk's dev mode, conversation or paths (#build-check-env). */
+export function withoutWerkSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('WERK_')))
+}
+
 /** The environment for an agent child process: the parent's, with `extra`, the role, and the
  *  `werk` command first on PATH (#werk-cli-name). With `werkBin`, the session's own `werk`
- *  command comes first, and the environment names no map and no board (#build-session-werk). */
+ *  command comes first, and the environment holds no werk setting of the parent: no map, no
+ *  board, no dev mode (#build-session-werk). */
 export function agentEnv(role: AgentRole, extra: Record<string, string> = {}, werkBin?: string): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...extra }
   if (werkBin) {
-    delete env.WERK_LOG
-    delete env.WERK_BOARD
-    const out = backgroundBrowserEnv(env)
+    const out = backgroundBrowserEnv({ ...withoutWerkSettings(process.env), ...extra })
     return { ...out, PATH: [werkBin, out.PATH].filter(Boolean).join(delimiter), [ROLE_ENV]: role }
   }
+  const env = { ...process.env, ...extra }
   // A board with no log of its own is the board of whoever started this process. An agent that
   // runs a scratch project would write that project's log against it, so the two come together
   // or not at all.

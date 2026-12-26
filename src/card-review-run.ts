@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { foldBoard, readBoard } from './board.ts'
 import type { Ticket } from './board.ts'
 import {
   acceptedByReview,
@@ -40,16 +41,19 @@ import { AGENTS_DIR } from './instructions.ts'
 export const REVIEWER_PROMPT = join(AGENTS_DIR, 'card-reviewer.md')
 
 /** What a finished review leaves beside the run, so a second end of the same run reads its
- *  result instead of reading the same cards again. `reviewed` holds every card it has read. */
-type Saved = { reviewed: string[]; result: ReviewResult }
+ *  result instead of reading the same cards again. `reviewed` holds every card it has read.
+ *  `plan` is when the subtree's plan started: a later plan of the same subtree is another run,
+ *  whose cards the earlier result does not describe. */
+type Saved = { reviewed: string[]; result: ReviewResult; plan?: string }
 
 const safe = (run: string) => run.replace(/[^A-Za-z0-9_.-]+/g, '-')
 const savedFile = (cwd: string, run: string) => join(cwd, '.werk', 'runs', `${safe(run)}-review.json`)
 
-function readSaved(path: string): Saved | undefined {
+function readSaved(path: string, plan: string | undefined): Saved | undefined {
   if (!existsSync(path)) return undefined
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Saved
+    if (raw.plan !== plan) return undefined
     return Array.isArray(raw.reviewed) && Array.isArray(raw.result?.groups) ? raw : undefined
   } catch {
     return undefined
@@ -78,7 +82,8 @@ export async function reviewRun(
   const boardPath = o.boardPath ?? paths.board
   const pipelinePath = o.pipelinePath ?? paths.pipeline
   const file = savedFile(cwd, o.run)
-  const saved = readSaved(file)
+  const plan = foldBoard(readBoard(boardPath)).plans.get(o.run)?.startedAt
+  const saved = readSaved(file, plan)
   const before = readEvents(logPath)
   const g = fold(before)
   const scope = reviewScope(g, { run: o.run, tickets: o.tickets }).filter((id) => !saved?.reviewed.includes(id))
@@ -160,6 +165,6 @@ export async function reviewRun(
   const result: ReviewResult = { ...parsed, ...(unknown.length ? { unknown } : {}) }
   const joined = saved ? joinResults(saved.result, result) : result
   const reviewed = [...new Set([...(saved?.reviewed ?? []), ...scope, ...proposedSince(after, fromSeq)])]
-  writeFileSync(file, JSON.stringify({ reviewed, result: joined } satisfies Saved, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ reviewed, result: joined, ...(plan ? { plan } : {}) } satisfies Saved, null, 2) + '\n')
   return { outcome: { ran: true, result: joined }, costUsd }
 }

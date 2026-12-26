@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
@@ -166,7 +166,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
         column: 'blocked',
         passes: 2,
         heldBy: 'stuck',
-        reason: 'stuck: cap: 2 charged passes, last failure: check',
+        reason: 'stuck: cap: no charged pass left, 2 spent in this build, last failure: make test',
       })
     }
     expect(boardEvents(repo).at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'gate' } })
@@ -214,7 +214,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     const out = JSON.parse(r.stdout)
     expect(out.end).toBe('gate')
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(
-      `- ${bad} 01 — stuck: cap: 1 charged passes, last failure: check; 1 ticket(s) wait on it: ${needsBad}`,
+      `- ${bad} 01 — stuck: cap: no charged pass left, 1 spent in this build, last failure: make test; 1 ticket(s) wait on it: ${needsBad}`,
     )
     expect(out.merges).toEqual([expect.objectContaining({ ticket: good, green: true })])
     const b = boardOf(repo)
@@ -397,6 +397,69 @@ Then the item is still there after a restart`
     expect(fake.calls().filter((c) => c.prompt.includes('You sort a red result'))).toHaveLength(1)
   })
 
+  test('a red step green on its second run passes the pass, and the pass record and the digest list it as flaky (#val-heldout-own-rerun)', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      {
+        match: 'You are the binder',
+        times: 1,
+        files: {
+          '.werk-heldout/one.sh': 'exit 0\n',
+          '.werk-heldout/two.sh': 'echo the item shows\n',
+          '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/one.sh', '01.2': 'sh .werk-heldout/two.sh' }),
+        },
+        result: verdicts('fail'),
+      },
+      { match: 'You are the binder', result: verdicts('pass') },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    const passes = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === first)
+    expect(passes).toHaveLength(1)
+    expect(passes[0]).toMatchObject({ green: true, flakySteps: ['01.2'] })
+    expect((passes[0].ownSteps as Array<{ id: string; flaky?: boolean }>).find((s) => s.id === '01.2')).toMatchObject({
+      result: 'pass',
+      flaky: true,
+    })
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`## Flaky held-out steps`)
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${first} step 01.2 — pass 1`)
+  })
+
+  test('a green pass tries its not-run steps once more before the merge, and a step red on that try fails the pass (#val-heldout-notrun-before-merge)', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      // Pass 1: step 2 is not run on the candidate, and step 1 passes there and on the base.
+      { match: 'You are the binder', times: 2, result: verdicts('binder-error') },
+      // The extra try before the merge: a fresh binder runs step 2, and it is red.
+      { match: 'You are the binder', times: 1, result: '[{"id": "01.2", "result": "fail", "detail": "the item is gone after a restart"}]' },
+      { match: 'You are the binder', result: verdicts('pass') },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    const passes = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === first)
+    expect(passes.map((p) => [p.green, p.failure])).toEqual([
+      [false, 'check'],
+      [true, undefined],
+    ])
+    expect(passes[0].ownSteps).toEqual([
+      { id: '01.1', result: 'pass', out: 'vacuous' },
+      { id: '01.2', result: 'fail' },
+    ])
+    expect(passes[0].notRunSteps).toBeUndefined()
+    // The extra try ran once, on the candidate of pass 1, in a session of its own.
+    const sessions = join(repo, '.werk', 'runs', 'r1-heldout')
+    expect(existsSync(join(sessions, 'binder-own-01-1-retry.jsonl'))).toBe(true)
+    expect(existsSync(join(sessions, 'binder-own-01-2-retry.jsonl'))).toBe(false)
+    expect(fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt).toContain('Command: `held-out step 01.2`')
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('not run before the merge')
+  })
+
   describe('a step written before its source card changed (#st-heldout-step-fresh)', () => {
     /** Steps of ticket 01 written before the run, from an older wording of #kid. */
     const staleSteps = (repo: string, sources: string | undefined) => {
@@ -488,9 +551,14 @@ Then the item is still there after a restart`
     expect(out.end).toBe('gate')
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- not run: 01.2 an item is kept: the item is gone after a restart')
     // The binder of the ticket's own steps patched the product: its whole report is void, so
-    // neither step ran in the build. The evidence run at the end could not bind step 2.
+    // neither step ran on the candidate. The pass was green, so a fresh binder tried both once more
+    // before the merge (#val-heldout-notrun-before-merge): step 1 passed, step 2 stayed not run and
+    // did not hold the merge. The evidence run at the end could not bind step 2.
     const [pass] = foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === 'r1/01')
-    expect((pass.ownSteps as Array<{ result: string }>).map((s) => s.result)).toEqual(['binder-error', 'binder-error'])
+    expect((pass.ownSteps as Array<{ result: string }>).map((s) => s.result)).toEqual(['pass', 'binder-error'])
+    expect(pass).toMatchObject({ green: true, notRunSteps: ['01.2'] })
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('## Held-out steps not run before the merge\n\n')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- r1/01 step 01.2 — pass 1')
     const heldout = boardEvents(repo)
       .filter((e) => e.type === 'ticket.heldout')
       .map((e) => e.payload as { green: boolean; binderErrors: string[]; followUps?: string[] })
@@ -512,8 +580,9 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
     const tier = ev.findIndex((e) => e.type === 'run.tier')
     expect(ev[tier].payload).toEqual({ run: 'r1', tier: 'feature' })
     expect(tier).toBeLessThan(ev.findIndex((e) => e.type === 'ticket.build.started'))
-    // Under a run the process is the whole run: no pid, so a ticket's stop never kills it.
-    expect(ev.find((e) => e.type === 'ticket.build.started')!.payload).not.toHaveProperty('pid')
+    // #pipe-builder-running-loop: the start names the loop's process, which the board only checks
+    // for life; a ticket's stop never kills it.
+    expect(typeof (ev.find((e) => e.type === 'ticket.build.started')!.payload as { pid?: number }).pid).toBe('number')
     const tip = git(repo, 'rev-parse', 'main')
     expect(ev.at(-2)).toMatchObject({ type: 'gate.waiting', payload: { run: 'r1', gate: 'G2', tip } })
     // The run lets go of the run last, so the board's trigger starts a new one.
@@ -686,6 +755,17 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     expect(JSON.parse(again.stdout).end).toBe('gate')
     expect(reviewerCalls(fake)).toHaveLength(1)
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- #list-in-one-file — The list lives in one file per project.')
+
+    // A later plan of the same subtree is another run: the saved result does not describe its
+    // cards, so its digest does not list them.
+    const last = boardEvents(repo).at(-1)!
+    appendFileSync(
+      join(repo, '.werk', 'board.jsonl'),
+      `${JSON.stringify({ seq: last.seq + 1, at: new Date(Date.parse(last.at) + 1000).toISOString(), actor: 'agent', type: 'plan.started', payload: { run: 'r1' } })}\n`,
+    )
+    const later = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(later.stdout).end).toBe('gate')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('#list-in-one-file')
   })
 
   test('an accept in the log during the review drops its result, and G2 still opens on a digest that says the review did not run', async () => {

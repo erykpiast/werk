@@ -34,6 +34,12 @@ export type PassEnd = {
   flaky?: boolean
   /** Each check that was red, then green on its rerun; the pass went on (#ms-fail-cause). */
   flakyChecks?: string[]
+  /** Each own held-out step that was red, then green on its second run; the pass went on
+   *  (#val-heldout-own-rerun). */
+  flakySteps?: string[]
+  /** Each own held-out step still not run after its extra try before the merge; the pass went
+   *  on (#val-heldout-notrun-before-merge). */
+  notRunSteps?: string[]
   infra?: string
   causeOfLast?: { cause: NamedCause; why: string }
   gateOfLast?: GateDetail

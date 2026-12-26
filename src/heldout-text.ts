@@ -17,8 +17,15 @@ import type { GraphNode } from './types.ts'
 export type Step = { id: string; ticket: string; text: string }
 
 /** `unbuilt`: the step needs a capability that the ticket named in `owner` builds, and that ticket
- *  is not merged yet (#st-heldout-unbuilt-capability). */
-export type StepVerdict = { id: string; result: 'pass' | 'fail' | 'binder-error' | 'unbuilt'; detail: string; owner?: string }
+ *  is not merged yet (#st-heldout-unbuilt-capability). `flaky`: the step's test was red, then
+ *  green when it ran once more on the same candidate (#val-heldout-own-rerun). */
+export type StepVerdict = {
+  id: string
+  result: 'pass' | 'fail' | 'binder-error' | 'unbuilt'
+  detail: string
+  owner?: string
+  flaky?: boolean
+}
 
 /** A ticket of the run that is not merged yet: what the binder may name as the owner of a
  *  capability the main line lacks. */
@@ -103,9 +110,37 @@ export function keptAfter(kept: Kept, fresh: Step[], verdicts: StepVerdict[], co
   return next
 }
 
+/** #val-heldout-final-writers: how many tickets' steps one test writer session of the final run
+ *  writes tests for. */
+export const TICKETS_PER_WRITER = 5
+/** #val-heldout-final-writers: the most test writer sessions the final run runs at once. */
+export const WRITERS_AT_ONCE = 3
+
+/** The steps that need a test, split into groups of `perGroup` tickets, in ticket order. A
+ *  ticket's steps stay in one group. */
+export function writerGroups(steps: Step[], perGroup = TICKETS_PER_WRITER): Step[][] {
+  const tickets = [...new Set(steps.map((s) => s.ticket))]
+  const out: Step[][] = []
+  for (let i = 0; i < tickets.length; i += Math.max(1, perGroup)) {
+    const these = new Set(tickets.slice(i, i + Math.max(1, perGroup)))
+    out.push(steps.filter((s) => these.has(s.ticket)))
+  }
+  return out
+}
+
+/** The files a group's test writer wrote that an earlier group of the same run wrote with other
+ *  content. Both maps go from a path under the test folder to a print of the file's content. */
+export function writerClashes(earlier: ReadonlyMap<string, string>, wrote: ReadonlyMap<string, string>): string[] {
+  return [...wrote].filter(([path, print]) => earlier.has(path) && earlier.get(path) !== print).map(([path]) => path)
+}
+
 /** #val-heldout-rebind-red: the file in the run's held-out folder that lists the steps already
  *  bound a second time in this run. */
 export const REBOUND_FILE = 'rebound.json'
+
+/** #val-heldout-rebind-per-final: each final held-out run has its own list, so a plan's second
+ *  final run binds its red steps again. Every other run shares the plan's list. */
+export const reboundFile = (label: string) => (label.startsWith('final-') ? `rebound-${label}.json` : REBOUND_FILE)
 
 export function parseRebound(text: string | undefined): string[] {
   try {
@@ -284,6 +319,30 @@ export function parseReds(text: string | undefined): Reds {
   }
 }
 
+/** One pass of a ticket's own steps against the steps red on the pass before (#val-heldout-own).
+ *  A step red again leaves the gate as repeated; a step red for the first time goes back to the
+ *  builder. A green or not-run step ends its count of red passes in a row. A flaky pass, red then
+ *  green on its second run, neither ends nor adds to the count (#val-heldout-own-rerun): red,
+ *  flaky, red is two red passes in a row. */
+export function countRed(
+  redBefore: ReadonlySet<string>,
+  verdicts: StepVerdict[],
+): { redNow: Set<string>; red: StepVerdict[]; repeated: string[] } {
+  const redNow = new Set(redBefore)
+  const red: StepVerdict[] = []
+  const repeated: string[] = []
+  for (const v of verdicts) {
+    if (v.result === 'fail') {
+      if (redBefore.has(v.id)) repeated.push(v.id)
+      else {
+        redNow.add(v.id)
+        red.push(v)
+      }
+    } else if (!v.flaky) redNow.delete(v.id)
+  }
+  return { redNow, red, repeated }
+}
+
 /** A step is red again with the same output as the last time it would have filed a follow-up. */
 export const redAgain = (reds: Reds, id: string, detail: string) => reds[id]?.print === redPrint(detail)
 
@@ -419,7 +478,11 @@ Two rules you must keep:
 1. You cannot change the text of a step. You only map it to actions and checks.
 2. You do not make a test pass. When a test fails, record the failure and move on. Fix only your own errors, such as a wrong name or a typo in your test. Do not change any file outside \`${BOUND_DIR}/\`; a change there voids your whole report. Do not add a wait, a reload, or a retry that a user would not do.
 
-Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. In this session \`$${BASE_VAR}\` is already set to an empty folder, in every shell command you run: build the base there once with \`sh ${BOUND_DIR}/${SETUP_FILE}\`, and copy from it. Never set, export or change \`${BASE_VAR}\` yourself. ${PORTS_LINE} A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
+Write each test so that it stays true while the product grows. Find an element by the name or role that the step gives it, never by its place among others or by a selector that also matches other things. Check the outcome that the step states and nothing more: do not compare a whole list, a whole object, or wording that the step does not quote.
+
+The command you record runs later from a fresh checkout of the main line with its dependencies installed, and nothing you built in this tree is there. Make the command build whatever its test reads, such as a browser client, before the test starts.
+
+Every test starts from one base project, which one setup script builds. Write it as \`${BOUND_DIR}/${SETUP_FILE}\` when it does not exist yet. It runs once from the checkout root with \`$${BASE_VAR}\` set to an empty folder, and builds the base project in that folder with this checkout's own command line. A test copies \`$${BASE_VAR}\` into its own folder made with \`mktemp -d\`, and works in the copy: it never changes the base, and never builds its own base. Change the setup script only when a step needs a state the base lacks; every kept test still starts from it. In this session \`$${BASE_VAR}\` is already set to an empty folder, in every shell command you run: build the base there once with \`sh ${BOUND_DIR}/${SETUP_FILE}\`, and copy from it. Never set, export or change \`${BASE_VAR}\` yourself. Every script that reads \`$${BASE_VAR}\` starts with the line \`: "$\{${BASE_VAR}:?}"\`, so it stops when the base is missing instead of copying from the root folder. ${PORTS_LINE} A test starts this checkout's own command line from the checkout root. Never use a fixed name in \`/tmp\`, a script that an earlier run left behind, or a \`werk\` found on \`PATH\`: those start another product, and other binders run at the same time. A project is a folder with a git repository, so every scratch project runs \`git init\` before the first command, in the setup script and in any helper that makes a folder. Never remove the repository, and never expect the product to accept a folder without one.
 
 "Not found" can be your error or a missing feature. Say which one you think it is.
 ${

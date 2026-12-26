@@ -26,7 +26,9 @@ import type { Failure, NamedCause } from './build-prompt.ts'
  * - `env`: the machine, not the code: an error pattern of an exhausted machine, or the same tests
  *   red in other tickets' builds within the hour.
  * - `inherited`: every red test is red on the base commit too, under the same load.
- * - `conflict`: the main line's tip clashed with the ticket's branch.
+ * - `conflict`: the main line's tip clashed with the ticket's branch, or every held-out step that
+ *   failed the pass passed on the ticket's last candidate before the main line's tip merged in
+ *   (#build-heldout-main-clash).
  * - `judge-defect`: a judge answered in no readable form.
  * - `person-gap`: the grader says only a decision can close a gap. The arbiter makes it.
  * - `looping`: the progress classifier stopped a session that repeated itself. Charged: it is
@@ -63,7 +65,24 @@ export type FailureFacts = {
   recurring?: string[]
   /** The cause the builder named for this failure, if any. A hint only. */
   named?: { cause: NamedCause; why: string }
+  /** #build-heldout-main-clash: set only when the held-out steps failed the pass and the main
+   *  line's tip merged in since the ticket's last candidate. `red`: the steps that failed this
+   *  pass. `greenBefore`: the steps that passed on that last candidate. */
+  stepClash?: { red: string[]; greenBefore: string[] }
 }
+
+/** One held-out step's row in a pass record, as the ticket's own steps gate writes it. */
+export type StepRow = { id: string; result: string; flaky?: boolean; out?: string }
+
+/** The rows of a pass record's held-out steps; none when the record holds no list. */
+export const stepRows = (rec: Record<string, unknown>): StepRow[] => (Array.isArray(rec.ownSteps) ? (rec.ownSteps as StepRow[]) : [])
+
+/** The steps that failed the pass: red, and still in the gate. A step red a second time leaves
+ *  the gate instead (#val-heldout-own). */
+export const redSteps = (rows: StepRow[]): string[] => rows.filter((r) => r.result === 'fail' && r.out !== 'repeated').map((r) => r.id)
+
+/** The steps that passed, a step green only on its rerun included (#val-heldout-own-rerun). */
+export const greenSteps = (rows: StepRow[]): string[] => rows.filter((r) => r.result === 'pass').map((r) => r.id)
 
 export type FailureRecord = {
   class: FailureClass
@@ -98,17 +117,41 @@ export function envSignature(output: string | undefined): string | undefined {
 export function redTestsIn(output: string): string[] {
   const found = new Set<string>()
   for (const line of output.split('\n')) {
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: the pattern strips ANSI colour codes, which start with the ESC character
-    const l = line.replace(/\x1b\[[0-9;]*m/g, '').trim()
-    const m =
-      l.match(/^\(fail\)\s+(.+?)(?:\s+\[[\d.]+m?s\])?$/) ?? // bun
-      l.match(/^[✕×✗]\s+(.+?)(?:\s+\(\d+(?:\.\d+)?\s*m?s\))?$/) ?? // jest, vitest
-      l.match(/^[✘]\s+\d+\s+(.+?)(?:\s+\(\d+(?:\.\d+)?m?s\))?$/) ?? // playwright list
-      l.match(/^--- FAIL: (\S+)/) ?? // go
-      l.match(/^FAILED (\S+)/) // pytest
-    if (m) found.add(m[1].trim())
+    const name = redTestOf(line)
+    if (name) found.add(name)
   }
   return [...found].sort()
+}
+
+/** The red test one line of a runner's output marks, if any. */
+function redTestOf(line: string): string | undefined {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the pattern strips ANSI colour codes, which start with the ESC character
+  const l = line.replace(/\x1b\[[0-9;]*m/g, '').trim()
+  const m =
+    l.match(/^\(fail\)\s+(.+?)(?:\s+\[[\d.]+m?s\])?$/) ?? // bun
+    l.match(/^[✕×✗]\s+(.+?)(?:\s+\(\d+(?:\.\d+)?\s*m?s\))?$/) ?? // jest, vitest
+    l.match(/^[✘]\s+\d+\s+(.+?)(?:\s+\(\d+(?:\.\d+)?m?s\))?$/) ?? // playwright list
+    l.match(/^--- FAIL: (\S+)/) ?? // go
+    l.match(/^FAILED (\S+)/) // pytest
+  return m?.[1].trim()
+}
+
+/** The lines of a runner's output that show why its tests are red: each red test's mark with the
+ *  `before` lines above it, where bun prints the error, and `...` where lines were left out.
+ *  Undefined when no line marks a red test, so the caller can fall back to the end. */
+export function failureLines(output: string, before = 15): string | undefined {
+  const lines = output.split('\n')
+  const keep = new Set<number>()
+  lines.forEach((line, i) => {
+    if (redTestOf(line)) for (let j = Math.max(0, i - before); j <= i; j++) keep.add(j)
+  })
+  if (!keep.size) return undefined
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (keep.has(i)) out.push(lines[i])
+    else if (keep.has(i + 1) && out.length) out.push('...')
+  }
+  return out.join('\n')
 }
 
 /** The ids that make two failures the same: the red tests, the failing check, the judge lines. */
@@ -201,6 +244,15 @@ export function classify(facts: FailureFacts): FailureRecord {
       }
       if (red.length && facts.recurring && red.every((t) => facts.recurring!.includes(t))) {
         return make('env', `the same tests are red in other tickets' builds within the hour: ${red.join(', ')}`)
+      }
+      // #build-heldout-main-clash: steps green on the last candidate that went red once the main
+      // line merged in point at the main line. A gate that failed beside them keeps it the code's.
+      const sc = facts.stepClash
+      if (sc && !f.also?.length && sc.red.length && sc.red.every((s) => sc.greenBefore.includes(s))) {
+        return make(
+          'conflict',
+          `held-out step ${sc.red.join(', ')} passed on the last candidate and went red after the main line's tip merged in`,
+        )
       }
       return make('code', red.length ? `red tests: ${red.join(', ')}` : `the check is red: ${f.cmd} (exit ${f.code})`)
     }

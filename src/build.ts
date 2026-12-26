@@ -51,7 +51,18 @@ import { runGit, runHeadless } from './prototype.ts'
 import { sessionWerk } from './session-werk.ts'
 import { commitIfAddOnly } from './union-merge.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
-import { classify, envSignature, gradeOf, moneyLines, nextRung, redTestsIn, withoutLines } from './failure-record.ts'
+import {
+  classify,
+  envSignature,
+  gradeOf,
+  greenSteps,
+  moneyLines,
+  nextRung,
+  redSteps,
+  redTestsIn,
+  stepRows,
+  withoutLines,
+} from './failure-record.ts'
 import type { FailureRecord, Rung } from './failure-record.ts'
 import { baseRedTests, noteRedTests, recurring } from './check-baseline.ts'
 import { isTransientGit } from './git-transient.ts'
@@ -140,7 +151,14 @@ export type GateContext = {
   session: Session
 }
 /** A step that runs beside the checks that run the code (#build-stages). `record` goes into the pass record whether it passed or not. */
-export type GateOutcome = { failure?: Failure; record: Record<string, unknown> }
+export type GateOutcome = {
+  failure?: Failure
+  record: Record<string, unknown>
+  /** A last step the build runs once, after every other step of the pass passed, before the
+   *  candidate goes to the merge queue. Its outcome replaces this one's in the pass record
+   *  (#val-heldout-notrun-before-merge). */
+  beforeMerge?: () => Promise<GateOutcome>
+}
 export type Gate = (ctx: GateContext) => Promise<GateOutcome>
 
 /** What a pass ends with, in its pass-ended event in the pipeline log (#ms-store). */
@@ -163,6 +181,12 @@ export type PassRecord = {
   flakyChecks?: string[]
   /** The red tests of the first run of each flaky check, for the history later passes read. */
   flakyTests?: string[]
+  /** Each of the ticket's own held-out steps that was red, then green when its test ran once
+   *  more on the same candidate. The second run is its verdict (#val-heldout-own-rerun). */
+  flakySteps?: string[]
+  /** Each of the ticket's own held-out steps still not run after its extra try before the merge.
+   *  It does not hold the merge, and the run digest lists it (#val-heldout-notrun-before-merge). */
+  notRunSteps?: string[]
   /** Passing tests that used over a third of their time limit alone (#ms-test-runs-slow). */
   slowTests?: string[]
   /** The red check could not judge the code, and why (#ms-fail-cause). */
@@ -598,6 +622,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     const pass = currentPass
     const since = started('session', { pass, name })
     const transcript = join(sessionDir, `${name}.jsonl`)
+    // The transcript does not hold the prompt, so a pass could not be read back without it.
+    writeFileSync(join(sessionDir, `${name}.prompt.md`), prompt)
     // #build-session-werk: the session's own werk command names the map and a copy of the board.
     // When it ends, its decisions and causes for this ticket move to the board (#build-session-board).
     const werk = sessionWerk({ log: logPath, board: resolve(boardPath), ticket: id })
@@ -1019,10 +1045,16 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       }
       // #val-heldout-own: the ticket's own held-out steps run on the candidate. A red step goes
       // back to the builder with what its test saw.
+      /** #build-heldout-main-clash: the held-out steps that failed this pass, when they did. */
+      let stepsRed: string[] | undefined
+      /** #val-heldout-notrun-before-merge: the extra try of the steps this candidate did not run. */
+      let stepsBeforeMerge: GateOutcome['beforeMerge']
       if (!failure && looping === undefined && !opts.signal?.aborted && opts.stepsGate) {
         const out = await opts.stepsGate({ worktree, base, ticket, stories: gateStories, judged: brief.cards, pass, session })
         Object.assign(record, out.record)
         failure = out.failure
+        if (failure) stepsRed = redSteps(stepRows(out.record))
+        stepsBeforeMerge = out.beforeMerge
       }
       // #build-review-final: one review of the candidate that passed its checks and its grader.
       // Its blocking findings send the change back; past the last review a green pass merges.
@@ -1035,6 +1067,15 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           // Each final gate reads only a candidate that every gate before it passed.
           if (failure) break
         }
+      }
+      // #val-heldout-notrun-before-merge: a candidate green on every other step tries its not-run
+      // held-out steps once more before it goes to the merge queue. A step red on that try fails
+      // the pass the way a red step of the gate does.
+      if (!failure && looping === undefined && !opts.signal?.aborted && stepsBeforeMerge) {
+        const out = await stepsBeforeMerge()
+        Object.assign(record, out.record)
+        failure = out.failure
+        if (failure) stepsRed = redSteps(stepRows(out.record))
       }
       if (opts.signal?.aborted) {
         end = 'stopped'
@@ -1059,6 +1100,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
           redTests: output ? redTestsIn(output) : [],
           recurring: recurring(cwd, id),
           named,
+          ...(stepsRed?.length ? await stepClashOf(repo, pipeline, id, base, stepsRed) : {}),
         })
         record.failureRecord = rec
         console.error(`  failure record: ${rec.class}${rec.charged ? ', charged' : ', not charged'} — ${rec.why}`)
@@ -1136,12 +1178,18 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     if (end === 'cap' && lastFailure?.kind === 'silence') end = 'silence'
     if (end === 'cap' && question) end = 'question'
     if ((end === 'cap' || end === 'silence') && !stopWhy && uncharged >= maxUncharged()) result.outside = 'passes'
+    // The park names every gate the last pass failed: a held-out step beside a red check is the
+    // one a person most needs to see.
+    const lastGates = lastFailure
+      ? [lastFailure, ...(lastFailure.also ?? [])].map((f) => gateText(gateOf(f as Failure))).join(', ')
+      : 'none'
     if (end === 'cap' || end === 'question')
       detail =
         stopWhy ??
         (uncharged >= maxUncharged()
-          ? `${uncharged} passes failed for reasons outside the ticket, last failure: ${lastFailure?.kind}`
-          : `${charged} charged passes${uncharged ? `, and ${uncharged} more not charged` : ''}, last failure: ${lastFailure?.kind}`)
+          ? `${uncharged} passes failed for reasons outside the ticket, last failure: ${lastGates}`
+          : // opts.cap is what was left of the ticket's budget, so the count is this build's share only.
+            `no charged pass left, ${charged} spent in this build${uncharged ? ` and ${uncharged} more not charged` : ''}, last failure: ${lastGates}`)
   } catch (e) {
     end = 'error'
     detail = e instanceof Error ? e.message : String(e)
@@ -1177,6 +1225,13 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   // The merge loop takes it from here (#st-build-run).
   if (end === 'green') board('ticket.moved', { id, to: 'merging' })
   return result
+}
+
+/** A failed gate in a few words: a check by its command, or by its held-out step's name, which
+ *  the steps gate gives as the command; every other gate by its kind and name. */
+function gateText(g: GateDetail): string {
+  if (g.gate === 'check') return g.name
+  return 'name' in g ? `${g.gate} ${g.name}` : g.gate
 }
 
 /** #build-router: the failed passes in one build that were not the ticket's fault. Past it the
@@ -1234,6 +1289,29 @@ export function ticketHistory(cwd: string, pipelinePath: string, id: string, cur
     return files.length ? [{ loopRun: b, dir, files }] : []
   })
   return historySection({ passes, current, folders, runs })
+}
+
+/**
+ * #build-heldout-main-clash: the fact the failure record needs to tell red held-out steps that
+ * the main line caused from the ticket's own. The last candidate is the ticket's latest earlier
+ * pass, in any build, whose held-out steps ran. The main line merged in since when the pass's
+ * base is not in that candidate's commit. Nothing when it did not, when no candidate ran before,
+ * or when git cannot tell: the pass then counts as usual.
+ */
+async function stepClashOf(
+  repo: string,
+  pipelinePath: string,
+  id: string,
+  base: string,
+  red: string[],
+): Promise<{ stepClash?: { red: string[]; greenBefore: string[] } }> {
+  const last = foldPasses(readPipeline(pipelinePath))
+    .filter((p) => p.ticket === id && typeof p.commit === 'string' && stepRows(p).length)
+    .at(-1)
+  if (typeof last?.commit !== 'string') return {}
+  // Exit 1: the base is not an ancestor of the candidate, so the main line moved in since.
+  const moved = (await runGit(repo, ['merge-base', '--is-ancestor', base, last.commit])).code === 1
+  return moved ? { stepClash: { red, greenBefore: greenSteps(stepRows(last)) } } : {}
 }
 
 /** #build-findings-ledger: the last grade any earlier build of the ticket recorded, from the

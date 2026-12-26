@@ -43,7 +43,7 @@ export type BoxDetail =
   | { kind: 'heldout'; steps: OwnStepRow[] }
 
 /** One held-out step of the ticket as its run recorded it: `out` says why it left the gate. */
-export type OwnStepRow = { id: string; result: string; proven?: boolean; out?: string }
+export type OwnStepRow = { id: string; result: string; proven?: boolean; out?: string; flaky?: boolean }
 
 export type GradeRow = { card: string; score: number; gap: string; person?: boolean; regression?: boolean; missing?: boolean }
 export type FindingRow = { severity: string; file?: string; line?: number; impact: string; fix?: string; area?: string }
@@ -450,6 +450,8 @@ function draftPass(
   const notes: string[] = []
   if (rec?.flakyChecks && (rec.flakyChecks as string[]).length)
     notes.push(`Flaky: ${(rec.flakyChecks as string[]).join(', ')} was red, then green on the rerun.`)
+  if (Array.isArray(rec?.flakySteps) && rec.flakySteps.length)
+    notes.push(`Flaky: held-out step ${(rec.flakySteps as string[]).join(', ')} was red, then green on its second run.`)
   if (rec?.infra) notes.push(`Check infrastructure: ${rec.infra}`)
   if (rec?.uncounted === 'infra') notes.push('This row failed because a check could not judge the code. It does not count against the cap.')
   if (rec?.uncounted === 'offline')

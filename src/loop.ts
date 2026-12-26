@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { backgroundBrowserEnv } from './instructions.ts'
+import { backgroundBrowserEnv, withoutWerkSettings } from './instructions.ts'
 import { loadPerCore, nextCheckRound, testLimitMs } from './load.ts'
 import { portsOrNone } from './ports.ts'
 import { runGit, runHeadless } from './prototype.ts'
@@ -112,11 +112,13 @@ export function runCheck(
 ): Promise<CheckResult> {
   const start = Date.now()
   return new Promise((resolve) => {
-    // A check tests the code in `cwd`; it never writes this project's map or board.
-    const { WERK_LOG: _log, WERK_BOARD: _board, ...env } = process.env
+    // #build-check-env: a check tests the code in `cwd`. It never writes this project's map or
+    // board, and this werk's dev mode never changes what it tests.
+    const env = withoutWerkSettings(process.env)
     // #build-tree-ports: the tree's own range of ports, so parallel trees never share one.
     const ports = portsOrNone(cwd)
-    const testLimit = { WERK_TEST_TIMEOUT_MS: String(testLimitMs(load())) }
+    // #build-check-load-limit: a limit the person set wins over the one for the machine's load.
+    const testLimit = { WERK_TEST_TIMEOUT_MS: process.env.WERK_TEST_TIMEOUT_MS ?? String(testLimitMs(load())) }
     const proc = spawn('sh', ['-c', cmd], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],

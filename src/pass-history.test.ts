@@ -70,6 +70,23 @@ describe('the patterns across passes (#build-stateless)', () => {
   })
 })
 
+describe('a held-out step green only on its second run (#val-heldout-own-rerun)', () => {
+  test('the patterns name it flaky, and its row says so in the rerun column and the steps column', () => {
+    const passes = [
+      pass({
+        pass: 1,
+        gate: { gate: 'review', findings: [{ area: 'tests', severity: 'HIGH' }] },
+        flakySteps: ['12.5'],
+        ownSteps: [{ id: '12.5', result: 'pass', flaky: true }],
+      }),
+    ]
+    expect(passSignals(passes)).toEqual([
+      'Held-out step 12.5 was red, then green when its test ran once more on the same candidate, in P1: it is flaky. Make the code it tests stable.',
+    ])
+    expect(historyRows(passes)[0]).toBe('| P1 | red | review: tests HIGH | – | – | held-out step 12.5 | green 12.5 (flaky) |')
+  })
+})
+
 describe('one row per pass', () => {
   test('v0/12: a row per pass, oldest first, each a few hundred characters at most', () => {
     const rows = historyRows(v012, LAST)

@@ -88,6 +88,26 @@ describe('runCheck', () => {
     expect(r.ok).toBe(true)
   })
 
+  test('a check inherits no werk setting of the process that runs it, only what the run passes (#build-check-env)', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const was = { dev: process.env.WERK_DEV, convo: process.env.WERK_CONVO }
+    try {
+      process.env.WERK_DEV = '1'
+      process.env.WERK_CONVO = 'v0-6'
+      const r = await runCheck(makeRepo(), 'test -z "$WERK_DEV" && test -z "$WERK_CONVO" && test "$WERK_BASE" = /b', 5000, undefined, {
+        WERK_BASE: '/b',
+      })
+      expect(r.ok).toBe(true)
+    } finally {
+      for (const [name, value] of [
+        ['WERK_DEV', was.dev],
+        ['WERK_CONVO', was.convo],
+      ] as const)
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+    }
+  })
+
   test('a missing command, an unrunnable one, and a timeout are check infra; a plain red and a stop are not', async () => {
     const { runCheck } = await import('./loop.ts')
     const cwd = makeRepo()

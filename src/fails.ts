@@ -7,7 +7,7 @@ import type { Cause, GateDetail } from './build-prompt.ts'
 import type { PassFacts } from './pipeline.ts'
 
 /** The facts of one pass that the report reads. */
-export type FailInput = Pick<PassFacts, 'ticket' | 'loopRun' | 'pass' | 'at' | 'green' | 'cap' | 'gate' | 'flaky' | 'flakyChecks' | 'infra' | 'causeOfLast' | 'gateOfLast' | 'failure'>
+export type FailInput = Pick<PassFacts, 'ticket' | 'loopRun' | 'pass' | 'at' | 'green' | 'cap' | 'gate' | 'flaky' | 'flakyChecks' | 'flakySteps' | 'infra' | 'causeOfLast' | 'gateOfLast' | 'failure'>
 
 /** `at` is when the failed pass ran, so a view can window the fails. */
 export type Fail = { ticket: string; loopRun: string; pass: number; at: string; keys: string[]; cause: Cause; why?: string }
@@ -82,6 +82,8 @@ export function failReport(records: FailInput[]): FailReport {
     for (const r of list) {
       // #ms-fail-cause: a flaky check does not fail its pass, green or red, but it is counted.
       for (const cmd of r.flakyChecks ?? []) fails.push({ ticket: r.ticket, loopRun, pass: r.pass, at: r.at, keys: [`check: ${checkName(cmd)}`], cause: 'flaky-check' })
+      // #val-heldout-own-rerun: so does an own held-out step that was green only on its second run.
+      if (r.flakySteps?.length) fails.push({ ticket: r.ticket, loopRun, pass: r.pass, at: r.at, keys: [`check: ${checkName('held-out step')}`], cause: 'flaky-check' })
       if (r.green) continue
       const next = list.find((n) => n.pass === r.pass + 1)
       const keys = r.gate ? gateKeys(r.gate) : [r.failure ?? 'unknown']

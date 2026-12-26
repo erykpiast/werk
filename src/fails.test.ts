@@ -45,6 +45,12 @@ describe('failReport', () => {
     expect(r).toMatchObject({ builds: 1, passes: 3, firstPassGreen: 0, capHit: 1, byCause: { 'spec-gap': 1, 'flaky-check': 1, unknown: 1 } })
   })
 
+  test('an own held-out step green only on its second run is counted flaky on a green pass (#val-heldout-own-rerun)', () => {
+    const r = failReport([rec('F', 1, { green: true, flakySteps: ['12.5'] })])
+    expect(r.fails.map((f) => [f.pass, f.keys, f.cause])).toEqual([[1, ['check: held-out steps'], 'flaky-check']])
+    expect(r.firstPassGreen).toBe(1)
+  })
+
   test('a check that could not judge the code is check infra, ahead of the cause the next pass names', () => {
     const r = failReport([
       rec('I', 1, { gate: check(), infra: 'killed after 600000ms' }),

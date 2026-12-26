@@ -61,6 +61,7 @@ import {
 import type { Step } from './heldout.ts'
 import { fileRedCheckFollowUp } from './follow-up.ts'
 import { evidenceDir, evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
+import { TICKETS_PER_WRITER, WRITERS_AT_ONCE } from './heldout-text.ts'
 import { sortFinal } from './final-sort.ts'
 import type { RedGroup } from './final-sort.ts'
 import { proposalsOf } from './decision-pass.ts'
@@ -388,7 +389,20 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       .filter((s) => !unfresh.has(s.ticket) && held(s))
       .map((s) => `${stepName(s)}: it contradicts a decided card, and ${holds.get(s.ticket)!.decision} judges it`)
     const h = steps.length
-      ? await runHeldout(cwd, { ...limits, signal, run, steps, label, mainLine, tip, repo, after: after.id, unmerged: unmerged() })
+      ? await runHeldout(cwd, {
+          ...limits,
+          signal,
+          run,
+          steps,
+          label,
+          mainLine,
+          tip,
+          repo,
+          after: after.id,
+          unmerged: unmerged(),
+          // #val-heldout-final-writers: one test writer per group of tickets, a few at once.
+          writers: { perGroup: TICKETS_PER_WRITER, atOnce: WRITERS_AT_ONCE },
+        })
       : { verdicts: [], costUsd: 0, reused: 0 }
     console.error(
       `held-out set: ${steps.length} step(s) on ${tip?.slice(0, 8) ?? mainLine}: ${h.reused} from bound tests, ${steps.length - h.reused} bound now`,
