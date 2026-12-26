@@ -111,11 +111,25 @@ Report each conflict:
 
 Report only conflicts between the texts in front of you. Do not judge the outline itself, the cards, or the style of a body.
 
-Answer with a JSON array and nothing after it, one object per conflict, naming every ticket it involves:
+Report also each missing order: a ticket whose body uses a behaviour, a rule or an interface that another ticket builds, when the first ticket has no blocked_by on the second. The program adds that blocked_by; no body is rewritten for it.
 
-[{"tickets": [4, 11], "finding": "<what does not fit, and which form is right>"}]
+Answer with a JSON array and nothing after it: one object per conflict, naming every ticket it involves, and one object per missing order, naming the ticket that waits in "ticket" and the ticket it needs in "needs":
+
+[{"tickets": [4, 11], "finding": "<what does not fit, and which form is right>"}, {"ticket": 46, "needs": 42, "finding": "<what 46 uses that 42 builds>"}]
 
 Answer \`[]\` when the bodies fit together.`
+
+/** #plan-tickets-review: the second read, of each rewritten ticket beside the tickets it
+ *  conflicted with. What it still finds is reported, not rewritten again. */
+export const REVIEW_AGAIN_CONTRACT = `You are the ticket reviewer for a decision map. A first review found conflicts between the ticket bodies of one plan, and a fresh writer rewrote one ticket of each conflict to settle it. You read each rewritten ticket next to the tickets it conflicted with. You change no file.
+
+Report each conflict that is still there between a rewritten ticket and those tickets, or that its rewrite made: two tickets that build the same behaviour, two tickets that assume different forms of one interface, or a body that does more or less than its outline line says it delivers. Do not report a conflict the rewrite settled, and do not judge the outline, the cards, or the style of a body.
+
+Answer with a JSON array and nothing after it, one object per conflict, naming every ticket it involves:
+
+[{"tickets": [4, 11], "finding": "<what still does not fit>"}]
+
+Answer \`[]\` when every rewrite settled its conflicts.`
 
 /** The text that sends an outline back to a fresh outline writer (#plan-shape). */
 export function outlineFeedback(problems: string[]): string {

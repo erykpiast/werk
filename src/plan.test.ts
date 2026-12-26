@@ -164,6 +164,48 @@ describe('werk plan', () => {
     expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toStartWith('title: Add\ncites: root\nblocked_by: 01\n')
   })
 
+  test('a body that still fails its own check after the second writer stops the plan with the ticket named, and nothing reaches the board (#plan-tickets-keep-passing)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const good = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2', blocked: '01' }),
+    }
+    const bad = { ...good, '02': ticket({ title: 'Add', cites: 'root', stories: '2', checks: '- `bun test`' }) }
+    const fake = fakeClaude([SPEC_RULE, outlineRule(good), bodyRule(bad), REVIEW_OK])
+    const r = await runCli(repo, fake, ['plan', 'root'])
+    expect(`${r.stdout}${r.stderr}`).toContain('ticket 02 still fails after a second writer: the make-targets check failed')
+    expect(fake.calls().filter((c) => c.role === 'body-writer')).toHaveLength(2)
+    expect(fake.calls().some((c) => c.role === 'ticket-reviewer')).toBe(false)
+    expect(readJsonl(join(repo, '.werk', 'board.jsonl')).some((e) => e.type === 'ticket.planned')).toBe(false)
+  })
+
+  test('a review rewrite that fails its own check gives way to the text it rewrote, and the plan says the conflict stays open (#plan-tickets-keep-passing)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2' }),
+    }
+    const broken = { '02': ticket({ title: 'Add', cites: 'root', stories: '2', checks: '- `bun test`' }) }
+    const finding = JSON.stringify([{ tickets: [2, 1], finding: '01 lists by card id, 02 adds by title' }])
+    const fake = fakeClaude([
+      SPEC_RULE,
+      outlineRule(tickets),
+      bodyRule(broken, { match: 'These bodies must change' }),
+      bodyRule(tickets),
+      { role: 'ticket-reviewer', result: finding },
+    ])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).not.toContain('bun test')
+    // A reverted rewrite is already named as open: the reviewer does not read it again.
+    expect(fake.calls().filter((c) => c.role === 'ticket-reviewer')).toHaveLength(1)
+    const ended = readJsonl(join(repo, '.werk', 'board.jsonl')).find((e) => e.type === 'plan.ended')!
+    expect((ended.payload as { detail?: string }).detail).toContain('ticket 02 keeps its earlier text')
+    expect((ended.payload as { detail?: string }).detail).toContain('the conflict stays open: 01 lists by card id, 02 adds by title')
+  })
+
   test('a reviewer finding sends the later ticket of a conflict to a fresh body writer with the finding (#plan-tickets-review)', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
@@ -188,6 +230,126 @@ describe('werk plan', () => {
     expect(again.prompt).toContain('tickets 02 only')
     expect(again.prompt).toContain('- 02: 01 lists by card id, 02 adds by title')
     expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toContain('Add by card id, end to end.')
+  })
+
+  test('the reviewer reads each kept rewrite once more beside the tickets it conflicted with, and a conflict it still finds is named in the end detail, not rewritten again (#plan-tickets-review)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2' }),
+    }
+    const fixed = {
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2' }).replace('Add, end to end.', 'Add by card title, end to end.'),
+    }
+    const finding = JSON.stringify([{ tickets: [2, 1], finding: '01 lists by card id, 02 adds by title' }])
+    const still = JSON.stringify([{ tickets: [1, 2], finding: '02 still adds by title' }])
+    const fake = fakeClaude([
+      SPEC_RULE,
+      outlineRule(tickets),
+      bodyRule(fixed, { match: 'These bodies must change' }),
+      bodyRule(tickets),
+      { role: 'ticket-reviewer', match: 'A first review found conflicts', result: still },
+      { role: 'ticket-reviewer', result: finding },
+    ])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    const reviews = fake.calls().filter((c) => c.role === 'ticket-reviewer')
+    expect(reviews).toHaveLength(2)
+    const again = reviews[1]
+    expect(again.argv.slice(again.argv.indexOf('--allowedTools') + 1)).toEqual(['Read', 'Grep', 'Glob'])
+    expect(again.prompt).toContain('### 02, rewritten beside 01, to settle:\n\n- 01 lists by card id, 02 adds by title')
+    expect(again.prompt).toContain('Add by card title, end to end.')
+    expect(again.prompt).toContain('### 01.md')
+    // One rewrite only: the second read rewrites nothing.
+    expect(fake.calls().filter((c) => c.role === 'body-writer')).toHaveLength(2)
+    expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toContain('Add by card title, end to end.')
+    const ended = readJsonl(join(repo, '.werk', 'board.jsonl')).find((e) => e.type === 'plan.ended')!
+    expect((ended.payload as { detail?: string }).detail).toBe(
+      "tickets 01 and 02 still conflict after the review's rewrite, and the builder meets it open: 02 still adds by title",
+    )
+    const sessions = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
+      .filter((e) => e.payload.step === 'session')
+      .map((e) => e.payload.name)
+    expect(sessions).toContain('ticket-reviewer-2')
+  })
+
+  test('a reviewer that fails on the second read leaves the bodies as they are, and the plan goes on (#plan-tickets-review)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Add', cites: 'root', stories: '2' }),
+    }
+    const fixed = { '02': ticket({ title: 'Add', cites: 'root', stories: '2' }).replace('Add, end to end.', 'Add by card id, end to end.') }
+    const finding = JSON.stringify([{ tickets: [2, 1], finding: '01 lists by card id, 02 adds by title' }])
+    const fake = fakeClaude([
+      SPEC_RULE,
+      outlineRule(tickets),
+      bodyRule(fixed, { match: 'These bodies must change' }),
+      bodyRule(tickets),
+      { role: 'ticket-reviewer', match: 'A first review found conflicts', result: 'not json at all' },
+      { role: 'ticket-reviewer', result: finding },
+    ])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.ok).toBe(true)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    expect(fake.calls().filter((c) => c.role === 'ticket-reviewer')).toHaveLength(2)
+    expect(readFileSync(join(repo, DIR, '02.md'), 'utf8')).toContain('Add by card id, end to end.')
+    const ended = readJsonl(join(repo, '.werk', 'board.jsonl')).find((e) => e.type === 'plan.ended')!
+    expect((ended.payload as { detail?: string }).detail).toBeUndefined()
+  })
+
+  test('a reviewer with no conflict to rewrite reads nothing a second time', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const fake = fakeClaude(plannerRules({ '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) }))
+    await runCli(repo, fake, ['plan', 'root'])
+    expect(fake.calls().filter((c) => c.role === 'ticket-reviewer')).toHaveLength(1)
+  })
+
+  test('a missing order edge the reviewer reports is added to the ticket with no rewrite, and the board holds it (#plan-tickets-review-order)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'Budget', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Spend', cites: 'root', stories: '2' }),
+    }
+    const order = JSON.stringify([
+      { ticket: 2, needs: 1, finding: '02 applies the budget rules 01 builds' },
+      { ticket: 2, needs: 'one', finding: 'malformed, ignored' },
+    ])
+    const fake = fakeClaude([SPEC_RULE, outlineRule(tickets), bodyRule(tickets), { role: 'ticket-reviewer', result: order }])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    expect(fake.calls().filter((c) => c.role === 'body-writer')).toHaveLength(1)
+    expect(fake.calls().filter((c) => c.role === 'ticket-reviewer')).toHaveLength(1)
+    expect(fake.calls().find((c) => c.role === 'ticket-reviewer')!.prompt).toContain('{"ticket": 46, "needs": 42')
+    const text = readFileSync(join(repo, DIR, '02.md'), 'utf8')
+    expect(text).toStartWith('title: Spend\ncites: root\nblocked_by: 01\n')
+    expect(text).toContain('Spend, end to end.')
+    const planned = readJsonl(join(repo, '.werk', 'board.jsonl'))
+      .filter((e) => e.type === 'ticket.planned')
+      .map((e) => e.payload as { id: string; blockedBy: string[] })
+    expect(planned.find((t) => t.id === 'root/02')!.blockedBy).toEqual(['root/01'])
+  })
+
+  test('an order edge that would make a cycle is not added, and the end detail names it (#plan-tickets-review-order)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    const tickets = {
+      '01': ticket({ title: 'Budget', cites: 'root', stories: '1' }),
+      '02': ticket({ title: 'Spend', cites: 'root', stories: '2', blocked: '01' }),
+    }
+    const order = JSON.stringify([{ ticket: 1, needs: 2, finding: '01 shows what 02 spends' }])
+    const fake = fakeClaude([SPEC_RULE, outlineRule(tickets), bodyRule(tickets), { role: 'ticket-reviewer', result: order }])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toEqual(['root/01', 'root/02'])
+    expect(readFileSync(join(repo, DIR, '01.md'), 'utf8')).toStartWith('title: Budget\ncites: root\nblocked_by: \n')
+    const ended = readJsonl(join(repo, '.werk', 'board.jsonl')).find((e) => e.type === 'plan.ended')!
+    expect((ended.payload as { detail?: string }).detail).toBe(
+      'ticket 01 uses what ticket 02 builds (01 shows what 02 spends), but a blocked_by on 02 would make a cycle, so it is not added.',
+    )
   })
 
   test('a new ticket starts with no held-out steps, even when an earlier board left some under its number', async () => {
@@ -276,26 +438,6 @@ describe('werk plan', () => {
       ['make-targets', true],
       ['touches', true],
     ])
-  })
-
-  test('checks.json records a ticket that failed its own checks too', async () => {
-    const repo = makeRepo()
-    writeLog(repo, [{ id: 'root' }])
-    const fake = fakeClaude(
-      plannerRules({
-        '01': ticket({ title: 'List', cites: 'root', stories: '1, 2' }) + 'Edit src/list.ts.\n',
-        '02': ticket({ title: 'Add', cites: 'root', stories: '' }),
-      }),
-    )
-    const r = await runCli(repo, fake, ['plan', 'root'])
-    expect(r.code).toBe(1)
-    const record = JSON.parse(readFileSync(join(repo, '.werk', 'tickets', 'root', 'checks.json'), 'utf8'))
-    expect(record[0].checks.find((c: { check: string }) => c.check === 'no-file-paths')).toMatchObject({
-      ok: false,
-      detail: expect.stringContaining('src/list.ts (line'),
-    })
-    expect(record[1].checks.every((c: { ok: boolean }) => c.ok)).toBe(true)
-    expect(JSON.parse(r.stdout).planned).toEqual(['root/02'])
   })
 
   test('a second plan of the subtree extends the first: open tickets in place, a started one untouched, an unneeded one archived (#st-plan-extend)', async () => {
@@ -550,37 +692,6 @@ describe('werk plan', () => {
       step: 'spec',
       error: expect.stringContaining('no event'),
     })
-  })
-
-  test('an undelivered story fails the run, but a valid ticket still goes on the board', async () => {
-    const repo = makeRepo()
-    writeLog(repo, [{ id: 'root' }])
-    const fake = fakeClaude(
-      plannerRules({
-        '01': ticket({ title: 'List', cites: 'root', stories: '1' }),
-        '02': ticket({ title: 'Bad', cites: 'root', stories: '', checks: '- `bun test`' }),
-      }),
-    )
-    const r = await runCli(repo, fake, ['plan', 'root'])
-    expect(r.code).toBe(1)
-    expect(r.stderr).toContain('FAIL  (stories)  not delivered: 2')
-    expect(r.stderr).toContain('FAIL  02.md  not a make target')
-    expect(JSON.parse(r.stdout).planned).toEqual(['root/01'])
-  })
-
-  test('a ticket that fails its own checks is out of the set: its stories do not count, and as a blocker it dangles', async () => {
-    const repo = makeRepo()
-    writeLog(repo, [{ id: 'root' }])
-    const fake = fakeClaude(
-      plannerRules({
-        '01': ticket({ title: 'Bad', cites: 'root', stories: '1', checks: '- `bun test`' }),
-        '02': ticket({ title: 'Add', cites: 'root', blocked: '01', stories: '2' }),
-      }),
-    )
-    const r = await runCli(repo, fake, ['plan', 'root'])
-    expect(r.code).toBe(1)
-    expect(r.stderr).toContain('FAIL  (stories)  not delivered: 1')
-    expect(r.stderr).toContain('02.md → 1')
   })
 
   test('a spec with no user stories stops the run before the ticket writer', async () => {

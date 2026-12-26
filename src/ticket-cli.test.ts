@@ -9,6 +9,7 @@ import { ticketCommand, ticketUsage } from './ticket-cli.ts'
 import { findTicketSubverb, loadTicketSubverbs, registerTicketSubverb } from './ticket-subverbs.ts'
 import { citePrints } from './ticket-watch.ts'
 import { cli, scratchDir } from './test/harness.ts'
+import { SPEC } from './testing/samples.ts'
 
 await loadTicketSubverbs()
 
@@ -83,7 +84,10 @@ describe('list', () => {
       '  board line 5: ticket.moved r/03: ready → done is a move no card names',
       '  board line 6: ticket.moved s/01: ready → merging is a move no card names',
     ])
-    expect(s.run(['list'], { run: 's' }).slice(-2)).toEqual(['set aside (1)', '  board line 6: ticket.moved s/01: ready → merging is a move no card names'])
+    expect(s.run(['list'], { run: 's' }).slice(-2)).toEqual([
+      'set aside (1)',
+      '  board line 6: ticket.moved s/01: ready → merging is a move no card names',
+    ])
   })
 })
 
@@ -117,10 +121,18 @@ describe('archive and restore', () => {
   test('archive takes a ready or blocked ticket, and restore puts it back; each records its reason with the actor', () => {
     const s = scratch()
     expect(s.run(['archive', 'r/02'], { reason: ' the spec dropped it ' })).toEqual(['r/02 archived from blocked'])
-    expect(readBoard(s.board).at(-1)).toMatchObject({ type: 'ticket.archived', actor: 'agent', payload: { id: 'r/02', reason: 'the spec dropped it' } })
+    expect(readBoard(s.board).at(-1)).toMatchObject({
+      type: 'ticket.archived',
+      actor: 'agent',
+      payload: { id: 'r/02', reason: 'the spec dropped it' },
+    })
     expect(s.fold().tickets.get('r/02')).toMatchObject({ archived: true, reason: 'the spec dropped it' })
     expect(s.run(['restore', 'r/02'], { reason: 'the spec needs it again' })).toEqual(['r/02 is in blocked'])
-    expect(readBoard(s.board).at(-1)).toMatchObject({ type: 'ticket.restored', actor: 'agent', payload: { id: 'r/02', reason: 'the spec needs it again' } })
+    expect(readBoard(s.board).at(-1)).toMatchObject({
+      type: 'ticket.restored',
+      actor: 'agent',
+      payload: { id: 'r/02', reason: 'the spec needs it again' },
+    })
     expect(s.fold().tickets.get('r/02')!.archived).toBe(false)
   })
 
@@ -175,7 +187,12 @@ describe('cause (#build-dispute-builder-names-cause-last)', () => {
       payload: { id: 'r/01', cause: 'false-finding', reason: 'the card says nothing on order', lines: ['kid', 'other'] },
     })
     s.run(['cause', 'r/01', 'spec-gap'], { reason: 'no card says it', question: 'Where does the list live?' })
-    expect(readBoard(s.board).at(-1)!.payload).toEqual({ id: 'r/01', cause: 'spec-gap', reason: 'no card says it', question: 'Where does the list live?' })
+    expect(readBoard(s.board).at(-1)!.payload).toEqual({
+      id: 'r/01',
+      cause: 'spec-gap',
+      reason: 'no card says it',
+      question: 'Where does the list live?',
+    })
   })
 
   test('refuses an unknown cause, no reason, a false finding with no lines, and a spec gap with no question', () => {
@@ -220,8 +237,8 @@ describe('place', () => {
     type: 'node.added',
     payload: { id, kind: 'card', title: id, body: `body of ${id}`, status: 'decided', who: 'me', noBasis: true },
   })
-  const body = (o: { cites?: string; blocked?: string; checks?: string } = {}) =>
-    `cites: ${o.cites ?? 'n'}\nblocked_by: ${o.blocked ?? ''}\nstories:\ntouches: the module\n## What to build\n\nIt.\n\n## Acceptance criteria\n\n- [ ] works\n\n## Checks\n${o.checks ?? ''}`
+  const body = (o: { cites?: string; blocked?: string; checks?: string; stories?: string; build?: string } = {}) =>
+    `cites: ${o.cites ?? 'n'}\nblocked_by: ${o.blocked ?? ''}\nstories: ${o.stories ?? ''}\ntouches: the module\n## What to build\n\n${o.build ?? 'It.'}\n\n## Acceptance criteria\n\n- [ ] works\n\n## Checks\n${o.checks ?? ''}`
   /** The scratch board, a map with the decided card n, and a place that reads them. */
   function placing() {
     const s = scratch()
@@ -257,6 +274,52 @@ describe('place', () => {
     expect(Object.keys(board.tickets.get('n/01')!.cites!)).toEqual(['n'])
     expect(board.tickets.has('n/03')).toBe(false)
     expect(board.tickets.has('n/04')).toBe(false)
+  })
+
+  /** A place of n with the sample spec, whose stories are 1 and 2. The refusal's text. */
+  const placeWithSpec = (s: ReturnType<typeof placing>) => {
+    const specs = join(s.tickets, '..', 'specs')
+    mkdirSync(specs, { recursive: true })
+    writeFileSync(join(specs, 'n.md'), SPEC)
+    try {
+      s.place()
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+
+  test('a ticket that fails its own checks is out of the set: its stories do not count, and as a blocker it dangles', () => {
+    const s = placing()
+    s.file('01', `title: Bad\n${body({ stories: '1', checks: '\n- `bun test`\n' })}`)
+    s.file('02', `title: Add\n${body({ stories: '2', blocked: '01' })}`)
+    const refusal = placeWithSpec(s)
+    expect(refusal).toContain('not delivered: 1')
+    expect(refusal).toContain('02.md → 1')
+  })
+
+  test('an undelivered story fails the place, but a valid ticket still goes on the board', () => {
+    const s = placing()
+    s.file('01', `title: List\n${body({ stories: '1' })}`)
+    s.file('02', `title: Bad\n${body({ checks: '\n- `bun test`\n' })}`)
+    const refusal = placeWithSpec(s)
+    expect(refusal).toContain('not delivered: 2')
+    expect(refusal).toContain('02.md: make-targets: not a make target')
+    expect([...s.fold().tickets.keys()].filter((id) => id.startsWith('n/'))).toEqual(['n/01'])
+  })
+
+  test('checks.json records a ticket that failed its own checks too', () => {
+    const s = placing()
+    s.file('01', `title: List\n${body({ stories: '1, 2', build: 'Edit src/list.ts.' })}`)
+    s.file('02', `title: Add\n${body()}`)
+    placeWithSpec(s)
+    const record = JSON.parse(readFileSync(join(s.dir, 'checks.json'), 'utf8'))
+    expect(record[0].checks.find((c: { check: string }) => c.check === 'no-file-paths')).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining('src/list.ts (line'),
+    })
+    expect(record[1].checks.every((c: { ok: boolean }) => c.ok)).toBe(true)
+    expect([...s.fold().tickets.keys()].filter((id) => id.startsWith('n/'))).toEqual(['n/02'])
   })
 
   test('a failed set check blocks only the ticket it names (#plan-ticket-checks)', () => {
@@ -302,7 +365,11 @@ describe('place', () => {
 
   test('a built card the subtree links need not be cited, and an unbuilt one must be (#plan-scope-built)', () => {
     const s = placing()
-    const events = [card('n'), card('ext'), { ...card('ext'), seq: 3, type: 'edge.added', payload: { from: 'n', to: 'ext', type: 'depends_on', why: 'w' } }]
+    const events = [
+      card('n'),
+      card('ext'),
+      { ...card('ext'), seq: 3, type: 'edge.added', payload: { from: 'n', to: 'ext', type: 'depends_on', why: 'w' } },
+    ]
     const root = join(s.board, '..', '..')
     const log = join(root, '.werk', 'log.jsonl')
     writeFileSync(log, events.map((e) => JSON.stringify(e)).join('\n') + '\n')
@@ -398,9 +465,15 @@ The thing works from the user's side.
   })
 
   test('a failed ticket check prints <ticket file>: <check>: <field>: <message>, then the count, and exits 1', () => {
-    const r = folder({ '01.md': GOOD, '02.md': GOOD.replace('## Acceptance criteria\n\n- [ ] A person can see the thing work', '## Acceptance criteria\n') }).check()
+    const r = folder({
+      '01.md': GOOD,
+      '02.md': GOOD.replace('## Acceptance criteria\n\n- [ ] A person can see the thing work', '## Acceptance criteria\n'),
+    }).check()
     expect(r.code).toBe(1)
-    expect(r.stdout.trim().split('\n')).toEqual(['02.md: acceptance: Acceptance criteria: 0 acceptance criteria', '1 failed of 17 checks in 2 ticket file(s)'])
+    expect(r.stdout.trim().split('\n')).toEqual([
+      '02.md: acceptance: Acceptance criteria: 0 acceptance criteria',
+      '1 failed of 17 checks in 2 ticket file(s)',
+    ])
   })
 
   test('a failed set check names "ticket set" as its ticket', () => {

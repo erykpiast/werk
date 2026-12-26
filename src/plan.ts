@@ -75,6 +75,11 @@ export type PlanResult =
       /** Open tickets of an earlier plan that this plan archived (#st-plan-archive). */
       archived: string[]
       checks: TicketCheck[]
+      /** The review rewrites that gave way to the text they rewrote (#plan-tickets-keep-passing). */
+      reverted?: string[]
+      /** The conflicts the review's second read still found, and the order edges it reported
+       *  that the program did not add (#plan-tickets-review, #plan-tickets-review-order). */
+      open?: string[]
       proposed: ProposalResult[]
     }
 
@@ -363,7 +368,10 @@ function endRecord(cwd: string, subtreeId: string, rec: PlanRecord, result: stri
 }
 
 function planEnd(run: string, r: PlanResult): BoardEventMap['plan.ended'] {
-  if (r.ok) return { run, result: 'ok', planned: r.planned, archived: r.archived }
+  if (r.ok) {
+    const detail = [...(r.reverted ?? []), ...(r.open ?? [])].join(' ')
+    return { run, result: 'ok', planned: r.planned, archived: r.archived, ...(detail ? { detail } : {}) }
+  }
   if (r.reason === 'blocked') return { run, result: 'blocked', detail: `open or proto cards in the scope: ${r.blockedBy.join(', ')}` }
   if (r.reason === 'agent-error') return { run, result: 'agent-error', step: r.step, detail: r.error }
   return { run, result: 'spec-invalid', detail: r.error }
@@ -538,5 +546,17 @@ async function planSubtree(
     spec: specText,
   })
 
-  return { ok: true, run, spec: specPath, dir, tickets: placed.tickets, planned: placed.planned, archived, checks: placed.checks, proposed }
+  return {
+    ok: true,
+    run,
+    spec: specPath,
+    dir,
+    tickets: placed.tickets,
+    planned: placed.planned,
+    archived,
+    checks: placed.checks,
+    proposed,
+    ...(tickets.reverted.length ? { reverted: tickets.reverted } : {}),
+    ...(tickets.open.length ? { open: tickets.open } : {}),
+  }
 }

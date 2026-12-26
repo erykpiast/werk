@@ -7,6 +7,8 @@
  * module name. Pure: it reads and writes text.
  */
 import { extractJson } from './grade-parse.ts'
+import { planShape, shapeProblems } from './plan-shape.ts'
+import type { ShapeTicket } from './plan-shape.ts'
 
 export type OutlineEntry = {
   num: number
@@ -120,16 +122,94 @@ export function batchCites(batch: OutlineEntry[]): string[] {
 /** One conflict the ticket reviewer found (#plan-tickets-review). */
 export type ReviewFinding = { tickets: number[]; finding: string }
 
-/** The reviewer's answer: a JSON array of findings. Ticket numbers outside `known` are dropped,
- *  and a finding that names none is dropped with them. Why the answer is unusable, as text. */
-export function parseReview(text: string, known: Set<number>): ReviewFinding[] | string {
+/** A missing order edge the reviewer found: `ticket` uses what `needs` builds, with no
+ *  blocked_by on it (#plan-tickets-review-order). */
+export type OrderEdge = { ticket: number; needs: number; finding: string }
+
+export type ReviewAnswer = { conflicts: ReviewFinding[]; order: OrderEdge[] }
+
+/** The reviewer's answer: a JSON array of conflicts and order edges. An object with a `needs`
+ *  key is an order edge, read strictly: two different ticket numbers the outline holds and a
+ *  finding, or it is dropped. In a conflict, ticket numbers outside `known` are dropped, and a
+ *  conflict that names none is dropped with them. Why the answer is unusable, as text. */
+export function parseReview(text: string, known: Set<number>): ReviewAnswer | string {
   const raw = extractJson(text)
   if (!Array.isArray(raw)) return 'the reviewer gave no JSON array'
-  return raw.flatMap((r) => {
-    const tickets = numbers(r?.tickets).filter((n) => known.has(n))
-    const finding = typeof r?.finding === 'string' ? r.finding.trim() : ''
-    return tickets.length && finding ? [{ tickets, finding }] : []
-  })
+  const conflicts: ReviewFinding[] = []
+  const order: OrderEdge[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const finding = typeof r.finding === 'string' ? r.finding.trim() : ''
+    if ('needs' in r) {
+      const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && known.has(n)
+      if (ok(r.ticket) && ok(r.needs) && r.ticket !== r.needs && finding && !('tickets' in r))
+        order.push({ ticket: r.ticket, needs: r.needs, finding })
+      continue
+    }
+    const tickets = numbers(r.tickets).filter((n) => known.has(n))
+    if (tickets.length && finding) conflicts.push({ tickets, finding })
+  }
+  return { conflicts, order }
+}
+
+/** For each ticket that `rewrites` sends to a writer, the other tickets its findings name: what
+ *  the second read sets it beside (#plan-tickets-review). */
+export function rewritePartners(findings: ReviewFinding[]): Map<number, number[]> {
+  const out = new Map<number, Set<number>>()
+  for (const f of findings) {
+    const sorted = [...new Set(f.tickets)].sort((a, b) => a - b)
+    const targets = sorted.length > 1 ? sorted.slice(1) : sorted
+    for (const n of targets) {
+      const set = out.get(n) ?? new Set<number>()
+      for (const m of sorted) if (m !== n) set.add(m)
+      out.set(n, set)
+    }
+  }
+  return new Map([...out].map(([n, s]) => [n, [...s].sort((a, b) => a - b)]))
+}
+
+/** Whether `from` waits on `target` along blocked_by, directly or through others. */
+function waitsOn(byNum: Map<number, number[]>, from: number, target: number): boolean {
+  const seen = new Set<number>()
+  const stack = [...(byNum.get(from) ?? [])]
+  while (stack.length) {
+    const n = stack.pop()!
+    if (n === target) return true
+    if (seen.has(n)) continue
+    seen.add(n)
+    stack.push(...(byNum.get(n) ?? []))
+  }
+  return false
+}
+
+/** #plan-tickets-review-order: which reported edges the program adds to `tickets`, in report
+ *  order, each seeing the ones before it. An edge the order already holds, directly or through
+ *  others, is skipped in silence. An edge that would make a cycle, or that would give the plan a
+ *  shape problem it does not have yet (#plan-shape), is not added; `refused` says why, one
+ *  sentence each, for the plan's end detail. */
+export function orderEdges(tickets: ShapeTicket[], edges: OrderEdge[]): { added: OrderEdge[]; refused: string[] } {
+  const byNum = new Map(tickets.map((t) => [t.num, [...t.blockedBy]]))
+  const shape = () => [...byNum].map(([num, blockedBy]) => ({ num, blockedBy }))
+  const added: OrderEdge[] = []
+  const refused: string[] = []
+  for (const e of edges) {
+    if (!byNum.has(e.ticket) || !byNum.has(e.needs) || waitsOn(byNum, e.ticket, e.needs)) continue
+    const why = `ticket ${nn(e.ticket)} uses what ticket ${nn(e.needs)} builds (${e.finding}), but a blocked_by on ${nn(e.needs)}`
+    if (waitsOn(byNum, e.needs, e.ticket)) {
+      refused.push(`${why} would make a cycle, so it is not added.`)
+      continue
+    }
+    const before = new Set(shapeProblems(planShape(shape())))
+    byNum.get(e.ticket)!.push(e.needs)
+    const fresh = shapeProblems(planShape(shape())).filter((p) => !before.has(p))
+    if (fresh.length) {
+      byNum.get(e.ticket)!.pop()
+      refused.push(`${why} would fail the plan's shape check, so it is not added: ${fresh.join(' ')}`)
+      continue
+    }
+    added.push(e)
+  }
+  return { added, refused }
 }
 
 /** The tickets a fresh body writer rewrites, each with the findings that name it. Of the

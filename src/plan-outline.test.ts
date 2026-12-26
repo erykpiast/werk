@@ -6,7 +6,9 @@ import {
   outlineHeader,
   outlineText,
   parseOutline,
+  orderEdges,
   parseReview,
+  rewritePartners,
   rewrites,
   stubTicket,
 } from './plan-outline.ts'
@@ -90,9 +92,80 @@ describe('the ticket review (#plan-tickets-review)', () => {
   test('reads the findings, and drops a ticket number the outline does not hold', () => {
     const text =
       'Two conflicts:\n```json\n[{"tickets": [4, 11, 99], "finding": "04 takes an id, 11 passes a title"}, {"tickets": [99], "finding": "gone"}, {"tickets": [5]}]\n```'
-    expect(parseReview(text, new Set([4, 5, 11]))).toEqual([{ tickets: [4, 11], finding: '04 takes an id, 11 passes a title' }])
-    expect(parseReview('[]', new Set([1]))).toEqual([])
+    expect(parseReview(text, new Set([4, 5, 11]))).toEqual({
+      conflicts: [{ tickets: [4, 11], finding: '04 takes an id, 11 passes a title' }],
+      order: [],
+    })
+    expect(parseReview('[]', new Set([1]))).toEqual({ conflicts: [], order: [] })
     expect(parseReview('No conflicts found.', new Set([1]))).toBe('the reviewer gave no JSON array')
+  })
+
+  test('reads a missing order edge strictly, and drops a malformed one without losing the rest (#plan-tickets-review-order)', () => {
+    const text = JSON.stringify([
+      { ticket: 46, needs: 42, finding: '46 applies the budget rules 42 builds' },
+      { ticket: '46', needs: 42, finding: 'a string number' },
+      { ticket: 46.5, needs: 42, finding: 'not an integer' },
+      { ticket: 46, needs: 99, finding: 'unknown ticket' },
+      { ticket: 46, needs: 46, finding: 'itself' },
+      { ticket: 46, needs: 42 },
+      { ticket: 46, needs: 42, finding: 'both kinds', tickets: [42, 46] },
+      null,
+      { tickets: [42, 46], finding: 'both build the budget' },
+    ])
+    expect(parseReview(text, new Set([42, 46]))).toEqual({
+      conflicts: [{ tickets: [42, 46], finding: 'both build the budget' }],
+      order: [{ ticket: 46, needs: 42, finding: '46 applies the budget rules 42 builds' }],
+    })
+  })
+
+  test('a rewritten ticket is read again beside every other ticket its findings name', () => {
+    const out = rewritePartners([
+      { tickets: [11, 4], finding: 'argument form' },
+      { tickets: [7], finding: 'does more than its line' },
+      { tickets: [4, 7, 9], finding: 'all build the list' },
+    ])
+    expect([...out.entries()]).toEqual([
+      [11, [4]],
+      [7, [4, 9]],
+      [9, [4, 7]],
+    ])
+  })
+
+  test('the program adds a missing order edge, skips one the order already holds, and refuses a cycle (#plan-tickets-review-order)', () => {
+    const tickets = [
+      { num: 1, blockedBy: [] },
+      { num: 2, blockedBy: [1] },
+      { num: 3, blockedBy: [2] },
+      { num: 4, blockedBy: [] },
+    ]
+    const out = orderEdges(tickets, [
+      { ticket: 4, needs: 1, finding: '04 lists what 01 stores' },
+      { ticket: 3, needs: 1, finding: 'already through 02' },
+      { ticket: 1, needs: 4, finding: '01 uses the list of 04' },
+      { ticket: 4, needs: 9, finding: 'no such ticket' },
+    ])
+    expect(out.added).toEqual([{ ticket: 4, needs: 1, finding: '04 lists what 01 stores' }])
+    expect(out.refused).toEqual([
+      'ticket 01 uses what ticket 04 builds (01 uses the list of 04), but a blocked_by on 04 would make a cycle, so it is not added.',
+    ])
+    // The input is not changed.
+    expect(tickets[3].blockedBy).toEqual([])
+  })
+
+  test('an order edge that gives the plan a new shape problem is not added, and one under a problem the plan already has is (#plan-shape)', () => {
+    // A chain of six: one more link makes it seven.
+    const chain = Array.from({ length: 6 }, (_, i) => ({ num: i + 1, blockedBy: i ? [i] : [] }))
+    const out = orderEdges([...chain, { num: 7, blockedBy: [] }], [{ ticket: 7, needs: 6, finding: '07 uses the export of 06' }])
+    expect(out.added).toEqual([])
+    expect(out.refused).toHaveLength(1)
+    expect(out.refused[0]).toStartWith(
+      'ticket 07 uses what ticket 06 builds (07 uses the export of 06), but a blocked_by on 06 would fail the plan',
+    )
+    expect(out.refused[0]).toContain('The longest chain of blocked_by holds 7 tickets')
+    // Already seven deep: an edge that does not deepen it adds no new problem.
+    const deep = Array.from({ length: 7 }, (_, i) => ({ num: i + 1, blockedBy: i ? [i] : [] }))
+    const ok = orderEdges([...deep, { num: 8, blockedBy: [] }], [{ ticket: 8, needs: 1, finding: '08 reads what 01 writes' }])
+    expect(ok.added).toHaveLength(1)
   })
 
   test('of the tickets one finding names, the earliest stands; a lone ticket is rewritten', () => {
