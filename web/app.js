@@ -1056,6 +1056,9 @@ function ensureTab(name, home) {
     turnEls: new Map(),
     openTurns: [],
     draft: stashedDrafts[name] ?? '',
+    /** #werk-mc-follow: the images pasted into this tab's draft. They belong to the tab, as
+     *  the draft text does, so a switch never sends them with another tab's message. */
+    pending: [],
     /** The session's own Claude Code title, from /api/convos. #werk-mc-desc. */
     title: '',
     status: { state: 'idle' },
@@ -2158,7 +2161,10 @@ async function switchTo(name) {
     return
   }
   const prev = tabs.get(activeName)
-  if (prev) prev.logEl.hidden = true
+  if (prev) {
+    prev.logEl.hidden = true
+    prev.pending = pending
+  }
   activeName = name
   touch(name)
   const tab = tabs.get(name)
@@ -2166,6 +2172,8 @@ async function switchTo(name) {
   // #werk-mc-tab-bottom: a hidden log has no height, so only now can it scroll to the end.
   tab.logEl.scrollTop = tab.logEl.scrollHeight
   chatInput.value = tab.draft
+  pending = tab.pending
+  renderShots()
   paintStatusUI(tab.status)
   renderAsks()
   if (tab.model) setModelSelect(tab.model)
@@ -2280,7 +2288,9 @@ shots.addEventListener('click', (e) => {
 
 async function upload(file) {
   const holder = { name: '', path: '' }
-  pending.push(holder)
+  // The tab's own list: a switch while the upload runs must not lose or move the image.
+  const list = pending
+  list.push(holder)
   insertAtCaret(`${token(pending.length - 1)} `)
   renderShots()
   try {
@@ -2289,10 +2299,10 @@ async function upload(file) {
     if (!out.ok) throw new Error(out.error)
     Object.assign(holder, { name: out.name, path: out.path })
   } catch (err) {
-    const i = pending.indexOf(holder)
+    const i = list.indexOf(holder)
     if (i >= 0) {
-      pending.splice(i, 1)
-      renumber(i)
+      list.splice(i, 1)
+      if (list === pending) renumber(i)
     }
     alert(`werk could not attach the image: ${err.message}`)
   }
@@ -2532,6 +2542,7 @@ el('chat-composer').addEventListener('submit', async (e) => {
   const tab = tabs.get(activeName)
   if (tab) tab.draft = ''
   pending = []
+  if (tab) tab.pending = pending
   renderShots()
   closeCmdMenu()
   paintStatusUI({ state: 'thinking' })

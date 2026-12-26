@@ -94,3 +94,27 @@ test('a double click renames a tab, and the menu shows the new title (#chat-titl
   await page.locator('#tab-more').click()
   await expect(page.locator(`#tab-rows [data-pick="${name}"] small`)).toHaveText('plan stall')
 })
+
+test('an image pasted in one tab stays with that tab and never goes with another tab (#werk-mc-follow)', async ({ page }) => {
+  await page.goto('/map/what')
+  const first = await active(page).getAttribute('data-tab')
+  const second = await fork(page)
+  // A 1x1 PNG pasted into the composer of the second tab.
+  await page.locator('#chat-input').evaluate((input) => {
+    const bytes = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+      (c) => c.charCodeAt(0),
+    )
+    const data = new DataTransfer()
+    data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }))
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(page.locator('#shots .shot:not(.loading)')).toHaveCount(1)
+
+  await page.locator(`.tab-chip[data-tab="${first}"]`).click()
+  await expect(active(page)).toHaveAttribute('data-tab', first!)
+  await expect(page.locator('#shots .shot')).toHaveCount(0)
+
+  await page.locator(`.tab-chip[data-tab="${second}"]`).click()
+  await expect(page.locator('#shots .shot')).toHaveCount(1)
+})
