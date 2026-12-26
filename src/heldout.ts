@@ -101,7 +101,7 @@ const BINDER_TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
  * (#ms-cost) and its transcript named by the event (#ms-store-files). `build` is the held-out
  * session directory's name, the same for every session of the run.
  */
-async function sessionStep(
+export async function sessionStep(
   cwd: string,
   o: { sessionDir: string; ticket: string; name: string; pipelinePath?: string },
   transcript: string,

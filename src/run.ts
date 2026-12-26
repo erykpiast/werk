@@ -60,7 +60,9 @@ import {
 } from './heldout.ts'
 import type { Step } from './heldout.ts'
 import { fileRedCheckFollowUp } from './follow-up.ts'
-import { evidenceDir } from './heldout-evidence.ts'
+import { evidenceDir, evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
+import { sortFinal } from './final-sort.ts'
+import type { RedGroup } from './final-sort.ts'
 import { proposalsOf } from './decision-pass.ts'
 import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
@@ -109,6 +111,9 @@ export type RunEnd = 'done' | 'gate' | 'stuck' | 'blocked' | 'heldout' | 'checko
  *  in-flight limits start at 3 minutes, not the builder's 60 seconds. */
 export const HELDOUT_SILENCE_MS = 180_000
 
+/** The label of the final held-out run starts with this (#val-heldout-final-sort). */
+const FINAL_PREFIX = 'final-'
+
 export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure'> & {
   heldoutSilenceMs?: number
   /** #build-run-budget: once the run's finished builds cost this much, no new build starts; the
@@ -125,7 +130,7 @@ export type RunResult = {
   proposals: Array<{ card: string; title: string; ticket: string; pending: boolean }>
   builds: Array<Pick<BuildResult, 'ticket' | 'result' | 'passes' | 'branch' | 'loopRun'>>
   merges: Array<{ ticket: string; green: boolean; commit?: string; detail?: string }>
-  heldout: Array<{ after: string; green: boolean; failed: string[]; binderErrors: string[]; followUps: string[] }>
+  heldout: Array<{ after: string; green: boolean; failed: string[]; binderErrors: string[]; followUps: string[]; groups?: RedGroup[] }>
   costUsd: number
 }
 
@@ -337,6 +342,33 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     return failed
   }
 
+  /** #val-heldout-final-sort: one agent session per group of red steps that end in the same
+   *  error names the group's cause. Each step's whole output comes from its evidence folder. */
+  const sortReds = async (red: Step[], detailOf: Map<string, string>, label: string, after: Ticket, signal: AbortSignal, tip?: string) => {
+    const g = graph()
+    const s = await sortFinal(cwd, {
+      ...limits,
+      signal,
+      run,
+      label,
+      after: after.id,
+      tip,
+      mainLine,
+      repo,
+      red: red.map((x) => {
+        const file = evidenceFile(cwd, run, label, x.id, OUTPUT_FILE)
+        return { ...x, name: stepName(x), output: file ? readFileSync(file, 'utf8') : (detailOf.get(x.id) ?? '') }
+      }),
+      cardsOf: (ticket) => {
+        const t = mine().all.find((x) => x.id === ticket)
+        const parsed = t && readTicketFile(cwd, t)
+        return parsed ? decidedClosure(g, parsed.cites) : []
+      },
+    })
+    result.costUsd += s.costUsd
+    console.error(`  held-out sort: ${red.length} red step(s) in ${s.groups.length} group(s) by their error`)
+    return s.groups
+  }
   /** #val-heldout-own: the whole held-out set runs once on the final tree, as evidence for the
    *  digest. A step the binder could not run is not run, not red (#st-heldout-notrun). Nor is a
    *  step whose source card changed and could not be rewritten (#st-heldout-step-fresh). */
@@ -381,6 +413,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           (v) => `${stepName(byId.get(v.id)!)}: it needs a capability that ${v.owner} builds, and ${v.owner} is not merged: ${v.detail}`,
         ),
     ]
+    // #val-heldout-final-sort: the final run's red steps, grouped by the error they end in, each
+    // group with a cause an agent named. It files nothing and changes no step.
+    const groups = label.startsWith(FINAL_PREFIX) && failed.length ? await sortReds(failed, detailOf, label, after, signal, tip) : undefined
+    if (signal.aborted) return false
     // #val-heldout-own: evidence for the digest only. Nothing is filed, held or rewritten.
     const green = failed.length === 0 && binderErrors.length === 0
     board('ticket.heldout', {
@@ -388,8 +424,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       green,
       ...(failed.length ? { failed: failed.map(stepName) } : {}),
       ...(binderErrors.length ? { binderErrors } : {}),
+      ...(groups?.length ? { groups } : {}),
     })
-    result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps: [] })
+    result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps: [], ...(groups ? { groups } : {}) })
     console.error(
       `  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}; each step's output in ${relative(cwd, join(evidenceDir(cwd, run), label))}`,
     )
@@ -766,7 +803,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       // The result belongs to the last merge, so lastHeldout finds it on the tip.
       const lastId = lastMerged(readBoard(boardPath), mine().all)
       const after = mine().all.find((t) => t.id === lastId) ?? pick('done').at(-1)!
-      await heldout(after, `final-${Date.now()}`)
+      await heldout(after, `${FINAL_PREFIX}${Date.now()}`)
       continue
     }
     return finish()

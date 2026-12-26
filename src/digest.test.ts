@@ -57,6 +57,24 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).toContain('- tickets over budget: 2, 1 of them merged')
   })
 
+  test('the final run red steps show by the error they share, product defects first (#val-heldout-final-sort)', () => {
+    const heldout = {
+      id: 'r/01',
+      green: false,
+      failed: ['01.1 a', '02.1 b', '03.1 c'],
+      groups: [
+        { error: 'request is not a function', steps: ['01.1 a', '02.1 b'], cause: 'test' as const, why: 'the test calls the client wrongly' },
+        { error: 'unknown card', steps: ['03.1 c'], cause: 'product' as const, why: 'the command rejects a removed card' },
+      ],
+    }
+    const d = digestOf({ run: 'q', tickets: [], events: [], passes: [], heldout, behind: () => [] })
+    expect(d.text).toContain('3 step(s) red and 0 not run on the last merge.')
+    expect(d.text).toContain('The red steps share 2 errors:')
+    expect(d.text.indexOf('a defect in the product, 1 step: "unknown card"')).toBeLessThan(d.text.indexOf('a fault in the test, 2 steps'))
+    expect(d.text).toContain('  - red: 01.1 a\n  - red: 02.1 b')
+    expect(d.text).not.toContain('\n- red: 01.1 a')
+  })
+
   test('a ruling on a dispute is listed and counted, and marked as kept on the board (#build-dispute)', () => {
     const own = [
       ev('ticket.planned', { id: 'z/01', run: 'z', file: 'f', title: 'List', blockedBy: [] }),

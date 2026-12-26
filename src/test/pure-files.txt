@@ -67,3 +67,4 @@ web/proposer-told.js
 src/commit-message.ts
 src/pass-history.ts
 web/plan-digest.js
+src/final-sort-text.ts

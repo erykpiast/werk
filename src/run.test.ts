@@ -385,11 +385,16 @@ Then the item is still there after a restart`
       { match: 'You are the binder', times: 1, result: red('the item is gone after a restart') },
       { match: 'You are the binder', result: red('the list is empty after the restart') },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { role: 'red-sorter', result: '{"cause": "product", "why": "the list is not saved"}' },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
     expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
-    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- red: 01.2 an item is kept')
+    // #val-heldout-final-sort: the final run's red step is in a group with its error and cause.
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain('- a defect in the product, 1 step: "the list is empty after the restart" — the list is not saved')
+    expect(text).toContain('  - red: 01.2 an item is kept')
+    expect(fake.calls().filter((c) => c.prompt.includes('You sort a red result'))).toHaveLength(1)
   })
 
   describe('a step written before its source card changed (#st-heldout-step-fresh)', () => {

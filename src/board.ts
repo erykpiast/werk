@@ -17,6 +17,7 @@ import type { CardPrint } from './ticket-watch.ts'
 import type { Stamp } from './stamp.ts'
 import type { AgentDecision } from './decisions.ts'
 import type { NamedCause } from './build-prompt.ts'
+import type { RedGroup } from './final-sort-text.ts'
 
 /** The check name a cited-card change holds a ticket with (#st-ticket-watch). A later plan's
  *  record of the cited cards lifts it. */
@@ -148,8 +149,17 @@ export type BoardEventMap = {
   'ticket.steps': { id: string; file?: string; count: number; error?: string; rewritten?: string[] }
   /** The held-out set ran after this ticket's merge (#st-g2-heldout). `failed` names the red
    *  steps; `binderErrors` the steps the binder could not run, which are not run, not red, and
-   *  file no follow-up (#st-heldout-notrun). */
-  'ticket.heldout': { id: string; green: boolean; failed?: string[]; followUp?: string; followUps?: string[]; binderErrors?: string[] }
+   *  file no follow-up (#st-heldout-notrun). `groups`: on the final run, the red steps grouped by
+   *  the error they end in, each with its named cause (#val-heldout-final-sort). */
+  'ticket.heldout': {
+    id: string
+    green: boolean
+    failed?: string[]
+    followUp?: string
+    followUps?: string[]
+    binderErrors?: string[]
+    groups?: RedGroup[]
+  }
   /** The person asked to change the work this done ticket delivered (#ms-outcome-followup). The
    *  chat agent records it. `catchable` is set for a build miss only (#ms-outcome-escape).
    *  `of` makes this record a correction of the ticket's record number `of`, counted from 1. */

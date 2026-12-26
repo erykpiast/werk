@@ -13,6 +13,7 @@ import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
 import type { ReviewOutcome } from './card-review.ts'
 import type { PassFacts } from './pipeline.ts'
 import { becomesCard, decisionLine } from './decisions.ts'
+import { groupLines } from './final-sort-text.ts'
 import { stampLabel } from './stamp.ts'
 import type { Stamp } from './stamp.ts'
 
@@ -110,7 +111,9 @@ export function digestOf(o: {
   if (!o.heldout) lines.push('No held-out run on the last merge.', '')
   else {
     lines.push(o.heldout.green ? 'Every step ran green on the last merge.' : `${o.heldout.failed?.length ?? 0} step(s) red and ${o.heldout.binderErrors?.length ?? 0} not run on the last merge.`, '')
-    for (const f of o.heldout.failed ?? []) lines.push(`- red: ${f}`)
+    // #val-heldout-final-sort: the final run's red steps by the error they share, each with its cause.
+    if (o.heldout.groups?.length) lines.push(...groupLines(o.heldout.groups))
+    else for (const f of o.heldout.failed ?? []) lines.push(`- red: ${f}`)
     for (const f of o.heldout.binderErrors ?? []) lines.push(`- not run: ${f}`)
     lines.push('')
   }

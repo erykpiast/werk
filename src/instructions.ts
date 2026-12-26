@@ -121,6 +121,7 @@ export type AgentRole =
   | 'card-reviewer'
   | 'visual-judge'
   | 'titler'
+  | 'red-sorter'
 
 /** #st-build-seam-role-env-reviewer-area: the role of the reviewer of one quality area, the word
  *  reviewer, a dash and the area's short word. The five reviewers of a pass run at once, so a
@@ -151,7 +152,7 @@ export function modelArgs(role: AgentRole): string[] {
   )
     return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
-  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer')
+  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer' || role === 'red-sorter')
     return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]
   // #chat-title: a few words from two messages is the smallest job werk has.
