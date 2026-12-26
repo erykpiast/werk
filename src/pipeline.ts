@@ -12,6 +12,7 @@ import type { GateDetail, NamedCause } from './build-prompt.ts'
 import type { ScopeEntry, ScopeSize } from './plan-record.ts'
 import type { FailureRecord } from './failure-record.ts'
 import { paths } from './project.ts'
+import type { ReplayAttempt } from './replay.ts'
 
 /** The steps of the builder loop. A pass holds one builder session, its checks, and the
  *  sessions of the grader and the reviewers. A merge is one attempt of the merge loop on the
@@ -151,6 +152,9 @@ export type DiagramRunEnded = {
 export type PipelineEventMap = {
   'step.started': (StepRef & { cap?: number }) | PlanStarted
   'step.ended': BuildStepEnded | PlanTurnEnded | PlanEnded | DiagramRunEnded
+  /** One replay attempt of one ticket under one pipeline variant (#ms-replay). Its steps stay in
+   *  the attempt's own pipeline log, so no production measure counts a replay. */
+  'replay.attempt': ReplayAttempt
 }
 export type PipelineEventType = keyof PipelineEventMap
 
@@ -170,13 +174,16 @@ export type CorrectionEvent =
   | { seq: number; at: string; actor: 'you' | 'agent'; type: 'step.corrected'; payload: SessionCorrected }
   | { seq: number; at: string; actor: 'you' | 'agent'; type: 'turn.setting'; payload: TurnSettingAdded }
 
+/** One line of the log. Over every type it is a union by `type`, so a test of the type narrows the payload. */
 export type PipelineEvent<T extends PipelineEventType = PipelineEventType> = {
-  seq: number
-  at: string
-  actor: 'you' | 'agent'
-  type: T
-  payload: PipelineEventMap[T]
-}
+  [K in T]: {
+    seq: number
+    at: string
+    actor: 'you' | 'agent'
+    type: K
+    payload: PipelineEventMap[K]
+  }
+}[T]
 
 /** Every line of the log, corrections included. */
 export function readPipelineRaw(path = paths.pipeline): (PipelineEvent | CorrectionEvent)[] {
@@ -208,16 +215,20 @@ export function readPipeline(path = paths.pipeline): PipelineEvent[] {
   const out: PipelineEvent[] = []
   for (const e of raw) {
     if (e.type === 'step.corrected' || e.type === 'turn.setting') continue
+    if (e.type !== 'step.ended') {
+      out.push(e)
+      continue
+    }
     const p = e.payload as BuildStepEnded
-    const c = e.type === 'step.ended' && p.step === 'session' && p.file ? fix.get(p.file) : undefined
+    const c = p.step === 'session' && p.file ? fix.get(p.file) : undefined
     if (c) {
       out.push({ ...e, payload: { ...p, costUsd: c.costUsd, tokens: c.tokens, responses: c.responses, subagents: c.subagents } })
       continue
     }
     const t = e.payload as PlanTurnEnded
     // A setting the turn recorded itself wins over one rebuilt later.
-    const s = e.type === 'step.ended' && t.step === 'turn' && !t.setting ? settings.get(`${t.session}\u0000${t.turnId}`) : undefined
-    out.push(s ? { ...e, payload: { ...t, setting: s } } : (e as PipelineEvent))
+    const s = t.step === 'turn' && !t.setting ? settings.get(`${t.session}\u0000${t.turnId}`) : undefined
+    out.push(s ? { ...e, payload: { ...t, setting: s } } : e)
   }
   return out
 }
@@ -302,8 +313,8 @@ export function foldPasses(events: PipelineEvent[]): PassFacts[] {
       if (s.step === 'pass') started.set(key(s), e.at)
       continue
     }
-    if (p.step === 'turn' || p.step === 'plan') continue
-    const end = p as BuildStepEnded
+    if (e.type !== 'step.ended' || e.payload.step === 'turn' || e.payload.step === 'plan') continue
+    const end = e.payload as BuildStepEnded
     if (end.step === 'session' && end.pass !== undefined) cost.set(key(end), (cost.get(key(end)) ?? 0) + (end.costUsd ?? 0))
     if (end.step !== 'pass' || end.pass === undefined || !end.pass_end) continue
     passes.push({

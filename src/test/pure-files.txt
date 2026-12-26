@@ -69,3 +69,4 @@ src/pass-history.ts
 web/plan-digest.js
 src/final-sort-text.ts
 src/root-copy-guard.ts
+src/replay.ts
