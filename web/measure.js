@@ -94,6 +94,51 @@ const READERS = {
   'pr-log-snapshot': foldReader,
   'chat-next-button': nextReader,
   'pipe-visual-review': visualReader,
+  'ui-diagram-redraw': redrawReader,
+}
+
+/** The card whose metric criterion the diagram-run gauge reads. */
+const REDRAW = 'ui-diagram-redraw'
+
+/**
+ * #ui-diagram-redraw-rate: of the updated diagram runs that one card started, the share that
+ * was a local edit. The server folds the pipeline log over the criterion's own window. Beside
+ * the share, the counts it leaves out; under it, each restructure with its reason and cards.
+ */
+function redrawReader() {
+  const d = data.diagramRedraw ?? { local: 0, restructure: 0, undeclared: 0, batched: 0, unchanged: 0, failed: 0, n: 0, share: null, restructures: [], days: 30 }
+  const value = d.share == null ? 0 : Math.round(d.share * 100)
+  const counts = [
+    `${d.batched} batched`,
+    `${d.unchanged} unchanged`,
+    `${d.failed} failed`,
+    ...(d.undeclared ? [`${d.undeclared} undeclared`] : []),
+  ].join(' · ')
+  const link = (id) => `<span class="flow-link" data-open="${esc(id)}">#${esc(id)}</span>`
+  const list = d.restructures.length
+    ? `<ul class="mg-list">${d.restructures
+        .map((x) => `<li><span class="mg-when">${esc(x.at.slice(0, 10))}</span> ${x.cards.length ? x.cards.map(link).join(' ') : 'no card named'}: ${esc(x.reason || 'no reason given')}</li>`)
+        .join('')}</ul>`
+    : ''
+  return {
+    value,
+    text: d.share == null ? '—' : `${value}%`,
+    n: d.n,
+    unit: 'one-card updated runs',
+    span: d.days == null ? 'all time' : `${d.days}d`,
+    hits: `${d.local} local, ${d.restructure} restructure`,
+    extra: counts,
+    below: list,
+    wide: !!list,
+  }
+}
+
+/** With no metric criterion on the redraw card, its gauge still shows the share, in grey. */
+function redrawFallback(G, gauges) {
+  const card = G.byId.get(REDRAW)
+  if (!card || card.proposed || gauges.some((g) => g.card.id === REDRAW)) return []
+  const k = { form: 'metric', metric: 'share of one-card updated diagram runs that stayed local' }
+  return [{ card, k, key: `${REDRAW}~none`, r: redrawReader(), state: 'none' }]
 }
 
 /**
@@ -225,7 +270,9 @@ const STATE_COLOR = { fires: 'stale', holds: 'decided', thin: 'postponed', unrea
 
 function gaugeHtml(g) {
   const { card, k, key, r, state } = g
-  const crit = `revisit <span class="flow-link" data-open="${esc(card.id)}">#${esc(card.id)}</span> ${esc(k.threshold ?? '')}`
+  const crit = k.threshold
+    ? `revisit <span class="flow-link" data-open="${esc(card.id)}">#${esc(card.id)}</span> ${esc(k.threshold)}`
+    : `no kill criterion on <span class="flow-link" data-open="${esc(card.id)}">#${esc(card.id)}</span>`
   // A reader that names its hits shows them before the sample, so the share's base is in view.
   const hits = r?.hits ? `${esc(r.hits)} · ` : ''
   const foot =
@@ -235,12 +282,15 @@ function gaugeHtml(g) {
         ? `<span class="mg-src">${hits}${r.n} of ${k.minSample} ${esc(r.unit)} in ${esc(r.span ?? `${days(k)}d`)}, ${k.minSample - r.n} missing</span>`
         : `<span class="mg-src">${hits}${r.n} ${esc(r.unit)} in ${esc(r.span ?? `${days(k)}d`)}</span>`
   const value = state === 'unread' || state === 'thin' ? (state === 'thin' && r ? r.text : '—') : r.text
-  const click = r ? ` data-gauge="${esc(key)}"` : ''
-  return `<div class="mg mg-${state}${gaugeOpen === key ? ' on' : ''}" style="--c:var(--${STATE_COLOR[state]})"${click}${r ? ' role="button" tabindex="0"' : ''}>
+  const click = r?.detail || r?.goto ? ` data-gauge="${esc(key)}"` : ''
+  const extra = r?.extra ? `<span class="mg-src">${esc(r.extra)}</span>` : ''
+  return `<div class="mg mg-${state}${gaugeOpen === key ? ' on' : ''}${r?.wide ? ' mg-wide' : ''}" style="--c:var(--${STATE_COLOR[state]})"${click}${click ? ' role="button" tabindex="0"' : ''}>
       <span class="mg-v">${esc(value)}</span>
       <span class="mg-m">${esc(k.metric ?? '')}</span>
       <span class="mg-c">${crit}</span>
       ${foot}
+      ${extra}
+      ${r?.below ?? ''}
     </div>`
 }
 
@@ -466,7 +516,8 @@ function foldPanel() {
 function render() {
   const G = opts.graph()
   if (!G || !data) return
-  const gauges = criteria(G).map(gaugeOf)
+  const kills = criteria(G).map(gaugeOf)
+  const gauges = [...kills, ...redrawFallback(G, kills)]
   const fires = gauges.filter((g) => g.state === 'fires').length
   const drawn = GROUPS.map((grp) => ({ ...grp, panels: grp.panels.map((p) => ({ ...p, ...p.draw() })) }))
   const open = gauges.find((g) => g.key === gaugeOpen && g.r?.detail)

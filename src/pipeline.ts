@@ -130,9 +130,27 @@ export type TurnSetting = { model: string; advisor: string | null; effort: strin
 /** A setting rebuilt for a plan turn the log already holds without one. A read merges it in. */
 export type TurnSettingAdded = { session: string; turnId: string; setting: TurnSetting }
 
+/**
+ * One finished run of the diagram job (#ui-diagram-redraw-rate). It writes this one event and
+ * no start. `cards` are the decided cards whose change started the run; more than one means a
+ * batched run. `kind` and `reason` are what an updated run declared (#ui-diagram-redraw).
+ */
+export type DiagramRunEnded = {
+  stage: 'diagram'
+  step: 'diagram'
+  result: 'updated' | 'unchanged' | 'failed'
+  kind?: 'local' | 'restructure'
+  reason?: string
+  cards: string[]
+  ms: number
+  /** The agents' summed cost, when every agent result gave one. */
+  costUsd?: number
+  detail?: string
+}
+
 export type PipelineEventMap = {
   'step.started': (StepRef & { cap?: number }) | PlanStarted
-  'step.ended': BuildStepEnded | PlanTurnEnded | PlanEnded
+  'step.ended': BuildStepEnded | PlanTurnEnded | PlanEnded | DiagramRunEnded
 }
 export type PipelineEventType = keyof PipelineEventMap
 

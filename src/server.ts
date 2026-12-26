@@ -42,7 +42,8 @@ import { measures, type Measures } from './measures.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { readTestRuns } from './test-runs.ts'
 import { watchConnection } from './connection.ts'
-import { readPipeline } from './pipeline.ts'
+import { appendPipeline, readPipeline } from './pipeline.ts'
+import { diagramRuns, redrawGauge } from './redraw-rate.ts'
 import { readReviewRecord, reviewingCards, startReviewAfterAccept } from './mark-review.ts'
 import { runClaudeAgent, runGridBuild, startSysdiagSync } from './sysdiag-sync.ts'
 import type { Ask, Decision } from './permission.ts'
@@ -1167,7 +1168,11 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       const since = url.searchParams.get('days') === 'all' ? 0 : Date.now() - 30 * 864e5
       const folds = foldTimes(readText(paths.foldTimes), since)
       const chats = readChats()
+      // #ui-diagram-redraw-rate: the window is the redraw card's own metric criterion, if any.
+      const redrawKill = foldLog('/api/measure').nodes.get('ui-diagram-redraw')?.kill?.find((k) => k.form === 'metric')
+      const diagramRedraw = redrawGauge(diagramRuns(readPipeline()), redrawKill, Date.now(), since === 0 ? null : 30)
       const body = JSON.stringify({
+        diagramRedraw,
         rederives: rederives(events, rederiveMemo),
         probes: readProbeCounts(join(paths.werk, 'runs')),
         waits: readChatWaits(chats, asks.open()),
@@ -1236,6 +1241,8 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
                 { actor: 'agent' },
               )
           },
+          // #ui-diagram-redraw-rate: each finished run is one event of the pipeline log.
+          onRun: (run) => appendPipeline('step.ended', { stage: 'diagram', step: 'diagram', ...run }),
         })
       : null
 

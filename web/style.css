@@ -1345,6 +1345,10 @@ line.fd-mid.fd-hot{stroke:var(--stale)}
 .mg-c,.mg-src{color:var(--faint);font-size:11px}
 .mg-unread .mg-src{color:var(--open)}
 .mg-detail{margin-top:8px}
+.mg-wide{grid-column:span 2}
+.mg-list{margin:4px 0 0;padding:0;list-style:none;font-size:11px;color:var(--dim);max-height:120px;overflow:auto}
+.mg-list li{padding:2px 0;border-top:1px solid var(--line)}
+.mg-when{color:var(--faint);font-variant-numeric:tabular-nums}
 .ms-panel{border:1px solid var(--line);border-radius:7px;padding:12px 14px;margin-bottom:12px}
 .ms-panel h4{margin:0 0 4px;font-size:13.5px;font-weight:600;color:var(--ink)}
 .ms-panel .ms-card{margin-left:8px;font-weight:400;font-size:12px}

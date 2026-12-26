@@ -6,7 +6,9 @@ import {
   buildPassed,
   changedCards,
   changesBetween,
+  parseAgentResult,
   parseKind,
+  type DiagramRun,
   needsChange,
   runClaudeAgent,
   runGridBuild,
@@ -139,10 +141,12 @@ function setup(initial: Raw[] = [card('a', 'open')]) {
   return { logPath, write }
 }
 
-type Script = { scout?: { ok: boolean; out: string }; updater?: { ok: boolean; out: string } | 'throw'; build?: string }
+type Reply = { ok: boolean; out: string; costUsd?: number }
+type Script = { scout?: Reply; updater?: Reply | 'throw'; build?: string }
 
 function start(logPath: string, script: Script = {}, onRestructure?: (cards: string[], reason: string) => void) {
   const calls: string[] = []
+  const runs: DiagramRun[] = []
   const states: SyncState[] = []
   let release: (() => void) | null = null
   let hold = false
@@ -164,11 +168,13 @@ function start(logPath: string, script: Script = {}, onRestructure?: (cards: str
     },
     onState: (s) => states.push(s),
     onRestructure,
+    onRun: (r) => runs.push(r),
     debounceMs: 5,
   })
   return {
     sync,
     calls,
+    runs,
     states,
     holdAgents: () => (hold = true),
     releaseAgent: () => {
@@ -352,6 +358,89 @@ describe('the background job', () => {
   })
 })
 
+describe('the run record (#ui-diagram-redraw-rate)', () => {
+  test('an updated run records its kind, reason, starting cards, wall time and summed cost', async () => {
+    const { logPath, write } = setup([card('a', 'open'), card('b', 'open')])
+    const { sync, runs } = start(logPath, {
+      scout: { ok: true, out: 'Edit', costUsd: 0.25 },
+      updater: { ok: true, out: 'done\nCHANGE KIND: restructure — group split', costUsd: 0.5 },
+    })
+    write(status('a', 'decided'), status('b', 'decided'))
+    sync.poke()
+    await settle()
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ result: 'updated', kind: 'restructure', reason: 'group split', cards: ['a', 'b'], costUsd: 0.75 })
+    expect(runs[0]!.ms).toBeGreaterThanOrEqual(0)
+  })
+
+  test('a run with an agent that gave no cost records no cost', async () => {
+    const { logPath, write } = setup()
+    const { sync, runs } = start(logPath, { scout: { ok: true, out: 'Edit', costUsd: 0.25 } })
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(runs[0]).toMatchObject({ result: 'updated', cards: ['a'] })
+    expect(runs[0]!.costUsd).toBeUndefined()
+  })
+
+  test('unchanged and failed runs are recorded; a failure keeps a short detail', async () => {
+    const { logPath, write } = setup([card('a', 'open'), card('b', 'open')])
+    const first = start(logPath)
+    write(status('a', 'decided'))
+    first.sync.poke()
+    await settle()
+    expect(first.runs).toEqual([expect.objectContaining({ result: 'unchanged', cards: ['a'] })])
+    first.sync.stop()
+
+    const second = start(logPath, { scout: { ok: false, out: 'x'.repeat(2000) } })
+    write(status('b', 'decided'))
+    second.sync.poke()
+    await settle()
+    expect(second.runs[0]).toMatchObject({ result: 'failed', cards: ['b'] })
+    expect(second.runs[0]!.detail!.length).toBe(500)
+  })
+
+  test('a log change with nothing to check records no run', async () => {
+    const { logPath, write } = setup()
+    const { sync, runs } = start(logPath)
+    write(['note.added', { node: 'a', text: 'hi' }])
+    sync.poke()
+    await settle()
+    expect(runs).toEqual([])
+  })
+
+  test('a throwing record listener does not fail the run', async () => {
+    const { logPath, write } = setup()
+    const sync = startSysdiagSync({
+      werkDir: dir,
+      logPath,
+      runAgent: async () => ({ ok: true, out: 'NO CHANGE NEEDED' }),
+      runBuild: async () => '0 error(s)',
+      onState: () => {},
+      onRun: () => {
+        throw new Error('disk full')
+      },
+      debounceMs: 5,
+    })
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(saved()).toMatchObject({ seq: 2, state: 'idle', last: { result: 'unchanged' } })
+  })
+})
+
+describe('parseAgentResult', () => {
+  test('reads the reply, the cost and the error flag from the JSON result', () => {
+    expect(parseAgentResult(JSON.stringify({ result: ' hi ', total_cost_usd: 0.1 }))).toEqual({ ok: true, out: 'hi', costUsd: 0.1 })
+    expect(parseAgentResult(JSON.stringify({ result: 'bad', is_error: true }))).toEqual({ ok: false, out: 'bad' })
+  })
+
+  test('output that is not the JSON result is the plain reply, with no cost', () => {
+    expect(parseAgentResult('  plain  ')).toEqual({ ok: true, out: 'plain' })
+    expect(parseAgentResult('{"other":1}')).toEqual({ ok: true, out: '{"other":1}' })
+  })
+})
+
 describe('the real runners', () => {
   // A stand-in `claude` on PATH: prints its arguments, and fails when the prompt says so.
   function fakeClaude() {
@@ -368,7 +457,7 @@ describe('the real runners', () => {
     try {
       const r = await runClaudeAgent(dir)('sysdiag-scout', 'hello', ['Read', 'Grep'])
       expect(r.ok).toBe(true)
-      expect(r.out).toBe('--print hello --agent sysdiag-scout --no-session-persistence --allowedTools Read Grep')
+      expect(r.out).toBe('--print hello --agent sysdiag-scout --no-session-persistence --output-format json --allowedTools Read Grep')
     } finally {
       process.env.PATH = old
     }

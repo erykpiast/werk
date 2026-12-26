@@ -14,6 +14,7 @@ import { fold } from './fold.ts'
 import { readEvents } from './log.ts'
 import { agentEnv } from './instructions.ts'
 import type { AgentRole } from './instructions.ts'
+import type { DiagramRunEnded } from './pipeline.ts'
 import type { Event, Graph } from './types.ts'
 
 /** What scout can see of one decided card. Nothing else can change what the diagram may cite. */
@@ -125,7 +126,29 @@ export type SyncState = {
   last?: { at: string; result: 'updated' | 'unchanged' | 'failed'; detail?: string } & Partial<ChangeKind>
 }
 
-export type RunAgent = (agent: string, prompt: string, tools: string[]) => Promise<{ ok: boolean; out: string }>
+/** An agent's reply. `costUsd` is set when the agent's result gives one (#ui-diagram-redraw-rate). */
+export type AgentResult = { ok: boolean; out: string; costUsd?: number }
+export type RunAgent = (agent: string, prompt: string, tools: string[]) => Promise<AgentResult>
+
+/** What one finished run reports for the pipeline log, without the stage and step names. */
+export type DiagramRun = Omit<DiagramRunEnded, 'stage' | 'step'>
+
+/**
+ * The reply in the CLI's JSON result: the text, the cost, and whether it was an error. Output
+ * that is not that JSON is taken as the plain reply, with no cost.
+ */
+export function parseAgentResult(stdout: string): AgentResult {
+  try {
+    const r = JSON.parse(stdout)
+    if (r && typeof r === 'object' && typeof r.result === 'string') {
+      const costUsd = typeof r.total_cost_usd === 'number' ? r.total_cost_usd : undefined
+      return { ok: !r.is_error, out: r.result.trim(), ...(costUsd === undefined ? {} : { costUsd }) }
+    }
+  } catch {
+    /* plain text */
+  }
+  return { ok: true, out: stdout.trim() }
+}
 export type RunBuild = () => Promise<string>
 
 const WGRID = 'diagram-grid-full-minimal.wgrid'
@@ -141,7 +164,7 @@ export const runClaudeAgent =
   (agent, prompt, tools) =>
     new Promise((resolve) => {
       // The prompt goes first: --allowedTools is variadic and swallows what follows it.
-      const args = ['--print', prompt, '--agent', agent, '--no-session-persistence', '--allowedTools', ...tools]
+      const args = ['--print', prompt, '--agent', agent, '--no-session-persistence', '--output-format', 'json', '--allowedTools', ...tools]
       // #st-build-seam-role-env: the role is the subagent's own name.
       const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv(agent as AgentRole) })
       let out = ''
@@ -155,7 +178,7 @@ export const runClaudeAgent =
       })
       proc.on('exit', (code) => {
         clearTimeout(timer)
-        resolve(code === 0 ? { ok: true, out: out.trim() } : { ok: false, out: (err || out).trim().slice(-2000) || `exit ${code}` })
+        resolve(code === 0 ? parseAgentResult(out) : { ok: false, out: (err || out).trim().slice(-2000) || `exit ${code}` })
       })
     })
 
@@ -180,6 +203,9 @@ export function startSysdiagSync(opts: {
   onState: (s: SyncState) => void
   /** A restructure is worth a note on the cards that caused it, so the map shows it. */
   onRestructure?: (cards: string[], reason: string) => void
+  /** Each finished run, for the pipeline log (#ui-diagram-redraw-rate). A run with nothing
+   *  to check is not a run. */
+  onRun?: (run: DiagramRun) => void
   debounceMs?: number
 }) {
   const statePath = join(opts.werkDir, 'sysdiag-sync.json')
@@ -202,12 +228,35 @@ export function startSysdiagSync(opts: {
   let again = false
 
   // A failed run does not move the position, so the next log change retries these changes too.
-  const finish = (seq: number, result: 'updated' | 'unchanged' | 'failed', detail?: string, kind?: ChangeKind) =>
+  // The facts of the run in progress, for the pipeline log.
+  let started = 0
+  let cards: string[] = []
+  let costs: (number | undefined)[] = []
+  const agent = async (name: string, prompt: string, tools: string[]) => {
+    const r = await opts.runAgent(name, prompt, tools)
+    costs.push(r.costUsd)
+    return r
+  }
+  const finish = (seq: number, result: 'updated' | 'unchanged' | 'failed', detail?: string, kind?: ChangeKind) => {
     save({
       seq: result === 'failed' ? state.seq : seq,
       state: result === 'failed' ? 'failed' : 'idle',
       last: { at: new Date().toISOString(), result, detail, ...kind },
     })
+    const known = costs.length > 0 && costs.every((c) => typeof c === 'number')
+    try {
+      opts.onRun?.({
+        result,
+        ...kind,
+        cards,
+        ms: Date.now() - started,
+        ...(known ? { costUsd: costs.reduce<number>((n, c) => n + (c ?? 0), 0) } : {}),
+        ...(detail ? { detail: detail.slice(0, 500) } : {}),
+      })
+    } catch {
+      // The record of a run never fails the run.
+    }
+  }
 
   async function run() {
     running = true
@@ -218,6 +267,9 @@ export function startSysdiagSync(opts: {
       copyFileSync(`${wgrid}.bak`, wgrid)
       if (existsSync(`${svg}.bak`)) copyFileSync(`${svg}.bak`, svg)
     }
+    started = Date.now()
+    cards = []
+    costs = []
     try {
       const events = readEvents(opts.logPath)
       const seq = events.at(-1)?.seq ?? 0
@@ -229,8 +281,9 @@ export function startSysdiagSync(opts: {
         return
       }
       save({ ...state, state: 'running' })
+      cards = changedCards(changes)
 
-      const scout = await opts.runAgent('sysdiag-scout', scoutBrief(changes), SCOUT_TOOLS)
+      const scout = await agent('sysdiag-scout', scoutBrief(changes), SCOUT_TOOLS)
       if (!scout.ok) return finish(seq, 'failed', `scout: ${scout.out}`)
       if (!needsChange(scout.out)) return finish(seq, 'unchanged')
 
@@ -238,7 +291,7 @@ export function startSysdiagSync(opts: {
       copyFileSync(wgrid, `${wgrid}.bak`)
       if (existsSync(svg)) copyFileSync(svg, `${svg}.bak`)
       backedUp = true
-      const updater = await opts.runAgent('sysdiag-updater', updaterBrief(scout.out), UPDATER_TOOLS)
+      const updater = await agent('sysdiag-updater', updaterBrief(scout.out), UPDATER_TOOLS)
       if (!updater.ok) {
         restore()
         return finish(seq, 'failed', `updater: ${updater.out}`)
@@ -251,7 +304,7 @@ export function startSysdiagSync(opts: {
       // The updater repeats the scout's call, or makes its own when the scout left it open.
       const kind = parseKind(updater.out) ?? parseKind(scout.out)
       finish(seq, 'updated', undefined, kind)
-      if (kind?.kind === 'restructure') opts.onRestructure?.(changedCards(changes), kind.reason)
+      if (kind?.kind === 'restructure') opts.onRestructure?.(cards, kind.reason)
     } catch (err) {
       if (backedUp) restore()
       finish(state.seq, 'failed', (err as Error).message)
