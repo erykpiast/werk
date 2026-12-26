@@ -27,9 +27,9 @@ describe('parseGrid', () => {
     expect(doc.cardById.get('a')).toEqual({ id: 'a', title: 'A', desc: 'first card', cls: 'state', cards: ['werk-test', 'werk-test-visual'] })
     expect(doc.cardById.get('c')).toEqual({ id: 'c', title: 'C', desc: '', cls: '', cards: [] })
     expect(doc.groups).toEqual([{ id: 'top', title: 'TOP', members: ['a', 'b'], subgroups: [] }])
-    expect(doc.edgeById.get('a->b')).toEqual({ id: 'a->b', from: 'a', to: 'b', label: 'go', cls: 'state', cards: ['werk-test'] })
+    expect(doc.edgeById.get('a->b')).toEqual({ id: 'a->b', from: 'a', to: 'b', label: 'go', cls: 'state', cards: ['werk-test'], blank: false })
     // An edge with no class of its own inherits its source card's, else read.
-    expect(doc.edgeById.get('c->d')).toEqual({ id: 'c->d', from: 'c', to: 'd', label: '', cls: 'read', cards: [] })
+    expect(doc.edgeById.get('c->d')).toEqual({ id: 'c->d', from: 'c', to: 'd', label: '', cls: 'read', cards: [], blank: false })
   })
 
   test('a class statement can name an edge, and it beats the source card class', () => {
@@ -46,6 +46,19 @@ describe('parseGrid', () => {
   test('a long arrow and a `graph` header both read', () => {
     const doc = parseGrid('content\n  graph LR\n  p["P"]\n  q["Q"]\n  p ---> q\n')
     expect(doc.edges.map((e) => e.id)).toEqual(['p->q'])
+  })
+
+  test('a dotted arrow is a blank edge, with or without a label, and keeps the same edge id', () => {
+    const doc = parseGrid('content\n  p["P"]\n  q["Q"]\n  r["R"]\n  p -.-> q\n  q-..->|how?|r\n  r --> p\ngrid\n  "p p->q q q->r r r->p"\n')
+    expect(doc.edgeById.get('p->q')).toMatchObject({ from: 'p', to: 'q', label: '', cards: [], blank: true })
+    expect(doc.edgeById.get('q->r')).toMatchObject({ from: 'q', to: 'r', label: 'how?', blank: true })
+    expect(doc.edgeById.get('r->p')!.blank).toBe(false)
+    expect(doc.rows[0][1]).toEqual({ kind: 'path', id: 'p->q' })
+  })
+
+  test('a blank edge that cites a card still parses — check.ts refuses it, not the parser', () => {
+    const doc = parseGrid('content\n  p["P"]\n  q["Q"]\n  p -.-> q @c1\n')
+    expect(doc.edgeById.get('p->q')).toMatchObject({ blank: true, cards: ['c1'] })
   })
 
   test('a subgraph inside a subgraph is a subgroup, and `end` closes only the inner one', () => {

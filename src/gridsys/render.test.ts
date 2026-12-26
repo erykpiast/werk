@@ -2,7 +2,7 @@
 // still opens, so it sits under the 90% gate — see #werk-test-scope-src0-pure-scope. The
 // geometry here is written by hand, so each test reads as "this box gives this markup".
 import { describe, expect, test } from 'bun:test'
-import { render } from './render.ts'
+import { midpoint, render } from './render.ts'
 import type { ResolvedGrid, ResolvedGridEdge } from './resolve.ts'
 
 const edge = (over: Partial<ResolvedGridEdge> = {}): ResolvedGridEdge => ({
@@ -16,6 +16,7 @@ const edge = (over: Partial<ResolvedGridEdge> = {}): ResolvedGridEdge => ({
   labelLines: [],
   labelBox: null,
   cards: [],
+  blank: false,
   labelInline: false,
   hops: [],
   ...over,
@@ -130,5 +131,53 @@ describe('render', () => {
     expect(hidden).toContain('<rect x="124" y="0" width="40" height="220"')
     expect(hidden).not.toContain('<rect x="84" y="0"')
     expect(render(scene(), true)).toContain('<g id="debug-columns" style="display:block">')
+  })
+})
+
+describe('a blank edge (#ui-diagram-ask)', () => {
+  test('is dashed in its own class colour, marked blank, and carries a "?" at its midpoint', () => {
+    const svg = render(scene({ edges: [edge({ blank: true })] }))
+    expect(svg).toContain('<g class="wd-edge wd-blank" data-edge="a-&gt;b" data-cards="" data-blank="1">')
+    expect(svg).toMatch(/<path class="wd-line" [^>]*stroke="#5c8fd6"[^>]*stroke-dasharray="6 4"/)
+    expect(svg).toContain('<circle cx="50" cy="100" r="7" fill="#0a0d12" stroke="#5c8fd6" stroke-width="1.4"/>')
+    expect(svg).toContain('font-weight="700" fill="#5c8fd6">?</text>')
+  })
+
+  test('its dash differs from a group frame dash', () => {
+    const svg = render(scene({ edges: [edge({ blank: true })], groups: [{ id: 'g', title: 'G', box: { x: 0, y: 0, w: 10, h: 10 } }] }))
+    expect(svg).toContain('stroke-dasharray="3 4"')
+    expect(svg).toContain('stroke-dasharray="6 4"')
+  })
+
+  test('a decided edge has no dash, no blank class and no mark', () => {
+    const svg = render(scene())
+    expect(svg).toContain('<g class="wd-edge" data-edge="a-&gt;b" data-cards="">')
+    expect(svg).not.toContain('stroke-dasharray="6 4"')
+    expect(svg).not.toContain('wd-blank')
+  })
+
+  test('a labelled blank edge keeps its label, and the mark moves off the label to its top edge', () => {
+    const labelBox = { x: 40, y: 90, w: 20, h: 20 }
+    const svg = render(scene({ edges: [edge({ blank: true, label: 'how', labelLines: ['how'], labelBox, labelInline: true })] }))
+    expect(svg).toContain('>how</tspan>')
+    expect(svg).toContain('<circle cx="50" cy="81" r="7"')
+  })
+
+  test('a labelled blank edge whose midpoint is off the label keeps the mark on the midpoint', () => {
+    const labelBox = { x: 60, y: 90, w: 20, h: 20 }
+    const svg = render(scene({ edges: [edge({ blank: true, label: 'how', labelLines: ['how'], labelBox })] }))
+    expect(svg).toContain('<circle cx="50" cy="100" r="7"')
+  })
+})
+
+describe('midpoint', () => {
+  test('is halfway along the whole path length, across a turn', () => {
+    expect(midpoint([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 30 }])).toEqual({ x: 10, y: 10 })
+  })
+
+  test('skips a zero-length segment, and a single point is its own midpoint', () => {
+    expect(midpoint([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 8 }])).toEqual({ x: 0, y: 4 })
+    expect(midpoint([{ x: 3, y: 4 }])).toEqual({ x: 3, y: 4 })
+    expect(midpoint([])).toEqual({ x: 0, y: 0 })
   })
 })

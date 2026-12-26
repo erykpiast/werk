@@ -82,6 +82,39 @@ function edgePath(e: ResolvedGridEdge): string {
   return parts.join(' ')
 }
 
+// A blank edge's dash: longer than a group frame's 3/4 dots and drawn in the edge's own class
+// colour, so it never reads as a backdrop. #ui-diagram-ask.
+const BLANK_DASH = '6 4'
+const BADGE_R = 7
+
+/** The point halfway along a polyline, by length. A blank edge's "?" sits there. */
+export function midpoint(points: Point[]): Point {
+  const segs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y))
+  let left = segs.reduce((a, b) => a + b, 0) / 2
+  for (let i = 0; i < segs.length; i++) {
+    if (left <= segs[i] && segs[i] > 0) {
+      const t = left / segs[i]
+      return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t }
+    }
+    left -= segs[i]
+  }
+  return points[points.length - 1] ?? { x: 0, y: 0 }
+}
+
+// A circle on the line's midpoint, in the canvas colour with the edge's own stroke, and a "?"
+// in it: the connection is drawn and its answer is missing. Placed beside a label, never on
+// it — a labelled blank edge's midpoint can fall inside the label, so the badge then sits at
+// the label's top edge instead.
+function blankBadge(e: ResolvedGridEdge, color: string): string {
+  let at = midpoint(e.points)
+  const b = e.labelBox
+  if (b && at.x >= b.x && at.x <= b.x + b.w && at.y >= b.y && at.y <= b.y + b.h) at = { x: b.x + b.w / 2, y: b.y - BADGE_R - 2 }
+  return (
+    `<g class="wd-blank-mark"><circle cx="${r2(at.x)}" cy="${r2(at.y)}" r="${BADGE_R}" fill="${BG}" stroke="${color}" stroke-width="1.4"/>` +
+    `<text x="${r2(at.x)}" y="${r2(at.y + 3.5)}" text-anchor="middle" font-size="10" font-weight="700" fill="${color}">?</text></g>`
+  )
+}
+
 export function render(g: ResolvedGrid, debugColumns = false): string {
   const parts: string[] = []
   parts.push(
@@ -140,14 +173,17 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
     const d = edgePath(e)
     // The line, its plate and its label go in one group, so clicking the label selects the
     // connection — a 1.6px line is a hard target, its text is not. #vi-sysdiag-link.
-    parts.push(`<g class="wd-edge" data-edge="${esc(e.id)}" data-cards="${esc(e.cards.join(','))}">`)
+    parts.push(
+      `<g class="wd-edge${e.blank ? ' wd-blank' : ''}" data-edge="${esc(e.id)}" data-cards="${esc(e.cards.join(','))}"${e.blank ? ' data-blank="1"' : ''}>`
+    )
     // An invisible 11px-wide copy of the same path, under the real one: a 1.6px line is not a
     // pointer target a hand can hit. It carries no marker, so it adds nothing to the picture.
     parts.push(`<path class="wd-hitarea" d="${d}" fill="none" stroke="transparent" stroke-width="11"/>`)
     parts.push(
-      `<path class="wd-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow-${marker})"/>`
+      `<path class="wd-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"${e.blank ? ` stroke-dasharray="${BLANK_DASH}"` : ''} marker-end="url(#arrow-${marker})"/>`
     )
     if (!e.labelLines.length || !e.labelBox) {
+      if (e.blank) parts.push(blankBadge(e, color))
       parts.push('</g>')
       continue
     }
@@ -170,6 +206,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
       })
       .join('')
     parts.push(`<text text-anchor="middle" font-size="9.5" fill="${color}">${tspans}</text>`)
+    if (e.blank) parts.push(blankBadge(e, color))
     parts.push('</g>')
   }
 

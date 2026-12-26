@@ -260,3 +260,11 @@ describe('resolveGrid: warnings', () => {
     expect(r.warnings.join('\n')).toContain('turns back on itself')
   })
 })
+
+describe('resolveGrid: a blank edge (#ui-diagram-ask)', () => {
+  test('carries its blank flag to the drawing, and a decided edge carries false', () => {
+    const r = resolveText(CONTENT.replace('c --> d', 'c -.-> d') + '  "a a->b b c c->d d"')
+    expect(r.edges.find((e) => e.id === 'c->d')!.blank).toBe(true)
+    expect(r.edges.find((e) => e.id === 'a->b')!.blank).toBe(false)
+  })
+})

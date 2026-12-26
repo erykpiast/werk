@@ -1,4 +1,4 @@
-// The tile grammar of #vi-sysdiag-grid. Six rules, every one an error: a grid that breaks
+// The tile grammar of #vi-sysdiag-grid, plus B1 for a blank edge (#ui-diagram-ask). Six rules, every one an error: a grid that breaks
 // any of them is not a diagram with a defect, it is a placement the resolver cannot read at
 // all. So the build refuses to write an SVG rather than emitting a plausible-looking wrong
 // one.
@@ -132,6 +132,13 @@ export function check(doc: GridDoc): { errors: string[]; index: CellIndex } {
   }
 
   for (const edge of doc.edges) {
+    // B1: a blank edge says no decided card settles this connection, and a citation says one
+    // does. Both at once is a contradiction, not a diagram — #ui-diagram-ask.
+    if (edge.blank && edge.cards.length) {
+      errors.push(
+        `B1: edge "${edge.id}" is blank (-.->) but cites ${edge.cards.join(',')} — a decided edge is drawn with --> and its cards, a blank one cites none`
+      )
+    }
     const cells = index.pathCells.get(edge.id) ?? []
     if (!cells.length) {
       errors.push(`R2: edge "${edge.id}" has no path cell in the grid`)

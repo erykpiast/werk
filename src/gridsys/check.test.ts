@@ -105,3 +105,21 @@ describe('check: the tile grammar refuses a broken grid, and names the rule', ()
     expect(index.bridgedEdges.size).toBe(0)
   })
 })
+
+describe('check: a blank edge (#ui-diagram-ask)', () => {
+  const blank = (line: string) => `content\n  a["A"]\n  b["B"]\n  ${line}\ngrid\n  "a a->b b"\n`
+
+  test('a blank edge with no citation passes', () => {
+    expect(check(parseGrid(blank('a -.-> b'))).errors).toEqual([])
+  })
+
+  test('B1: a blank edge that cites a card is refused, and the error names the cards', () => {
+    expect(check(parseGrid(blank('a -.-> b @c1,c2'))).errors).toEqual([
+      'B1: edge "a->b" is blank (-.->) but cites c1,c2 — a decided edge is drawn with --> and its cards, a blank one cites none',
+    ])
+  })
+
+  test('a decided edge with a citation is not touched by B1', () => {
+    expect(check(parseGrid(blank('a --> b @c1'))).errors).toEqual([])
+  })
+})

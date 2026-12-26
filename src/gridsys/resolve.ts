@@ -61,6 +61,8 @@ export type ResolvedGridEdge = {
   labelBox: Rect | null
   /** Map card ids, carried straight through from the .wgrid line — #vi-sysdiag-backedge. */
   cards: string[]
+  /** No decided card says how these two parts talk: drawn dashed with a mark — #ui-diagram-ask. */
+  blank: boolean
   // True when the label sits inline in the lane rather than beside it — the line is drawn
   // straight through its position, and render.ts paints a background-colour plate under the
   // text so the line reads as broken there without the geometry actually breaking.
@@ -315,6 +317,7 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
       labelLines: labelCells && size.lines.length ? size.lines : [],
       labelBox,
       cards: edge.cards,
+      blank: edge.blank,
       labelInline: bridged,
       hops: [],
     })

@@ -44,6 +44,11 @@ export type GridEdge = {
   // as a live two-way link (#vi-sysdiag-link), so a dropped citation is a dead link, not just
   // a missing footnote.
   cards: string[]
+  // A blank edge, written `from -.-> to` (Mermaid's dotted arrow): two drawn parts must talk,
+  // and no decided card says how. It cites no card — check.ts refuses one that does — and it
+  // becomes a question on the map instead of an arrow guessed from the code. Once a card
+  // decides it, the line turns into `-->` with that card cited. See #ui-diagram-ask.
+  blank: boolean
 }
 
 export type Token =
@@ -76,7 +81,7 @@ export type GridDoc = {
 
 const NODE_RE = /^([A-Za-z0-9_-]+)\s*\[\s*"([^"]*)"\s*\](?:\s*@([A-Za-z0-9_,:-]+))?$/
 const SUBGRAPH_RE = /^subgraph\s+([A-Za-z0-9_-]+)\s*\[\s*([^\]]*?)\s*\]$/
-const EDGE_RE = /^([A-Za-z0-9_-]+)\s*--+>\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_-]+)(?:\s*@([A-Za-z0-9_,:-]+))?$/
+const EDGE_RE = /^([A-Za-z0-9_-]+)\s*(--+>|-\.+->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_-]+)(?:\s*@([A-Za-z0-9_,:-]+))?$/
 const CLASS_RE = /^class\s+([A-Za-z0-9_,>-]+)\s+([A-Za-z0-9_-]+)$/
 
 /** `@a,b` -> ['a','b']. An option id like `vi-sysdiag:opt0` keeps its colon. */
@@ -153,12 +158,13 @@ export function parseGrid(text: string): GridDoc {
       const edge = EDGE_RE.exec(line)
       if (edge) {
         edges.push({
-          id: `${edge[1]}->${edge[3]}`,
+          id: `${edge[1]}->${edge[4]}`,
           from: edge[1],
-          to: edge[3],
-          label: (edge[2] ?? '').trim(),
+          to: edge[4],
+          label: (edge[3] ?? '').trim(),
           cls: '',
-          cards: cardList(edge[4]),
+          cards: cardList(edge[5]),
+          blank: edge[2].includes('.'),
         })
         continue
       }

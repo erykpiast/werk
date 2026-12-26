@@ -29,6 +29,13 @@ auth -->|forwards the validated request| billing @decision-19
 class auth,billing core
 ```
 
+A blank edge is `from -.-> to` (a dotted arrow, optionally `-.->|label|`) with **no**
+`@card-id` citation: two parts must talk and no decided card says how. Draw it exactly where
+scout asks for one, and place it in the grid like any other edge — its id is still `from->to`.
+The build draws it dashed with a `?` mark, and refuses a blank edge that cites a card (rule
+B1). When scout says a card now decides a blank edge, change `-.->` to `-->` and add the
+citation; the grid cells stay as they are. Never turn a blank edge into `-->` on your own.
+
 `grid` — one quoted, space-separated row per line:
 
 ```
@@ -41,7 +48,7 @@ Tokens: `.` empty · a card id fills one of that card's cells · an edge id (`fr
 one of that edge's path cells · `@edgeId` a label cell for that edge · `id1+id2` a junction
 cell where two edges are marked as deliberately crossing.
 
-# The six rules `bun src/gridsys/build.ts` checks (src/gridsys/check.ts)
+# The rules `bun src/gridsys/build.ts` checks (src/gridsys/check.ts)
 
 A failure here means the build refuses to write an SVG at all — there is no "ugly but valid"
 output, only pass or a list of exact errors naming the rule and the cell.
@@ -57,6 +64,7 @@ output, only pass or a list of exact errors naming the rule and the cell.
   it must *split* the path into two separate pieces (not sit beside one unbroken line). This
   needs at least 2 path cells, so a single-cell path can never carry a label.
 - **R5** — every row in `grid` has the same number of tokens.
+- **B1** — a blank edge (`-.->`) cites no card. A cited edge uses `-->`.
 - **R6** — a junction cell (`a+b`) is legal only if each of the two edges passes straight
   through it (2 opposite neighbours of its own in that cell) and the two run on different axes
   — one vertical, one horizontal. Two edges both running the same axis through one cell are a

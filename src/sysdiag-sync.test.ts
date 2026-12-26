@@ -18,6 +18,7 @@ import {
   type SyncState,
   updaterBrief,
 } from './sysdiag-sync.ts'
+import type { Question } from './diagram-ask.ts'
 import type { Event, EventType } from './types.ts'
 
 type Raw = [EventType, Record<string, unknown>]
@@ -144,7 +145,13 @@ function setup(initial: Raw[] = [card('a', 'open')]) {
 type Reply = { ok: boolean; out: string; costUsd?: number }
 type Script = { scout?: Reply; updater?: Reply | 'throw'; build?: string }
 
-function start(logPath: string, script: Script = {}, onRestructure?: (cards: string[], reason: string) => void) {
+function start(
+  logPath: string,
+  script: Script = {},
+  onRestructure?: (cards: string[], reason: string) => void,
+  onAsk?: (questions: Question[]) => void,
+  updaterWrites = 'half-edited',
+) {
   const calls: string[] = []
   const runs: DiagramRun[] = []
   const states: SyncState[] = []
@@ -154,7 +161,7 @@ function start(logPath: string, script: Script = {}, onRestructure?: (cards: str
     calls.push(`${agent} ${tools.join(',')}`)
     if (hold) await new Promise<void>((r) => (release = r))
     if (agent === 'sysdiag-scout') return script.scout ?? { ok: true, out: 'NO CHANGE NEEDED' }
-    writeFileSync(join(dir, 'diagram-grid-full-minimal.wgrid'), 'half-edited')
+    writeFileSync(join(dir, 'diagram-grid-full-minimal.wgrid'), updaterWrites)
     if (script.updater === 'throw') throw new Error('boom')
     return script.updater ?? { ok: true, out: 'done' }
   }
@@ -169,6 +176,7 @@ function start(logPath: string, script: Script = {}, onRestructure?: (cards: str
     onState: (s) => states.push(s),
     onRestructure,
     onRun: (r) => runs.push(r),
+    onAsk,
     debounceMs: 5,
   })
   return {
@@ -438,6 +446,71 @@ describe('parseAgentResult', () => {
   test('output that is not the JSON result is the plain reply, with no cost', () => {
     expect(parseAgentResult('  plain  ')).toEqual({ ok: true, out: 'plain' })
     expect(parseAgentResult('{"other":1}')).toEqual({ ok: true, out: '{"other":1}' })
+  })
+})
+
+describe('the background job asks about blank edges (#ui-diagram-ask)', () => {
+  const BLANK = 'content\n  a["Chat pane"] @a\n  b["Agent runner"]\n  a -.-> b\n'
+  const asks = () => {
+    const got: Question[][] = []
+    return { got, onAsk: (q: Question[]) => got.push(q) }
+  }
+
+  test('a run that leaves the diagram unchanged proposes one question per blank edge', async () => {
+    const { logPath, write } = setup()
+    writeFileSync(join(dir, 'diagram-grid-full-minimal.wgrid'), BLANK)
+    const { got, onAsk } = asks()
+    const { sync } = start(logPath, {}, undefined, onAsk)
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(got.map((qs) => qs.map((q) => [q.id, q.title, q.parent]))).toEqual([
+      [['diagram-ask-a--b', 'How does the chat pane talk to the agent runner?', 'a']],
+    ])
+  })
+
+  test('a run that updates the diagram asks about the blank edges of the new diagram', async () => {
+    const { logPath, write } = setup()
+    const { got, onAsk } = asks()
+    const { sync } = start(logPath, { scout: { ok: true, out: 'Add a -.-> b' } }, undefined, onAsk, BLANK)
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(saved().last).toMatchObject({ result: 'updated' })
+    expect(got.flat().map((q) => q.edge)).toEqual(['a->b'])
+  })
+
+  test('an edge whose question is already in the log is not asked again, and nothing asked means no call', async () => {
+    const { logPath, write } = setup([['node.proposed', { id: 'diagram-ask-a--b', kind: 'card', title: 'q' }]])
+    writeFileSync(join(dir, 'diagram-grid-full-minimal.wgrid'), BLANK)
+    const { got, onAsk } = asks()
+    const { sync } = start(logPath, {}, undefined, onAsk)
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(got).toEqual([])
+  })
+
+  test('a failed run asks nothing', async () => {
+    const { logPath, write } = setup()
+    writeFileSync(join(dir, 'diagram-grid-full-minimal.wgrid'), BLANK)
+    const { got, onAsk } = asks()
+    const { sync } = start(logPath, { scout: { ok: false, out: 'exit 1' } }, undefined, onAsk)
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(got).toEqual([])
+  })
+
+  test('a diagram that does not parse asks nothing and leaves the run as it ended', async () => {
+    const { logPath, write } = setup()
+    const { got, onAsk } = asks()
+    const { sync } = start(logPath, {}, undefined, onAsk)
+    write(status('a', 'decided'))
+    sync.poke()
+    await settle()
+    expect(got).toEqual([])
+    expect(saved()).toMatchObject({ state: 'idle', last: { result: 'unchanged' } })
   })
 })
 

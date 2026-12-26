@@ -1243,6 +1243,16 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           },
           // #ui-diagram-redraw-rate: each finished run is one event of the pipeline log.
           onRun: (run) => appendPipeline('step.ended', { stage: 'diagram', step: 'diagram', ...run }),
+          // #ui-diagram-ask: a blank edge becomes a ghost question, open and for the person to
+          // answer. A ghost, not a card: only the person accepts what enters the map.
+          onAsk: (questions) => {
+            for (const q of questions)
+              append(
+                'node.proposed',
+                { id: q.id, kind: 'card', title: q.title, why: q.why, body: q.body, status: 'open', who: 'you', ...(q.parent ? { parent: q.parent } : {}) },
+                { actor: 'agent' },
+              )
+          },
         })
       : null
 

@@ -48,6 +48,9 @@ class auth,billing core
 - The trailing `@card-id,...` is the whole reason this line has any right to exist: every
   node and every edge is drawn *because* one or more decided cards said so. A line with no
   citation left is a line nothing justifies anymore.
+- A blank edge line: `from -.->|label| to` — a dotted arrow with **no** citation. It says two
+  drawn parts must talk and no decided card says how yet. The build refuses a blank edge that
+  cites a card.
 - `subgraph id [GROUP TITLE] ... end` groups nodes that belong together conceptually.
 - `class a,b,c className` assigns a visual class; not your concern unless asked.
 
@@ -105,6 +108,17 @@ rather than assume.
      - It renames a concept that is a node's title, or changes what a node's one-line
        description says — **edit that node's title or description**, keeping its existing
        citations and appending this card id if it is not already there.
+   - **A blank connection, never an invented one.** When two drawn parts must talk — a
+     decided card names both, or the new part cannot do its job without the other — but no
+     decided card says how they talk, recommend a **blank edge** `from -.-> to` with no
+     citation. Do not read the code to fill in the arrow, its label, or its direction beyond
+     what the cards say: a blank edge keeps the missing decision visible, and the server turns
+     it into a question on the map.
+   - **A blank edge that a card now decides.** When the changed card decides how two parts
+     joined by a blank edge talk, recommend replacing `from -.-> to` with
+     `from -->|label| to @card-id`. The edge keeps its id, so its grid cells stay as they are.
+   - **A decided edge that loses its last citation**, in step 4, while both parts stay drawn
+     and still must talk: recommend turning it into a blank edge instead of removing it.
 6. If the changed card is not currently decided and was not just reopened either — it is a
    plain open or proto card being drafted, added, or edited — **no change needed**. It has no
    standing to add or alter anything yet; revisit it once (and if) it becomes decided.

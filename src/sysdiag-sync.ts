@@ -10,7 +10,9 @@
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { questionsToAsk, type Question } from './diagram-ask.ts'
 import { fold } from './fold.ts'
+import { parseGrid } from './gridsys/parse.ts'
 import { readEvents } from './log.ts'
 import { agentEnv } from './instructions.ts'
 import type { AgentRole } from './instructions.ts'
@@ -206,6 +208,8 @@ export function startSysdiagSync(opts: {
   /** Each finished run, for the pipeline log (#ui-diagram-redraw-rate). A run with nothing
    *  to check is not a run. */
   onRun?: (run: DiagramRun) => void
+  /** #ui-diagram-ask: each blank edge never asked about, as one ghost question to propose. */
+  onAsk?: (questions: Question[]) => void
   debounceMs?: number
 }) {
   const statePath = join(opts.werkDir, 'sysdiag-sync.json')
@@ -258,6 +262,20 @@ export function startSysdiagSync(opts: {
     }
   }
 
+  // #ui-diagram-ask: after a run that leaves a good diagram, every blank edge with no question
+  // in the log yet gets one. A diagram that does not parse asks nothing; the build owns that.
+  const ask = () => {
+    if (!opts.onAsk) return
+    try {
+      const doc = parseGrid(readFileSync(join(opts.werkDir, WGRID), 'utf8'))
+      const events = readEvents(opts.logPath)
+      const questions = questionsToAsk(doc, events, fold(events))
+      if (questions.length) opts.onAsk(questions)
+    } catch {
+      // The diagram stays as it is. The next run asks again.
+    }
+  }
+
   async function run() {
     running = true
     const wgrid = join(opts.werkDir, WGRID)
@@ -285,7 +303,10 @@ export function startSysdiagSync(opts: {
 
       const scout = await agent('sysdiag-scout', scoutBrief(changes), SCOUT_TOOLS)
       if (!scout.ok) return finish(seq, 'failed', `scout: ${scout.out}`)
-      if (!needsChange(scout.out)) return finish(seq, 'unchanged')
+      if (!needsChange(scout.out)) {
+        finish(seq, 'unchanged')
+        return ask()
+      }
 
       // The updater edits the files in place. Keep the last good pair to put back.
       copyFileSync(wgrid, `${wgrid}.bak`)
@@ -305,6 +326,7 @@ export function startSysdiagSync(opts: {
       const kind = parseKind(updater.out) ?? parseKind(scout.out)
       finish(seq, 'updated', undefined, kind)
       if (kind?.kind === 'restructure') opts.onRestructure?.(cards, kind.reason)
+      ask()
     } catch (err) {
       if (backedUp) restore()
       finish(state.seq, 'failed', (err as Error).message)
