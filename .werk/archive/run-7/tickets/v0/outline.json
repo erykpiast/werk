@@ -1,0 +1,1671 @@
+[
+ {
+  "num": 1,
+  "title": "Scaffold: an empty folder becomes a served werk project through the core and its command line",
+  "cites": [
+   "v0",
+   "v0-scope",
+   "v0-base-repo",
+   "v0-how",
+   "how",
+   "v0-bun-pin",
+   "how-toolver",
+   "v0-map-create",
+   "map-fold-replay",
+   "v0-no-fold-time",
+   "map-log",
+   "map-log-refuse",
+   "map-log-actor",
+   "map-folder",
+   "map-local-ignore",
+   "map-root-titles",
+   "proj-locks",
+   "how-devex-tasks",
+   "how-runtime",
+   "how-runtime-serve-child",
+   "how-runtime-swap",
+   "how-arch-core-first",
+   "how-arch-feature-folder",
+   "how-arch-packages",
+   "how-arch-registry",
+   "how-arch-wire",
+   "how-arch-cli-wire",
+   "how-arch-cli-idle",
+   "how-arch-store",
+   "how-arch-identity",
+   "how-arch-harness",
+   "how-arch-harness-caps",
+   "how-arch-runner",
+   "how-arch-contract",
+   "how-arch-local",
+   "how-verb-registry",
+   "agents-cli-args",
+   "agents-cli-serve",
+   "how-env-prefix",
+   "how-test-fake",
+   "how-test-env",
+   "how-test-store",
+   "how-test-runner",
+   "how-agent-role",
+   "how-lint",
+   "how-typecheck",
+   "how-test-limit-fixed",
+   "build-test-limit-load"
+  ],
+  "blocked_by": [],
+  "stories": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   41,
+   42,
+   99,
+   100,
+   101
+  ],
+  "touches": [
+   "workspace",
+   "build tasks",
+   "lint config",
+   "typecheck config",
+   "unit test runner",
+   "fake agent",
+   "test environment",
+   "command line test harness",
+   "core program",
+   "wire protocol",
+   "command line client",
+   "verb registry",
+   "log store port",
+   "identity port",
+   "fold engine",
+   "serve verb",
+   "project lock",
+   "map creation",
+   "harness port",
+   "claude code adapter",
+   "runner port"
+  ],
+  "delivers": "A person runs the serve operation in an empty folder and gets a running core with a new map holding the two top cards, every other verb fails outside a project, a second server is refused, a bad log line is set aside and named, every event records its actor and session tag, and every make target runs on the pinned Bun only."
+ },
+ {
+  "num": 2,
+  "title": "Coverage, boundary and clean-machine checks gate every change",
+  "cites": [
+   "how-checks",
+   "how-test-coverage",
+   "how-test-own-coverage",
+   "how-arch-fitness",
+   "how-arch-fitness-strict",
+   "how-arch-experimental-leaf",
+   "how-ci",
+   "pipe-test-scope"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   100
+  ],
+  "touches": [
+   "coverage gate",
+   "boundary check",
+   "ci workflow"
+  ],
+  "delivers": "A developer runs the coverage check, which judges each listed pure file by its own test at 90% of its lines, and the boundary check, which fails any wrong-way import or I/O in the core, and a GitHub Actions run repeats every check after each merge."
+ },
+ {
+  "num": 3,
+  "title": "A newcomer and an agent start work on v0 from the repository alone",
+  "cites": [
+   "how-devex",
+   "how-devex-agents",
+   "how-devex-docs",
+   "v0-own-map",
+   "how-cc",
+   "how-cc-perms",
+   "how-cc-hooks",
+   "how-cc-skills"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   99
+  ],
+  "touches": [
+   "agent instruction file",
+   "readme",
+   "claude code settings",
+   "end of turn hook"
+  ],
+  "delivers": "A newcomer reads the README and AGENTS.md to start and check werk, and an agent in Claude Code runs make and werk with no prompt, is still asked before accept, remove and restore, and gets the fixes and fast checks when its turn ends."
+ },
+ {
+  "num": 4,
+  "title": "Agents write the map through add, link, unlink, move, retitle, edit, accept and discard",
+  "cites": [
+   "map-ghost",
+   "map-ghost-carry",
+   "map-kinds",
+   "map-links",
+   "map-tree",
+   "map-depends",
+   "map-contract-at-accept",
+   "agents-cli-write",
+   "agents-cli-name",
+   "map-life"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   23,
+   24,
+   26
+  ],
+  "touches": [
+   "map add events",
+   "map link events",
+   "map move events",
+   "map word edit events",
+   "map accept and discard",
+   "write verbs"
+  ],
+  "delivers": "An agent proposes cards, options and sources as frozen ghosts, links, unlinks, moves, retitles and edits them under the tree and depends_on rules, and an accept or a discard takes exactly the ghost parents and attachments that the carry rule names."
+ },
+ {
+  "num": 5,
+  "title": "Agents read the map with show, search, find and events",
+  "cites": [
+   "agents-cli-read",
+   "agents-cli-show-proof",
+   "agents-find",
+   "map-rollup",
+   "map-finished"
+  ],
+  "blocked_by": [
+   4
+  ],
+  "stories": [
+   39
+  ],
+  "touches": [
+   "show verb",
+   "search verb",
+   "find verb",
+   "events verb",
+   "rollup"
+  ],
+  "delivers": "An agent prints one card with its links, reasons, rollup line and proof sections, searches the map by terms or as an index, lists the open work of a subtree, and lists recent events, all with no map view."
+ },
+ {
+  "num": 6,
+  "title": "A card becomes decided only when the four-fact check passes",
+  "cites": [
+   "map-contract",
+   "map-kill",
+   "prin-gate",
+   "agents-cli-review",
+   "map-wait"
+  ],
+  "blocked_by": [
+   4
+  ],
+  "stories": [
+   29,
+   30
+  ],
+  "touches": [
+   "decide check",
+   "status verb",
+   "kill criteria"
+  ],
+  "delivers": "An agent moves a card to decided and gets every missing fact (who, basis, option, kill criterion) with the command that fixes each, records kill criteria in metric, manual, no-metric and revisit forms, and records a criterion's state."
+ },
+ {
+  "num": 7,
+  "title": "Reopens mark the next hop, postponements pause downstream, and a confirm clears a mark",
+  "cites": [
+   "map-reopen",
+   "map-marks",
+   "map-paused",
+   "map-wait",
+   "map-trace",
+   "map-review",
+   "map-review-confirm",
+   "map-review-agent-change",
+   "map-out-of-scope"
+  ],
+  "blocked_by": [
+   5,
+   6
+  ],
+  "stories": [
+   31,
+   32,
+   33,
+   34
+  ],
+  "touches": [
+   "reopen events",
+   "marks derivation",
+   "stale verb",
+   "rederive verb"
+  ],
+  "delivers": "An agent reopens a decided card as invalidated, rejected or postponed, the next hop goes stale or the downstream cards pause with a printed trace, the stale list shows marked cards in fix order, and a confirm clears a mark only when it names every older link."
+ },
+ {
+  "num": 8,
+  "title": "A decided card changes only through a proposal whose accept is an amend",
+  "cites": [
+   "map-proposal",
+   "map-proposal-reason",
+   "map-frozen",
+   "agents-cli-propose",
+   "align-diff"
+  ],
+  "blocked_by": [
+   7
+  ],
+  "stories": [
+   35
+  ],
+  "touches": [
+   "proposal events",
+   "amend",
+   "propose verb"
+  ],
+  "delivers": "An agent stages new words or a new link reason on a card as a proposal checked block by block, the accept of a proposal on a decided card reruns the decide check and marks the next hop as amended, and edits to a decided card are refused with the proposal named."
+ },
+ {
+  "num": 9,
+  "title": "A card is removed and restored exactly, and nothing leaves the log",
+  "cites": [
+   "map-remove",
+   "map-restore",
+   "agents-cli-propose"
+  ],
+  "blocked_by": [
+   4
+  ],
+  "stories": [
+   37
+  ],
+  "touches": [
+   "removal events",
+   "remove verbs"
+  ],
+  "delivers": "A person removes a card with its subtree or reparents its children, an agent's removal waits as a proposal, a restore brings back exactly what left, and the removed list names what is out."
+ },
+ {
+  "num": 10,
+  "title": "Notes on a card are written with say and read with inbox",
+  "cites": [
+   "map-ghost-thread",
+   "agents-cli-convos"
+  ],
+  "blocked_by": [
+   4
+  ],
+  "stories": [
+   40
+  ],
+  "touches": [
+   "note events",
+   "say and inbox verbs"
+  ],
+  "delivers": "An agent appends a note to any card or ghost and reads every note in order with its card, and a ghost proposed again shows where its new words begin."
+ },
+ {
+  "num": 11,
+  "title": "Card and chat text render as Markdown with safe links, boxed code and live card ids",
+  "cites": [
+   "ui-render",
+   "ui-reflink",
+   "chat-render-in-page"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   12
+  ],
+  "touches": [
+   "markdown renderer"
+  ],
+  "delivers": "Text from a card or a chat reply renders the same on the server and in the page: only safe links click, fenced code is boxed and highlighted by any common tag, lists keep their numbering, and a card id links only when the map can open it."
+ },
+ {
+  "num": 12,
+  "title": "The web page serves the map home in a two-pane shell that follows the system theme and redraws on every log change",
+  "cites": [
+   "prin-visual",
+   "v0-addresses",
+   "ui-routes",
+   "ui-tabs",
+   "ui-home",
+   "ui-layout",
+   "ui-theme",
+   "how-ui-bar",
+   "how-ui-neutral",
+   "how-ui-ref",
+   "how-ui-colour-roles",
+   "how-stack",
+   "how-stack-react",
+   "how-stack-islands",
+   "how-stack-shared-ui",
+   "how-stack-layout",
+   "how-stack-ui",
+   "how-stack-ui-lint",
+   "how-lint-plugins",
+   "how-stack-view-with-route",
+   "how-arch-web-ssr",
+   "how-arch-client",
+   "how-dev-loop",
+   "map-views-read",
+   "proj-serve-trust",
+   "how-test-browser",
+   "how-test-e2e-name",
+   "how-test-ui-principles",
+   "how-test-globals",
+   "pipe-visual-shots",
+   "how-test-heldout-folder"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   6,
+   16,
+   19,
+   21,
+   100
+  ],
+  "touches": [
+   "web renderer",
+   "headless client",
+   "page shell",
+   "view tab registry",
+   "home view",
+   "colour roles",
+   "change signal",
+   "request trust",
+   "browser test harness",
+   "lint plugins"
+  ],
+  "delivers": "A person opens /map and sees the requirements and the build rules side by side in a left pane with a Map tab, in the light or dark theme the system asks for, and every open page reads the map again when the log grows or the page reconnects; every other address is not found."
+ },
+ {
+  "num": 13,
+  "title": "The person resizes the panes, and a page that loses the server says so",
+  "cites": [
+   "ui-layout-resize",
+   "ui-layout",
+   "how-ui-controls-whole",
+   "how-ui-states"
+  ],
+  "blocked_by": [
+   12
+  ],
+  "stories": [
+   20,
+   22
+  ],
+  "touches": [
+   "pane layout",
+   "unreachable banner"
+  ],
+  "delivers": "A person drags the border between the panes within the minimum widths and finds the width again after a reload, and a page that cannot reach the server shows a banner and disables every control that writes."
+ },
+ {
+  "num": 14,
+  "title": "Each card opens at its own address on one page with its hero, sub-cards, neighbours and notes",
+  "cites": [
+   "ui-card-page",
+   "ui-card-hero",
+   "ui-subcards",
+   "ui-card-links",
+   "ui-card-page-loading",
+   "ui-card-page-notfound",
+   "ui-routes",
+   "v0-addresses",
+   "v0-reads",
+   "how-stack-api",
+   "how-stack-in-page-nav",
+   "prin-visual",
+   "ui-header-index"
+  ],
+  "blocked_by": [
+   4,
+   11,
+   12
+  ],
+  "stories": [
+   7,
+   8,
+   9,
+   18
+  ],
+  "touches": [
+   "card read",
+   "card page",
+   "card hero",
+   "sub-card tiles",
+   "neighbour lists",
+   "header index"
+  ],
+  "delivers": "A person opens /map/<id>, or clicks a card id, and reads the card's hero, sub-card tiles, neighbour lists with the reason on each link and its notes inside the page with the chat pane untouched, sees the title at once and shimmering blocks while it loads, and gets the nearest ids for an unknown id."
+ },
+ {
+  "num": 15,
+  "title": "The header shows breadcrumbs and a search box, and the browser remembers the last place",
+  "cites": [
+   "v0-header",
+   "ui-crumbs",
+   "ui-search",
+   "ui-tabs",
+   "ui-header-index",
+   "v0-reads",
+   "how-ui-text-fits"
+  ],
+  "blocked_by": [
+   14
+  ],
+  "stories": [
+   13,
+   14,
+   16
+  ],
+  "touches": [
+   "breadcrumbs",
+   "header search",
+   "last place memory"
+  ],
+  "delivers": "A person sees the path from Home to the open card in one line with the full path on hover, finds any node by id or words with the exact id first after a #, and a Map tab click or a reload returns to the last card opened."
+ },
+ {
+  "num": 16,
+  "title": "Card status, marks, kill criteria and counts are drawn in separate channels",
+  "cites": [
+   "ui-marks",
+   "ui-counts",
+   "ui-kill-rows",
+   "ui-card-links",
+   "ui-card-hero",
+   "map-trace",
+   "map-rollup"
+  ],
+  "blocked_by": [
+   7,
+   14
+  ],
+  "stories": [
+   10,
+   11,
+   15,
+   33
+  ],
+  "touches": [
+   "mark visuals",
+   "card hero",
+   "kill rows",
+   "count strip",
+   "rollup bar"
+  ],
+  "delivers": "A person sees each card's status as an icon and its stale, postponed, paused and unchallenged marks as separate looks on tiles and the hero, reads each mark's trace on the page, reads kill criteria rows, and reads the rollup bar, the labelled count line and the header count strip."
+ },
+ {
+  "num": 17,
+  "title": "A person accepts a ghost with ✓, and removes a card with ✕ and one confirmation",
+  "cites": [
+   "ui-accept-btn",
+   "ui-remove-btn",
+   "ui-page-writes",
+   "ui-card-page-notfound",
+   "map-ghost",
+   "proj-serve-trust"
+  ],
+  "blocked_by": [
+   9,
+   14
+  ],
+  "stories": [
+   8,
+   25,
+   37
+  ],
+  "touches": [
+   "accept button",
+   "remove button",
+   "removed card page"
+  ],
+  "delivers": "A person accepts a ghost or a pending change with ✓, removes a real card with ✕ after one in-card confirmation that offers to keep its children, and an address of a removed card says when it was removed and that a restore puts it back."
+ },
+ {
+  "num": 18,
+  "title": "A pending edit shows as blue marks inside the card, readable as Before, Changes or After",
+  "cites": [
+   "align-diff-look",
+   "align-diff-result",
+   "map-proposal"
+  ],
+  "blocked_by": [
+   8,
+   14
+  ],
+  "stories": [
+   27,
+   28
+  ],
+  "touches": [
+   "diff view"
+  ],
+  "delivers": "A person finds every pending change in one scan, blue inside an edited card, blue all over a new card and red on a removal, and switches a pending edit between Before, Changes and After."
+ },
+ {
+  "num": 19,
+  "title": "Each conversation runs a live Claude Code agent that hears the open card and keeps its session",
+  "cites": [
+   "chat",
+   "v0-chat-name",
+   "chat-home-card",
+   "chat-live-agent",
+   "chat-agent-process",
+   "chat-permissions",
+   "chat-no-prompts",
+   "chat-open-card",
+   "chat-turns",
+   "chat-log",
+   "chat-resume",
+   "chat-crash-retry",
+   "chat-dead-agent",
+   "chat-exit-ends-turns",
+   "chat-stream",
+   "how-arch-session-process"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   44,
+   45,
+   48,
+   54,
+   55
+  ],
+  "touches": [
+   "conversation registry",
+   "chat agent process",
+   "chat log",
+   "turn queue",
+   "open card line"
+  ],
+  "delivers": "A message sent with the server's token to the conversation named chat reaches one live agent with the open card line, its reply streams as events in order of turns, the chat log keeps every spoken line, a restart resumes the session, an early crash is retried once, and an exit ends every open turn."
+ },
+ {
+  "num": 20,
+  "title": "The chat pane streams each turn as Markdown beside the map and never loses a message",
+  "cites": [
+   "chat",
+   "chat-stream",
+   "chat-render-in-page",
+   "chat-turns",
+   "chat-pane-layout",
+   "chat-pane-refused",
+   "chat-scroll",
+   "how-dev-loop",
+   "ui-layout"
+  ],
+  "blocked_by": [
+   11,
+   13,
+   19
+  ],
+  "stories": [
+   44,
+   46,
+   48,
+   51,
+   101
+  ],
+  "touches": [
+   "chat pane",
+   "composer",
+   "turn rendering"
+  ],
+  "delivers": "A person types in the composer, sees the reply stream as Markdown with the agent's state, seconds and tokens, sees each part stay under its message with a waiting mark on queued ones, gets a refused message back with a toast, and keeps the draft across a client reload."
+ },
+ {
+  "num": 21,
+  "title": "Tool calls collapse into one live line, a turn can be stopped from its pulse, and a dead agent is hard to miss",
+  "cites": [
+   "chat-tool-collapse",
+   "chat-pane-running",
+   "chat-stop-hover",
+   "chat-background-agents",
+   "chat-pane-dead",
+   "chat-dead-agent"
+  ],
+  "blocked_by": [
+   20
+  ],
+  "stories": [
+   46,
+   47,
+   50,
+   58,
+   60
+  ],
+  "touches": [
+   "tool activity view",
+   "turn interrupt",
+   "background task line",
+   "dead agent line"
+  ],
+  "delivers": "A person sees each run of tool calls as one line naming the latest call with a live timer, stops a turn by clicking the pulse, sees a line while a background task runs, and sees a red line with Copy error when the agent dies."
+ },
+ {
+  "num": 22,
+  "title": "The agent's questions and permission asks wait in the pane for the person's answer",
+  "cites": [
+   "chat-approval",
+   "chat-question-form",
+   "chat-always-allow",
+   "chat-ask-log",
+   "chat-pane-waiting"
+  ],
+  "blocked_by": [
+   20
+  ],
+  "stories": [
+   49,
+   50
+  ],
+  "touches": [
+   "ask bar",
+   "question form",
+   "ask log"
+  ],
+  "delivers": "A person answers an agent question as a form and an unresolved permission ask with Allow once, Always allow or Deny while the turn waits in amber, and every answer goes to the ask log."
+ },
+ {
+  "num": 23,
+  "title": "A Next line's offered replies become buttons",
+  "cites": [
+   "chat-next-button",
+   "chat-next-shapes"
+  ],
+  "blocked_by": [
+   20
+  ],
+  "stories": [
+   52
+  ],
+  "touches": [
+   "next line parser",
+   "next buttons"
+  ],
+  "delivers": "A person clicks a button for each reply that the last line of an agent message offers, and the click sends that reply as a normal message."
+ },
+ {
+  "num": 24,
+  "title": "An accept in the map answers the conversation that asked for it",
+  "cites": [
+   "chat-next-map-answer",
+   "chat-proposer-told",
+   "ui-accept-refusal"
+  ],
+  "blocked_by": [
+   17,
+   23
+  ],
+  "stories": [
+   43,
+   52
+  ],
+  "touches": [
+   "map answers to chat",
+   "accept refusal relay",
+   "accept button",
+   "next buttons"
+  ],
+  "delivers": "A ✓ or ✕ in the map sends one message to the conversation whose Next line or proposal named those cards, and a refused accept goes to the chat tab in use as a message instead of a warning."
+ },
+ {
+  "num": 25,
+  "title": "The person picks the model, the effort and clears the context, and each conversation keeps them",
+  "cites": [
+   "chat-model",
+   "chat-effort",
+   "chat-context-pie",
+   "chat-context-pie-reload",
+   "chat-model-persist"
+  ],
+  "blocked_by": [
+   20
+  ],
+  "stories": [
+   53,
+   54
+  ],
+  "touches": [
+   "model selector",
+   "effort selector",
+   "context pie",
+   "conversation settings"
+  ],
+  "delivers": "A person picks Sonnet with the Opus advisor or Opus and an effort, watches the context pie and clears the context, and a server restart keeps the model, effort and fill of every conversation."
+ },
+ {
+  "num": 26,
+  "title": "The composer opens slash and hash menus and takes pasted screenshots",
+  "cites": [
+   "chat-composer-menus",
+   "chat-command-source",
+   "chat-images"
+  ],
+  "blocked_by": [
+   15,
+   20
+  ],
+  "stories": [
+   56,
+   57
+  ],
+  "touches": [
+   "composer menus",
+   "image upload"
+  ],
+  "delivers": "A person types a slash or a hash to pick a command or a card from a menu, and pastes a screenshot that uploads at once and reaches the agent by its path."
+ },
+ {
+  "num": 27,
+  "title": "An empty conversation and an empty top card offer starter messages",
+  "cites": [
+   "chat-pane-empty",
+   "ui-card-page-empty",
+   "how-ui-states"
+  ],
+  "blocked_by": [
+   14,
+   20
+  ],
+  "stories": [
+   17,
+   59
+  ],
+  "touches": [
+   "starter prompts",
+   "card page",
+   "home view"
+  ],
+  "delivers": "A person on an empty conversation or a top card with no sub-cards clicks a starter that fills the composer without sending it."
+ },
+ {
+  "num": 28,
+  "title": "Agents read other conversations with convos and recall",
+  "cites": [
+   "chat-tabs-recall",
+   "agents-cli-convos",
+   "chat-home-card"
+  ],
+  "blocked_by": [
+   19
+  ],
+  "stories": [
+   68
+  ],
+  "touches": [
+   "convos verb",
+   "recall verb"
+  ],
+  "delivers": "An agent lists every conversation with its home card, session, turns and last activity, and prints one conversation's transcript filtered by terms with the messages around each hit."
+ },
+ {
+  "num": 29,
+  "title": "An agent quotes a conversation's words verbatim as an excerpt",
+  "cites": [
+   "map-excerpt",
+   "map-excerpt-frozen",
+   "map-excerpt-pointer",
+   "map-excerpt-unique",
+   "agents-cli-convos"
+  ],
+  "blocked_by": [
+   4,
+   19
+  ],
+  "stories": [
+   38
+  ],
+  "touches": [
+   "quote verb",
+   "excerpt events"
+  ],
+  "delivers": "An agent quotes words that occur exactly once among a conversation's spoken messages and gets a frozen ghost excerpt with its pointer and supported_by link, and an inexact or repeated match writes nothing and says which case it found."
+ },
+ {
+  "num": 30,
+  "title": "Several conversations run in tabs that fork, follow the map and keep their drafts",
+  "cites": [
+   "chat-tabs",
+   "chat-home-card",
+   "chat-tabs-strip",
+   "chat-tabs-follow",
+   "chat-tabs-fork",
+   "chat-tabs-open"
+  ],
+  "blocked_by": [
+   14,
+   20
+  ],
+  "stories": [
+   61,
+   62,
+   63
+  ],
+  "touches": [
+   "tab strip",
+   "conversation fork",
+   "tab focus"
+  ],
+  "delivers": "A person forks the focused conversation into a new focused tab with Shift+click on a card or the plus button, each tab runs its own agent on its own card, and focusing a tab moves the map to that tab's card."
+ },
+ {
+  "num": 31,
+  "title": "Tabs park, signal and stop their idle agents",
+  "cites": [
+   "chat-tabs-park",
+   "chat-tabs-search",
+   "chat-tabs-signal",
+   "chat-tabs-reap"
+  ],
+  "blocked_by": [
+   30
+  ],
+  "stories": [
+   64,
+   65,
+   66
+  ],
+  "touches": [
+   "tab parking",
+   "conversation menu",
+   "tab signals",
+   "idle reaper"
+  ],
+  "delivers": "A person keeps at most five chips with idle tabs parked, finds any conversation in a searchable menu, sees which tab runs, waits or is dead by a dot that blinks when it needs them, and a parked agent stops after 30 idle minutes and resumes when its tab returns."
+ },
+ {
+  "num": 32,
+  "title": "Tabs get generated titles, a clear parks the old conversation, and a client edit keeps every tab",
+  "cites": [
+   "chat-title",
+   "chat-tabs-clear",
+   "chat-tabs-reload"
+  ],
+  "blocked_by": [
+   25,
+   30
+  ],
+  "stories": [
+   67,
+   69,
+   70
+  ],
+  "touches": [
+   "conversation titles",
+   "tab clear",
+   "tab state restore"
+  ],
+  "delivers": "A person sees each conversation titled by a small model call and can rename it, a clear in a tab parks the old conversation and opens an empty one on the same card, and a client edit keeps the tabs, drafts and turns in flight."
+ },
+ {
+  "num": 33,
+  "title": "The board log holds the tickets of planned subtrees, and the ticket checks place them",
+  "cites": [
+   "ui-board",
+   "pipe-board-log",
+   "pipe-ticket-moves",
+   "pipe-ticket-start-column",
+   "pipe-board-replan",
+   "plan-ticket",
+   "plan-ticket-shape",
+   "plan-ticket-checks",
+   "plan-ticket-set-checks",
+   "ui-board-ticket-check-no-spec",
+   "build-place-tickets",
+   "build-board-local",
+   "plan-files-place",
+   "plan-stage-archive-shown",
+   "pipe-builder-running",
+   "pipe-builder-running-builder-session-start-board",
+   "pipe-builder-running-loop",
+   "build-ticket-subverbs",
+   "agents-cli-tickets",
+   "build-target",
+   "agents-cli-target",
+   "how-arch-board-pipeline-apart",
+   "how-arch-streams",
+   "how-arch-event-names"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   75,
+   81
+  ],
+  "touches": [
+   "board log",
+   "ticket format",
+   "ticket checks",
+   "place operation",
+   "ticket archive",
+   "builder session records",
+   "target setting"
+  ],
+  "delivers": "An agent checks a ticket folder with own and set checks, places a subtree's tickets on the board in ready or blocked, archives and restores a ticket with a reason that the list shows, lists the board, and sets the project's target repository, with a failed check blocking only what it names."
+ },
+ {
+  "num": 34,
+  "title": "Agents move tickets between ready and blocked, and people reorder and trigger them",
+  "cites": [
+   "ui-board-control",
+   "pipe-ticket-moves",
+   "agents-cli-tickets"
+  ],
+  "blocked_by": [
+   33
+  ],
+  "stories": [
+   78,
+   81
+  ],
+  "touches": [
+   "ticket moves",
+   "ticket order",
+   "ticket trigger"
+  ],
+  "delivers": "An agent moves a ticket between ready and blocked with a reason that the board shows, and a person's reorder of ready tickets and trigger of a ready ticket reach the board log under the move table."
+ },
+ {
+  "num": 35,
+  "title": "A change to a cited card blocks every open ticket that cites it",
+  "cites": [
+   "plan-ticket-watch",
+   "plan-ticket-watch-folder",
+   "plan-ticket-watch-seen",
+   "build-map-pinned"
+  ],
+  "blocked_by": [
+   8,
+   33
+  ],
+  "stories": [
+   77
+  ],
+  "touches": [
+   "ticket watch"
+  ],
+  "delivers": "When a card that an open ticket cites changes, the ticket moves to blocked with a reason naming the card and the change, also for a change made while no server ran, except while a run on its subtree is in progress."
+ },
+ {
+  "num": 36,
+  "title": "The Board view shows five ticket columns and lets the person order and trigger tickets",
+  "cites": [
+   "ui-board",
+   "ui-board-columns",
+   "ui-board-ticket",
+   "ui-board-control",
+   "ui-board-address",
+   "pipe-builder-running",
+   "pipe-builder-running-builder-session-start-board",
+   "pipe-builder-running-loop",
+   "how-stack-view-with-route",
+   "ui-tabs"
+  ],
+  "blocked_by": [
+   12,
+   34
+  ],
+  "stories": [
+   71,
+   78
+  ],
+  "touches": [
+   "board view",
+   "ticket cards",
+   "board controls",
+   "view tab registry"
+  ],
+  "delivers": "A person opens the Board tab at /board, sees tickets in blocked, ready, building, merging and done with live pulses, and reorders, archives with a reason, restores and triggers tickets."
+ },
+ {
+  "num": 37,
+  "title": "Every pipeline agent starts through one runner and every step lands in the pipeline log",
+  "cites": [
+   "pipe-agent-runner",
+   "pipe-model-per-role",
+   "how-arch-pipeline-worker",
+   "how-arch-remote-write",
+   "ms-store",
+   "ms-store-detail",
+   "pipe-stamp",
+   "build-agent-reap",
+   "pipe-agent-answer-before-hook",
+   "build-overseer-silence-tool-stream",
+   "pipe-agent-board-env",
+   "build-check-env",
+   "how-arch-harness-per-role"
+  ],
+  "blocked_by": [
+   1
+  ],
+  "stories": [
+   95
+  ],
+  "touches": [
+   "agent runner",
+   "pipeline log",
+   "pipeline worker"
+  ],
+  "delivers": "A pipeline step starts an agent of a named role on its model through one runner, its start, end, cost and result land in the committed pipeline log with its transcript beside it, and every process the session left is killed when it ends."
+ },
+ {
+  "num": 38,
+  "title": "Every map-writing agent gets werk's v0 instructions, its subagents and a launcher of the server's program",
+  "cites": [
+   "agents-instructions",
+   "v0-instructions-v0-only",
+   "agents-selfcontained",
+   "agents-subagents",
+   "agents-build-rule-titles",
+   "agents-instructions-detect",
+   "agents-launcher",
+   "agents-cli-name",
+   "map-wording",
+   "map-wording-reach",
+   "agents-opnames",
+   "agents-place-cards",
+   "agents-place-root",
+   "how-cc-subagents"
+  ],
+  "blocked_by": [
+   19,
+   37
+  ],
+  "stories": [
+   97,
+   98
+  ],
+  "touches": [
+   "agent instructions",
+   "shipped subagents",
+   "agent launcher",
+   "subagent link check",
+   "agent runner",
+   "chat agent process"
+  ],
+  "delivers": "Every agent werk starts that can write the map gets the self-contained instruction text naming only v0's operations, the test-scope and option-building subagents and the decided build-rule titles, unless the project imports a byte-equal copy, and its werk command runs the server's own program."
+ },
+ {
+  "num": 39,
+  "title": "An accepted amend starts a detached reviewer, and its cards show an under-review tag",
+  "cites": [
+   "map-review",
+   "map-review-start",
+   "map-review-model",
+   "map-review-asks",
+   "map-review-live",
+   "map-review-amend",
+   "map-review-person-card",
+   "ui-review-mark"
+  ],
+  "blocked_by": [
+   8,
+   14,
+   38
+  ],
+  "stories": [
+   36
+  ],
+  "touches": [
+   "stale reviewer",
+   "review liveness",
+   "card hero"
+  ],
+  "delivers": "After a person accepts an amend, a detached reviewer on Sonnet with the Opus advisor confirms or proposes amends for the cards it marked, its unsettled asks are denied, and each card it reads shows an under-review tag while its process lives."
+ },
+ {
+  "num": 40,
+  "title": "An overseer ends every stuck pipeline session",
+  "cites": [
+   "build-overseer",
+   "build-overseer-asks",
+   "build-overseer-asks-input",
+   "build-overseer-silence",
+   "build-overseer-inflight",
+   "build-overseer-loop"
+  ],
+  "blocked_by": [
+   37
+  ],
+  "stories": [
+   88
+  ],
+  "touches": [
+   "overseer"
+  ],
+  "delivers": "A pipeline session whose permission ask nobody answers gets a classifier verdict, a silent session or a frozen tool call is cancelled, and a looping session is cancelled while a healthy long one gets more time."
+ },
+ {
+  "num": 41,
+  "title": "A builder pass builds one ticket in its own worktree and runs the ticket's checks",
+  "cites": [
+   "build",
+   "build-ticket",
+   "build-stateless",
+   "build-implement",
+   "build-tip-in",
+   "build-tree-install",
+   "build-tree-ports",
+   "build-commits",
+   "build-commits-loop",
+   "build-session-werk",
+   "build-session-board",
+   "pipe-agent-scratch-write",
+   "pipe-check-layers",
+   "pipe-rubric",
+   "pipe-rubric-checks",
+   "pipe-check-make",
+   "pipe-agent-sees",
+   "build-report",
+   "build-report-local",
+   "build-archive-ends",
+   "build-run-only",
+   "build-column-live",
+   "ui-board-pass-number"
+  ],
+  "blocked_by": [
+   33,
+   37
+  ],
+  "stories": [
+   82,
+   83,
+   94
+  ],
+  "touches": [
+   "builder loop",
+   "worktrees",
+   "check runner",
+   "build report",
+   "builder session records"
+  ],
+  "delivers": "A build takes a ticket through fresh agent passes in its own worktree off the main line, merges the tip before checks, runs the ticket's make-target checks, commits each change, writes a proof-of-work report with screenshots, and an archive ends the build."
+ },
+ {
+  "num": 42,
+  "title": "Each red pass is classified by facts and only the ticket's own failures spend its cap",
+  "cites": [
+   "build-failure-record",
+   "build-failure-record-person-gap",
+   "ms-fail",
+   "ms-fail-cause",
+   "build-baseline",
+   "build-retry-cap",
+   "build-no-progress",
+   "build-check-reap",
+   "build-check-load-limit",
+   "build-test-limit-load",
+   "build-git-transient",
+   "ms-test-runs"
+  ],
+  "blocked_by": [
+   41
+  ],
+  "stories": [
+   86
+  ],
+  "touches": [
+   "failure record",
+   "retry cap",
+   "baseline checks"
+  ],
+  "delivers": "A red pass gets one failure class from measured facts, a flaky check is rerun, red tests also red on the base commit do not fail the pass, only code, judge and looping failures count against the cap, six free passes end a build, and a repeated failure gets one fresh try before the build stops."
+ },
+ {
+  "num": 43,
+  "title": "A grader scores each green candidate against its criteria, cards and scope",
+  "cites": [
+   "pipe-grader",
+   "pipe-grader-converge",
+   "build-judge-reask",
+   "build-judge-scope-text",
+   "build-findings-ledger",
+   "pipe-judge-read-only",
+   "build-grade-defer"
+  ],
+  "blocked_by": [
+   41
+  ],
+  "stories": [
+   83
+  ],
+  "touches": [
+   "grader"
+  ],
+  "delivers": "After green checks, a read-only grader scores each acceptance criterion, each card in the ticket's closure and the scope, later grades check only earlier gaps and regressions, and small gaps on the last counted pass merge with a follow-up."
+ },
+ {
+  "num": 44,
+  "title": "A code review and a visual judge read each passing candidate before it merges",
+  "cites": [
+   "pipe-review",
+   "pipe-review-areas",
+   "pipe-review-one-session",
+   "pipe-review-severity",
+   "pipe-review-limit",
+   "pipe-visual-review",
+   "pipe-visual-reference",
+   "pipe-visual-shots",
+   "pipe-judge-read-only"
+  ],
+  "blocked_by": [
+   43
+  ],
+  "stories": [
+   83
+  ],
+  "touches": [
+   "code review",
+   "visual judge"
+  ],
+  "delivers": "A candidate that passed the grader gets one review session whose CRITICAL or HIGH findings fail the pass at most twice per build, and a visual judge reads the pass's screenshots when the diff changes a screen."
+ },
+ {
+  "num": 45,
+  "title": "Agents record decisions on the board, and an arbiter settles gaps and disputes",
+  "cites": [
+   "build-agent-decisions",
+   "build-decision-scope",
+   "build-card-obligation",
+   "build-missing-decision",
+   "build-decision-card-builder-decision-only-one",
+   "build-arbiter",
+   "build-arbiter-unreadable",
+   "build-dispute",
+   "build-dispute-builder-names-cause-last",
+   "build-dispute-cause-set",
+   "build-dispute-false-finding-names-lines",
+   "build-dispute-spec-gap-names-question",
+   "build-dispute-no-record-keeps-class"
+  ],
+  "blocked_by": [
+   42,
+   43
+  ],
+  "stories": [
+   92
+  ],
+  "touches": [
+   "build decisions",
+   "card obligation",
+   "arbiter"
+  ],
+  "delivers": "A builder records each decision no card gives, or the cards it followed, on the board, every later pass holds to them, an arbiter answers a gap that needs a decision and rules on a disputed grader finding, and a spec gap starts a decision pass."
+ },
+ {
+  "num": 46,
+  "title": "The merge loop builds up to three tickets at once and merges green ones onto the main line",
+  "cites": [
+   "build",
+   "build-merge",
+   "build-parallel",
+   "build-merge-red",
+   "build-followup-file",
+   "build-conflict",
+   "build-conflict-add-only",
+   "build-stuck-park",
+   "build-run-guard",
+   "build-run-restart",
+   "agents-cli-tickets"
+  ],
+  "blocked_by": [
+   34,
+   41
+  ],
+  "stories": [
+   81,
+   84,
+   85,
+   87
+  ],
+  "touches": [
+   "merge loop",
+   "merge queue",
+   "run verb"
+  ],
+  "delivers": "A run over a planned subtree builds up to three tickets that touch no common module, merges green ones one at a time straight onto the main line, files a follow-up for a red merge check, resolves conflicts on the ticket's branch, parks a stuck ticket with what needs it, and refuses a second run on the subtree or an ancestor."
+ },
+ {
+  "num": 47,
+  "title": "A run survives a broken machine, a dead build and a costly ticket",
+  "cites": [
+   "build-watchdog",
+   "build-machine-healthy",
+   "build-died",
+   "build-budget-money",
+   "build-budget-money-hard",
+   "build-budget-money-hard-before-five-green-tickets",
+   "build-run-budget"
+  ],
+  "blocked_by": [
+   42,
+   46
+  ],
+  "stories": [
+   86,
+   88
+  ],
+  "touches": [
+   "build watchdog",
+   "money lines"
+  ],
+  "delivers": "A build that ends outside its code is built again on a healthy machine, the server restarts a build whose process died as a fresh pass, a ticket over three times the median cost is flagged and one over ten times stops, and a run budget stops new builds."
+ },
+ {
+  "num": 48,
+  "title": "A pipeline step that needs the model waits while the provider connection is down",
+  "cites": [
+   "build-offline",
+   "build-offline-status",
+   "build-offline-class",
+   "build-offline-wait",
+   "build-offline-resume",
+   "build-offline-no-limit"
+  ],
+  "blocked_by": [
+   42
+  ],
+  "stories": [
+   89
+  ],
+  "touches": [
+   "connection probe",
+   "offline handling"
+  ],
+  "delivers": "While the server's probe says the provider is down, no model step starts, steps that need no model keep running, a session ended by the outage is free, and an interrupted step runs again as a fresh session."
+ },
+ {
+  "num": 49,
+  "title": "Held-out steps the builder never sees are written, bound and run on each ticket's candidate",
+  "cites": [
+   "val-stage",
+   "val-heldout",
+   "val-heldout-steps",
+   "val-heldout-binder",
+   "val-heldout-binder-scratch",
+   "val-heldout-binder-base",
+   "val-heldout-binder-git",
+   "val-heldout-base-env",
+   "val-heldout-binder-report-file",
+   "val-heldout-install",
+   "val-heldout-worktree-life",
+   "val-heldout-own",
+   "val-heldout-feedback",
+   "val-heldout-notrun",
+   "val-heldout-unbuilt",
+   "val-heldout-no-absence",
+   "val-heldout-side-entry",
+   "val-heldout-bind-new"
+  ],
+  "blocked_by": [
+   41
+  ],
+  "stories": [
+   90,
+   91
+  ],
+  "touches": [
+   "step author",
+   "binder",
+   "held-out gate"
+  ],
+  "delivers": "While a ticket builds, a step author writes Given/When/Then steps from its brief, a binder binds them once to kept tests on the first candidate that reaches them, a red step reaches the builder as step text, and a step the binder cannot run is not run."
+ },
+ {
+  "num": 50,
+  "title": "The run's final held-out run checks the merged tree with fresh steps and rebinds stale tests",
+  "cites": [
+   "val-heldout",
+   "val-heldout-final-merged",
+   "val-heldout-fresh",
+   "val-heldout-rebind-red",
+   "val-heldout-bind-new",
+   "val-heldout-g2"
+  ],
+  "blocked_by": [
+   46,
+   49
+  ],
+  "stories": [
+   91
+  ],
+  "touches": [
+   "held-out final run",
+   "step freshness"
+  ],
+  "delivers": "When nothing more can build, the steps of every merged ticket run on the final tree, a step whose source card changed is rewritten first, and a kept test that goes red is bound once more before the step counts red."
+ },
+ {
+  "num": 51,
+  "title": "A plan turns a decided subtree into a spec, with its unanswered questions proposed as cards",
+  "cites": [
+   "plan-stage",
+   "plan-scope",
+   "plan-scope-built",
+   "plan-stage-index",
+   "plan-writer-rights",
+   "plan-answers",
+   "plan-reads-target",
+   "agents-cli-plan",
+   "ui-board-plan-events",
+   "ui-board-plan-id",
+   "ms-store-plancopy",
+   "ms-store-scope",
+   "pipe-iterative"
+  ],
+  "blocked_by": [
+   4,
+   33,
+   37
+  ],
+  "stories": [
+   73,
+   74
+  ],
+  "touches": [
+   "plan scope",
+   "spec writer",
+   "plan answers",
+   "plan verb"
+  ],
+  "delivers": "An agent runs the plan operation on a decided subtree, the spec writer reads every card in the two-tier scope, the index of other cards and the target code, and writes a spec with numbered stories, and each answer no card gives becomes a proposed card under the subtree."
+ },
+ {
+  "num": 52,
+  "title": "The plan splits the spec into checked tickets and extends an earlier plan in place",
+  "cites": [
+   "plan-tickets-outline",
+   "plan-tickets-body-input",
+   "plan-tickets-review",
+   "plan-tickets-answers",
+   "plan-shape",
+   "plan-stage-shape-open-only",
+   "plan-stage-retry-answers",
+   "plan-extend",
+   "plan-archive",
+   "plan-stage-new-numbers",
+   "plan-stage-archived-files"
+  ],
+  "blocked_by": [
+   51
+  ],
+  "stories": [
+   74,
+   75,
+   76
+  ],
+  "touches": [
+   "ticket outline writer",
+   "ticket body writers",
+   "ticket reviewer",
+   "plan extension"
+  ],
+  "delivers": "The plan writes an outline that the shape and set checks accept, body writers fill tickets in parallel batches, a reviewer's conflicts get rewritten, and a second plan updates the same spec and open tickets, archives dropped ones and numbers new ones after the highest held number."
+ },
+ {
+  "num": 53,
+  "title": "Options of a fork are built side by side as one artifact each",
+  "cites": [
+   "align-build-options",
+   "align-build-tier",
+   "align-ephem",
+   "align-proto-rough",
+   "agents-cli-sample",
+   "align-two"
+  ],
+  "blocked_by": [
+   4,
+   37
+  ],
+  "stories": [
+   96
+  ],
+  "touches": [
+   "prototype runner"
+  ],
+  "delivers": "An agent runs the prototype operation on a fork and every option builds at the same time in its own output folder or throwaway worktree, capped in count and time, each leaving a screenshot and note proposed as a source on its option."
+ },
+ {
+  "num": 54,
+  "title": "A ticket's drawer shows its brief, blockers, status, passes, live log and report",
+  "cites": [
+   "ui-board-drawer",
+   "ui-board-ticket-view",
+   "ui-board-status",
+   "ui-board-failed-state",
+   "ui-board-pipeline",
+   "ui-board-pass-number",
+   "ui-board-box-columns",
+   "ui-board-report",
+   "ui-board-address"
+  ],
+  "blocked_by": [
+   36,
+   37,
+   41
+  ],
+  "stories": [
+   79,
+   94
+  ],
+  "touches": [
+   "ticket drawer"
+  ],
+  "delivers": "A person opens /board/<subtree>/<nn> and reads the ticket's brief and blocker graph in a rail, a status line that names the cause, one tab per pass with its step boxes and details, the live log while it builds, and the newest build report."
+ },
+ {
+  "num": 55,
+  "title": "Each planned subtree has a plan card above the columns with its drawer",
+  "cites": [
+   "ui-board-plan",
+   "ui-board-plan-events",
+   "ui-board-plan-id",
+   "ui-board",
+   "ms-store-plancopy"
+  ],
+  "blocked_by": [
+   36,
+   51
+  ],
+  "stories": [
+   71,
+   80
+  ],
+  "touches": [
+   "plan card",
+   "plan drawer"
+  ],
+  "delivers": "A person sees one plan card per subtree above the board columns, coloured by its state with its running step, and opens its drawer to read both writers' logs and the spec."
+ },
+ {
+  "num": 56,
+  "title": "One press of Build plans and runs a subtree, and the plan card resumes, restarts or stops it",
+  "cites": [
+   "ui-build-button",
+   "ui-build-resume",
+   "ui-board-plan-stop",
+   "ui-board-stop-confirm",
+   "ui-board-plan-marker",
+   "build-run-restart",
+   "build-run-guard"
+  ],
+  "blocked_by": [
+   14,
+   46,
+   55
+  ],
+  "stories": [
+   72,
+   80
+  ],
+  "touches": [
+   "build controls",
+   "planning marker"
+  ],
+  "delivers": "A person presses Build on a decided card whose scope has no open or proto card and one detached process plans and runs the subtree, the root card shows a planning marker until the run ends, and the plan card offers Resume, a confirmed Restart and a confirmed Stop that ends every process of the build."
+ },
+ {
+  "num": 57,
+  "title": "A run ends at G2 with a digest, reviewed decision cards and the approve operation",
+  "cites": [
+   "build-run-digest",
+   "build-run-review",
+   "build-decision-card",
+   "build-agent-decisions-plan-place",
+   "ui-board-plan-approve",
+   "val-heldout-g2",
+   "agents-cli-gate",
+   "build-arbiter-count",
+   "build-main-red",
+   "ui-board-drawer"
+  ],
+  "blocked_by": [
+   45,
+   50,
+   54,
+   55
+  ],
+  "stories": [
+   80,
+   81,
+   92,
+   93
+  ],
+  "touches": [
+   "run digest",
+   "decision cards",
+   "run review",
+   "gate verb",
+   "plan drawer",
+   "ticket drawer"
+  ],
+  "delivers": "When nothing more can build, the run turns its decisions into decided proposed cards, a review agent reworks them, a digest lists questions, parked tickets, decisions, merges, held-out evidence and measures, and the plan drawer shows the decisions, the digest and the G2 approve operation."
+ }
+]

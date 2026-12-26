@@ -1,0 +1,20 @@
+{
+  "map-ghost": "d93296dd065e",
+  "map-ghost-carry": "d6a607926230",
+  "map-kinds": "ca4f156da3c9",
+  "map-links": "9208b76111d1",
+  "map-tree": "fc579db6ae84",
+  "map-depends": "6f81bea49899",
+  "map-contract-at-accept": "da50742ffd31",
+  "agents-cli-write": "42096ef47809",
+  "agents-cli-name": "2f4f26a88a25",
+  "map-life": "b2b713bb17f7",
+  "map-contract": "b0f92c3d7db8",
+  "map-marks": "2444c5fecf0f",
+  "map-frozen": "90f75c75af9a",
+  "prin-gate": "77c57616cfe0",
+  "map-log": "aca08c578017",
+  "prin-logic": "9c8828bfae60",
+  "map-kill": "14f572850a3a",
+  "map-proposal": "8aa38e754497"
+}
