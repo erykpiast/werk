@@ -1303,11 +1303,6 @@ function addChat(tab, m) {
     // #chat-next-map-answer: the map operations the latest agent message offers, each marked
     // done as its ✓ or ✕ succeeds. The person's next message ends the offer.
     tab.mapOffer = m.from === 'agent' ? mapOffers(m.text).map((o) => ({ ...o, done: false })) : []
-    // #chat-proposer-told: the person's message starts a new round of proposals for the tab.
-    if (m.from === 'you') {
-      tab.lastYouAt = m.at ?? ''
-      delete proposerHeld[tab.name]
-    }
   }
   const node_ = m.id ? bubble(tab, m.id, m.from, m.turn) : null
   const html = bodyHTML(m)
@@ -2589,8 +2584,8 @@ async function sendRefusalToChat(id, refusal) {
   return reason
 }
 
-/** #chat-proposer-told: the cards each conversation has had accepted since the person's last
- *  message to it, held until none of its proposals is still pending. */
+/** #chat-proposer-told: the cards each conversation has had accepted while one of its
+ *  proposals was still pending, held until none is. The person's messages do not clear it. */
 let proposerHeld = {}
 
 /** One message from the map to a tab, so its agent goes on with no typing. */
@@ -2608,8 +2603,7 @@ function sendMapMessage(convo, tab, text) {
  *  pending. Returns the cards that each conversation's proposals cover. */
 function tellProposers(proposals) {
   if (!proposals) return {}
-  const since = Object.fromEntries([...tabs].map(([convo, tab]) => [convo, tab.lastYouAt ?? '']))
-  const out = proposerTold({ told: proposals.told ?? [], pending: proposals.pending ?? [], held: proposerHeld, since })
+  const out = proposerTold({ told: proposals.told ?? [], pending: proposals.pending ?? [], held: proposerHeld })
   proposerHeld = out.held
   for (const { convo, ids } of out.send) {
     const tab = tabs.get(convo)
