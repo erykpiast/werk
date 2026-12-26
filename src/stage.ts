@@ -2,7 +2,7 @@
  * What one click of ✓ or one `werk remove` actually touches.
  *
  * Both the CLI and the map's buttons run these, so a click and a typed command commit the
- * same set of events. See #werk-propose-new and #werk-remove.
+ * same set of events. See #map-ghost and #map-remove.
  */
 import type { Graph } from './types.ts'
 import { WHAT } from './tops.ts'
@@ -47,7 +47,7 @@ export function acceptClosure(g: Graph, id: string): string[] {
   // Attachments, including an attachment of an ancestor just taken. One pass over the
   // closure as it grows, so an option on a ghost parent comes along too. An option points
   // at its card; a card points at its evidence. A card that cites a source never rides
-  // along with the source: that is another card. #werk-propose-new-carry.
+  // along with the source: that is another card. #map-ghost-carry.
   for (let i = 0; i < out.length; i++) {
     const target = out[i]
     if (g.nodes.get(target)?.kind !== 'card') continue
@@ -64,7 +64,7 @@ export function acceptClosure(g: Graph, id: string): string[] {
  * on any of them, and the pending evidence no remaining card cites. Leaving a ghost child
  * behind would hang it under a parent that no longer exists, where nothing in the map can
  * reach it. A source another card cites is still doing work for that card, so it stays —
- * the same rule a removal follows. #werk-propose-new-carry.
+ * the same rule a removal follows. #map-ghost-carry.
  */
 export function discardClosure(g: Graph, id: string): string[] {
   const out = [id]

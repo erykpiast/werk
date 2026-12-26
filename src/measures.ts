@@ -27,13 +27,15 @@ const PLAN_ROLES = new Set(['spec-writer', 'ticket-writer', 'outline-writer', 'b
 
 export function stageOf(name: string): string {
   if (name.startsWith('heldout-binder')) return 'heldout-binder'
+  // #build-conflict-agent: the second try and a second merge of one pass are the same step.
+  if (name.startsWith('resolve-')) return 'resolve'
   const base = name.replace(/-\d+$/, '')
   return base === 'pass' ? 'build' : base === 'grade' ? 'grader' : base
 }
 
 /**
- * One finished build of one ticket (#vi-flow-ms-effort). `ms` is the time its passes ran, and
- * `tokens` what its sessions spent, so the panel can switch unit (#vi-flow-ms-effort-unit).
+ * One finished build of one ticket (#ui-measure-effort). `ms` is the time its passes ran, and
+ * `tokens` what its sessions spent, so the panel can switch unit (#ui-measure-units).
  */
 export type EffortPoint = {
   ticket: string
@@ -49,8 +51,8 @@ export type EffortPoint = {
 }
 
 /**
- * The cost of one stage in one hour, UTC, as `2026-10-21T14` (#vi-flow-ms-stage), in each unit
- * the panel can switch to (#vi-flow-ms-stage-unit). The panel sums hours into the days or weeks
+ * The cost of one stage in one hour, UTC, as `2026-10-21T14` (#ui-measure-stage), in each unit
+ * the panel can switch to (#ui-measure-units). The panel sums hours into the days or weeks
  * its period draws. `items` are what a point opens.
  */
 export type StageHour = { stage: string; hour: string; costUsd: number; tokens: Tokens; ms: number; items: string[] }
@@ -59,7 +61,7 @@ export type StageHour = { stage: string; hour: string; costUsd: number; tokens: 
 /**
  * One costed event of the project's own spend (#ms-cost-total): a plan turn, or a pipeline session.
  * A build's own rollup event is left out, because it repeats its sessions. The Measure tab adds
- * these up by role, chat, ticket, spec and card (#ms-cost-rollup, #vi-flow-ms-cost).
+ * these up by role, chat, ticket, spec and card (#ms-cost-total, #ui-measure-cost).
  */
 export type Spend = {
   at: string
@@ -93,7 +95,7 @@ export type StopKind =
   | 'restart'
 
 /**
- * One stop of the build: work that cannot go on until a person acts (#vi-flow-ms-waits). `end` is
+ * One stop of the build: work that cannot go on until a person acts (#ui-measure-waits). `end` is
  * the event that moved the work on, or null while the stop lasts. The reason is the text the log
  * holds for the stop, shown in the drill-down only.
  */
@@ -187,11 +189,11 @@ export function stops(board: BoardEvent[], pipeline: PipelineEvent[]): Stop[] {
 }
 
 export type Measures = {
-  /** Where the build stopped for a person (#vi-flow-ms-waits). */
+  /** Where the build stopped for a person (#ui-measure-waits). */
   stops: Stop[]
   effort: EffortPoint[]
   stages: StageHour[]
-  /** Fails per gate, split by cause (#vi-flow-ms-checks, #vi-flow-ms-judge). */
+  /** Fails per gate, split by cause (#ui-measure-fails). */
   gates: GateRow[]
   /** Every fail, so a bar segment opens the passes behind it. */
   fails: Fail[]
@@ -215,7 +217,7 @@ export type Measures = {
 }
 
 /**
- * Effort per build: the cost of every pass, over the ticket's size in stories (#lp-trend-size).
+ * Effort per build: the cost of every pass, over the ticket's size in stories (#ms-trend-size).
  * A ticket with no story, or with no known size, counts as size 1 and says so.
  */
 export function measures(

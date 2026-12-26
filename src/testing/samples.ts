@@ -2,9 +2,9 @@
 import type { FakeRule } from './fake-claude.ts'
 
 /** A grader and reviewers that pass everything, picked by role, not by prompt text
- *  (#st-build-seam-role-env). First, so a builder catch-all does not shadow them. */
+ *  (#how-agent-role). First, so a builder catch-all does not shadow them. */
 export const JUDGES: FakeRule[] = [
-  // The sample ticket's one criterion, and kid with base, its closure — #lp-prod-judge.
+  // The sample ticket's one criterion, and kid with base, its closure — #pipe-grader.
   { role: 'grader', result: JSON.stringify([{ card: 'criterion-1', score: 4, gap: '' }, { card: 'scope-line', score: 4, gap: '' }, { card: 'kid', score: 4, gap: '' }, { card: 'base', score: 4, gap: '' }]) },
   { role: 'reviewer', result: '[]' },
 ]
@@ -37,7 +37,7 @@ Sync.
 `
 
 /** `touches` defaults to a module named after the title, so two sample tickets with different
- *  titles share no module and may build at the same time (#st-build-parallel). */
+ *  titles share no module and may build at the same time (#build-parallel). */
 export const ticket = (o: { title: string; cites: string; blocked?: string; stories: string; checks?: string; touches?: string }) => `title: ${o.title}
 cites: ${o.cites}
 blocked_by: ${o.blocked ?? ''}

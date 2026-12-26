@@ -1,5 +1,5 @@
 /**
- * The quality review: five reviewers, one per area, in parallel. See #lp-prod-review.
+ * The quality review: five reviewers, one per area, in parallel. See #pipe-review.
  *
  * It runs beside the grader and the checks that run the code, once the static checks are green (#build-stages).
  * The grader asks whether the diff is the right change; a reviewer asks whether it is good
@@ -7,7 +7,7 @@
  * so no area anchors on another's findings. A finding must point at the diff.
  *
  * CRITICAL or HIGH fails the pass, and the findings go into the next builder pass. MEDIUM and
- * LOW do not block: they are kept in the pass record, for the trend report (#lp-trend).
+ * LOW do not block: they are kept in the pass record, for the trend report (#ms-trend).
  */
 import type { Failure, Gate } from './build.ts'
 import { reviewerRole } from './instructions.ts'
@@ -38,7 +38,7 @@ export const reviewers: Gate = async (ctx) => {
   const answers = await Promise.all(
     REVIEW_AREAS.map(async (area) => {
       const out = await ctx.session(`review-${area.key}-${ctx.pass}`, reviewPrompt(area, ctx.base, diff), JUDGE_TOOLS, { role: reviewerRole(area.key), onlyTools: true })
-      // #st-build-silence-act: a silent reviewer is cancelled and counts as a failed step.
+      // #build-overseer-silence: a silent reviewer is cancelled and counts as a failed step.
       if (out.silent) return { area: area.key, error: `cancelled for silence (${out.error})` }
       if (out.error) return { area: area.key, error: out.error }
       const findings = parseFindings(out.result ?? '', area.key)

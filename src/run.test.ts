@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldBoard } from './board.ts'
 import { fold } from './fold.ts'
-import type { BoardEvent } from './board.ts'
+import type { BoardEvent, BoardEventMap } from './board.ts'
 import { fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, writeLog } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 import { foldPasses } from './pipeline.ts'
@@ -13,9 +13,10 @@ import { JUDGES, SPEC, ticket } from './testing/samples.ts'
 
 export const FAST = ['--wait', '--timeout', '20', '--silence', '5', '--check-timeout', '20']
 
-/** `make test` passes once done.txt exists. `make merged` fails in a merge-queue tree until
- *  the file named by $FLAG exists, so a ticket can be green alone and red on the main line. */
-const MAKE = `${MAKEFILE}merged:\n\t@case "$$PWD" in *werk-merge-wt*) test -f "$(FLAG)" || (echo "red on the main line" && exit 1) ;; esac\n`
+/** `make test` passes once done.txt exists. `make merged` fails in a merge-queue tree and in the
+ *  tree of a full run until the file named by $FLAG exists, so a ticket can be green alone and
+ *  red on the main line. */
+const MAKE = `${MAKEFILE}merged:\n\t@case "$$PWD" in *werk-merge-wt*|*werk-main-wt*) test -f "$(FLAG)" || (echo "red on the main line" && exit 1) ;; esac\n`
 
 export function setupRun(o: { second?: { blockedBy?: string[]; checks?: string }; checks?: string } = {}) {
   const repo = makeRepo({ Makefile: MAKE })
@@ -38,7 +39,7 @@ export const boardEvents = (repo: string) => readJsonl<BoardEvent>(join(repo, '.
 export const boardOf = (repo: string) => foldBoard(boardEvents(repo))
 const judged = (rules: FakeRule[]) => fakeClaude([...JUDGES, ...rules])
 
-describe('werk run: the merge loop (#st-build-run)', () => {
+describe('werk run: the merge loop (#build-merge)', () => {
   test('builds one ticket at a time, merges each onto the main line, and unblocks the next', async () => {
     const { repo, first, second } = setupRun({ second: { blockedBy: ['r1/01'] } })
     const fake = judged([
@@ -54,7 +55,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
       [second, true],
     ])
 
-    // The main line holds both tickets' work, and its checkout followed it (#st-plan-main).
+    // The main line holds both tickets' work, and its checkout followed it (#build-merge).
     expect(git(repo, 'show', 'main:done.txt')).toBe('one')
     expect(git(repo, 'show', 'main:two.txt')).toBe('two')
     expect(readFileSync(join(repo, 'two.txt'), 'utf8')).toBe('two\n')
@@ -81,7 +82,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(b.tickets.get(second!)).toMatchObject({ column: 'done' })
   })
 
-  test('a red check on the main line does not stop the merge, and files a follow-up that fixes it (#ms-merge-red-follow-up)', async () => {
+  test('a red check on the main line does not stop the merge, and the full run files one follow-up that fixes it (#build-merge-red, #build-run-monitor)', async () => {
     const flagDir = mkdtempSync(join(tmpdir(), 'werk-flag-'))
     const flag = join(flagDir, 'flag')
     const { repo, first } = setupRun({ checks: '- `make test`\n- `make merged`' })
@@ -121,7 +122,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'done' })
 
     // #ms-store: each merge attempt is a step under the build it merges, and each of its
-    // checks a step with its whole output in a file beside the log (#ms-store-files). A red
+    // checks a step with its whole output in a file beside the log (#ms-store-detail). A red
     // check runs once.
     const pipeline = readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))
     const ends = pipeline.filter((e) => e.type === 'step.ended').map((e) => e.payload as BuildStepEnded)
@@ -157,7 +158,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     // The fixture's board titles are the ticket numbers.
     expect(digest.text).toContain(`- ${first} 01 — stuck: cap`)
     expect(digest.text).toContain(`- ${second} 02 — stuck: cap`)
-    // #st-build-parallel: neither waited for the other.
+    // #build-parallel: neither waited for the other.
     expect(out.builds.map((b: { ticket: string }) => b.ticket).sort()).toEqual([first, second])
     // Each is parked in blocked with the stuck hold, not left in building.
     for (const id of [first, second!]) {
@@ -196,7 +197,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${second} 02 — ready`)
   })
 
-  test('a stuck ticket stops only the tickets that need it; the others still build and merge (#st-build-stuck-park)', async () => {
+  test('a stuck ticket stops only the tickets that need it; the others still build and merge (#build-stuck-park)', async () => {
     const repo = makeRepo({ Makefile: MAKE })
     writeLog(repo, [
       { id: 'root', body: 'The root decision.' },
@@ -236,7 +237,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(JSON.parse(r.stdout)).toMatchObject({ end: 'error', detail: `werk run r1 is already running (pid ${process.pid})` })
   })
 
-  test('a ticket that a failed set check holds stays blocked after its blockers merge (#st-build-parallel)', async () => {
+  test('a ticket that a failed set check holds stays blocked after its blockers merge (#build-parallel)', async () => {
     const { repo, second } = setupRun({ second: { blockedBy: ['r1/01'] } })
     const hold = { id: second, to: 'blocked', reason: 'set check blocked_by failed: x', check: 'blocked_by' }
     appendFileSync(
@@ -248,6 +249,49 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(JSON.parse(r.stdout)).toMatchObject({ end: 'gate' })
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`- ${second} 02 — blocked`)
     expect(boardEvents(repo).some((e) => e.type === 'ticket.build.started' && (e.payload as { id: string }).id === second)).toBe(false)
+  })
+
+  test('a red check on a tree no pass checked moves nothing, and the ticket goes on from its own work (#build-merge-red)', async () => {
+    const flag = join(mkdtempSync(join(tmpdir(), 'werk-flag-')), 'moved')
+    // `make move` moves the main line once, during a pass's checks, so the merge queue makes a
+    // tree that no pass checked. `make merged` is red there until the ticket holds fix.txt.
+    const { repo, first } = setupRun({ checks: '- `make test`\n- `make move`\n- `make merged`' })
+    appendFileSync(
+      join(repo, 'Makefile'),
+      `move:\n\t@test -f "$(FLAG)" || (touch "$(FLAG)" && cd "$(REPO)" && echo x > other.txt && git add other.txt && git commit -q -m "another ticket merged first")\n`,
+    )
+    writeFileSync(
+      join(repo, 'Makefile'),
+      readFileSync(join(repo, 'Makefile'), 'utf8').replace('test -f "$(FLAG)" || (echo "red', 'test -f fix.txt || (echo "red'),
+    )
+    git(repo, 'commit', '-q', '-am', 'the checks')
+    const fake = judged([
+      { match: 'a check failed on the tree', files: { 'fix.txt': 'fixed\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST], { FLAG: flag, REPO: repo })
+    expect(r.code).toBe(0)
+    const out = JSON.parse(r.stdout)
+    expect(out.merges.map((m: { green: boolean }) => m.green)).toEqual([false, true])
+
+    const merges = boardEvents(repo)
+      .filter((e) => e.type === 'ticket.merge')
+      .map((e) => e.payload as { green: boolean; cmd?: string; conflict?: boolean; branch?: string })
+    expect(merges[0]).toMatchObject({ green: false, cmd: 'make merged' })
+    expect(merges[0].conflict).toBeUndefined()
+    const reasons = boardEvents(repo)
+      .filter((e) => e.type === 'ticket.moved' && (e.payload as { to: string }).to === 'building')
+      .map((e) => (e.payload as { reason?: string }).reason)
+    expect(reasons).toContain('red on the merged tree, main did not move: make merged (exit 2)')
+    // The second build holds the first build's commits, and the main line holds all of it.
+    expect(git(repo, 'merge-base', '--is-ancestor', merges[0].branch!, 'main')).toBe('')
+    expect(git(repo, 'show', 'main:done.txt')).toBe('one')
+    expect(git(repo, 'show', 'main:other.txt')).toBe('x')
+    expect(git(repo, 'show', 'main:fix.txt')).toBe('fixed')
+    // Refused, not merged: no follow-up is filed.
+    expect(boardEvents(repo).some((e) => e.type === 'ticket.planned' && (e.payload as { followUpOf?: string }).followUpOf === first)).toBe(
+      false,
+    )
   })
 
   test('a local change in the checkout of main that blocks the fast-forward moves nothing and stops the run', async () => {
@@ -264,7 +308,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
     expect(out.detail).toContain('done.txt')
     expect(out.merges).toEqual([{ ticket: first, green: false, detail: out.detail }])
     // Nothing moved, and no red merge is recorded: the fault is not the ticket's own. The stop
-    // returns it to ready (#st-build-stop-ready).
+    // returns it to ready (#build-column-live).
     expect(git(repo, 'rev-parse', 'main')).toBe(before)
     expect(readFileSync(join(repo, 'done.txt'), 'utf8')).toBe('a person is editing this\n')
     expect(boardEvents(repo).some((e) => e.type === 'ticket.merge')).toBe(false)
@@ -294,7 +338,7 @@ describe('werk run: the merge loop (#st-build-run)', () => {
   })
 })
 
-describe('werk run: the held-out set (#lp-prod-heldout, #st-validate-heldout)', () => {
+describe('werk run: the held-out set (#val-heldout, #val-stage)', () => {
   const STEPS = `Scenario: the list shows
 Given the app is open
 When the user opens the list
@@ -340,7 +384,7 @@ Then the item is still there after a restart`
       [true, undefined],
     ])
     expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
-    // #lp-heldout-feedback: the builder gets the failed step word for word and what the test
+    // #val-heldout-feedback: the builder gets the failed step word for word and what the test
     // saw, and neither the other step nor the test code.
     const builder = fake.calls().find((c) => c.prompt.includes('You are pass 2 of'))!.prompt
     expect(builder).toContain('Command: `held-out step 01.2`')
@@ -385,16 +429,49 @@ Then the item is still there after a restart`
       { match: 'You are the binder', times: 1, result: red('the item is gone after a restart') },
       { match: 'You are the binder', result: red('the list is empty after the restart') },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { role: 'red-sorter', result: '{"cause": "product", "why": "the list is not saved"}' },
+      { role: 'red-sorter', result: '{"cause": "test", "why": "the test reads the wrong list"}' },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
     expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
     // #val-heldout-final-sort: the final run's red step is in a group with its error and cause.
     const text = boardOf(repo).runs.get('r1')!.digest!.text
-    expect(text).toContain('- a defect in the product, 1 step: "the list is empty after the restart" — the list is not saved')
+    expect(text).toContain('- a fault in the test, 1 step: "the list is empty after the restart" — the test reads the wrong list')
     expect(text).toContain('  - red: 01.2 an item is kept')
     expect(fake.calls().filter((c) => c.prompt.includes('You sort a red result'))).toHaveLength(1)
+    // #val-heldout-final-followup: a group that is not a product defect files nothing.
+    expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
+  })
+
+  test('a product group of the final run files one follow-up that carries its steps, and a step red again files nothing (#val-heldout-final-followup)', async () => {
+    const { repo, first } = setupRun()
+    const red = JSON.stringify([
+      { id: '01.1', result: 'pass', detail: 'ok' },
+      { id: '01.2', result: 'fail', detail: 'the list is empty after the restart' },
+    ])
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      { match: 'You are the binder', result: red },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
+      { role: 'red-sorter', result: '{"cause": "product", "why": "the list is not saved"}' },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    // One follow-up, under the source ticket, carrying the red step.
+    const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)
+    expect(followUps.map((t) => [t.followUpOf, t.steps])).toEqual([[first, ['01.2']]])
+    const [f] = followUps
+    expect(boardEvents(repo).find((e) => e.type === 'ticket.heldout')!.payload).toMatchObject({ id: first, followUps: [f.id] })
+    // Its builder got the step word for word; its merge gate ran the step, red each time, so it
+    // used its cap and parked. No merge ran the set again, and no second follow-up was filed.
+    expect(
+      fake.calls().some((c) => c.prompt.includes('failed user path') && c.prompt.includes('Then the item is still there after a restart')),
+    ).toBe(true)
+    expect(boardOf(repo).tickets.get(f.id)!.column).toBe('blocked')
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`Follow-ups filed for the product defects: ${f.id}`)
+    // A whole source build plus a follow-up that uses its cap of two passes.
   })
 
   test('a red step green on its second run passes the pass, and the pass record and the digest list it as flaky (#val-heldout-own-rerun)', async () => {
@@ -460,7 +537,7 @@ Then the item is still there after a restart`
     expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('not run before the merge')
   })
 
-  describe('a step written before its source card changed (#st-heldout-step-fresh)', () => {
+  describe('a step written before its source card changed (#val-heldout-fresh)', () => {
     /** Steps of ticket 01 written before the run, from an older wording of #kid. */
     const staleSteps = (repo: string, sources: string | undefined) => {
       mkdirSync(join(repo, '.werk', 'heldout', 'r1'), { recursive: true })
@@ -569,7 +646,7 @@ Then the item is still there after a restart`
   })
 })
 
-describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
+describe('werk run: the tier and G2 (#werk-loop-tier, #val-heldout-g2)', () => {
   test('every run records the feature tier first, stops at G2, and only a person passes it', async () => {
     const { repo } = setupRun()
     const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' } }])
@@ -588,10 +665,14 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
     // The run lets go of the run last, so the board's trigger starts a new one.
     expect(ev.at(-1)).toMatchObject({ type: 'run.ended', payload: { run: 'r1', end: 'gate' } })
 
-    // A second run on the same tree does not open the gate twice, and still waits.
+    // A second run on the same tree: its start ends the wait of the first, and its end opens the
+    // gate again for the same tree, so the gate waits once (#ui-board-plan).
     const again = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(again.stdout).end).toBe('gate')
-    expect(boardEvents(repo).filter((e) => e.type === 'gate.waiting')).toHaveLength(1)
+    const waits = boardEvents(repo).filter((e) => e.type === 'gate.waiting')
+    expect(waits.map((e) => (e.payload as BoardEventMap['gate.waiting']).tip)).toEqual([tip, tip])
+    expect(boardOf(repo).runs.get('r1')!.gates.G2).toMatchObject({ waiting: tip })
+    expect(boardOf(repo).runs.get('r1')!.gates.G2?.passed).toBeUndefined()
     expect(boardEvents(repo).filter((e) => e.type === 'run.tier')).toHaveLength(2)
 
     const agent = await runCli(repo, fake, ['gate', 'r1', 'approve'])
@@ -664,7 +745,7 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
 
   test("an agent's decision becomes a proposed card on the map when the run ends, and the digest lists it (#build-agent-decisions)", async () => {
     const { repo, first } = setupRun()
-    const decide = `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
+    const decide = `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --title "The list lives in one file per project." --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
     const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decide] }])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
@@ -688,7 +769,7 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #st-g2-heldout)', () => {
 describe('werk run: the card review before G2 (#build-run-review)', () => {
   /** The builder's decision becomes the ghost card `kid-list-lives-one-file` when the run ends. */
   const decision = (first: string) =>
-    `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
+    `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --title "The list lives in one file per project." --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
   const reviewerCalls = (fake: ReturnType<typeof fakeClaude>) => fake.calls().filter((c) => c.role === 'card-reviewer')
   const answer = JSON.stringify({
     groups: [{ title: 'Where data lives', cards: [{ id: 'list-in-one-file', sentence: 'The list lives in one file per project.' }] }],
@@ -922,7 +1003,7 @@ describe('werk run returns once the loop has started (#agents-cli-run)', () => {
       expect(s.code).toBe(0)
       expect(JSON.parse(s.stdout)).toEqual({ run: 'r1', pid, stopped: true })
       expect(isAlive(pid)).toBe(false)
-      // The stop moved the ticket back to ready (#st-build-stop-ready), and the loop's own
+      // The stop moved the ticket back to ready (#build-column-live), and the loop's own
       // output is in its log.
       expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'ready' })
       expect(boardEvents(repo).findLast((e) => e.type === 'run.ended')).toMatchObject({ payload: { run: 'r1', end: 'stopped' } })
@@ -945,5 +1026,130 @@ describe('werk run returns once the loop has started (#agents-cli-run)', () => {
     const r = await runCli(repo, fakeClaude([]), ['run', 'nope', ...SLOW])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain('"end": "error"')
+  })
+})
+
+describe('werk run: affected tests before a merge, every test on the main line after it (#pipe-affected-tests, #build-full-suite-main)', () => {
+  /** `make test` writes down the change base it got. With none, every test runs, and one of
+   *  them, which no change set picks, is red on a tree that holds the ticket but not the fix. */
+  const missed = `test:\n\t@echo "check [$$WERK_CHANGED_SINCE]" >> "$(REC)"\n\t@test -f done.txt || exit 1\n\t@test -n "$$WERK_CHANGED_SINCE" || test -f fix.txt || (echo "the missed test is red" && exit 1)\ntypecheck:\n\t@true\nlint:\n\t@true\n`
+
+  test('a test that the pick missed is red on the main line, and a ticket that runs every test repairs it', async () => {
+    const rec = join(mkdtempSync(join(tmpdir(), 'werk-rec-')), 'seen')
+    const { repo, first } = setupRun()
+    writeFileSync(join(repo, 'Makefile'), missed)
+    git(repo, 'commit', '-q', '-am', 'the checks')
+    const tip = git(repo, 'rev-parse', 'main')
+    const fake = judged([
+      { match: 'Ticket: Fix the red checks', files: { 'fix.txt': 'fixed\n' }, sh: ['echo "builder [$WERK_CHANGED_SINCE]" >> "$REC"'] },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: ['echo "builder [$WERK_CHANGED_SINCE]" >> "$REC"'] },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST], { REC: rec })
+    expect(r.code).toBe(0)
+    const out = JSON.parse(r.stdout)
+    expect(out.merges.map((m: { green: boolean }) => m.green)).toEqual([true, true])
+
+    const full = boardEvents(repo)
+      .filter((e) => e.type === 'run.full-suite')
+      .map((e) => e.payload as BoardEventMap['run.full-suite'])
+    expect(full.map((p) => [p.ticket, p.commit, p.failed, p.followUp])).toEqual([
+      [first, out.merges[0].commit, ['make test'], 'r1/02'],
+      ['r1/02', out.merges[1].commit, [], undefined],
+    ])
+    expect(boardOf(repo).tickets.get('r1/02')).toMatchObject({ column: 'done', redMain: true })
+    // #build-check-time-hard: the full run records each check's time, for the next builders.
+    expect(full.at(-1)!.checks).toEqual([{ cmd: 'make test', ms: expect.any(Number), ok: true, file: expect.any(String) }])
+    const builder = fake.calls().findLast((c) => c.prompt.startsWith('/implement'))!
+    expect(builder.prompt).toContain('## Time limits')
+    expect(builder.prompt).toContain('is killed after 20 s.')
+
+    const seen = readFileSync(rec, 'utf8').trim().split('\n')
+    expect(seen).toEqual([
+      // The first ticket: its builder, its pass and its merge get the tip it builds on.
+      `builder [${tip}]`,
+      `check [${tip}]`,
+      `check [${tip}]`,
+      // Every test on the merged line, red, and once more.
+      'check []',
+      'check []',
+      // The ticket for the red main line: no change set anywhere, and the full run after it.
+      'builder []',
+      'check []',
+      'check []',
+      'check []',
+    ])
+  })
+})
+
+describe('werk run: the run monitor repairs a slow check (#build-run-monitor)', () => {
+  test('a check over 40% of its limit gets a judged ticket that builds and merges, with no step author, and the session holds no build', async () => {
+    const { repo, first } = setupRun()
+    // Five green full runs of this run, each 10 s of the 20 s limit.
+    const seeded = [1, 2, 3, 4, 5].map((n) =>
+      JSON.stringify({
+        seq: 1000 + n,
+        at: new Date().toISOString(),
+        actor: 'agent',
+        type: 'run.full-suite',
+        payload: { run: 'r1', ticket: first, commit: `old${n}`, ms: 1, failed: [], checks: [{ cmd: 'make test', ms: 10_000, ok: true }] },
+      }),
+    )
+    appendFileSync(join(repo, '.werk', 'board.jsonl'), `${seeded.join('\n')}\n`)
+    const verdict = {
+      file: true,
+      why: 'the wait is in the tests',
+      title: 'Wait for a signal in the slow tests',
+      cause: 'Two tests wait a fixed time.',
+      changes: ['Wait for the signal.'],
+      evidence: ['sum.test.ts: 6 s - a fixed wait'],
+    }
+    const fake = judged([
+      { role: 'monitor-judge', result: JSON.stringify(verdict) },
+      { match: 'Ticket: Wait for a signal in the slow tests', files: { 'fast.txt': 'fast\n', 'done.txt': 'one\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(r.code).toBe(0)
+    const out = JSON.parse(r.stdout)
+    expect(out).toMatchObject({ end: 'gate' })
+
+    const slow = boardOf(repo).tickets.get('r1/02')!
+    expect(slow).toMatchObject({ column: 'done', monitor: 'slow-check:make test' })
+    expect(slow.followUpOf).toBeUndefined()
+    // The ticket of the plan starts while the agent still judges; the monitor's ticket follows.
+    expect(r.stderr.indexOf(`building ${first}`)).toBeGreaterThan(-1)
+    expect(r.stderr.indexOf(`building ${first}`)).toBeLessThan(r.stderr.indexOf('it filed r1/02'))
+    expect(r.stderr.indexOf('building r1/02')).toBeGreaterThan(r.stderr.indexOf('it filed r1/02'))
+    // No held-out step is written for it.
+    expect(boardEvents(repo).filter((e) => e.type === 'ticket.steps' && (e.payload as { id: string }).id === 'r1/02')).toEqual([])
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(
+      '- filed r1/02 for `slow-check:make test`: Wait for a signal in the slow tests',
+    )
+  })
+})
+
+describe('werk run: a test that passes only on a rerun gets the flaky-test ticket (#build-flaky-ticket)', () => {
+  test('the ticket is filed once the test is on the main line, builds and merges, with no step author', async () => {
+    const flag = join(mkdtempSync(join(tmpdir(), 'werk-flaky-')), 'ran')
+    const { repo, first } = setupRun()
+    // `make test` is red the first time it sees the ticket's work, and green ever after.
+    writeFileSync(
+      join(repo, 'Makefile'),
+      `test:\n\t@test -f done.txt || exit 1\n\t@test -f "$(FLAG)" || { touch "$(FLAG)"; echo "(fail) sum > adds the sum [1ms]"; exit 1; }\ntypecheck:\n\t@true\nlint:\n\t@true\n`,
+    )
+    git(repo, 'commit', '-q', '-am', 'the checks')
+    const fake = judged([
+      { match: 'Ticket: Make the flaky tests', files: { 'steady.txt': 'steady\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST], { FLAG: flag, WERK_LOAD_WAIT_MS: '0' })
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.stdout)).toMatchObject({ end: 'gate' })
+
+    const t = boardOf(repo).tickets.get('r1/02')!
+    expect(t).toMatchObject({ column: 'done', monitor: 'flaky-tests', followUpOf: first })
+    expect(readFileSync(join(repo, '.werk', 'tickets', 'r1', '02.md'), 'utf8')).toContain('sum > adds the sum')
+    expect(boardEvents(repo).filter((e) => e.type === 'ticket.steps' && (e.payload as { id: string }).id === 'r1/02')).toEqual([])
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- filed r1/02 for `flaky-tests`')
   })
 })

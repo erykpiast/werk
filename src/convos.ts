@@ -2,7 +2,7 @@
  * Reading one conversation's transcript from another conversation.
  *
  * Two forks never hear each other — a forked session's history freezes at the split. That
- * is not a bug to fix by broadcasting a diff into every tab (see #werk-mc-shared). It is
+ * is not a bug to fix by broadcasting a diff into every tab (see #chat-tabs-recall). It is
  * fixed by a lookup, on demand, from the transcript on disk.
  *
  * The generic way to do this is the `prior-conversations` skill, which searches every
@@ -17,7 +17,7 @@ import type { ChatMessage } from './agent.ts'
 import { paths, projectRoot } from './project.ts'
 
 /*
- * Where a second conversation lives, from #werk-multichat on: one directory per
+ * Where a second conversation lives, from #chat-tabs on: one directory per
  * conversation under `paths.convos`, each with the same two files the single conversation
  * uses today.
  */
@@ -33,7 +33,7 @@ export type Convo = {
   name: string
   sessionId: string | null
   chatPath: string
-  /** The card open on the first turn. A conversation's label — see #werk-mc-split. */
+  /** The card open on the first turn. A conversation's label — see #chat-home-card. */
   home: string | null
   /** The card open on the last turn. Where it drifted to. */
   at: string | null
@@ -41,7 +41,7 @@ export type Convo = {
   turns: number
   lastAt: string | null
   /** A fork that has not sent its first message yet: the parent session its first start
-   *  must fork. Null once it has its own session. #werk-mc-fork-notice. */
+   *  must fork. Null once it has its own session. #chat-tabs-fork. */
   forkFrom?: string | null
 }
 
@@ -79,7 +79,7 @@ function describeConvo(name: string, dir: string): Convo | null {
     sessionId,
     chatPath,
     // The fork or empty-start notice records the card the conversation started on. The
-    // first message may have been sent after the map moved, so it comes second — #werk-mc-split.
+    // first message may have been sent after the map moved, so it comes second — #chat-home-card.
     home: notice?.card ?? yours.find((m) => m.card)?.card ?? null,
     forkFrom: sessionId ? null : (notice?.forkOf?.session ?? null),
     at: [...yours].reverse().find((m) => m.card)?.card ?? null,
@@ -92,7 +92,7 @@ function describeConvo(name: string, dir: string): Convo | null {
  * Every conversation, newest activity first.
  *
  * The single conversation of today lives at `.werk/session` and `.werk/chat.jsonl`, not
- * under `conversations/`. It is listed as `main` so this works before #werk-multichat is
+ * under `conversations/`. It is listed as `main` so this works before #chat-tabs is
  * built, and keeps working after: a reader does not care which layout produced the entry.
  */
 export function listConvos(): Convo[] {
@@ -116,7 +116,7 @@ export function listConvos(): Convo[] {
  * id — whichever the agent happens to have.
  *
  * An ambiguous card is an error, not a guess. Two conversations on one card is already a
- * mistake worth seeing (see #werk-mc-split), and picking one silently would hide it.
+ * mistake worth seeing (see #chat-home-card), and picking one silently would hide it.
  */
 export function resolveConvo(ref: string): { convo: Convo } | { ambiguous: Convo[] } | null {
   const all = listConvos()
@@ -141,7 +141,7 @@ export function rawPath(sessionId: string, cwd = projectRoot()): string {
 }
 
 /**
- * The session's own name, the one Claude Code's `/resume` list shows. #werk-mc-desc: a
+ * The session's own name, the one Claude Code's `/resume` list shows. #chat-tabs-park: a
  * switcher row is described by this, not by its card's title — two tabs on one card would
  * otherwise read the same.
  *
@@ -151,15 +151,19 @@ export function rawPath(sessionId: string, cwd = projectRoot()): string {
  * none, so without one this falls back to what `/resume` shows instead: the conversation's
  * first prompt — werk's own, so a fork does not show its parent's.
  */
-export function convoTitle(convo: Convo, cwd = projectRoot()): string {
+export function convoTitle(
+  convo: Pick<Convo, 'chatPath' | 'sessionId'>,
+  cwd = projectRoot(),
+  // A caller that already holds the log gives its first message, so it is not read again.
+  firstPrompt = () => readChat(convo.chatPath).find((m) => m.from === 'you' && m.text?.trim())?.text,
+): string {
   // #chat-title: the person's own title beats Claude Code's, and Claude Code's beats werk's.
   const own = readOwnTitles(dirname(convo.chatPath))
   if (own.named) return own.named
   const titled = convo.sessionId ? sessionTitle(rawPath(convo.sessionId, cwd)) : null
   if (titled) return titled
   if (own.title) return own.title
-  const first = readChat(convo.chatPath).find((m) => m.from === 'you' && m.text?.trim())
-  const line = first?.text.trim().split('\n')[0] ?? ''
+  const line = firstPrompt()?.trim().split('\n')[0] ?? ''
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
 
@@ -210,6 +214,10 @@ export type RecallOptions = {
   tools?: boolean
   thinking?: boolean
   maxChars?: number
+  /** #map-manager-request: a span of the chat log, by line position, first and last
+   *  included. With either bound, recall prints the span with each line's position. */
+  from?: number
+  to?: number
 }
 
 /**
@@ -220,9 +228,10 @@ export type RecallOptions = {
  * flattened to a name and one field by `label()` in agent.ts, and a result is cut at 4000
  * characters. For an agent whose work is the map, that is nearly lossless, because every
  * `werk` call is a Bash call and is stored whole. Use `--raw` for an edit's
- * actual diff. See #werk-mc-recall.
+ * actual diff. See #chat-tabs-recall.
  */
 export function recall(convo: Convo, opts: RecallOptions = {}): string[] {
+  if (opts.from !== undefined || opts.to !== undefined) return recallSpan(convo, opts)
   const all = readChat(convo.chatPath)
   const keep = all.filter((m) => {
     if (m.from === 'thinking') return opts.thinking === true
@@ -254,6 +263,40 @@ export function recall(convo: Convo, opts: RecallOptions = {}): string[] {
   })
 }
 
+/** The lines of a chat log with their positions. A line that cannot be read keeps its
+ *  position and holds nothing (#chat-log). */
+export function chatPositions(path: string): Array<{ pos: number; m: ChatMessage | null }> {
+  if (!existsSync(path)) return []
+  const lines = readFileSync(path, 'utf8').split('\n')
+  if (lines.at(-1) === '') lines.pop()
+  return lines.map((line, pos) => {
+    try {
+      return { pos, m: JSON.parse(line) as ChatMessage }
+    } catch {
+      return { pos, m: null }
+    }
+  })
+}
+
+/** #map-manager-request: the span of a chat log that a request points at, each line with its
+ *  position, so the reader can name the line it takes a quote from. */
+function recallSpan(convo: Convo, opts: RecallOptions): string[] {
+  const from = opts.from ?? 0
+  const to = opts.to ?? Number.POSITIVE_INFINITY
+  const cap = opts.maxChars ?? 2000
+  const out: string[] = []
+  for (const { pos, m } of chatPositions(convo.chatPath)) {
+    if (pos < from || pos > to || !m) continue
+    if (m.from === 'thinking' && opts.thinking !== true) continue
+    if ((m.from === 'tool' || m.from === 'result') && opts.tools !== true) continue
+    if (m.from === 'system') continue
+    const when = (m.at ?? '').slice(0, 16).replace('T', ' ')
+    const text = m.text.length > cap ? `${m.text.slice(0, cap)}\n… (${m.text.length - cap} more characters)` : m.text
+    out.push(`[${pos}] [${when}] ${m.from}${m.card ? ` #${m.card}` : ''}\n${indent(text)}`)
+  }
+  return out
+}
+
 export type QuoteMatch = {
   msgIndex: number
   span: [number, number]
@@ -267,7 +310,7 @@ export type QuoteMatch = {
  * Locate a verbatim quote inside a conversation's transcript, so an excerpt node carries a
  * real pointer instead of a paraphrase. The needle must appear character-for-character in
  * one message — that is what makes msgIndex/span trustworthy evidence instead of another
- * guess (see #vi-extract). msgIndex counts every line of chat.jsonl, not the filtered view
+ * guess (see #map-excerpt). msgIndex counts every line of chat.jsonl, not the filtered view
  * `recall` prints, so the pointer stays valid no matter which options `recall` was run with.
  *
  * Candidates are `you`/`agent` messages only, the same default `recall` uses. A `result`
@@ -275,7 +318,7 @@ export type QuoteMatch = {
  * can hold the shell command doing the quoting — both would otherwise look like a second,
  * spurious sighting of something that was only ever said once.
  *
- * One match means one occurrence in the whole transcript (#werk-excerpt-once). A repeat
+ * One match means one occurrence in the whole transcript (#map-excerpt-unique). A repeat
  * inside one message is as much a guess as a repeat across two, so both fail: `ambiguous`
  * counts the messages, `repeated` counts the matches inside the one message.
  */

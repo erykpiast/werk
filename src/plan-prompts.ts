@@ -1,6 +1,6 @@
 /**
  * The prompt text of the plan's writers and of the ticket reviewer. Text only: every step
- * around these prompts is code (#pr-logic). See #plan-stage, #plan-tickets-outline.
+ * around these prompts is code (#prin-logic). See #plan-stage, #plan-tickets-outline.
  */
 import { OUTLINE_FORMAT } from './plan-outline.ts'
 import { MAX_DEPTH, MIN_TICKETS_FOR_FANOUT } from './plan-shape.ts'
@@ -63,7 +63,7 @@ Rules. The program checks each one and sends the outline back when one fails:
 - In a plan of ${MIN_TICKETS_FOR_FANOUT} or more tickets, no ticket below a root holds back more than half of the others, directly or through others. A root, a ticket that waits on none, does not count: it is the scaffold every path needs.
 - touches names every module the ticket changes, by the concept it is for ("merge queue", "ticket board"), never by a file path: no slash, no file extension. Two tickets that share a module never build at the same time, so a missing name lets two builds edit one module at once, and an extra name makes a ticket wait for nothing.
 - Shape the work as small, single-purpose modules, one per behaviour. Put a behaviour that two tickets need into its own module, and let a shared list (of commands, routes, views) hold only the entries, so tickets that do not depend on each other touch different modules.
-- delivers is one sentence from the user's side. No text names a file path: a slash between two names that ends in a dot and a short extension counts as one.
+- delivers is one sentence from the user's side. No text names a file path: a slash between two names that ends in a dot and a short extension counts as one. A web address, such as a URL or a route of a server, is not a file path.
 - Write files only at ${outlinePath}, the decisions file, and the archive file when the section on existing tickets asks for one. Do not write ticket files, and do not write, edit, or delete anything else.`
 
 /** The body writer's rules (#plan-tickets-outline, #plan-tickets-answers). */
@@ -95,7 +95,7 @@ Rules:
 - Build exactly what the outline line of the ticket says it delivers, no more and no less. What another ticket delivers is that ticket's work: build on it where your ticket is blocked by it, and never build it again.
 - Follow the cited cards. When a cited card points to another card for a rule, read that card by its id with \`werk show <id>\`; read nothing else of the map.
 - Do not decide a question that neither a cited card nor the outline settles. Say in the body that the question is open, in one sentence. The builder of the ticket decides it and records the decision.
-- A ticket names no file paths. They go out of date before the build reaches the ticket.
+- A ticket names no file paths. They go out of date before the build reaches the ticket. A web address, such as a URL or a route of a server, is not one. Output that you quote, such as an error message, goes into a fenced block, and it stays as it is.
 - Each ticket file holds at most ${MAX_TICKET_CHARS} characters.
 - Every check is \`make <target>\`, one of: ${CHECK_TARGETS.map((t) => `make ${t}`).join(', ')}.
 - ${ONE_FILE_PER_CALL}

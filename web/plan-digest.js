@@ -3,7 +3,7 @@
 // to judge at G2 in the Decisions tab, and nothing the Decisions and Held-out tabs already list.
 
 /** Sections the drawer's tabs already show in full. */
-const SHOWN_IN_TABS = [/^Decisions the agents made\b/, /^Held-out evidence\b/]
+const SHOWN_IN_TABS = [/^Decisions the agents made\b/, /^Held-out evidence\b/, /^Merged$/]
 /** Sections about the cards a person accepts at G2. */
 const FOR_G2 = [/^Proposed cards\b/, /^Merged, moved or discarded\b/]
 

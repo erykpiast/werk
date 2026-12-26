@@ -98,7 +98,7 @@ describe('a replay run', () => {
       expect(r.costUsd).toBeCloseTo(0.03, 5)
       expect(r.stages).toMatchObject({ build: 0.01, grader: 0.01 })
     }
-  }, 60_000)
+  })
 
   test('builds from the starting commit and never merges: the main line, the board and the branches stay as they were', async () => {
     const { repo, start } = project()
@@ -115,7 +115,7 @@ describe('a replay run', () => {
     // The project has no board: every board event went to the attempt's own folder.
     expect(existsSync(join(repo, '.werk', 'board.jsonl'))).toBe(false)
     expect(readJsonl(join(r.dir, '.werk', 'board.jsonl')).some((e) => e.type === 'ticket.build.ended')).toBe(true)
-  }, 60_000)
+  })
 
   test("an attempt's steps stay in its own pipeline log, so no production measure counts a replay", async () => {
     const { repo, start } = project()
@@ -123,16 +123,25 @@ describe('a replay run', () => {
     const own = readPipeline(join(out[0].dir, '.werk', 'pipeline.jsonl'))
     expect(own.some((e) => e.type === 'step.ended')).toBe(true)
     expect(readPipeline(join(repo, '.werk', 'pipeline.jsonl')).every((e) => e.type === 'replay.attempt')).toBe(true)
-  }, 60_000)
+  })
 
   test('the attempt reads the map only up to the frozen line', async () => {
     const { repo, start } = project()
-    appendFileSync(join(repo, '.werk', 'log.jsonl'), JSON.stringify({ seq: 99, at: '2026-12-01T00:00:00.000Z', actor: 'agent', type: 'node.added', payload: { id: 'late', kind: 'card', title: 'late' } }) + '\n')
+    appendFileSync(
+      join(repo, '.werk', 'log.jsonl'),
+      JSON.stringify({
+        seq: 99,
+        at: '2026-12-01T00:00:00.000Z',
+        actor: 'agent',
+        type: 'node.added',
+        payload: { id: 'late', kind: 'card', title: 'late' },
+      }) + '\n',
+    )
     const { out } = await replay(repo, GREEN, { tickets: [entry(start, { logSeq: 9 })], attempts: 1 })
     const copy = readJsonl(join(out[0].dir, '.werk', 'log.jsonl'))
     expect(copy.every((e) => e.seq <= 9)).toBe(true)
     expect(copy.some((e) => e.payload?.id === 'late')).toBe(false)
-  }, 60_000)
+  })
 
   test('a green attempt is checked against the held-out set on its own candidate; each red step is an escape', async () => {
     const { repo, start } = project()
@@ -148,7 +157,7 @@ describe('a replay run', () => {
     expect(calls[0]).toMatchObject({ tip: out[0].commit, run: 'r1', unmerged: [] })
     expect(calls[0].steps.map((s) => s.id)).toEqual(['00.1', '01.1'])
     expect(out[0].escapes).toEqual({ heldout: 1, failed: ['00.1'], notRun: 0 })
-  }, 60_000)
+  })
 
   test('an attempt that does not end green runs no held-out step and records no escapes', async () => {
     const { repo, start } = project()
@@ -157,12 +166,16 @@ describe('a replay run', () => {
       ran++
       return { verdicts: [], costUsd: 0, reused: 0 }
     }
-    const { out } = await replay(repo, NEVER, { tickets: [entry(start, { steps: { '01': 'Given x' }, followUpOf: 'r1/00' })], attempts: 1, deps: { heldout } })
+    const { out } = await replay(repo, NEVER, {
+      tickets: [entry(start, { steps: { '01': 'Given x' }, followUpOf: 'r1/00' })],
+      attempts: 1,
+      deps: { heldout },
+    })
     expect(out[0].result).toBe('cap')
     expect(out[0].escapes).toBeNull()
     expect(out[0].fails).toBe(2)
     expect(ran).toBe(0)
-  }, 60_000)
+  })
 
   test('a starting commit the target lacks ends the attempt as an error, recorded, and the run goes on', async () => {
     const { repo, start } = project()
@@ -171,7 +184,7 @@ describe('a replay run', () => {
     expect(out[0].error).toContain('could not make the start branch')
     expect(git(repo, 'branch', '--list')).not.toContain('werk-replay')
     void start
-  }, 60_000)
+  })
 
   test('a stop before an attempt ends the run with what it recorded', async () => {
     const { repo, start } = project()
@@ -188,7 +201,12 @@ describe('buildOptionsOf', () => {
     const probe = { tree: () => [], cpu: () => 0 } as unknown as Parameters<typeof buildOptionsOf>[1]
     const o = buildOptionsOf({ ...DEFAULT_SETTINGS, moneyCeilingUsd: 4, finalGates: ['review'] }, probe)
     expect(o).toMatchObject({ cap: 10, passTimeoutMs: 600_000, silenceMs: 60_000, checkTimeoutMs: 300_000, moneyCeilingUsd: 4 })
-    expect(o.overseer).toMatchObject({ asks: true, progressMs: 300_000, classifyTimeoutMs: 60_000, inflight: { flatMs: 60_000, everyMs: 5000 } })
+    expect(o.overseer).toMatchObject({
+      asks: true,
+      progressMs: 300_000,
+      classifyTimeoutMs: 60_000,
+      inflight: { flatMs: 60_000, everyMs: 5000 },
+    })
     expect(o.finalGates).toHaveLength(1)
     expect(buildOptionsOf(DEFAULT_SETTINGS)).not.toHaveProperty('finalGates')
     expect(buildOptionsOf(DEFAULT_SETTINGS).overseer).not.toHaveProperty('inflight')
@@ -235,10 +253,20 @@ describe('a ticket joins the replay set', () => {
 
   test('refuses a ticket that is not done, one with no green merge, a start the target lacks, and a card the map lost', () => {
     const { repo, id } = finished()
-    expect(() => inProject(repo, () => ticketForSet({ ticket: 'r1/00', repo }))).toThrow('r1/00 is in ready; the replay set takes finished tickets only')
+    expect(() => inProject(repo, () => ticketForSet({ ticket: 'r1/00', repo }))).toThrow(
+      'r1/00 is in ready; the replay set takes finished tickets only',
+    )
     expect(() => inProject(repo, () => ticketForSet({ ticket: 'r1/77', repo }))).toThrow('no ticket r1/77')
-    expect(() => inProject(repo, () => ticketForSet({ ticket: id, repo, start: 'nope' }))).toThrow('the target repository has no commit nope')
-    writeFileSync(join(repo, '.werk', 'log.jsonl'), readFileSync(join(repo, '.werk', 'log.jsonl'), 'utf8').split('\n').filter((l) => !l.includes('"id":"kid"')).join('\n'))
+    expect(() => inProject(repo, () => ticketForSet({ ticket: id, repo, start: 'nope' }))).toThrow(
+      'the target repository has no commit nope',
+    )
+    writeFileSync(
+      join(repo, '.werk', 'log.jsonl'),
+      readFileSync(join(repo, '.werk', 'log.jsonl'), 'utf8')
+        .split('\n')
+        .filter((l) => !l.includes('"id":"kid"'))
+        .join('\n'),
+    )
     expect(() => inProject(repo, () => ticketForSet({ ticket: id, repo }))).toThrow('cites cards the map no longer holds: kid')
   })
 })

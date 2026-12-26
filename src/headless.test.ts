@@ -92,13 +92,13 @@ describe('runHeadless', () => {
     expect(Date.now() - start).toBeLessThan(2500)
     // The event before the silence is kept.
     expect(readFileSync(join(dir, 'e.jsonl'), 'utf8')).toContain('"init"')
-    // #lp-overseer-mechanics: the cancel is a werk_overseer line too.
+    // #build-overseer: the cancel is a werk_overseer line too.
     const acts = readJsonl(join(dir, 'e.jsonl')).filter((e) => e.type === 'werk_overseer')
     expect(acts).toHaveLength(1)
     expect(acts[0]).toMatchObject({ kind: 'silence', silenceMs: 300, act: 'cancel the session' })
   })
 
-  test('the silence clock starts at the first event: a slow start is not silence (#lp-overseer-silence-start)', async () => {
+  test('the silence clock starts at the first event: a slow start is not silence (#build-overseer-silence)', async () => {
     // 700 ms before the first event, with a 300 ms silence limit: a clock that starts at spawn
     // would cancel this healthy agent.
     use([{ startMs: 700, result: 'done' }])
@@ -107,7 +107,7 @@ describe('runHeadless', () => {
     expect(r.error).toBeUndefined()
   })
 
-  test('an agent that never writes an event is stopped by the wall-clock limit, not by silence (#lp-overseer-silence-start)', async () => {
+  test('an agent that never writes an event is stopped by the wall-clock limit, not by silence (#build-overseer-silence)', async () => {
     use([{ startMs: 5000 }])
     const start = Date.now()
     const r = await runHeadless(dir, 'x', { role: 'builder', timeoutMs: 800, silenceMs: 200, logPath: join(dir, 'e.jsonl') })
@@ -159,7 +159,7 @@ describe('runHeadless', () => {
       onEvent: (e) => seen.push(e),
     })
     expect(capped.error).toContain('wall-clock cap')
-    // #lp-overseer-mechanics: the wall-clock cancel is a werk_overseer line, in the log and to onEvent.
+    // #build-overseer: the wall-clock cancel is a werk_overseer line, in the log and to onEvent.
     const acts = readJsonl(join(dir, 'f.jsonl')).filter((e) => e.type === 'werk_overseer')
     expect(acts).toHaveLength(1)
     expect(acts[0]).toMatchObject({ kind: 'timeout', timeoutMs: 200, act: 'cancel the session' })
@@ -211,7 +211,7 @@ describe('runHeadless', () => {
   })
 })
 
-describe('the overseer on a running tool call (#lp-overseer-inflight)', () => {
+describe('the overseer on a running tool call (#build-overseer-inflight)', () => {
   test('a call whose process tree uses CPU is working, not silence', async () => {
     use([{ toolSh: 'sleep 1.2' }])
     let cpu = 0
@@ -337,7 +337,7 @@ describe('the overseer on a running tool call (#lp-overseer-inflight)', () => {
     expect(r.error).toBe('a Agent call froze with no process of its own')
   })
 
-  test('a probe that cannot read the process table cancels nothing, and each failure is recorded (#lp-overseer-psfail)', async () => {
+  test('a probe that cannot read the process table cancels nothing, and each failure is recorded (#build-overseer-inflight)', async () => {
     use([{ toolSh: 'sleep 1.2', result: 'carried on' }])
     const broken: ProcessProbe = { sample: async () => ({ cpuMs: 0, pids: [], error: 'ps exited with code 1' }) }
     const r = await runHeadless(dir, 'x', {
@@ -432,7 +432,7 @@ describe('the overseer on a running tool call (#lp-overseer-inflight)', () => {
   })
 })
 
-describe('the overseer answers permission asks (#lp-overseer-asks)', () => {
+describe('the overseer answers permission asks (#build-overseer-asks)', () => {
   test('the prompt goes in on stdin, each ask is answered, and every answer is in the event log', async () => {
     const fake = use([
       {
@@ -473,7 +473,7 @@ describe('the overseer answers permission asks (#lp-overseer-asks)', () => {
   })
 })
 
-describe('each agent carries its role outside the prompt (#st-build-seam-role-env)', () => {
+describe('each agent carries its role outside the prompt (#how-agent-role)', () => {
   test('the role is in the environment of the launch, and the fake picks its reply by it', async () => {
     const fake = use([
       { role: 'builder', result: 'R1' },
@@ -493,7 +493,7 @@ describe('each agent carries its role outside the prompt (#st-build-seam-role-en
   })
 })
 
-describe('a judge can only read (#lp-prod-judge-read-only)', () => {
+describe('a judge can only read (#pipe-judge-read-only)', () => {
   test('the tool list is the whole tool set: no settings file widens it, and no ask can reach the overseer', async () => {
     const fake = use([{ result: '[]' }])
     const tools = ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']
@@ -522,7 +522,7 @@ describe('a judge can only read (#lp-prod-judge-read-only)', () => {
   })
 })
 
-describe('the fake lives as long as the agent it stands in for (#werk-chat-fake-role)', () => {
+describe('the fake lives as long as the agent it stands in for (#how-test-fake)', () => {
   const FAKE_BIN = join(import.meta.dir, 'testing', 'fake-claude.ts')
   const user = (text: string) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n'
 

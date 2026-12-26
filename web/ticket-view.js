@@ -204,8 +204,12 @@ export function miniHTML(t, tickets) {
   const why = t.blockedBy.length
     ? `<p class="dim mini-why">${t.blockedBy.map((id) => `${esc(id)}: ${esc(blockerWhy(tickets.get(id)))}`).join(' · ')}</p>`
     : ''
+  // The soft order is not a blocker, so it stays out of the graph: one line under it.
+  const after = t.after?.length
+    ? `<p class="dim mini-why">Builds after, when it can (blocks nothing): ${t.after.map((id) => `${esc(id)}: ${esc(blockerWhy(tickets.get(id)))}`).join(' · ')}</p>`
+    : ''
   return `<div class="mini-cap"><span>Blocked by</span><span></span><span></span><span></span><span class="r">Blocks</span></div>
-    <div class="mini"><div class="col">${col(t.blockedBy)}</div><div class="arr"></div><div class="me st-${stateOfTicket(t, null)}">${esc(t.id)}</div><div class="arr"></div><div class="col">${col(blocks)}</div></div>${why}`
+    <div class="mini"><div class="col">${col(t.blockedBy)}</div><div class="arr"></div><div class="me st-${stateOfTicket(t, null)}">${esc(t.id)}</div><div class="arr"></div><div class="col">${col(blocks)}</div></div>${why}${after}`
 }
 
 // ---------- the rows ----------

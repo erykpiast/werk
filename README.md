@@ -59,7 +59,7 @@ The id is the address. It is the URL hash (`http://localhost:4000/#werk-excerpt`
 badge at the top of the card, and the first item in the meta line of every card below.
 Click the badge to copy it.
 
-Say `#werk-excerpt` in Claude Code and the agent knows which card you mean.
+Say `#map-excerpt` in Claude Code and the agent knows which card you mean.
 
 ## The conversation pane
 

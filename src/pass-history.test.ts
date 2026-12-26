@@ -215,6 +215,7 @@ describe('the logs on disk', () => {
           dir: '/p/.werk/runs/B1',
           files: [
             'pass-1.jsonl',
+            'resolve-1.jsonl',
             'check-2-4.txt',
             'check-2-4-rerun.txt',
             'grade-2.jsonl',
@@ -231,6 +232,7 @@ describe('the logs on disk', () => {
     expect(text).toContain('- `/p/.werk/runs/B1` — red runs: check-2-4.txt (P2, `make e2e`); reruns: check-2-4-rerun.txt green')
     for (const kind of [
       'pass-<n>.jsonl',
+      'resolve-<n>.jsonl',
       'check-<n>-<m>.txt',
       'check-<n>-<m>-rerun.txt',
       'grade-<n>.jsonl',

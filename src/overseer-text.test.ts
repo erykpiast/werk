@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { askPrompt, descendants, describeToolUse, frozenNote, parseCpuTime, progressPrompt } from './overseer-text.ts'
+import { askPrompt, descendants, describeToolUse, frozenNote, parseCpuTime, processTree, progressPrompt, quietMark } from './overseer-text.ts'
 
 describe('reading ps', () => {
   test('the TIME column in every form ps prints', () => {
@@ -14,6 +14,26 @@ describe('reading ps', () => {
     expect(descendants(ps, 10)).toEqual({ cpuMs: 750, pids: [11, 13] })
     expect(descendants(ps, 13)).toEqual({ cpuMs: 0, pids: [] })
     expect(descendants('', 1)).toEqual({ cpuMs: 0, pids: [] })
+  })
+})
+
+describe('a silent check (#build-check-silent)', () => {
+  test('its CPU time includes the root, which often is the command itself', () => {
+    const ps = '10 1 0:01.00\n11 10 0:00.50\n12 1 0:09.00\n'
+    expect(processTree(ps, 10)).toEqual({ cpuMs: 1500, pids: [10, 11] })
+    expect(processTree(ps, 99)).toEqual({ cpuMs: 0, pids: [] })
+  })
+
+  test('the quiet window holds while nothing is written and no CPU is used', () => {
+    const at = (now: number, cpuMs: number, lastOutput = 0) => ({ now, cpuMs, lastOutput, silenceMs: 100_000 })
+    const mark = quietMark(undefined, at(10, 500))
+    expect(mark).toEqual({ at: 10, cpuMs: 500 })
+    // A tick of an idle runtime, up to 1% of the limit, is not work.
+    expect(quietMark(mark, at(20, 1500))).toBe(mark)
+    expect(quietMark(mark, at(20, 1501))).toEqual({ at: 20, cpuMs: 1501 })
+    // A process that ended took its time out of the sum.
+    expect(quietMark(mark, at(20, 100))).toEqual({ at: 20, cpuMs: 100 })
+    expect(quietMark(mark, at(20, 500, 15))).toEqual({ at: 20, cpuMs: 500 })
   })
 })
 
@@ -38,16 +58,17 @@ describe('the classifier prompts', () => {
     expect(p).toContain('{"looping": true | false')
   })
 
-  test('the progress classifier is told which session it watches (#lp-overseer: every session)', () => {
+  test('the progress classifier is told which session it watches (#build-overseer: every session)', () => {
     const calls = ['Read {}']
     expect(progressPrompt({ brief: 'b', calls })).toContain('A builder agent is working on the ticket below.')
     expect(progressPrompt({ brief: 'b', calls, session: 'pass-3' })).toContain('A builder agent is working on the ticket below.')
     const grader = progressPrompt({ brief: 'b', calls, session: 'grade-2' })
     expect(grader).toContain('An agent of the "grade-2" step is checking a builder\'s work on the ticket below.')
     expect(grader).not.toContain('A builder agent')
+    expect(progressPrompt({ brief: 'b', calls, session: 'resolve-1' })).toContain('An agent is settling a merge conflict')
   })
 
-  test('a killed call\'s note names the tool and gives the evidence (#lp-overseer-inflight)', () => {
+  test('a killed call\'s note names the tool and gives the evidence (#build-overseer-inflight)', () => {
     const n = frozenNote({ tool: 'Bash', evidence: { cpuMs: 1234, flatMs: 60_000, pids: [41, 42], runningMs: 75_050 } })
     expect(n).toContain('cancelled this Bash call because it was frozen')
     expect(n).toContain('the call ran for 75.1s')

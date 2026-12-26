@@ -1,6 +1,6 @@
 // A proposed change to a card's body, as a list of ops instead of a flat string.
 // Shared by the server (src/fold.ts imports this) and the browser (app.js renders
-// it), so both compute the same result from the same log. See #al-diff-cli.
+// it), so both compute the same result from the same log. See #map-proposal.
 //
 // tag "elaborated": the same topic, reworded. old must quote a real block verbatim.
 // tag "new": a block with no old counterpart.

@@ -1,7 +1,7 @@
 /**
  * The werk agent instructions, for every agent werk starts that can write to the map, in any
- * project (#werk-agent-instructions), and the subagents they name (#werk-agent-subagents). The
- * text lives in Markdown files (#pr-logic); this module only reads them and fits them to the
+ * project (#agents-instructions), and the subagents they name (#agents-subagents). The
+ * text lives in Markdown files (#prin-logic); this module only reads them and fits them to the
  * repository the agent runs in.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { delimiter, dirname, join } from 'node:path'
 const PROMPTS = join(import.meta.dirname, '..', 'prompts')
 export const INSTRUCTIONS_PATH = join(PROMPTS, 'agent.md')
 export const AGENTS_DIR = join(PROMPTS, 'agents')
-/** #werk-cli-name: the folder that holds the `werk` command every agent calls. Run from source,
+/** #agents-cli-name: the folder that holds the `werk` command every agent calls. Run from source,
  *  it is the checkout's own bin/, whose launcher runs this checkout's CLI. A compiled werk is
  *  the command itself. */
 export const BIN_DIR = existsSync(join(import.meta.dirname, '..', 'bin', 'werk'))
@@ -33,8 +33,8 @@ function isWerkCheckout(cwd: string, text: string): boolean {
 }
 
 /** The system prompt to append for a `claude` child that runs in `cwd`: `extra`, the
- *  instructions, and the project's build-rule titles (#st-build-howto-titles). The
- *  instructions name the CLI as plain `werk` (#werk-cli-name), so the text is the same in every
+ *  instructions, and the project's build-rule titles (#agents-build-rule-titles). The
+ *  instructions name the CLI as plain `werk` (#agents-cli-name), so the text is the same in every
  *  project. A werk checkout already reads them, so it gets `extra` and the rules only. A
  *  missing file leaves the instructions out, so a broken install starts agents with less
  *  guidance instead of not starting them. */
@@ -42,6 +42,13 @@ export function systemPrompt(cwd: string, extra = '', rules = ''): string {
   const text = read(INSTRUCTIONS_PATH)
   const own = text === undefined || isWerkCheckout(cwd, text) ? '' : text
   return [extra, own, rules].filter(Boolean).join('\n\n')
+}
+
+/** The text of one prompt file under prompts/, such as the assistant's own system prompt.
+ *  A missing file gives an empty text, so a broken install starts the agent with less
+ *  guidance instead of not starting it. */
+export function promptText(file: string): string {
+  return read(join(PROMPTS, file))?.trim() ?? ''
 }
 
 export type AgentDef = { description: string; prompt: string; tools?: string[] }
@@ -91,15 +98,17 @@ export function instructionArgs(cwd: string, extra = '', rules = ''): string[] {
 }
 
 /**
- * #st-build-seam-role-env: every agent werk starts carries its role, a short fixed word for its
+ * #how-agent-role: every agent werk starts carries its role, a short fixed word for its
  * job, in this environment variable. The real agent ignores it; the test fake reads it to pick
- * the reply a test scripted for that role, and how long it lives (#werk-chat-fake-role). A new
+ * the reply a test scripted for that role, and how long it lives (#how-test-fake). A new
  * kind of agent gets a new role here.
  */
 export const ROLE_ENV = 'WERK_ROLE'
 export type AgentRole =
   | 'chat'
   | 'builder'
+  // #build-conflict-agent: the session that settles a merge conflict inside a pass.
+  | 'resolver'
   | 'grader'
   | 'reviewer'
   | `reviewer-${string}`
@@ -122,17 +131,23 @@ export type AgentRole =
   | 'visual-judge'
   | 'titler'
   | 'red-sorter'
+  // #build-run-monitor: the session that judges a finding of the run monitor.
+  | 'monitor-judge'
+  // #chat-assistant: the assistant conversation; its map writes refuse (#map-manager-only-writer).
+  | 'assistant'
+  // #map-manager: the one conversation that writes the assistant's map changes.
+  | 'map-manager'
 
-/** #st-build-seam-role-env-reviewer-area: the role of the reviewer of one quality area, the word
+/** #how-agent-role: the role of the reviewer of one quality area, the word
  *  reviewer, a dash and the area's short word. The five reviewers of a pass run at once, so a
  *  test tells them apart by this name, not by launch order or prompt text. */
 export const reviewerRole = (area: string): AgentRole => `reviewer-${area}`
 
-const OPUS = 'claude-opus-5-5'
-const SONNET = 'claude-sonnet-5-5'
+const OPUS = 'claude-opus-5-6'
+const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
 
-/** #st-model-per-role: the model of each pipeline role. Opus where a mistake costs every later
+/** #pipe-model-per-role: the model of each pipeline role. Opus where a mistake costs every later
  *  step (the plan) or where the result is judged (the grader); Sonnet with an Opus advisor for
  *  the builder; Sonnet for the narrow and mechanical roles. A role not named here gets the
  *  Claude Code default. */
@@ -152,11 +167,13 @@ export function modelArgs(role: AgentRole): string[] {
   )
     return ['--model', OPUS]
   if (role === 'builder') return ['--model', SONNET, '--advisor', OPUS]
-  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer' || role === 'red-sorter')
+  if (role === 'reviewer' || role.startsWith('reviewer-') || role === 'binder' || role === 'step-author' || role === 'body-writer' || role === 'red-sorter' || role === 'monitor-judge')
     return ['--model', SONNET]
   if (role === 'ask-classifier' || role === 'progress-classifier') return ['--model', SONNET]
   // #chat-title: a few words from two messages is the smallest job werk has.
   if (role === 'titler') return ['--model', HAIKU]
+  // #build-conflict-agent: a small model settles a conflict, and the checks of the ticket judge it.
+  if (role === 'resolver') return ['--model', HAIKU]
   return []
 }
 
@@ -175,7 +192,7 @@ export function withoutWerkSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** The environment for an agent child process: the parent's, with `extra`, the role, and the
- *  `werk` command first on PATH (#werk-cli-name). With `werkBin`, the session's own `werk`
+ *  `werk` command first on PATH (#agents-cli-name). With `werkBin`, the session's own `werk`
  *  command comes first, and the environment holds no werk setting of the parent: no map, no
  *  board, no dev mode (#build-session-werk). */
 export function agentEnv(role: AgentRole, extra: Record<string, string> = {}, werkBin?: string): NodeJS.ProcessEnv {

@@ -15,6 +15,7 @@ import { sourcesFile, stepsFile } from './heldout-text.ts'
 import { readEvents, watchTickets } from './log.ts'
 import { planScope } from './plan-tickets.ts'
 import { paths, projectRoot } from './project.ts'
+import { STUCK_HOLD } from './run-state.ts'
 import { specStories } from './spec-text.ts'
 import { checkTicketFile, checkTicketSet } from './ticket.ts'
 import type { ParsedTicket, TicketCheck, TicketFileChecks } from './ticket.ts'
@@ -26,7 +27,7 @@ export type Prior = {
   open: Map<number, Ticket>
   /** Started to build: building, merging or done. Never touched. */
   fixed: Map<number, Ticket>
-  /** Archived tickets, and the follow-ups the merge loop filed. Off the set, never touched. */
+  /** Archived tickets, and the tickets the merge loop filed. Off the set, never touched. */
   reserved: Set<number>
   next: number
 }
@@ -38,7 +39,7 @@ export function priorTickets(boardPath: string, key: string): Prior {
     const num = Number(t.id.slice(key.length + 1))
     if (!Number.isInteger(num)) continue
     prior.next = Math.max(prior.next, num + 1)
-    if (t.archived || t.followUpOf) prior.reserved.add(num)
+    if (t.archived || t.followUpOf || t.monitor) prior.reserved.add(num)
     else if (t.column === 'ready' || t.column === 'blocked') prior.open.set(num, t)
     else prior.fixed.set(num, t)
   }
@@ -74,9 +75,7 @@ export type PlaceOpts = {
 const nn = (num: number) => String(num).padStart(2, '0')
 
 export type FollowUpPlace = {
-  /** On the board as a planned ticket now. */
-  planned: boolean
-  /** The own checks it failed, when it is not on the board. */
+  /** The own checks it failed. With any, it is on the board parked. */
   failed: TicketCheck[]
 }
 
@@ -85,12 +84,13 @@ export type FollowUpPlace = {
  * subtree's ticket folder (#build-followup-file). It runs that ticket's own checks and, when
  * they pass, puts it on the board as planned, naming its source ticket, with the version of each
  * card it cites (#plan-ticket-watch). No set check runs and no other ticket of the subtree is
- * read, replanned or moved. A follow-up that fails its own checks stays off the board, as any
- * ticket does (#plan-ticket-checks); the caller reports it.
+ * read, replanned or moved. A follow-up that fails its own checks goes on the board too, parked
+ * with the reason: it holds work that no plan writes again, so it must not be lost. A person
+ * repairs its file and moves it to ready, or archives it.
  */
 export function placeFollowUp(
   g: Graph,
-  o: { id: string; run: string; file: string; text: string; title: string; blockedBy: string[]; followUpOf: string; boardPath: string; cwd: string; extra?: { rework?: true; steps?: string[] } },
+  o: { id: string; run: string; file: string; text: string; title: string; blockedBy: string[]; followUpOf?: string; boardPath: string; cwd: string; extra?: { rework?: true; redMain?: true; monitor?: string; steps?: string[]; flaky?: string[] } },
 ): FollowUpPlace {
   const name = basename(o.file)
   const own = checkTicketFile(name, o.text)
@@ -103,14 +103,17 @@ export function placeFollowUp(
   record = [...record.filter((r) => r.file !== name), { file: name, chars: o.text.length, checks: own.checks.map(({ check, ok, detail }) => ({ check, ok, detail })) }]
   writeFileSync(recordPath, JSON.stringify(record, null, 2) + '\n')
   const failed = own.checks.filter((c) => !c.ok)
-  if (!own.ticket || failed.length) return { planned: false, failed }
   appendBoard(
     'ticket.planned',
-    { id: o.id, run: o.run, file: o.file, title: o.title, blockedBy: o.blockedBy, followUpOf: o.followUpOf, ...(o.extra ?? {}) },
+    { id: o.id, run: o.run, file: o.file, title: o.title, blockedBy: o.blockedBy, ...(o.followUpOf ? { followUpOf: o.followUpOf } : {}), ...(o.extra ?? {}) },
     { path: o.boardPath },
   )
-  appendBoard('ticket.cites', { id: o.id, cards: citePrints(g, own.ticket.cites) }, { path: o.boardPath })
-  return { planned: true, failed: [] }
+  appendBoard('ticket.cites', { id: o.id, cards: citePrints(g, own.ticket?.cites ?? []) }, { path: o.boardPath })
+  if (failed.length) {
+    const why = failed.map((c) => `${c.check}: ${c.detail}`).join('; ')
+    appendBoard('ticket.moved', { id: o.id, to: 'blocked', reason: `stuck: the ticket checks refused it: ${why}`, check: STUCK_HOLD }, { path: o.boardPath })
+  }
+  return { failed }
 }
 
 /** Throws when the subtree has no ticket folder. */
@@ -169,6 +172,7 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
       continue
     }
     const blockedBy = ticket.blockedBy.map(idOf)
+    const after = (ticket.after ?? []).map(idOf)
     if (!open) {
       // A new ticket has no held-out steps yet. Steps under its number belong to a ticket of an
       // earlier board, so they go, and the step author writes the new ticket's own.
@@ -176,8 +180,8 @@ export function placeTickets(g: Graph, subtreeId: string, opts: PlaceOpts = {}):
     }
     // A planned event for an id already on the board is a replan (#pipe-board-replan). A rewrite
     // that changes nothing writes none.
-    if (!open || open.title !== ticket.title || open.blockedBy.join() !== blockedBy.join())
-      appendBoard('ticket.planned', { id, run, file: relative(cwd, join(dir, ticket.file)), title: ticket.title, blockedBy }, { path: boardPath })
+    if (!open || open.title !== ticket.title || open.blockedBy.join() !== blockedBy.join() || (open.after ?? []).join() !== after.join())
+      appendBoard('ticket.planned', { id, run, file: relative(cwd, join(dir, ticket.file)), title: ticket.title, blockedBy, ...(after.length ? { after } : {}) }, { path: boardPath })
     // The cited cards as this place read them. A later change to one of them holds the ticket
     // (#plan-ticket-watch); this record lifts an earlier hold.
     appendBoard('ticket.cites', { id, cards: citePrints(g, ticket.cites) }, { path: boardPath })

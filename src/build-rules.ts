@@ -1,7 +1,7 @@
 /**
- * A project's build rules: the decided cards under its build-rules top card (#st-build-howto).
+ * A project's build rules: the decided cards under its build-rules top card (#agents-build-rules).
  * werk adds their titles to the prompt of every stage agent it starts, so no agent has to
- * remember to look (#st-build-howto-titles). The agent reads a card in full when its task
+ * remember to look (#agents-build-rule-titles). The agent reads a card in full when its task
  * touches that rule.
  */
 import { fold } from './fold.ts'
@@ -11,11 +11,11 @@ import { paths } from './project.ts'
 import { HOW } from './tops.ts'
 import type { Graph } from './types.ts'
 
-/** #st-build-howto-titles: the top card that holds the build rules, the same id in every map. */
+/** #agents-build-rule-titles: the top card that holds the build rules, the same id in every map. */
 export { HOW }
 
 /** The roles of the agents that get the werk agent instructions: the chat agent, each build
- *  pass and the plan writers (#st-build-howto-titles-sample). A judge, a classifier, a sampler,
+ *  pass and the plan writers (#agents-build-rule-titles). A judge, a classifier, a sampler,
  *  a prototyper and the diagram agents have narrow contracts that no build rule changes. */
 const STAGE_ROLES = new Set<string>(['chat', 'builder', 'spec-writer', 'outline-writer', 'body-writer'])
 const isStageRole = (role: AgentRole) => STAGE_ROLES.has(role)

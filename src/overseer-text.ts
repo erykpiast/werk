@@ -1,7 +1,7 @@
 /**
  * The pure half of the overseer: reading `ps` output, and what its two classifiers are asked.
  * Split from overseer.ts so the 90% line gate can hold it without holding the child process —
- * see #werk-test-scope-src0-pure-scope.
+ * see #how-test-coverage.
  */
 
 /** What the operating system shows of the processes under one agent. */
@@ -11,7 +11,7 @@ export type ProcessSample = {
   /** The descendant processes: the running tool call's process tree. */
   pids: number[]
   /** Set when the probe could not read the process table. The sample is then unknown, not
-   *  empty: no evidence either way (#lp-overseer-psfail). */
+   *  empty: no evidence either way (#build-overseer-inflight). */
   error?: string
 }
 
@@ -43,6 +43,31 @@ export function descendants(psOutput: string, root: number): ProcessSample {
     }
   }
   return out
+}
+
+/** The CPU time of `root` itself and of every process under it, from the same `ps` output. A
+ *  check's shell often becomes its command, so the root does the work (#build-check-silent). */
+export function processTree(psOutput: string, root: number): ProcessSample {
+  const under = descendants(psOutput, root)
+  const self = psOutput
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/))
+    .find((r) => r.length >= 3 && Number(r[0]) === root)
+  return { cpuMs: under.cpuMs + (self ? parseCpuTime(self[2]) : 0), pids: self ? [root, ...under.pids] : under.pids }
+}
+
+/** #build-check-silent: where a check's quiet window started, and the CPU time used by then. */
+export type QuietMark = { at: number; cpuMs: number }
+
+/** CPU time below this share of the silence limit counts as none: an idle runtime still ticks. */
+export const IDLE_CPU_SHARE = 0.01
+
+/** The quiet window after one more sample. It starts again when the check wrote output since it
+ *  began, when its processes used the processor, or when one of them ended (its time leaves the
+ *  sum). A check is stuck when one window lasts the whole silence limit. */
+export function quietMark(mark: QuietMark | undefined, s: { cpuMs: number; now: number; lastOutput: number; silenceMs: number }): QuietMark {
+  const active = mark && (s.lastOutput > mark.at || s.cpuMs < mark.cpuMs || s.cpuMs - mark.cpuMs > s.silenceMs * IDLE_CPU_SHARE)
+  return !mark || active ? { at: s.now, cpuMs: s.cpuMs } : mark
 }
 
 export function askPrompt(o: { brief: string; tool: string; input: unknown }): string {
@@ -80,10 +105,11 @@ export function askInput(input: unknown): string {
   return JSON.stringify(input, null, 2) ?? 'null'
 }
 
-/** #lp-overseer / #lp-overseer-progress: the classifier watches every running agent session,
+/** #build-overseer / #build-overseer-loop: the classifier watches every running agent session,
  *  so the prompt names which one. A `pass-N` session, or none, is the builder. */
 function whoWorks(session?: string): string {
   if (!session || /^pass-\d+$/.test(session)) return 'A builder agent is working on the ticket below.'
+  if (session.startsWith('resolve-')) return 'An agent is settling a merge conflict in the work of the ticket below.'
   return `An agent of the "${session}" step is checking a builder's work on the ticket below.`
 }
 
@@ -110,7 +136,7 @@ export function describeToolUse(c: { name?: string; input?: unknown }): string {
   return `${c.name ?? '?'} ${JSON.stringify(c.input ?? {}).slice(0, 300)}`
 }
 
-/** #lp-overseer-inflight: what the agent reads on the result of a call the overseer killed. */
+/** #build-overseer-inflight: what the agent reads on the result of a call the overseer killed. */
 export function frozenNote(o: { tool: string; evidence: { cpuMs: number; flatMs: number; pids: number[]; runningMs: number } }): string {
   const s = (ms: number) => `${Math.round(ms / 100) / 10}s`
   const e = o.evidence

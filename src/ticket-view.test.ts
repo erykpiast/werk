@@ -155,6 +155,14 @@ describe('the dependency graph', () => {
     expect(html).toContain('x/02: done')
     expect(miniHTML(T(), tickets(T()))).toContain('none')
   })
+
+  test('a soft order is one line under the graph, and no blocker', () => {
+    const other = T({ id: 'x/02', column: 'building', passes: 2 })
+    const html = miniHTML(T({ after: ['x/02'] }), tickets(other))
+    expect(html).toContain('Builds after, when it can (blocks nothing): x/02: building, row 2')
+    expect(html).not.toContain('data-ticket="x/02"')
+    expect(miniHTML(T(), tickets(T()))).not.toContain('Builds after')
+  })
 })
 
 describe('tabs, boxes and details', () => {

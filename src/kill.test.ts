@@ -1,5 +1,5 @@
-// kill.ts — the shape of one kill criterion (#kill-shape) and the decide-time question
-// (#kill-ask). Pure, so each case is one call and one expected value.
+// kill.ts — the shape of one kill criterion (#map-kill) and the decide-time question
+// (#map-kill). Pure, so each case is one call and one expected value.
 import { describe, expect, test } from 'bun:test'
 import { buildCriterion, describe as describeKill, killPrompt } from './kill.ts'
 import type { KillCriterion } from './types.ts'

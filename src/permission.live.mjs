@@ -6,7 +6,7 @@
 // Runs in a scratch working directory with its own .werk, so it cannot touch the real map,
 // transcript or allow.json.
 //
-// The mode is `auto` and there is no flag for it (see #werk-perm-mode), so these cases are
+// The mode is `auto` and there is no flag for it (see #chat-permissions), so these cases are
 // the ones `auto` actually produces. Under `auto` no ask has yet carried a widening
 // suggestion, so the "always" button is not exercised here. permission.test.ts covers the
 // translation that would build it.
@@ -59,7 +59,7 @@ const turn = (agent, text) =>
 const one = (cmd) => `Run exactly this one Bash command and nothing else: \`${cmd}\``
 
 // 1. A read must never reach the pane. This is the job the deleted READ_ONLY list was doing
-//    by hand, and the whole complaint that started #werk-perm-native. `cat /etc/hosts` is
+//    by hand, and the whole complaint that started #chat-permissions. `cat /etc/hosts` is
 //    the case the list got wrong in both directions: Bash(cat:*) covered it whatever it
 //    read, and a read the list did not name asked even when it changed nothing.
 for (const cmd of ['cat inside.txt | wc -l', 'grep -c . inside.txt', 'cat /etc/hosts | wc -l']) {

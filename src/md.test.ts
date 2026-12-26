@@ -1,11 +1,24 @@
 // web/md.js renders every card body and every chat reply. A wrong rule here renders a wrong
 // body that still looks like a body, so it is pure code under the 90% gate.
 import { describe, expect, test } from 'bun:test'
-import { cardLinks, md, mdInline } from '../web/md.js'
+import { cardLinks, md, mdInline, setCardBase } from '../web/md.js'
 
 const knows = (id: string) => ['al-diff', 'werk-test', 'x:opt0'].includes(id)
 
-describe('mdInline: one line inside a link (#vi-onview-subcards)', () => {
+// #proj-address: a browser loads an image or a link by itself, so its address names the project.
+test("an image or a link to the project's own files carries the project's name", () => {
+  setCardBase('/p/alpha')
+  try {
+    expect(md('![s](/api/image?name=s.png) [f](/api/image?name=s.png) [o](https://x.y/api/a)', knows)).toBe(
+      '<p><img src="/p/alpha/api/image?name=s.png" alt="s" loading="lazy"> <a href="/p/alpha/api/image?name=s.png">f</a> ' +
+        '<a href="https://x.y/api/a" target="_blank" rel="noreferrer">o</a></p>',
+    )
+  } finally {
+    setCardBase('')
+  }
+})
+
+describe('mdInline: one line inside a link (#ui-subcards)', () => {
   test('renders inline markup with no paragraph around it', () => {
     expect(mdInline('**b** *i* ~~d~~ `c`')).toBe('<strong>b</strong> <em>i</em> <del>d</del> <code>c</code>')
   })
@@ -76,8 +89,8 @@ describe('md: card references', () => {
   })
 
   test('a code span that is only a reference renders as the link; any other code stays code', () => {
-    expect(md('`#al-diff` `al-diff` `#rollup x`', knows)).toBe(
-      '<p><a class="ref" href="/map/al-diff">#al-diff</a> <a class="ref" href="/map/al-diff">#al-diff</a> <code>#rollup x</code></p>',
+    expect(md('`#al-diff` `al-diff` `#map-rollup x`', knows)).toBe(
+      '<p><a class="ref" href="/map/al-diff">#al-diff</a> <a class="ref" href="/map/al-diff">#al-diff</a> <code>#map-rollup x</code></p>',
     )
   })
 

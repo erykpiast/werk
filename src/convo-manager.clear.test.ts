@@ -68,7 +68,7 @@ describe('a clear in a tab', () => {
 
   test('gives the new conversation the model settings of the old one', async () => {
     const tab = manager.fork(manager.main().name, 'v0')
-    tab.setModel('claude-opus-5-5[1m]', null, 'high')
+    tab.setModel('claude-opus-5-6[1m]', null, 'high')
     const out = manager.clear(tab.name)
     expect(manager.ensure(out.name).modelSetting()).toEqual(tab.modelSetting())
   })

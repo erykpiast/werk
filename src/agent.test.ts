@@ -87,12 +87,12 @@ describe('agent.ts', () => {
     t.agent.send('long turn')
     await waitFor(() => existsSync(join(t.dir, 'session')), 'init')
     expect(t.agent.busy).toBe(true)
-    expect(() => t.agent.setModel('claude-opus-5-5', null)).toThrow('wait for the current turn to finish')
+    expect(() => t.agent.setModel('claude-opus-5-6', null)).toThrow('wait for the current turn to finish')
     expect(() => t.agent.clearContext()).toThrow('wait for the current turn to finish')
     await sleep(200)
     expect(t.system().some((s) => s.startsWith('The agent stopped') || s.startsWith('Switched'))).toBe(false)
     expect(launches(t.log)).toHaveLength(1)
-    expect(t.agent.modelSetting().model).not.toBe('claude-opus-5-5')
+    expect(t.agent.modelSetting().model).not.toBe('claude-opus-5-6')
     expect(existsSync(join(t.dir, 'session'))).toBe(true)
   })
 
@@ -100,12 +100,12 @@ describe('agent.ts', () => {
     const t = setup({ FAKE_CLAUDE_SESSION: 'sess-switch' })
     t.agent.send('hi')
     await waitFor(t.done, 'the first turn')
-    t.agent.setModel('claude-opus-5-5', null)
+    t.agent.setModel('claude-opus-5-6', null)
     await waitFor(() => launches(t.log).length === 2, 'the restart')
-    await waitFor(() => t.system().includes('Switched to claude-opus-5-5, effort medium.'), 'the switch message')
+    await waitFor(() => t.system().includes('Switched to claude-opus-5-6, effort medium.'), 'the switch message')
     expect(t.system().some((s) => s.startsWith('The agent stopped'))).toBe(false)
     const second = launches(t.log)[1]
-    expect(flag(second, '--model')).toBe('claude-opus-5-5')
+    expect(flag(second, '--model')).toBe('claude-opus-5-6')
     expect(second).not.toContain('--advisor')
     expect(flag(second, '--effort')).toBe('medium')
     expect(flag(launches(t.log)[0], '--effort')).toBe('high')
@@ -140,14 +140,26 @@ describe('agent.ts', () => {
 
   test('8b. a rebuilt conversation keeps its model, advisor and context fill from before the restart', async () => {
     const t = setup({ FAKE_CLAUDE_SESSION: 'sess-keep' })
-    t.agent.setModel('claude-opus-5-5[1m]', null)
+    t.agent.setModel('claude-opus-5-6[1m]', null)
     t.agent.send('hi')
     await waitFor(t.done, 'the turn')
     const again = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
     live.push(again)
-    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-5[1m]', advisor: null, effort: 'medium' })
+    expect(again.modelSetting()).toEqual({ model: 'claude-opus-5-6[1m]', advisor: null, effort: 'medium' })
     expect(again.context()).toEqual(t.agent.context())
     expect(again.context().used).toBeGreaterThan(0)
+  })
+
+  test('8c. a conversation saved on a 5.5 model reads back on the 5.6 model of the same line', () => {
+    const t = setup({ FAKE_CLAUDE_SESSION: 'sess-old' })
+    writeFileSync(join(t.dir, 'settings.json'), JSON.stringify({ model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5', effort: 'high' }))
+    const sonnet = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
+    live.push(sonnet)
+    expect(sonnet.modelSetting()).toEqual({ model: 'claude-sonnet-5-6[1m]', advisor: 'claude-opus-5-6', effort: 'high' })
+    writeFileSync(join(t.dir, 'settings.json'), JSON.stringify({ model: 'claude-opus-5-5', advisor: null, effort: 'medium' }))
+    const opus = new Agent(t.dir, ['Read'], false, new Asks(), { name: 't', dir: t.dir })
+    live.push(opus)
+    expect(opus.modelSetting()).toEqual({ model: 'claude-opus-5-6[1m]', advisor: null, effort: 'medium' })
   })
 
   test('9. "always" writes allow.json and widens the live list in the same step', async () => {
@@ -178,7 +190,7 @@ describe('agent.ts', () => {
 
     // Every relaunch after it: the next child of this agent, and a brand-new agent.
     await waitFor(t.done, 'the turn')
-    t.agent.setModel('claude-opus-5-5', null)
+    t.agent.setModel('claude-opus-5-6', null)
     await waitFor(() => launches(t.log).length === 2, 'the relaunch')
     const relaunch = launches(t.log)[1]
     expect(flag(relaunch, '--add-dir')).toBe(dir)
@@ -187,7 +199,7 @@ describe('agent.ts', () => {
   })
 })
 
-// #werk-chat-turn-id: every part of a reply carries the turn of the message that asked for it.
+// #chat-turns: every part of a reply carries the turn of the message that asked for it.
 describe('turns', () => {
   const ends = (said: ChatMessage[]) => said.filter((m) => m.done).map((m) => m.turn)
 
@@ -325,7 +337,7 @@ describe('crash retry', () => {
 })
 
 describe('StderrLog', () => {
-  test('keeps the whole stderr, first line included, across many chunks (#werk-fullerr)', () => {
+  test('keeps the whole stderr, first line included, across many chunks (#chat-crash-retry)', () => {
     const log = new StderrLog()
     const text = 'Error: the cause\n' + 'x'.repeat(10_000) + '\nlast line'
     for (let i = 0; i < text.length; i += 1000) log.add(text.slice(i, i + 1000))

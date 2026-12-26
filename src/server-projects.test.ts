@@ -1,9 +1,9 @@
-// #werk-projects behaviours through a real `werk serve`: one server, several projects, each
+// #proj-many behaviours through a real `werk serve`: one server, several projects, each
 // with its own map and its own agents. No WERK_LOG here: each project finds its own map.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { scratchDir, waitFor } from './test/harness.ts'
+import { scratchDir, tokenHeaders, waitFor } from './test/harness.ts'
 import { testPort } from './test/test-ports.ts'
 
 // #build-tree-ports: 4944 unless the tree has a range.
@@ -14,6 +14,7 @@ let dir: string
 let env: Record<string, string | undefined>
 let proc: import('bun').Subprocess
 let out = ''
+let auth: Record<string, string> = {}
 
 function folder(name: string, git = true): string {
   const root = join(dir, name)
@@ -23,7 +24,7 @@ function folder(name: string, git = true): string {
 }
 
 const post = async (path: string, body: unknown) => {
-  const r = await fetch(url + path, { method: 'POST', body: JSON.stringify(body) })
+  const r = await fetch(url + path, { method: 'POST', headers: auth, body: JSON.stringify(body) })
   return { status: r.status, body: await r.json() }
 }
 const listed = async () => (await (await fetch(`${url}/api/projects`)).json()).projects as Array<{ name: string; root: string; running: string[] }>
@@ -43,6 +44,7 @@ beforeAll(async () => {
     })()
   }
   await waitFor(() => out.includes(`werk map on ${url}`) || proc.exitCode !== null, 'the server to listen', 10000)
+  auth = await tokenHeaders(url)
 })
 
 afterAll(async () => {
@@ -94,6 +96,59 @@ describe('projects in one server', () => {
     expect((await post('/api/projects/remove', { name: 'gamma', force: true })).body.ok).toBe(true)
     expect((await listed()).map((p) => p.name)).not.toContain('gamma')
     expect(existsSync(join(gamma, '.werk'))).toBe(true)
+  })
+
+  // #map-local-ignore: a map that an earlier add left with no ignore file holds nothing back
+  // from git. The lock holds the server's token, so the open writes the file first.
+  test('a map with no ignore file gets one before its lock is written, and a project that ignores the lock itself does not', async () => {
+    const old = folder('old')
+    const own = folder('own')
+    for (const root of [old, own]) {
+      mkdirSync(join(root, '.werk'), { recursive: true })
+      writeFileSync(join(root, '.werk', 'log.jsonl'), '')
+    }
+    writeFileSync(join(own, '.gitignore'), '.werk/serve.lock\n')
+    for (const [name, root] of [
+      ['old', old],
+      ['own', own],
+    ]) {
+      await post('/api/projects/add', { root })
+      expect((await fetch(`${url}/p/${name}/api/graph`)).status).toBe(200)
+      expect(existsSync(join(root, '.werk', 'serve.lock'))).toBe(true)
+      expect(Bun.spawnSync(['git', 'check-ignore', '-q', '.werk/serve.lock'], { cwd: root }).exitCode).toBe(0)
+    }
+    expect(existsSync(join(old, '.werk', '.gitignore'))).toBe(true)
+    expect(existsSync(join(own, '.werk', '.gitignore'))).toBe(false)
+  })
+
+  // #proj-serve-trust: a GET carries no token. It opens a project, and starts no agent in it:
+  // not for a queued map request, and not for a build that died.
+  test('a GET starts nothing that waits in a project; a request with the token does', async () => {
+    const waiting = folder('waiting')
+    mkdirSync(join(waiting, '.werk'), { recursive: true })
+    const at = '2026-12-26T10:00:00.000Z'
+    const lines = (file: string, events: object[]) => writeFileSync(join(waiting, '.werk', file), events.map((e) => `${JSON.stringify(e)}\n`).join(''))
+    const event = (seq: number, type: string, payload: object) => ({ seq, at, actor: 'agent', type, payload })
+    lines('map-requests.jsonl', [{ type: 'request', id: 'r1', at, brief: 'Retries are three', convo: 'assistant' }])
+    lines('board.jsonl', [
+      event(1, 'ticket.planned', { id: 'r/01', run: 'r', file: '.werk/tickets/r/01.md', title: 'T', blockedBy: [] }),
+      event(2, 'ticket.moved', { id: 'r/01', to: 'building' }),
+      event(3, 'ticket.build.started', { id: 'r/01', loopRun: 'x', pid: 999_999 }),
+    ])
+    const read = (file: string) => readFileSync(join(waiting, '.werk', file), 'utf8')
+    await post('/api/projects/add', { root: waiting })
+
+    for (const path of ['graph', 'board', 'convos', 'chat/history?convo=assistant', 'ask/open']) {
+      expect((await fetch(`${url}/p/waiting/api/${path}`)).status).toBe(200)
+    }
+    await Bun.sleep(1500)
+    expect(read('map-requests.jsonl')).not.toContain('"started"')
+    expect(read('board.jsonl')).not.toContain('ticket.build.ended')
+
+    expect((await post('/p/waiting/api/open', {})).status).toBe(200)
+    await waitFor(() => read('map-requests.jsonl').includes('"started"'), 'the queued request to start')
+    expect(read('board.jsonl')).toContain('"result":"died"')
+    expect((await post('/api/projects/remove', { name: 'waiting', force: true })).body.ok).toBe(true)
   })
 
   test('starting werk in another folder while werk runs adds that folder to it, and exits', async () => {

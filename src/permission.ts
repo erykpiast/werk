@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { paths } from './project.ts'
+import type { RequestCard } from './requests.ts'
 
 /**
  * Approval for the chat pane's agent.
@@ -9,7 +10,7 @@ import { paths } from './project.ts'
  * to come back as "This command requires approval" and the turn carried on without it.
  * `--permission-prompt-tool stdio` moves that choice into the pane: the CLI writes a
  * `can_use_tool` control request on the same pipe the turn already uses, and waits for the
- * answer on stdin. See #werk-perm-native.
+ * answer on stdin. See #chat-permissions.
  *
  * werk does not decide what is safe. The CLI's own permission engine does, and it only asks
  * werk about the calls it could not resolve. So this module has no shell parser, no list of
@@ -27,14 +28,14 @@ import { paths } from './project.ts'
  * are Claude Code's own syntax, and werk never interprets either.
  *
  * `asks.jsonl` beside it holds one line per resolved ask: what was asked, what was decided.
- * See #werk-approve-log. Only calls that actually reached the pane are recorded — a call the
+ * See #chat-ask-log. Only calls that actually reached the pane are recorded — a call the
  * CLI allowed by itself never asked anyone anything, so it carries no signal about what to
  * widen.
  */
 
 export type Decision = 'allow' | 'always' | 'deny'
 /** What the ask log records: a picked answer to a question is its own decision, not a deny —
- *  #werk-mc-askqa-log-answer. */
+ *  #chat-ask-log. */
 export type LoggedDecision = Decision | 'answer'
 
 /**
@@ -71,8 +72,12 @@ export type Ask = {
    * nothing werk can use for this call. Then there is no "always" button.
    */
   always?: { label: string; updates: PermissionUpdate[] }
-  /** Which conversation asked. #werk-mc-asks: one shared queue, every ask names its tab. */
+  /** Which conversation asked. #chat-tabs-signal: one shared queue, every ask names its tab. */
   convo: string
+  /** The subagent that asked, with its task's description when the CLI reported one. */
+  agent?: { id: string; name: string }
+  /** What the pane shows (#chat-approval). An ask of an agent older than this field has none. */
+  card?: RequestCard
 }
 
 /**
@@ -86,7 +91,7 @@ export type Ask = {
  * `setMode` is left out on purpose. It is the one suggestion that widens far past the call
  * on the screen — `acceptEdits` stops asking about every file write for the rest of the
  * session — and a button labelled with one command must not do that. There is no flag to
- * choose a mode either: werk runs `auto` and nothing else (see #werk-perm-mode).
+ * choose a mode either: werk runs `auto` and nothing else (see #chat-permissions).
  *
  * A shape werk does not recognise is dropped rather than guessed at. A button whose words
  * do not match what it does is worse than no button.
@@ -174,7 +179,7 @@ export function appendAsk(ask: Ask, resolved: Decision, message?: string) {
   mkdirSync(dirname(paths.asks), { recursive: true })
   const line = {
     at: new Date().toISOString(),
-    // #ms-outcome-interv-chat-q: when the ask went up, and whose tab it waited on.
+    // #ms-outcome-chat-wait: when the ask went up, and whose tab it waited on.
     asked: ask.at,
     convo: ask.convo,
     tool: ask.tool,
@@ -183,6 +188,7 @@ export function appendAsk(ask: Ask, resolved: Decision, message?: string) {
     reason: ask.reason,
     widened: decision === 'always' ? ask.always?.updates : undefined,
     decision,
+    agent: ask.agent ? ask.agent.name || ask.agent.id : undefined,
   }
   appendFileSync(paths.asks, JSON.stringify(line) + '\n')
 }
@@ -196,9 +202,16 @@ export function appendAsk(ask: Ask, resolved: Decision, message?: string) {
 /**
  * What an answer resolves to. `message` carries free text back to the model as the tool
  * result — normally only set on `deny`, to spell out *why* (or, for an AskUserQuestion form,
- * to carry the picked answer instead of the fixed denial line). See #werk-mc-askqa.
+ * to carry the picked answer instead of the fixed denial line). See #chat-question-form.
  */
-export type AskResult = { decision: Decision; message?: string }
+export type AskResult = {
+  decision: Decision
+  message?: string
+  /** The picks of a card's form, one list for each question. */
+  picks?: string[][]
+  /** The agent withdrew the request, so nobody answered it. */
+  gone?: true
+}
 
 export class Asks {
   private waiting = new Map<string, { ask: Ask; resolve: (r: AskResult) => void }>()
@@ -226,11 +239,20 @@ export class Asks {
   }
 
   /** Returns false when the id is unknown, so a double click is not an error. */
-  answer(id: string, decision: Decision, message?: string): boolean {
+  answer(id: string, decision: Decision, message?: string, picks?: string[][]): boolean {
+    return this.settle(id, { decision, message, picks })
+  }
+
+  /** The agent no longer waits for this one: it leaves the list and nobody is answered. */
+  drop(id: string): boolean {
+    return this.settle(id, { decision: 'deny', gone: true })
+  }
+
+  private settle(id: string, result: AskResult): boolean {
     const entry = this.waiting.get(id)
     if (!entry) return false
     this.waiting.delete(id)
-    entry.resolve({ decision, message })
+    entry.resolve(result)
     this.changed()
     return true
   }
@@ -238,7 +260,7 @@ export class Asks {
   /**
    * The child died. Nothing is listening for these answers any more. One queue holds every
    * conversation's asks, so a child's death answers only its own — `convo` names it. Without
-   * it, one tab exiting denied every other tab's pending question. #werk-mc-asks.
+   * it, one tab exiting denied every other tab's pending question. #chat-tabs-signal.
    */
   clear(convo?: string, reason: Decision = 'deny') {
     for (const [id, w] of this.waiting) if (convo === undefined || w.ask.convo === convo) this.answer(id, reason)

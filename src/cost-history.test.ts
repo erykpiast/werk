@@ -199,7 +199,7 @@ describe('import into the pipeline log', () => {
   })
 })
 
-describe('live record of a chat-pane turn (#ms-store-plan)', () => {
+describe('live record of a chat-pane turn (#ms-cost-plan-turn)', () => {
   const record = (session: string, home: string | null, endedAt: number) => recordTurn(session, home, endedAt, { dir, pipeline })
 
   test('writes the turn that ended, with its subagents, as a live event the backfill then skips', () => {
@@ -294,7 +294,7 @@ describe('a pipeline session costs its whole tree (#ms-cost-tree)', () => {
   })
 })
 
-describe('a correction rebuilds a past pipeline session (#ms-cost-history-pipeline)', () => {
+describe('a correction rebuilds a past pipeline session (#ms-cost-tree)', () => {
   const ended = (file: string, costUsd: number | null) => ({
     seq: 1, at: T(0), actor: 'agent',
     type: 'step.ended',
@@ -337,7 +337,7 @@ describe('a correction rebuilds a past pipeline session (#ms-cost-history-pipeli
   })
 })
 
-describe('a pipeline session with no event is imported from its transcript (#ms-cost-history-pipeline)', () => {
+describe('a pipeline session with no event is imported from its transcript (#ms-cost-tree)', () => {
   const binder = 'You are the binder of a held-out test set. Write the steps.'
   const temp = (name: string) => {
     const d = join(root, 'projects', `-private-var-T-werk-heldout-wt-${name}`)

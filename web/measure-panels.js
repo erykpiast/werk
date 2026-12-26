@@ -1,18 +1,18 @@
-// The pipeline measure panels of the Measure tab — #vi-measure. One question per panel, a
+// The pipeline measure panels of the Measure tab — #ui-measure. One question per panel, a
 // legend, a colour for the outlier, and a drill-down: a mark opens the items behind it, under
 // the panel.
 //
 // The server folds the pipeline log into `measures` (/api/measure). Here are only the bands,
 // the outlier colours and the drawing, so a change to the band rule needs no server change.
 //
-// Every panel takes the tab's time window (#vi-measure-scope) and returns { html, hot }. `hot`
+// Every panel takes the tab's time window (#ui-measure) and returns { html, hot }. `hot`
 // says a mark in the window is outside its band, and puts the red dot in the rail. A band is
-// learned from the measure's whole history (#vi-flow-ms-ref), so a short window does not
+// learned from the measure's whole history (#ui-measure-ref), so a short window does not
 // shrink it.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
-/** The base window and the alert rise of #lp-trend-alert, which #vi-flow-ms-ref reuses. */
+/** The base window and the alert rise of #ms-trend, which #ui-measure-ref reuses. */
 const BASE = 10
 const RISE = 0.2
 
@@ -36,7 +36,7 @@ const dur = (ms) => {
   return min >= 60 ? `${(min / 60).toFixed(min >= 600 ? 0 : 1)} h` : min >= 1 ? `${Math.round(min)} min` : `${Math.round(ms / 1000)} s`
 }
 
-// ---------- the unit switch (#vi-flow-ms-stage-unit, #vi-flow-ms-effort-unit) ----------
+// ---------- the unit switch (#ui-measure-units) ----------
 
 const UNITS = [
   { key: 'usd', label: '$' },
@@ -58,7 +58,7 @@ function unitSwitch(panel) {
   return `<span class="flow-seg ms-unit" role="group" aria-label="Unit">${UNITS.map((u) => `<button data-unit="${panel}|${u.key}" class="${units[panel] === u.key ? 'on' : ''}" aria-pressed="${units[panel] === u.key}">${u.label}</button>`).join('')}</span>`
 }
 
-// ---------- the view switch (#vi-flow-ms-stage-view) ----------
+// ---------- the view switch (#ui-measure-stage) ----------
 
 const VIEWS = [
   { key: 'lines', label: 'lines' },
@@ -80,7 +80,7 @@ function viewSwitch(panel) {
 /** The open drill-down: which panel, and which mark in it. One at a time, a second click closes it. */
 let drill = null
 
-/** The stages hidden from the stage panel (#vi-flow-ms-stage). */
+/** The stages hidden from the stage panel (#ui-measure-stage). */
 const hidden = new Set()
 let stageNames = [] // the stages the panel drew last, so a solo click can hide the rest
 
@@ -147,7 +147,7 @@ function head(then, chip, unitOf, viewOf) {
     </div>`
 }
 
-// ---------- is effort per ticket going up? (#vi-flow-ms-effort) ----------
+// ---------- is effort per ticket going up? (#ui-measure-effort) ----------
 
 /**
  * One dot per finished build in the window, in build order, its effort in dollars, tokens or
@@ -254,7 +254,7 @@ export function effortHtml(m, since) {
   return { html: `<div class="kill-gauge" style="--c:var(--${color})">${head(then, chip, 'effort')}${svg}${foot}${box}</div>`, hot }
 }
 
-// ---------- where did the money go in this window? (#vi-flow-ms-cost) ----------
+// ---------- where did the money go in this window? (#ui-measure-cost) ----------
 
 const COST_BY = [
   { key: 'role', label: 'role' },
@@ -354,7 +354,7 @@ export function costHtml(m, since) {
   }
 }
 
-// ---------- which stage costs the most, and is it growing? (#vi-flow-ms-stage) ----------
+// ---------- which stage costs the most, and is it growing? (#ui-measure-stage) ----------
 
 const STAGE_COLORS = [
   'var(--proto)',
@@ -414,7 +414,7 @@ export function stageHtml(m, win) {
   if (!cells.length) return { html: '<p class="flow-note">No stage cost recorded yet.</p>', hot: false }
   const per0 = PERIODS.find((p) => p.key === win) ?? PERIODS[2]
   const view = views.stage
-  // The share view draws one bar for each day, whatever the window (#vi-flow-ms-stage-view).
+  // The share view draws one bar for each day, whatever the window (#ui-measure-stage).
   const per = view === 'share' ? { ...per0, step: 24 * HOUR, unit: 'day' } : per0
   const now = Date.now()
   const from = per.span === Infinity ? -Infinity : bucketOf(now - per.span, per.step)
@@ -742,7 +742,7 @@ export function judgeHtml(m, since) {
   }
 }
 
-// ---------- where does the build stop for a person? (#vi-flow-ms-waits) ----------
+// ---------- where does the build stop for a person? (#ui-measure-waits) ----------
 
 const STOP_KINDS = {
   gate: 'gate waits for a person',

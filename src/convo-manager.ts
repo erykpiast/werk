@@ -1,13 +1,13 @@
 /**
- * Several conversations at once. See #werk-multichat.
+ * Several conversations at once. See #chat-tabs.
  *
  * Each conversation is its own `Agent`, forked at a card and living in its own directory —
  * `.werk/conversations/<name>/{session,chat.jsonl}`, or `.werk` itself for the one named
  * `main` (see convos.ts). One `Asks` queue is shared by every agent this manager holds;
- * each ask names its conversation, and the pane shows it only on that tab — #werk-mc-asks.
+ * each ask names its conversation, and the pane shows it only on that tab — #chat-tabs-signal.
  *
  * Parking a conversation does not stop its child. A sweep kills the child of a conversation
- * that has stayed parked and untouched for `reapMs` — #werk-mc-reap.
+ * that has stayed parked and untouched for `reapMs` — #chat-tabs-reap.
  *
  * An agent is created lazily: forking makes one immediately, but a conversation that only
  * exists on disk from a previous server run is not reconstructed until something asks for
@@ -21,13 +21,15 @@ import { titlePrompt } from './convo-title.ts'
 import { Asks } from './permission.ts'
 import { describeConvoDisk, listConvos, MAIN } from './convos.ts'
 import { dirFor, nameForCard } from './convo-names.ts'
+import { ASSISTANT, kindOf, MAP_MANAGER, promptFileOf, RESERVED_NAMES, roleOf } from './convo-kinds.ts'
+import { promptText } from './instructions.ts'
 
-/** #werk-mc-reap: how long a parked conversation may sit untouched before its child is
+/** #chat-tabs-reap: how long a parked conversation may sit untouched before its child is
  *  killed. "A start, not a defended value." */
 export const REAP_MS = 30 * 60_000
 
-/** #werk-cli-serve: an environment value for a duration. Only a positive whole number counts;
- *  anything else is ignored, so the defaults of #werk-mc-reap-sweep hold. */
+/** #agents-cli-serve: an environment value for a duration. Only a positive whole number counts;
+ *  anything else is ignored, so the defaults of #chat-tabs-reap hold. */
 export function wholeMs(v: string | undefined): number | undefined {
   return v && /^[1-9]\d*$/.test(v) ? Number(v) : undefined
 }
@@ -40,7 +42,7 @@ export class ConvoManager {
   private fresh: boolean
   private spawnListeners = new Set<(agent: Agent) => void>()
   private spawnChild?: SpawnChild
-  /** Parked conversations, and when each was last touched. #werk-mc-reap. */
+  /** Parked conversations, and when each was last touched. #chat-tabs-reap. */
   private parked = new Map<string, number>()
   private reapMs: number
   private sweeper: ReturnType<typeof setInterval>
@@ -78,6 +80,10 @@ export class ConvoManager {
   private spawn(name: string, home: string | null, forkFrom: string | null, initialContext?: Context): Agent {
     const dir = dirFor(name)
     mkdirSync(dir, { recursive: true })
+    // #chat-assistant, #map-manager: the name gives the kind, and the kind gives the agent's
+    // role and its own system prompt.
+    const kind = kindOf(name)
+    const file = promptFileOf(kind)
     const agent = new Agent(this.cwd, this.allow, name === MAIN ? this.fresh : false, this.asks, {
       name,
       dir,
@@ -85,6 +91,8 @@ export class ConvoManager {
       forkFrom,
       initialContext,
       spawnChild: this.spawnChild,
+      role: roleOf(kind),
+      system: file ? promptText(file) : undefined,
     })
     // Anything the conversation says or does counts as a touch, so a parked tab still
     // finishing a background agent is not swept the moment it goes quiet.
@@ -105,12 +113,30 @@ export class ConvoManager {
     return this.agents.get(MAIN) ?? this.spawn(MAIN, null, null)
   }
 
+  /** #chat-assistant-tab: the project's one assistant conversation, made on first use. */
+  assistant(): Agent {
+    return this.agents.get(ASSISTANT) ?? this.spawn(ASSISTANT, null, null)
+  }
+
+  /** #map-manager: the project's one map manager conversation, made on first use. */
+  mapManager(): Agent {
+    return this.agents.get(MAP_MANAGER) ?? this.spawn(MAP_MANAGER, null, null)
+  }
+
+  /** The names a new conversation may not take: the live ones, the ones on disk, and the
+   *  names that give a special kind. */
+  private taken(): Set<string> {
+    return new Set([...this.agents.keys(), ...listConvos().map((c) => c.name), ...RESERVED_NAMES])
+  }
+
   /** A live agent by name, or one rebuilt from its own directory on disk — its session file
    *  is what a restart resumes, no different from `main` resuming across a server restart. */
   ensure(name: string): Agent {
     const live = this.agents.get(name)
     if (live) return live
     if (name === MAIN) return this.main()
+    if (name === ASSISTANT) return this.assistant()
+    if (name === MAP_MANAGER) return this.mapManager()
     const disk = describeConvoDisk(name)
     if (!disk) throw new Error(`no conversation named "${name}"`)
     return this.spawn(name, disk.home, disk.forkFrom ?? null)
@@ -125,21 +151,20 @@ export class ConvoManager {
   }
 
   /**
-   * Fork `from`'s current session into a new conversation rooted at `atCard`. #werk-mc-fork:
+   * Fork `from`'s current session into a new conversation rooted at `atCard`. #chat-tabs-fork:
    * `--fork-session` is the child's own launch flag, applied on this new agent's first
    * start — see Agent.start().
    */
   fork(from: string, atCard: string): Agent {
     const parent = this.ensure(from)
     const source = parent.forkSource()
-    // #werk-mc-fork-nosession: nothing to copy, so the fork opens an empty tab on the card.
+    // #chat-tabs-fork: nothing to copy, so the fork opens an empty tab on the card.
     if (!source) return this.startEmpty(atCard)
     // A folder from an earlier server run holds a session too. Reusing its name would resume
     // that old conversation instead of forking this one.
-    const taken = new Set([...this.agents.keys(), ...listConvos().map((c) => c.name)])
-    const name = nameForCard(atCard, taken)
+    const name = nameForCard(atCard, this.taken())
     const child = this.spawn(name, atCard, source, parent.context())
-    // #werk-mc-fork-notice: the fork runs on the parent's model, not the default. The child
+    // #chat-tabs-fork: the fork runs on the parent's model, not the default. The child
     // has no process yet, so setModel only records it for the first start.
     const { model, advisor, effort } = parent.modelSetting()
     child.setModel(model, advisor, effort)
@@ -150,8 +175,7 @@ export class ConvoManager {
   /** #werk-mc-empty-control: a new conversation at `atCard` with no parent session. Its
    *  first message starts a session with no history. */
   startEmpty(atCard: string): Agent {
-    const taken = new Set([...this.agents.keys(), ...listConvos().map((c) => c.name)])
-    const child = this.spawn(nameForCard(atCard, taken), atCard, null)
+    const child = this.spawn(nameForCard(atCard, this.taken()), atCard, null)
     child.noteEmptyStart()
     return child
   }
@@ -200,13 +224,12 @@ export class ConvoManager {
       this.park(name)
       return { name: child.name, old: name }
     }
-    const taken = new Set([...this.agents.keys(), ...listConvos().map((c) => c.name)])
-    const archived = nameForCard(name, taken)
+    const archived = nameForCard(name, this.taken())
     old.stop()
     this.agents.delete(name)
     const to = dirFor(archived)
     mkdirSync(to, { recursive: true })
-    for (const file of ['session', 'chat.jsonl', 'settings.json']) {
+    for (const file of ['session', 'chat.jsonl', 'subagents.jsonl', 'settings.json']) {
       const from = join(dirFor(name), file)
       if (existsSync(from)) renameSync(from, join(to, file))
     }
@@ -217,7 +240,7 @@ export class ConvoManager {
     return { name, old: archived }
   }
 
-  /** #werk-mc-park, #werk-mc-close: parking hides a tab. It does not kill the child — the
+  /** #chat-tabs-park, #chat-tabs-park: parking hides a tab. It does not kill the child — the
    *  sweep does that once the conversation has sat parked and untouched for `reapMs`. */
   park(name: string) {
     this.parked.set(name, Date.now())
@@ -225,7 +248,7 @@ export class ConvoManager {
 
   /** The tab is back on the strip. A live child is no longer a sweep target and is kept as it
    *  is. A conversation whose child was stopped gets one now, on its stored session, so it is
-   *  ready before the person types (#werk-mc-park-unpark). */
+   *  ready before the person types (#chat-tabs-reap). */
   unpark(name: string) {
     this.parked.delete(name)
     this.agents.get(name)?.resumeNow()
@@ -241,10 +264,10 @@ export class ConvoManager {
   }
 
   /**
-   * #werk-mc-reap: kill the child of every conversation parked and untouched for `reapMs`.
+   * #chat-tabs-reap: kill the child of every conversation parked and untouched for `reapMs`.
    * A running turn is never parked, but this checks anyway — and leaves a background agent
    * or an open ask alone too, since either still needs the child. The session id stays on
-   * disk, so the next message resumes it with `--resume` (#werk-resume).
+   * disk, so the next message resumes it with `--resume` (#chat-resume).
    */
   sweep(now = Date.now()) {
     const waiting = new Set(this.asks.open().map((a) => a.convo))

@@ -1,10 +1,10 @@
 /**
- * The build loop prototype. See #lp-stateless.
+ * The build loop prototype. See #build-stateless.
  *
  * One new `claude -p` per pass. It gets the brief, the decided cards, the checks, and the
  * last failure, and nothing else. The loop commits after every pass, so the repository —
  * `git log`, `git diff` — is the only memory between passes. There is no long-session mode:
- * it is the fallback of #lp-stateless's kill criterion (#lp-stateless:long).
+ * it is the fallback of #build-stateless's kill criterion (#lp-stateless:long).
  *
  * The loop runs the checks itself after the agent exits. That run is the verdict, even if
  * the agent ran the checks too. No grader step: checks only.
@@ -18,9 +18,16 @@ import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { backgroundBrowserEnv, withoutWerkSettings } from './instructions.ts'
-import { loadPerCore, nextCheckRound, testLimitMs } from './load.ts'
+import { loadPerCore, nextCheckRound } from './load.ts'
+import { psTreeProbe } from './overseer.ts'
+import type { ProcessProbe } from './overseer.ts'
+import { quietMark } from './overseer-text.ts'
+import type { QuietMark } from './overseer-text.ts'
 import { portsOrNone } from './ports.ts'
 import { runGit, runHeadless } from './prototype.ts'
+import { atEnd, killTree, reap } from './reap.ts'
+import { isTestCheck } from './rubric.ts'
+import { TEST_LIMIT_MS } from './test-runs.ts'
 import { freshPrompt, tail, type CheckResult } from './loop-prompt.ts'
 import type { GraphNode } from './types.ts'
 
@@ -60,6 +67,14 @@ export type LoopResult = {
 }
 
 export const CHECK_TIMEOUT_MS = 5 * 60 * 1000
+/** #build-check-silent: how long a check may write nothing and use no CPU before it is stuck. */
+export const CHECK_SILENCE_MS = 2 * 60 * 1000
+
+/** The two limits a person can set for a check, which the builder is told too. A silence limit of
+ *  0 turns the silence rule off, for a check whose work runs outside its own processes. */
+export const testLimitMs = () => Number(process.env.WERK_TEST_TIMEOUT_MS ?? TEST_LIMIT_MS)
+export const checkSilenceMs = () => Number(process.env.WERK_CHECK_SILENCE_MS ?? CHECK_SILENCE_MS)
+
 /** Stage everything. A worktree installs its own node_modules (#build-tree-install), and a
  *  target's .gitignore may not list it, so it is unstaged again: never committed. */
 export async function addAll(cwd: string, env?: Record<string, string>): Promise<{ code: number; stderr: string }> {
@@ -96,12 +111,15 @@ export async function installDependencies(tree: string, signal?: AbortSignal): P
   return r.ok ? undefined : `installing the target's dependencies failed: ${r.tail}`
 }
 
-/** One check: a shell command, its exit code the whole verdict (#lp-checks). It runs in its
- *  own process group, so a cap or a stop kills the test runner under `make` too. `extra` adds
+/** One check: a shell command, its exit code the whole verdict (#pipe-check-layers). It runs in its
+ *  own process group, and a cap or a stop kills its whole process tree, so a test runner under
+ *  `make` and its workers go too (#build-check-reap). `extra` adds
  *  settings to its environment, such as the pass's screenshot folder (#pipe-visual-shots).
- *  The limit holds on a quiet machine. On a busy one a check that reaches it runs another round,
- *  up to MAX_CHECK_ROUNDS, and the unit tests get a longer per-test limit
- *  (#build-check-load-limit). `load` reads the machine. */
+ *  The limit of a test check is hard (#build-check-time-hard), and so is the limit of one unit
+ *  test, which the check gets in its environment. Any other command that reaches its limit on a
+ *  busy machine runs another round, up to MAX_CHECK_ROUNDS (#build-check-load-limit). A check
+ *  that writes nothing and uses no CPU for the silence limit ends early (#build-check-silent).
+ *  `load` reads the machine. */
 export function runCheck(
   cwd: string,
   cmd: string,
@@ -109,7 +127,11 @@ export function runCheck(
   signal?: AbortSignal,
   extra: Record<string, string> = {},
   load = loadPerCore,
+  o: { extend?: boolean; silenceMs?: number; probe?: ProcessProbe } = {},
 ): Promise<CheckResult> {
+  const extend = o.extend ?? !isTestCheck(cmd)
+  const silenceMs = o.silenceMs ?? checkSilenceMs()
+  const probe = o.probe ?? psTreeProbe
   const start = Date.now()
   return new Promise((resolve) => {
     // #build-check-env: a check tests the code in `cwd`. It never writes this project's map or
@@ -117,8 +139,8 @@ export function runCheck(
     const env = withoutWerkSettings(process.env)
     // #build-tree-ports: the tree's own range of ports, so parallel trees never share one.
     const ports = portsOrNone(cwd)
-    // #build-check-load-limit: a limit the person set wins over the one for the machine's load.
-    const testLimit = { WERK_TEST_TIMEOUT_MS: process.env.WERK_TEST_TIMEOUT_MS ?? String(testLimitMs(load())) }
+    // #build-check-time-hard: the limit of one unit test, the same on a busy machine.
+    const testLimit = { WERK_TEST_TIMEOUT_MS: String(testLimitMs()) }
     const proc = spawn('sh', ['-c', cmd], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -127,34 +149,72 @@ export function runCheck(
     })
     let out = ''
     let killed: string | undefined
-    let timedOut = false
+    let atLimit = false
+    let silent = false
+    let ended = false
     const kill = (why: string) => {
       killed = why
-      try {
-        process.kill(-proc.pid!, 'SIGTERM')
-      } catch {
-        proc.kill()
-      }
+      killTree(proc.pid)
     }
+    // A check is in a group of its own, so a signal to this process does not reach it.
+    const gone = atEnd(() => killTree(proc.pid))
     let rounds = 1
     let timer: ReturnType<typeof setTimeout>
+    const stopAtLimit = (why: string) => {
+      atLimit = true
+      kill(why)
+    }
     const arm = () =>
       (timer = setTimeout(() => {
-        if (nextCheckRound(rounds, load())) {
+        if (extend && nextCheckRound(rounds, load())) {
           rounds++
           return arm()
         }
-        timedOut = true
-        kill(`killed after ${timeoutMs * rounds}ms`)
+        stopAtLimit(`killed after ${timeoutMs * rounds}ms`)
       }, timeoutMs))
     arm()
+    // #build-check-silent: silence alone proves nothing, because a test runner can be quiet for
+    // long and healthy. So the check's processes must use no CPU for the same time.
+    let wroteAt = Date.now()
+    let mark: QuietMark | undefined
+    let sampling = false
+    const sampleMs = Math.min(5000, Math.max(20, silenceMs / 10))
+    const watch =
+      silenceMs > 0
+        ? setInterval(async () => {
+            // A check that wrote just now is not stuck, so no sample is spent on it.
+            if (sampling || killed || proc.pid === undefined || Date.now() - wroteAt < sampleMs) return
+            sampling = true
+            const s = await probe.sample(proc.pid)
+            sampling = false
+            if (ended || killed) return
+            // A failed read is unknown: it stops nothing, and the window starts again.
+            if (s.error !== undefined) {
+              mark = undefined
+              return
+            }
+            const now = Date.now()
+            mark = quietMark(mark, { cpuMs: s.cpuMs, now, lastOutput: wroteAt, silenceMs })
+            if (now - mark.at >= silenceMs) {
+              silent = true
+              stopAtLimit(`killed after ${silenceMs}ms with no output and no processor use`)
+            }
+          }, sampleMs)
+        : undefined
     const onAbort = () => kill('stopped')
     signal?.addEventListener('abort', onAbort)
-    proc.stdout.on('data', (d) => (out += d))
-    proc.stderr.on('data', (d) => (out += d))
+    const wrote = (d: Buffer) => {
+      out += d
+      wroteAt = Date.now()
+    }
+    proc.stdout.on('data', wrote)
+    proc.stderr.on('data', wrote)
     const done = (r: CheckResult) => {
+      ended = true
       clearTimeout(timer)
+      clearInterval(watch)
       signal?.removeEventListener('abort', onAbort)
+      gone()
       resolve(r)
     }
     proc.on('error', (e) =>
@@ -162,17 +222,16 @@ export function runCheck(
     )
     proc.on('exit', (code) => {
       // #build-check-reap: a check that exits leaves no process behind. A test server or a
-      // watcher that the check started stays in the check's process group, so the group goes
-      // too, and leaked children cannot pile up until the machine refuses to fork.
-      try {
-        process.kill(-proc.pid!, 'SIGKILL')
-      } catch {
-        // The group is already empty.
-      }
+      // watcher that the check started stays in the check's process group, so the group goes,
+      // with what a member of it started elsewhere, and leaked children cannot pile up until
+      // the machine refuses to fork.
+      // A check that werk killed at a limit left nothing of its own accord, so only an end of
+      // its own counts what stayed (#build-run-monitor).
+      const left = killTree(proc.pid, { exited: true }).length
       const text = killed ? `${out}\n[${killed}]` : out
       // #ms-fail-cause: the shell's own codes for a command it could not find or run. A stop
-      // by the person is not the check's fault, so only the timeout counts.
-      const infra = timedOut ? killed : code === 127 ? 'command not found' : code === 126 ? 'command not executable' : undefined
+      // by the person is not the check's fault, so only a limit counts.
+      const infra = atLimit ? killed : code === 127 ? 'command not found' : code === 126 ? 'command not executable' : undefined
       done({
         cmd,
         ok: !killed && code === 0,
@@ -181,6 +240,9 @@ export function runCheck(
         tail: tail(text),
         output: text,
         ...(infra ? { infra } : {}),
+        ...(atLimit ? { limit: true as const } : {}),
+        ...(silent ? { silent: true as const } : {}),
+        ...(left && !killed ? { left } : {}),
       })
     })
   })
@@ -254,6 +316,7 @@ export async function loop(
     result.error = e instanceof Error ? e.message : String(e)
   } finally {
     // The worktree goes, the branch stays: it is the record of what the passes did.
+    reap([worktree])
     const removed = await runGit(cwd, ['worktree', 'remove', '--force', worktree])
     if (removed.code !== 0) {
       rmSync(worktree, { recursive: true, force: true })

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   CAUSE_LABEL,
   errorLine,
+  finalFollowUps,
   groupLines,
   groupReds,
   normalLine,
@@ -181,4 +182,42 @@ describe('the digest lines', () => {
 
 test('an answer in a fence is read', () => {
   expect(parseSort('```json\n{"cause": "step", "why": "no card says it"}\n```')).toEqual({ cause: 'step', why: 'no card says it' })
+})
+
+describe('finalFollowUps (#val-heldout-final-followup)', () => {
+  const red = [
+    { id: '01.1', ticket: 'v0/01', name: '01.1 rename' },
+    { id: '01.2', ticket: 'v0/01', name: '01.2 move' },
+    { id: '02.1', ticket: 'v0/02', name: '02.1 delete' },
+    { id: '03.1', ticket: 'v0/03', name: '03.1 open' },
+  ]
+  const group = (steps: string[], cause?: RedGroup['cause']): RedGroup => ({ error: 'e', steps, ...(cause ? { cause } : {}), why: '' })
+
+  test('a product group files one follow-up under the ticket that owns most of its steps', () => {
+    expect(finalFollowUps([group(['02.1 delete', '01.1 rename', '01.2 move'], 'product')], red, new Set())).toEqual([
+      { source: 'v0/01', steps: ['02.1', '01.1', '01.2'] },
+    ])
+  })
+
+  test('a group of another cause, or with no cause named, files nothing', () => {
+    const groups = [group(['01.1 rename'], 'test'), group(['01.2 move'], 'step'), group(['02.1 delete'], 'environment'), group(['03.1 open'])]
+    expect(finalFollowUps(groups, red, new Set())).toEqual([])
+  })
+
+  test('a step that already had a follow-up in this run files nothing again', () => {
+    expect(finalFollowUps([group(['01.1 rename', '02.1 delete'], 'product')], red, new Set(['01.1']))).toEqual([
+      { source: 'v0/02', steps: ['02.1'] },
+    ])
+    expect(finalFollowUps([group(['01.1 rename'], 'product')], red, new Set(['01.1']))).toEqual([])
+  })
+
+  test('a tie on the most steps goes to the ticket of the first step', () => {
+    expect(finalFollowUps([group(['02.1 delete', '01.1 rename'], 'product')], red, new Set())).toEqual([
+      { source: 'v0/02', steps: ['02.1', '01.1'] },
+    ])
+  })
+
+  test('a group step that names no red step is left out', () => {
+    expect(finalFollowUps([group(['09.9 gone', '03.1 open'], 'product')], red, new Set())).toEqual([{ source: 'v0/03', steps: ['03.1'] }])
+  })
 })

@@ -1,12 +1,12 @@
 /**
- * The fan-out sample runner. See #al-sample-runner.
+ * The fan-out sample runner. See #align-build-options.
  *
- * #al-sample-when: climb the substrate ladder only as far as the fork needs. `tier: 'plan'`
+ * #align-build-tier: climb the substrate ladder only as far as the fork needs. `tier: 'plan'`
  * is the bottom rung — plan text, no worktree, no build, one `claude -p` per sample, run from
- * the repository as it stands. `tier: 'output'` is #al-sample-build-isolation's first step up:
+ * the repository as it stands. `tier: 'output'` is #align-build-tier's first step up:
  * still no worktree, but each sample gets its own scratch directory to write an artifact into,
  * because the fork needs to be looked at, not read about. A worktree tier belongs to a built
- * option, not a plan-rung sample — see prototype.ts and #al-sample-proto-agent.
+ * option, not a plan-rung sample — see prototype.ts and #align-build-options.
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -40,18 +40,18 @@ Use a short, stable name for <field> so it lines up with the other samples' answ
 /** `tier: 'plan'` — no filesystem access at all beyond reading. */
 const PLAN_WRITE_RULE = 'Do not edit or write any file. Read only as needed to make each pick.'
 
-/** #al-sample-build-isolation: `tier: 'output'` may write, but only inside its own scratch
+/** #align-build-tier: `tier: 'output'` may write, but only inside its own scratch
  *  directory — the rest of the checkout stays read-only. */
 function outputWriteRule(dir: string): string {
   return `The repository is read-only except for one path: ${dir} — it already exists and is yours alone. Use Write, Edit, or Bash only to produce an artifact there; do not create, edit, or delete anything at any other path.`
 }
 
 const DEFAULT_TOOLS = ['Read', 'Grep', 'Glob']
-/** #al-sample-build-isolation part 1: the output tier adds the tools a scratch-directory
+/** #align-build-tier part 1: the output tier adds the tools a scratch-directory
  *  artifact needs, on top of the read-only default. */
 const OUTPUT_TOOLS = [...DEFAULT_TOOLS, 'Write', 'Edit', 'Bash']
 const DEFAULT_N = 3
-/** #al-sample-budget: a sample run costs real tokens and minutes, so the cap is not optional. */
+/** #build-overseer-loop: a sample run costs real tokens and minutes, so the cap is not optional. */
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000
 
 function runOne(
@@ -98,9 +98,9 @@ function runOne(
   })
 }
 
-/** Fan out N independent samples of the same brief. Runs them concurrently; #al-sample-budget
+/** Fan out N independent samples of the same brief. Runs them concurrently; #build-overseer-loop
  *  is the budget control: `n` and `timeoutMs`, both capped by default. `tier: 'output'`
- *  gives each sample its own `os.tmpdir()/werk-sample-<runId>-<i>/` per #al-sample-build-isolation
+ *  gives each sample its own `os.tmpdir()/werk-sample-<runId>-<i>/` per #align-build-tier
  *  part 1 — `runId` should be stable for one fan-out call so the directories are predictable. */
 export async function sample(
   cwd: string,
@@ -128,7 +128,7 @@ export type Fork = {
 }
 
 /** A fork the model proposed but code could not stand behind — printed, never silently
- *  dropped, same as #al-diff-cli's rejected ops. */
+ *  dropped, same as #map-proposal's rejected ops. */
 export type RejectedFork = { field: string; reason: string }
 
 /**
@@ -138,7 +138,7 @@ export type RejectedFork = { field: string; reason: string }
  * differently-worded but agreeing `undo` lines counted as a disagreement).
  *
  * This clusters by meaning instead: one model call reads every manifest side by side and
- * groups by what was actually decided. #al-diff-cli's pattern one level up applies again —
+ * groups by what was actually decided. #map-proposal's pattern one level up applies again —
  * the agent supplies the structure, code verifies the claim against the artifact before it
  * is trusted. Here the artifact is the set of raw manifests; verification is structural
  * (every claimed sample id is real, no sample double-booked within one fork, at least two
@@ -221,7 +221,7 @@ export async function findForks(
       continue
     }
     // A fork needs at least two choices, and at least two distinct samples behind them —
-    // otherwise it is not disagreement, and #al-sample-when says do not ask about it.
+    // otherwise it is not disagreement, and #align-build-tier says do not ask about it.
     if (choices.length < 2 || seen.size < 2) {
       rejected.push({ field, reason: 'fewer than two samples actually disagreed' })
       continue

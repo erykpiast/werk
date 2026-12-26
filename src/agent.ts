@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { foldLog } from './fold-time.ts'
 import { recordTurn, transcriptDir } from './cost-history.ts'
 import { appendRetry } from './crash-retries.ts'
@@ -12,19 +12,21 @@ const RECORD_DELAY_MS = 2000
 import { paths } from './project.ts'
 import { buildRulesFor } from './build-rules.ts'
 import { HOW, WHAT } from './tops.ts'
-import { agentEnv, instructionArgs } from './instructions.ts'
+import { shownInAssistant } from '../web/assistant-view.js'
+import { agentEnv, instructionArgs, type AgentRole } from './instructions.ts'
+import { lastTopicNumber, topicMark, topicNamed } from './topic-thread.ts'
+import { lateResultLine, parseNotification, splitTopicBlocks, type TaskNotice, type Topic, topicOf } from './topics.ts'
 import {
   addAlways,
-  alwaysFrom,
   appendAsk,
   Asks,
-  describeCall,
   dirStrings,
   readAlways,
   ruleStrings,
   type Ask,
   type PermissionUpdate,
 } from './permission.ts'
+import { personRequest, type Reply } from './requests.ts'
 
 export function readSession(dir: string = paths.werk): string | null {
   const path = join(dir, 'session')
@@ -50,11 +52,21 @@ type Settings = {
   named?: string
 }
 
+/** A setting saved on a 5.5 model moves to the 5.6 model of the same line. */
+const CURRENT_MODEL: Record<string, string> = {
+  'claude-opus-5-5': 'claude-opus-5-6[1m]',
+  'claude-opus-5-5[1m]': 'claude-opus-5-6[1m]',
+  'claude-opus-5-6': 'claude-opus-5-6[1m]',
+  'claude-sonnet-5-5[1m]': 'claude-sonnet-5-6[1m]',
+}
+const CURRENT_ADVISOR: Record<string, string> = { 'claude-opus-5-5': 'claude-opus-5-6' }
+
 function readSettings(dir: string): Settings {
   try {
     const s: Settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
-    // Every conversation runs on the 1M window. Older settings stored plain Opus (200k).
-    if (s.model === 'claude-opus-5-5') s.model = 'claude-opus-5-5[1m]'
+    // Every conversation runs on the 1M window. Older settings stored plain Opus (200k), or a 5.5 model.
+    if (s.model != null) s.model = CURRENT_MODEL[s.model] ?? s.model
+    if (s.advisor != null) s.advisor = CURRENT_ADVISOR[s.advisor] ?? s.advisor
     return s
   } catch {
     return {}
@@ -94,10 +106,10 @@ export type ChatMessage = {
   error?: boolean
   done?: boolean
   /** The turn this message belongs to: the sent message's own name, carried by every part
-   *  of the reply to it, so the pane keeps a reply under its message. #werk-chat-turn-id. */
+   *  of the reply to it, so the pane keeps a reply under its message. #chat-turns. */
   turn?: string
   /** On a fork's first line: the parent conversation, and the `at` of its last visible
-   *  message when the fork was made. The pane links back to it. #werk-mc-fork-notice. */
+   *  message when the fork was made. The pane links back to it. #chat-tabs-fork. */
   forkOf?: { convo: string; at: string | null; session: string | null }
   /** On an empty conversation's first line: it has no parent. #werk-mc-empty-control. */
   emptyStart?: true
@@ -105,6 +117,34 @@ export type ChatMessage = {
    *  #chat-next-clicks counts these. A line written before messages recorded it has none.
    *  #chat-next-map-answer: "map" when a ✓ or ✕ in the map answered the offer. */
   via?: 'button' | 'typed' | 'map'
+  /** #chat-assistant-topics: the topic of an assistant's reply block, read from its prefix,
+   *  of a background subagent call, read from its description, or stamped on its late result. */
+  topic?: Topic
+  /** On a background subagent call that names a topic: the call's id, so a late result finds
+   *  the topic again after a server restart. */
+  toolUse?: string
+  /** #chat-assistant-topics: a background task's result that arrived on its own. */
+  late?: true
+  /** #chat-assistant: a line of the assistant's own. A line with no mark can be a subagent's. */
+  own?: true
+  /** A result that is the person's own answer to a question. */
+  answer?: true
+}
+
+/** Every line of a chat log, none when there is no file. */
+export function readChatLog(path: string): ChatMessage[] {
+  if (!existsSync(path)) return []
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as ChatMessage)
+}
+
+/** #chat-assistant-topics: files a sent message under its topic when the live agent, older
+ *  than this code, stored it with none. */
+export function keepSentTopic(path: string, turn: string, topic: string) {
+  const mark = topicMark(readChatLog(path), turn, topic)
+  if (mark) appendFileSync(path, `${JSON.stringify(mark)}\n`)
 }
 
 /** What the pane shows while a turn runs. Never written to the transcript. */
@@ -119,11 +159,39 @@ export type Context = { used: number; max: number }
 
 /**
  * A task the CLI is running outside the turn that started it — a `Bash` call with
- * `run_in_background: true`, or a subagent launched the same way. #werk-mc-bgagents: the
+ * `run_in_background: true`, or a subagent launched the same way. #chat-background-agents: the
  * turn that launches one can finish and report idle while this keeps going, so it needs
  * its own signal instead of riding along on `Status`.
  */
-export type BackgroundTask = { id: string; type: string; description: string }
+export type BackgroundTask = { id: string; type: string; description: string; own?: true }
+
+/**
+ * The tasks the agent itself started, from the CLI's list. A task of a subagent is named by its
+ * command, so it is not listed while its subagent is. When the subagent ended and the task runs
+ * on, one entry under the subagent's name stands for it, so the conversation stays running.
+ */
+function ownTasks(tasks: any[], nameOf: (taskId: string) => string | undefined): BackgroundTask[] {
+  const listed = new Set(tasks.map((t) => String(t.task_id)))
+  const out = new Map<string, BackgroundTask>()
+  for (const t of tasks) {
+    const parent = t.parent_task_id ? String(t.parent_task_id) : undefined
+    if (parent && listed.has(parent)) continue
+    const id = parent ?? String(t.task_id)
+    const type = parent ? 'local_agent' : String(t.task_type ?? '')
+    const description = parent ? nameOf(parent) || 'a subagent' : String(t.description ?? '')
+    out.set(id, { id, type, description, own: true })
+  }
+  return [...out.values()]
+}
+
+/** What one tool result says, as text. Empty for a tool that returned nothing. */
+function resultText(block: any): string {
+  const parts = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : (block.content ?? [])
+  return parts
+    .map((c: any) => (c.type === 'image' ? '(image)' : (c.text ?? '')))
+    .join('\n')
+    .trim()
+}
 
 /**
  * The tools the chat agent may use.
@@ -138,7 +206,7 @@ export type BackgroundTask = { id: string; type: string; description: string }
  * tools away.
  */
 const DEFAULT_TOOLS = [
-  // #werk-cli-name: the map's own command, on the agent's PATH in every project.
+  // #agents-cli-name: the map's own command, on the agent's PATH in every project.
   'Bash(werk:*)',
   'Bash(node:*)',
   'Bash(bun:*)',
@@ -160,7 +228,7 @@ const DEFAULT_TOOLS = [
 /**
  * The one mode werk runs in. There is no flag: `serve` had `--permission-mode` and it was
  * removed, because a mode that is only ever set once is a setting, not a choice. Eryk chose
- * this one. See #werk-perm-mode.
+ * this one. See #chat-permissions.
  *
  * werk classifies nothing. What `auto` cannot resolve arrives as a `can_use_tool` control
  * request and is answered in the pane.
@@ -180,8 +248,8 @@ const PERMISSION_MODE = 'auto'
  * agent commits to a card, or before it says a card is settled — so the map gets Opus-level
  * judgement on the calls that matter without paying Opus rates on every routine edit.
  */
-const DEFAULT_MODEL = 'claude-sonnet-5-5[1m]'
-const DEFAULT_ADVISOR = 'claude-opus-5-5'
+const DEFAULT_MODEL = 'claude-sonnet-5-6[1m]'
+const DEFAULT_ADVISOR = 'claude-opus-5-6'
 
 /** The effort a model starts with: Sonnet thinks hard because Opus only advises it; Opus
  *  runs every turn itself, so it starts lower. The selector can override either. */
@@ -201,6 +269,9 @@ export function defaultEffort(model: string): string {
 const PROMPT_TOOL = 'stdio'
 
 const SYSTEM = `You are answering inside werk, the decision map for this repository.
+
+Your identity: an agent in a normal chat tab. You write the map yourself. The assistant in the
+pinned tab is a different agent, and it sends its map changes to the map manager instead.
 
 A chat pane is docked next to the map. The user navigates cards while you talk. When the
 open card changes you receive a line like "[the map is now at #id — title]". Treat that as
@@ -235,22 +306,26 @@ that belongs in a card body. Keep replies short: the map holds the detail.
 In a reply, name a map operation and its card, not the command line that runs it. Eryk
 acts in the map, not in a terminal. Write "Next: accept #checkout-retry", not
 "werk accept checkout-retry --actor you". You still run the full command
-yourself. Write a full command line only when he must run it in a terminal (#werk-chat-opnames).
+yourself. Write a full command line only when he must run it in a terminal (#agents-opnames).
 
 Do not rewrite a file by piping it through python or sed. Use Edit or Write instead.`
 
 /** How an Agent starts its `claude` child. Node's `spawn` in production; a test passes a
  *  fake so it can drive the stream and watch for a kill without a real CLI. */
-export type SpawnChild = (cmd: string, args: string[], opts: { cwd: string; convo?: string }) => ChildProcessWithoutNullStreams
+export type SpawnChild = (
+  cmd: string,
+  args: string[],
+  opts: { cwd: string; convo?: string; role?: AgentRole },
+) => ChildProcessWithoutNullStreams
 
-// #st-build-seam-role-env: a chat agent carries the role chat. It answers many messages, so a
-// test fake knows to live until its input closes (#werk-chat-fake-role). #chat-proposer-told:
+// #how-agent-role: a chat agent carries the role chat. It answers many messages, so a
+// test fake knows to live until its input closes (#how-test-fake). #chat-proposer-told:
 // it also carries its conversation, which every event of its commands records.
 const spawnClaude: SpawnChild = (cmd, args, opts) =>
   spawn(cmd, args, {
     cwd: opts.cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: agentEnv('chat', opts.convo ? { WERK_CONVO: opts.convo } : {}),
+    env: agentEnv(opts.role ?? 'chat', opts.convo ? { WERK_CONVO: opts.convo } : {}),
   })
 
 export class Agent {
@@ -262,7 +337,7 @@ export class Agent {
   private backgroundListeners = new Set<(t: BackgroundTask[]) => void>()
   private queue: string[] = []
   /** Turns sent and not yet ended, oldest first. While busy, the first one is running and
-   *  the rest match `queue`. Every part of the reply belongs to the first. #werk-chat-turn-id. */
+   *  the rest match `queue`. Every part of the reply belongs to the first. #chat-turns. */
   private turns: string[] = []
   private lastCard: string | null = null
   /** The message id of the assistant turn currently streaming. */
@@ -295,15 +370,16 @@ export class Agent {
   /**
    * `tool_use_id`s the pane answered with a picked message rather than a bare decline —
    * currently only an AskUserQuestion form's "Submit answer". The CLI reports these as
-   * `is_error: true` tool results because the wire behavior is still `deny` (#werk-mc-askqa),
+   * `is_error: true` tool results because the wire behavior is still `deny` (#chat-question-form),
    * but a picked answer is not a failure, so the log must not paint it as one.
    */
   private answeredAsks = new Set<string>()
   busy = false
-  status: Status = { state: 'idle' }
+  /** The turn's own state. `status` shows it, unless the agent waits for the person. */
+  private turnStatus: Status = { state: 'idle' }
   sessionId: string | null = null
   /** Every task the CLI reported as running in the background, last snapshot it sent.
-   *  #werk-mc-bgagents. */
+   *  #chat-background-agents. */
   private bg: BackgroundTask[] = []
 
   // Node strips types only. Parameter properties are not supported, so assign in the body.
@@ -326,7 +402,7 @@ export class Agent {
   private switching = false
   /** What the exit handler says once the restart lands. Empty says nothing extra. */
   private switchLabel = ''
-  /** True while a kill is deliberate and no restart should follow — #werk-mc-reap sweeping
+  /** True while a kill is deliberate and no restart should follow — #chat-tabs-reap sweeping
    * an idle parked tab, an interrupt, or the server shutting down. Without this the exit handler cannot tell a
    * park from a crash, and every parked tab printed "The agent stopped" plus whatever old,
    * unrelated text happened to be sitting in its stderr tail from earlier in its life. */
@@ -342,19 +418,33 @@ export class Agent {
   private named: string | null = null
   private titleListeners = new Set<() => void>()
 
-  /** The tab label and the key #werk-multichat's manager tracks this conversation under. */
+  /** #how-agent-role: the role of this conversation's agent: chat, or the role of a special
+   *  conversation such as the assistant (#chat-assistant). */
+  role: AgentRole
+  /** The system prompt this conversation's agent gets in place of the chat agent's own. */
+  private system: string | null
+  /** #chat-assistant-topics: the topic and description of each background subagent call and
+   *  task, by the call's id and by the task's id, so a late result carries its topic. */
+  private toolTopics = new Map<string, { topic: Topic; description: string }>()
+  private taskTopics = new Map<string, { topic?: Topic; description: string }>()
+  /** The tasks whose late result is already shown, so a second notice of one adds nothing. */
+  private noticed = new Set<string>()
+  /** The tasks the turn waits for, whose end is no late result. */
+  private foreground = new Set<string>()
+
+  /** The tab label and the key #chat-tabs's manager tracks this conversation under. */
   name: string
   /** This conversation's own directory: `<dir>/session` and `<dir>/chat.jsonl`. */
   private dir: string
   private chatPath: string
   /** The card open when this conversation started. Null for `main`, which predates cards
-   * having a first turn. See #werk-mc-split. */
+   * having a first turn. See #chat-home-card. */
   home: string | null
   /** A parent session to fork from on this conversation's first-ever start. Cleared once
    * that start lands, so a later restart resumes this conversation's own session instead. */
   private forkFrom: string | null
   /** The child died and the automatic retry gave up. Cleared on the next successful start.
-   * See #werk-mc-live. */
+   * See #chat-tabs-signal. */
   dead = false
 
   constructor(
@@ -369,9 +459,13 @@ export class Agent {
       forkFrom?: string | null
       initialContext?: Context
       spawnChild?: SpawnChild
+      role?: AgentRole
+      system?: string
     } = {},
   ) {
     this.cwd = cwd
+    this.role = opts.role ?? 'chat'
+    this.system = opts.system || null
     this.spawnChild = opts.spawnChild ?? spawnClaude
     // Everything an earlier "always" click kept. The live child learns each one from
     // `updatedPermissions` at session scope, and that scope dies with the child, so they
@@ -387,7 +481,7 @@ export class Agent {
     this.home = opts.home ?? null
     this.forkFrom = opts.forkFrom ?? null
     // The stored session is known before the child starts, so a conversation rebuilt after
-    // a restart can be forked before it sends anything — #werk-mc-fork.
+    // a restart can be forked before it sends anything — #chat-tabs-fork.
     this.sessionId = fresh ? null : readSession(this.dir)
     // A forked conversation inherits the parent's session, so its real context is already
     // whatever the parent had used, not zero. Without this the pie reads empty until the
@@ -445,7 +539,7 @@ export class Agent {
     this.proc.kill()
   }
 
-  /** #werk-mc-fork-notice: the first line of a fork's own chat. It says where the
+  /** #chat-tabs-fork: the first line of a fork's own chat. It says where the
    *  conversation came from and points at the parent's last visible message. */
   noteFork(parent: Agent) {
     const last = parent.history().findLast((m) => m.from === 'you' || m.from === 'agent')
@@ -478,7 +572,7 @@ export class Agent {
   }
 
   /**
-   * #ms-store-plan: write the turn that just ended to the pipeline log, priced from its
+   * #ms-cost-plan-turn: write the turn that just ended to the pipeline log, priced from its
    * transcript. The CLI may still be flushing the transcript when the result arrives, so the
    * write waits a moment. A failure costs the record of one turn, never the conversation; the
    * backfill can still add it later.
@@ -577,7 +671,7 @@ export class Agent {
     return () => this.statusListeners.delete(cb)
   }
 
-  /** What the pane's permanent bottom-of-chat line shows while this runs. #werk-mc-bgagents. */
+  /** What the pane's permanent bottom-of-chat line shows while this runs. #chat-background-agents. */
   background(): BackgroundTask[] {
     return this.bg
   }
@@ -590,7 +684,8 @@ export class Agent {
   /** Persisted. The transcript keeps this. */
   private emit(from: ChatMessage['from'], text: string, extra: Partial<ChatMessage> = {}) {
     const turn = this.turns[0]
-    const message: ChatMessage = { at: new Date().toISOString(), from, text, ...(turn ? { turn } : {}), ...extra }
+    const own = this.role === 'assistant' ? ({ own: true } as const) : {}
+    const message: ChatMessage = { at: new Date().toISOString(), from, text, ...(turn ? { turn } : {}), ...extra, ...own }
     mkdirSync(this.dir, { recursive: true })
     appendFileSync(this.chatPath, JSON.stringify(message) + '\n')
     for (const cb of this.listeners) cb(message)
@@ -609,7 +704,7 @@ export class Agent {
     const running = this.turns.length > this.queue.length
     this.turns = []
     this.queue = []
-    // #werk-chat-turn-id-exit-queued: the pane tells a turn that started from one that never did.
+    // #chat-exit-ends-turns: the pane tells a turn that started from one that never did.
     open.forEach((turn, i) => {
       const started = running && i === 0
       this.emit('system', started ? 'The agent exited before the reply ended.' : 'The agent exited before this message got an answer.', {
@@ -619,13 +714,20 @@ export class Agent {
     })
   }
 
+  /** A conversation with an open request waits, whatever its turn does meanwhile: a subagent
+   *  can wait while other work streams, or after the turn has ended (#chat-tabs-signal). */
+  get status(): Status {
+    const ask = this.asks.open().find((a) => a.convo === this.name)
+    return ask ? { state: 'asking', detail: ask.label, tokens: this.turnStatus.tokens } : this.turnStatus
+  }
+
   private setStatus(next: Status) {
-    this.status = next
-    for (const cb of this.statusListeners) cb(next)
+    this.turnStatus = next
+    for (const cb of this.statusListeners) cb(this.status)
   }
 
   /** Where this conversation is now: the card of its last turn, or `home` if it never sent
-   *  one. #werk-mc-follow reads this to move the map when a tab gets focus. */
+   *  one. #chat-tabs-follow reads this to move the map when a tab gets focus. */
   at(): string | null {
     const h = this.history()
     for (let i = h.length - 1; i >= 0; i--) if (h[i].card) return h[i].card!
@@ -633,12 +735,20 @@ export class Agent {
   }
 
   history(): ChatMessage[] {
-    if (!existsSync(this.chatPath)) return []
-    return readFileSync(this.chatPath, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as ChatMessage)
-      .slice(-200)
+    return (
+      readChatLog(this.chatPath)
+        // #chat-assistant: an older log mixes subagent lines in. The cut to 200 comes after.
+        .filter((m) => this.role !== 'assistant' || shownInAssistant(m))
+        .slice(-200)
+    )
+  }
+
+  /** #chat-assistant-topics: the last topic number of the cleared conversations. Their
+   *  logs sit beside this one, under the assistant's name and a number. */
+  private clearedTopics(): number {
+    const root = dirname(this.dir)
+    const cleared = readdirSync(root).filter((n) => /^assistant-\d+$/.test(n))
+    return lastTopicNumber(cleared.flatMap((n) => readChatLog(join(root, n, 'chat.jsonl'))))
   }
 
   private start() {
@@ -646,7 +756,7 @@ export class Agent {
     // The transcript on screen must match what the agent remembers, so a restart resumes.
     const stored = this.fresh ? null : readSession(this.dir)
     this.fresh = false
-    // #werk-mc-fork: a conversation that has never run resumes its fork parent instead of
+    // #chat-tabs-fork: a conversation that has never run resumes its fork parent instead of
     // starting empty. Once it has its own stored session, every later restart resumes that
     // one — forkFrom only ever applies to the very first start.
     const forking = !stored && this.forkFrom
@@ -662,10 +772,10 @@ export class Agent {
       'stream-json',
       '--verbose',
       '--include-partial-messages',
-      // #werk-agent-instructions, #werk-agent-subagents: in a project that is not werk, the
-      // werk instructions and the subagents they name come too. #st-build-howto-titles: so do
+      // #agents-instructions, #agents-subagents: in a project that is not werk, the
+      // werk instructions and the subagents they name come too. #agents-build-rule-titles: so do
       // the titles of the project's build rules, read from the map at launch.
-      ...instructionArgs(this.cwd, SYSTEM, buildRulesFor('chat', join(this.dir, 'log.jsonl'))),
+      ...instructionArgs(this.cwd, this.system ?? SYSTEM, buildRulesFor('chat', join(this.dir, 'log.jsonl'))),
       ...(resume ? ['--resume', resume, ...(forking ? ['--fork-session'] : [])] : []),
       '--model',
       this.model,
@@ -675,7 +785,7 @@ export class Agent {
       '--permission-mode',
       PERMISSION_MODE,
       // The CLI decides first, with its own engine. Only what it cannot resolve comes back
-      // to werk, as a can_use_tool control request on stdout. See #werk-perm-native.
+      // to werk, as a can_use_tool control request on stdout. See #chat-permissions.
       '--permission-prompt-tool',
       PROMPT_TOOL,
       ...(this.dirs.length ? ['--add-dir', ...this.dirs] : []),
@@ -684,7 +794,7 @@ export class Agent {
       ...this.allow,
     ]
     this.stderr = new StderrLog()
-    const proc = this.spawnChild('claude', args, { cwd: this.cwd, convo: this.name })
+    const proc = this.spawnChild('claude', args, { cwd: this.cwd, convo: this.name, role: this.role })
     this.proc = proc
 
     createInterface({ input: proc.stdout }).on('line', (line) => this.handle(line))
@@ -707,7 +817,7 @@ export class Agent {
       // Every request id belonged to the child that just died. Answering one now would
       // write a control_response into a closed pipe, and the bar would sit there for a
       // turn nobody is running. Clearing them empties the bar instead — this conversation's
-      // asks only; the queue is shared with every other tab. #werk-mc-asks.
+      // asks only; the queue is shared with every other tab. #chat-tabs-signal.
       this.asks.clear(this.name)
       // The child that was running any background task is gone with it.
       if (this.bg.length) {
@@ -728,7 +838,7 @@ export class Agent {
         return
       }
 
-      // #werk-mc-reap or an interrupt killed this on purpose, or the server is shutting
+      // #chat-tabs-reap or an interrupt killed this on purpose, or the server is shutting
       // down. Either way there is nothing to report and nothing to retry — the session is on
       // disk, and the next message to this conversation starts a plain, unremarkable resume.
       if (this.stopping) {
@@ -767,12 +877,12 @@ export class Agent {
         return
       }
       // Two endings, two sentences. A FATAL failure was never retried, so only a fix helps
-      // (#werk-fullerr). Anything else already had its one retry (#werk-crashmsg).
+      // (#chat-crash-retry). Anything else already had its one retry (#chat-crash-retry).
       if (this.inflight) {
-        // #werk-fullerr-undelivered: every stop of a send ends with the same line.
+        // #chat-crash-retry: every stop of a send ends with the same line.
         this.emit('system', 'Your message was not delivered. Send it again.')
       }
-      // #werk-mc-live: a background death must surface the same way an ask does, not
+      // #chat-tabs-signal: a background death must surface the same way an ask does, not
       // wait for someone to notice a dot on an unfocused tab. A child that crashes between
       // turns is dead too: the switch and the stop above are the only exits on purpose.
       this.dead = true
@@ -812,20 +922,33 @@ export class Agent {
       return
     }
 
-    // The CLI could not decide this call by itself. It is blocked until we write the
-    // answer back with the same request_id.
-    if (e.type === 'control_request' && e.request?.subtype === 'can_use_tool') {
-      this.permission(String(e.request_id), e.request)
+    // The CLI waits for the person. It is blocked until we write the answer back with the
+    // same request_id.
+    if (e.type === 'control_request' && e.request) {
+      void this.waitForPerson(String(e.request_id), e.request)
+      return
+    }
+    // The CLI no longer waits for that answer, such as after its subagent was stopped.
+    if (e.type === 'control_cancel_request') {
+      this.asks.drop(String(e.request_id))
       return
     }
 
     // Any part of the reply, or a tool result, means the agent has done work of this turn.
     if (e.type === 'stream_event' || e.type === 'assistant' || e.type === 'user') this.replied = true
 
+    // #chat-assistant: an event of a subagent names the call that started it. It is no part of
+    // the assistant's reply, of its context or of its status, so it goes to a file of its own.
+    // A subagent's permission request is handled above, as every request is.
+    if (this.role === 'assistant' && typeof e.parent_tool_use_id === 'string') {
+      this.keepSubagent(e)
+      return
+    }
+
     if (e.type === 'system' && e.subtype === 'init') {
       this.sessionId = e.session_id
       this.sawInit = true
-      // #werk-mc-live-dead: the mark stays until the next child starts, so a child that starts
+      // #chat-dead-agent: the mark stays until the next child starts, so a child that starts
       // with no message (an un-park) must say it is no longer dead.
       const wasDead = this.dead
       this.dead = false
@@ -848,14 +971,39 @@ export class Agent {
     // whole list rather than patching it, so this is the one event worth reading — a task
     // dropped off it is done, whatever `task_updated`/`task_notification` say about why.
     if (e.type === 'system' && e.subtype === 'background_tasks_changed') {
-      // An event with no list leaves the count as it is — #werk-mc-live-bgcount-list-event.
+      // An event with no list leaves the count as it is — #chat-background-agents.
       if (!Array.isArray(e.tasks)) return
-      this.bg = e.tasks.map((t: any) => ({
-        id: String(t.task_id),
-        type: String(t.task_type ?? ''),
-        description: String(t.description ?? ''),
-      }))
+      for (const t of e.tasks) this.noteTask(String(t.task_id), String(t.description ?? ''))
+      this.bg = ownTasks(e.tasks, (id) => this.taskTopics.get(id)?.description)
       for (const cb of this.backgroundListeners) cb(this.bg)
+      return
+    }
+
+    // #chat-assistant-topics: a task started, and the call that started it. The topic of the
+    // call is the topic of the task.
+    if (e.type === 'system' && e.subtype === 'task_started') {
+      const call = typeof e.tool_use_id === 'string' ? this.callTopic(e.tool_use_id) : undefined
+      this.noteTask(String(e.task_id ?? ''), String(e.description ?? call?.description ?? ''), call?.topic)
+      // A command the turn waits for ends with a notification too. It is not a late result.
+      if (e.is_backgrounded === false) this.foreground.add(String(e.task_id))
+      return
+    }
+    // The CLI can move a command it waits for to the background. Then its end is a late result.
+    if (e.type === 'system' && e.subtype === 'task_updated') {
+      if (e.patch?.is_backgrounded === true) this.foreground.delete(String(e.task_id))
+      return
+    }
+    // #chat-assistant-topics: a background task ended. Its result shows as one line with the
+    // task's topic, in a turn of its own.
+    if (e.type === 'system' && e.subtype === 'task_notification') {
+      // A subagent's own command ending is no result for the person.
+      if (e.owned_by_subagent === true || this.foreground.has(String(e.task_id))) return
+      this.late({
+        taskId: e.task_id == null ? undefined : String(e.task_id),
+        toolUseId: typeof e.tool_use_id === 'string' ? e.tool_use_id : undefined,
+        status: typeof e.status === 'string' ? e.status : undefined,
+        summary: typeof e.summary === 'string' ? e.summary : undefined,
+      })
       return
     }
 
@@ -880,7 +1028,7 @@ export class Agent {
         } else if (kind === 'thinking') {
           this.setStatus({ state: 'thinking', tokens: this.tokens })
         } else if (kind === 'text') {
-          // #werk-chat-status-writing: a text block is neither thinking nor a tool call.
+          // #chat-stream: a text block is neither thinking nor a tool call.
           this.setStatus({ state: 'writing', tokens: this.tokens })
         }
         return
@@ -899,7 +1047,7 @@ export class Agent {
       }
       if (ev.type === 'message_delta') {
         this.tokens += ev.usage?.output_tokens ?? 0
-        this.setStatus({ ...this.status, tokens: this.tokens })
+        this.setStatus({ ...this.turnStatus, tokens: this.tokens })
         return
       }
       return
@@ -928,26 +1076,35 @@ export class Agent {
         const key = this.claim(id, from)
         // An empty block streamed no bubble, so there is nothing to replace or show.
         if (!text) continue
-        this.emit(from, text, { id: key })
+        if (this.role === 'assistant') this.emitTopical(from, text, key, block)
+        else this.emit(from, text, { id: key })
       }
       return
     }
 
     if (e.type === 'user') {
+      // #chat-assistant-topics: a task notification that comes back as a message of its own.
+      const said = typeof e.message?.content === 'string' ? e.message.content : undefined
+      const notice = said === undefined ? undefined : parseNotification(said)
+      if (notice) {
+        this.late(notice)
+        return
+      }
       for (const block of e.message?.content ?? []) {
+        if (block.type === 'text' && typeof block.text === 'string') {
+          const n = parseNotification(block.text)
+          if (n) this.late(n)
+          continue
+        }
         if (block.type !== 'tool_result') continue
-        const parts = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : (block.content ?? [])
-        const text = parts
-          .map((c: any) => (c.type === 'image' ? '(image)' : (c.text ?? '')))
-          .join('\n')
-          .trim()
+        const text = resultText(block)
         // A tool that returns nothing needs no bubble. Silence is the result.
         if (!text) continue
         // The CLI reports a picked AskUserQuestion answer as `is_error: true` too, since the
-        // wire behavior is still `deny` (#werk-mc-askqa) — answeredAsks overrides that so the
+        // wire behavior is still `deny` (#chat-question-form) — answeredAsks overrides that so the
         // log does not paint an answer as a failure.
         const answered = typeof block.tool_use_id === 'string' && this.answeredAsks.delete(block.tool_use_id)
-        this.emit('result', text.slice(0, 4000), { error: block.is_error === true && !answered })
+        this.emit('result', text.slice(0, 4000), { error: block.is_error === true && !answered, ...(answered ? { answer: true } : {}) })
       }
       this.setStatus({ state: 'thinking', tokens: this.tokens })
       return
@@ -989,46 +1146,36 @@ export class Agent {
   }
 
   /**
-   * Put one `can_use_tool` request in front of the human, then answer it.
-   *
-   * The CLI has already run its own engine and given up, so there is nothing left for werk
-   * to classify. It only names the call, offers the CLI's own suggestion as the "always"
-   * button, and writes the verdict back.
+   * Put one thing the agent waits for in front of the person, then answer it. It can be a
+   * permission question, a question of the agent, or any other request (#chat-approval). The
+   * CLI has already run its own engine, so there is nothing left for werk to classify:
+   * requests.ts gives the card and the reply, and this writes the reply back.
    */
-  private async permission(requestId: string, request: any) {
-    const tool = String(request.tool_name ?? '')
-    const input = (request.input ?? {}) as Record<string, unknown>
+  private async waitForPerson(requestId: string, request: unknown) {
+    const wanted = personRequest(request)
+    const agentId = wanted.agentId
     const ask: Ask = {
       id: requestId,
       at: new Date().toISOString(),
-      tool,
-      label: describeCall(tool, input),
-      input,
-      reason: typeof request.decision_reason_type === 'string' ? request.decision_reason_type : undefined,
-      always: alwaysFrom(request.permission_suggestions),
-      // #werk-mc-asks: one shared queue for every conversation, so the bar must name whose
-      // turn is waiting.
+      tool: wanted.tool,
+      label: wanted.label,
+      input: wanted.input,
+      reason: wanted.reason,
+      always: wanted.always,
+      // #chat-tabs-signal: one shared queue for every conversation, so each entry names whose
+      // turn is waiting, and which subagent when it is one. A subagent's id is its task's id.
       convo: this.name,
+      ...(agentId ? { agent: { id: agentId, name: this.taskTopics.get(agentId)?.description ?? '' } } : {}),
+      card: wanted.card,
     }
 
-    const { decision, message } = await this.asks.put(ask)
+    const result = await this.asks.put(ask)
+    if (result.gone) return
+    const { decision, message } = result
     appendAsk(ask, decision, message)
 
-    if (decision === 'deny') {
-      // interrupt: false ends this one call, not the turn. The model sees the denial as a
-      // tool result and can say something about it, which is more use than silence.
-      // `message`, when the pane sent one, is a picked AskUserQuestion answer rather than a
-      // denial — see #werk-mc-askqa.
-      if (message !== undefined && typeof request.tool_use_id === 'string') {
-        this.answeredAsks.add(request.tool_use_id)
-      }
-      this.respond(requestId, {
-        behavior: 'deny',
-        message: message ?? 'You denied this in the map. Do not try it again this turn.',
-        interrupt: false,
-      })
-      return
-    }
+    // A picked answer travels as a refusal, and the log must not paint it as a failure.
+    if (decision === 'deny' && message !== undefined && wanted.toolUseId) this.answeredAsks.add(wanted.toolUseId)
 
     const updates: PermissionUpdate[] = []
     if (decision === 'always' && ask.always) {
@@ -1044,21 +1191,102 @@ export class Agent {
       for (const dir of dirs) if (!this.dirs.includes(dir)) this.dirs.push(dir)
     }
 
-    this.respond(requestId, {
-      behavior: 'allow',
-      // Unchanged. werk never rewrites a call it is only approving — the model asked for
-      // this exact command, and editing it behind the model's back would make the tool
-      // result answer a question nobody asked.
-      updatedInput: input,
-      ...(updates.length ? { updatedPermissions: updates } : {}),
-    })
+    this.respond(requestId, wanted.reply(result, updates))
   }
 
   /** One `control_response` on stdin, carrying the request id the CLI is waiting on. */
-  private respond(requestId: string, response: unknown) {
-    this.proc?.stdin.write(
-      JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } }) + '\n',
-    )
+  private respond(requestId: string, reply: Reply) {
+    const body = 'error' in reply ? { subtype: 'error', error: reply.error } : { subtype: 'success', response: reply.response }
+    this.proc?.stdin.write(JSON.stringify({ type: 'control_response', response: { request_id: requestId, ...body } }) + '\n')
+  }
+
+  /**
+   * #chat-assistant-topics: one finished block of the assistant. A text block is cut at each
+   * topic prefix and each part carries its topic. A background subagent call carries the topic
+   * that its description starts with, and the call is kept so its late result finds it.
+   */
+  private emitTopical(from: ChatMessage['from'], text: string, key: string, block: any) {
+    if (from === 'agent') {
+      splitTopicBlocks(text).forEach((part, i) => {
+        this.emit('agent', part.text, { id: i === 0 ? key : `${key}:t${i}`, ...(part.topic ? { topic: part.topic } : {}) })
+      })
+      return
+    }
+    const description = typeof block?.input?.description === 'string' ? block.input.description : ''
+    const topic = from === 'tool' && (block?.name === 'Agent' || block?.name === 'Task') ? topicOf(description) : undefined
+    if (!topic) {
+      this.emit(from, text, { id: key })
+      return
+    }
+    if (typeof block.id === 'string') this.toolTopics.set(block.id, { topic, description })
+    this.emit(from, text, { id: key, topic, ...(typeof block.id === 'string' ? { toolUse: block.id } : {}) })
+  }
+
+  /** One finished event of a subagent, kept beside the chat log with the call that started
+   *  the subagent and the name it was given, so each run can be read apart. */
+  private keepSubagent(e: any) {
+    if (e.type !== 'assistant' && e.type !== 'user') return
+    const content = e.message?.content
+    if (!Array.isArray(content)) return
+    const at = new Date().toISOString()
+    const lines: string[] = []
+    const keep = (from: ChatMessage['from'], text: string, error?: boolean) => {
+      if (!text) return
+      const name = typeof e.task_description === 'string' ? e.task_description : undefined
+      lines.push(JSON.stringify({ at, parent: e.parent_tool_use_id, name, from, text, ...(error === undefined ? {} : { error }) }) + '\n')
+    }
+    for (const block of content) {
+      if (e.type === 'user') {
+        if (block.type !== 'tool_result') continue
+        const answered = typeof block.tool_use_id === 'string' && this.answeredAsks.delete(block.tool_use_id)
+        keep('result', resultText(block).slice(0, 4000), block.is_error === true && !answered)
+      } else if (block.type === 'text') keep('agent', (block.text ?? '').trim())
+      else if (block.type === 'thinking') keep('thinking', (block.thinking ?? '').trim())
+      else keep('tool', label(block))
+    }
+    if (!lines.length) return
+    mkdirSync(this.dir, { recursive: true })
+    appendFileSync(join(this.dir, 'subagents.jsonl'), lines.join(''))
+  }
+
+  /** The topic of a background subagent call, from memory or from the chat log after a restart. */
+  private callTopic(toolUseId: string): { topic: Topic; description: string } | undefined {
+    const known = this.toolTopics.get(toolUseId)
+    if (known) return known
+    // The whole log: an old call is often before the lines that the history gives.
+    const m = readChatLog(this.chatPath).findLast((h) => h.toolUse === toolUseId && h.topic)
+    if (!m?.topic) return undefined
+    const found = { topic: m.topic, description: m.text.replace(/^\S+\s/, '') }
+    this.toolTopics.set(toolUseId, found)
+    return found
+  }
+
+  /** A task the agent reported. Its topic is the one its description starts with, or the
+   *  topic of the call that started it. */
+  private noteTask(taskId: string, description: string, topic?: Topic) {
+    if (!taskId) return
+    const prev = this.taskTopics.get(taskId)
+    const t = topic ?? topicOf(description) ?? prev?.topic
+    this.taskTopics.set(taskId, { description: description || prev?.description || '', ...(t ? { topic: t } : {}) })
+  }
+
+  /** #chat-assistant-topics: a background task's result, as one line with its topic, in a
+   *  turn of its own that the server names (#chat-turns). */
+  private late(notice: TaskNotice) {
+    const key = notice.taskId ?? notice.toolUseId
+    if (key) {
+      if (this.noticed.has(key)) return
+      this.noticed.add(key)
+    }
+    const call = notice.toolUseId ? this.callTopic(notice.toolUseId) : undefined
+    const task = notice.taskId ? this.taskTopics.get(notice.taskId) : undefined
+    const topic = call?.topic ?? task?.topic
+    const description = task?.description || call?.description
+    this.emit('system', lateResultLine(description, notice), {
+      turn: `late-${randomUUID().slice(0, 8)}`,
+      late: true,
+      ...(topic ? { topic } : {}),
+    })
   }
 
   /** The id of the streamed bubble this finished block belongs to. */
@@ -1087,13 +1315,24 @@ export class Agent {
 
   /**
    * Send one turn. The full card description is prepended only when the open card changed.
-   * Every other turn still gets a one-line tag, never nothing — see #werk-card-blind. A turn
+   * Every other turn still gets a one-line tag, never nothing — see #chat-open-card. A turn
    * dropped from context by compaction, or a session resumed after the card last changed,
    * must never leave the agent unable to name what is open.
    */
-  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID(), via?: 'button' | 'typed' | 'map') {
+  send(text: string, card?: string, images: string[] = [], turn: string = randomUUID(), via?: 'button' | 'typed' | 'map', topic?: string) {
     let payload = text
-    // #werk-chat-fresh-agent-card: the last card heard belongs to one agent. With no child
+    // #chat-assistant-topics: a message sent from the view of a topic belongs to that topic,
+    // and the assistant is told. Only the assistant has topics.
+    const assistant = this.role === 'assistant'
+    const about = assistant && topic ? topicNamed(readChatLog(this.chatPath), topic) : undefined
+    if (about) {
+      const name = about.slug ? `${about.id} ${about.slug}` : about.id
+      payload = `[Sent from the view of topic ${name}. Reply under this topic.]\n\n${payload}`
+    }
+    // A cleared assistant starts with no memory of the topics, so it hears which are taken.
+    const taken = assistant && !this.proc && !this.sessionId ? this.clearedTopics() : 0
+    if (taken) payload = `[Topics t1 to t${taken} belong to a cleared conversation. A new topic starts at t${taken + 1}.]\n\n${payload}`
+    // #chat-open-card: the last card heard belongs to one agent. With no child
     // running, this turn starts a new one, which has heard no card yet.
     if (!this.proc) this.lastCard = null
     // The Read tool opens an image file, so a path is all the agent needs. The token
@@ -1106,7 +1345,13 @@ export class Agent {
       payload = `${card === this.lastCard ? tag(card) : describeCard(card)}\n\n${payload}`
       this.lastCard = card
     }
-    this.emit('you', text, { card, images: images.length ? images : undefined, turn, ...(via ? { via } : {}) })
+    this.emit('you', text, {
+      card,
+      images: images.length ? images : undefined,
+      turn,
+      ...(via ? { via } : {}),
+      ...(about ? { topic: about } : {}),
+    })
     this.turns.push(turn)
     if (this.busy) this.queue.push(payload)
     else {
@@ -1118,7 +1363,7 @@ export class Agent {
   }
 
   /**
-   * #werk-mc-park-unpark: start a child now, on the stored session, when none runs. A conversation
+   * #chat-tabs-reap: start a child now, on the stored session, when none runs. A conversation
    * with no stored session starts nothing: its first message starts a fresh child.
    */
   resumeNow() {
@@ -1126,7 +1371,7 @@ export class Agent {
     this.start()
   }
 
-  /** True while a `claude` child is running for this conversation. #werk-mc-reap only has
+  /** True while a `claude` child is running for this conversation. #chat-tabs-reap only has
    *  something to kill when this is true. */
   hasChild(): boolean {
     return this.proc !== null
@@ -1149,7 +1394,7 @@ export class Agent {
 const FATAL = /auth login|not logged in|invalid api key|credential|is invalid\. Allowed choices/i
 
 /**
- * A child's stderr, kept whole — #werk-fullerr: the cause is usually in the first line, so a
+ * A child's stderr, kept whole — #chat-crash-retry: the cause is usually in the first line, so a
  * tail loses it. Only a runaway child that writes past the cap loses its middle: the first
  * and the last half-cap stay, with a line that says how much was cut.
  */
@@ -1186,7 +1431,7 @@ export class StderrLog {
 
 /** One line naming a tool call: the tool, then the first line of the first non-empty input
  *  field among command, file_path, path, pattern, url, query and description. A line over
- *  80 characters is cut to 79 and ends with an ellipsis. #werk-chat-tool-summary. */
+ *  80 characters is cut to 79 and ends with an ellipsis. #chat-tool-collapse. */
 function label(block: any): string {
   const input = block.input ?? {}
   for (const key of ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description']) {
@@ -1203,7 +1448,7 @@ function label(block: any): string {
   return String(block.name ?? '')
 }
 
-/** #vi-home-howwhat: the page sends this in place of a card id when the home is open. */
+/** #ui-home: the page sends this in place of a card id when the home is open. */
 const HOME = '~home'
 const HOME_LINE = `Home — the requirements under #${WHAT} and the build rules under #${HOW}`
 
@@ -1214,13 +1459,13 @@ function tag(id: string): string {
   return n ? `[still on #${id} — "${n.title}"]` : `[still on #${id}]`
 }
 
-/** A compact description of the open card, from the map itself. #werk-chat-card-block-layout:
+/** A compact description of the open card, from the map itself. #chat-open-card:
  *  one labelled line per fact, in a fixed order, and a fact the card lacks is left out. */
 function describeCard(id: string): string {
   if (id === HOME) return `[the map is now at ${HOME_LINE}]`
   const g = foldLog('chat pane: card line')
   const n = g.nodes.get(id)
-  // #werk-chat-unknown-card: the turn still goes out, and says the map holds no such card.
+  // #chat-open-card: the turn still goes out, and says the map holds no such card.
   if (!n) return `[the map is now at #${id} \u2014 the map holds no card with this id]`
   const named = (x: string) => `#${x} \u2014 ${g.nodes.get(x)?.title ?? ''}`
   const kids = g.edges.filter((e) => e.type === 'refines' && e.to === id).map((e) => e.from)

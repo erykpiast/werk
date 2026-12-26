@@ -2,10 +2,14 @@
 
 // First: it scopes every /api request of this page to the project in the address.
 import { BASE, projectKey } from './project.js'
+import { createAskBar } from './ask-bar.js'
 import { initProjects, refreshProjects } from './projects.js'
 import { cardHref, cardLinks, cardOfHref, HOME, HOW, md, mdInline, WHAT } from './md.js'
 import { mapOffers, nextOffers } from './next-offers.js'
+import { shortName, shownInAssistant, shownTasks } from './assistant-view.js'
 import { proposerTold } from './proposer-told.js'
+import { createTopicFilter } from './topic-filter.js'
+import { stripTopic, topicChip } from './topics.js'
 import { changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks } from './diff.js'
 import {
   initBoard,
@@ -21,11 +25,12 @@ import {
   unmountBoard,
 } from './board.js'
 import { flowScope, initFlow, mountFlow, refreshFlow, setFlowScope, unmountFlow } from './flow.js'
+import { createChatHistory } from './chat-history.js'
 import { canvasFocus, initGraphCanvas, mountGraphCanvas, refreshGraphCanvas, selectCanvasCard, unmountGraphCanvas } from './graph-canvas.js'
 import { graphTreeFocus, initGraphTree, mountGraphTree, refreshGraphTree, selectGraphCard, unmountGraphTree } from './graph-tree.js'
 import { initMeasure, mountMeasure, refreshMeasure, unmountMeasure } from './measure.js'
 
-// #werk-projects: with no project that opens in the address, there is no map to start. The
+// #proj-many: with no project that opens in the address, there is no map to start. The
 // page in place of the map is the whole page, so the rest of this module never runs.
 if (!(await initProjects())) await new Promise(() => {})
 
@@ -42,12 +47,12 @@ fetch('/api/index')
   .catch(() => {})
 
 // ---------- routes ----------
-// #vi-routes: each view has its own address. `/map/<id>` and `/flow/<id>` carry a card, the
+// #ui-routes: each view has its own address. `/map/<id>` and `/flow/<id>` carry a card, the
 // other views carry none. Back and Forward walk these addresses.
 const VIEWS = ['map', 'graph', 'diagram', 'board', 'flow', 'measure']
 /** The card open on the map. It outlives a switch to another view. */
 let mapCard = HOME
-/** Subtrees with a running plan (#vi-board-plan). */
+/** Subtrees with a running plan (#ui-board-plan). */
 let livePlans = new Set()
 /** Stale cards a live reviewer is reading (#map-review-live). */
 let liveReviews = new Set()
@@ -62,16 +67,16 @@ function decodeId(s) {
 }
 
 function parseRoute() {
-  // #vi-routes: the address starts with the project, `/p/<name>`. The view and card follow.
+  // #ui-routes: the address starts with the project, `/p/<name>`. The view and card follow.
   const [, v = '', id = '', nn = ''] = location.pathname.slice(BASE.length).split('/')
-  // A bare map address is the home (#vi-home-howwhat). A bare Flow address is the whole map.
+  // A bare map address is the home (#ui-home). A bare Flow address is the whole map.
   const view = VIEWS.includes(v) ? v : null
   // #ui-board-address: an open ticket adds its subtree id and number to the board's address.
   const ticket = view === 'board' && id && nn ? `${decodeId(id)}/${decodeId(nn)}` : null
   return { view, id: (view !== 'board' && decodeId(id)) || (view === 'flow' ? WHAT : HOME), ticket }
 }
 const routeView = () => parseRoute().view ?? 'map'
-// #vi-routes: the id is URL-encoded, so any id makes a valid address.
+// #ui-routes: the id is URL-encoded, so any id makes a valid address.
 const bare = (view, id) => id === HOME || (view === 'flow' && id === WHAT) || !['map', 'flow'].includes(view)
 const pathFor = (view, id = HOME) => BASE + (bare(view, id) ? `/${view}` : `/${view}/${encodeURIComponent(id)}`)
 /** #ui-board-address: the board with one ticket open, or with none. */
@@ -94,7 +99,7 @@ const startHash = decodeId(location.hash.slice(1))
 if (startHash) history.replaceState(null, '', pathFor('map', startHash))
 else if (!parseRoute().view) {
   const v = localStorage.getItem(projectKey('werk-view'))
-  // The last place on the map, kept once for each project — #vi-tabs-place-browser. A project
+  // The last place on the map, kept once for each project — #ui-tabs. A project
   // with no stored place opens the home.
   const place = localStorage.getItem(projectKey('werk-place'))
   const mapPath = pathFor('map')
@@ -123,7 +128,7 @@ const titleOf = (n) => n?.title || n?.context || (n?.text ?? '').slice(0, 90) ||
 /**
  * Edges as the map draws them: live ones, plus the held ones hanging off a ghost card.
  * Nothing is derived from a held edge — see fold.ts — but a proposed card has to be
- * reachable, or it is a card nobody can accept. #werk-propose-new.
+ * reachable, or it is a card nobody can accept. #map-ghost.
  */
 const allEdges = () => (G.ghostEdges?.length ? G.edges.concat(G.ghostEdges) : G.edges)
 const out = (id, type) =>
@@ -134,7 +139,7 @@ const inc = (id, type) =>
   allEdges()
     .filter((e) => e.to === id && e.type === type)
     .map((e) => e.from)
-/** A depends_on link's reason — #vi-prop-linkwhy. Older links have none. */
+/** A depends_on link's reason — #map-depends. Older links have none. */
 const linkWhy = (from, to) =>
   allEdges().find((e) => e.from === from && e.to === to && e.type === 'depends_on')?.why ?? 'No reason recorded.'
 
@@ -164,7 +169,7 @@ function ancestors(id) {
  */
 const rollup = (id) => G.rollup?.[id]
 
-/** How many cards one ✕ would take: this card, plus its refines subtree. #werk-remove. */
+/** How many cards one ✕ would take: this card, plus its refines subtree. #map-remove. */
 const subtreeSize = (id) => rollup(id)?.cards ?? 1
 
 /**
@@ -176,7 +181,7 @@ const subtreeSize = (id) => rollup(id)?.cards ?? 1
  * its real status width (open stays open), but the postponed slice of it is hatched grey
  * instead of solid status color, so a deliberately-parked card stops reading as an
  * active nudge. This does not add a segment, so widths still sum to `cards` — see
- * #ro-axes for why a real fourth segment is off the table.
+ * #ui-marks for why a real fourth segment is off the table.
  */
 function rollupBar(r) {
   if (!r || r.cards < 2) return ''
@@ -246,7 +251,7 @@ function classOf(id) {
   // The postponed card itself carries the mark too, not only the cards downstream of it.
   else if (G.postponed.has(id) || G.postponedOrigins.has(id)) parts.push('is-postponed')
   // A ghost (a new card) gets a blue border and a blue background. A pending *edit* on a
-  // real card gets the blue border only. See #al-diff-render.
+  // real card gets the blue border only. See #align-diff-look.
   if (n.proposed) parts.push('is-ghost')
   return parts.join(' ')
 }
@@ -268,7 +273,7 @@ function cardHTML(id) {
   if (n.who) {
     const label = n.who === 'prototype' ? 'build it first' : n.who === 'you' ? 'you decide' : 'I decide'
     // The ring sits next to the who label, not the corner: it marks the author's own
-    // statement that no option was weighed (#werk-contract-guess).
+    // statement that no option was weighed (#map-contract).
     const ring = G.unchallenged.has(id) ? '<i class="ring unchallenged" title="Stated unchallenged: no option was weighed"></i>' : ''
     meta.push(`<span>${esc(label)}${ring}</span>`)
   }
@@ -281,7 +286,7 @@ function cardHTML(id) {
 }
 
 /** `sub` replaces the line under the title — a depends_on row shows the link's own reason
- *  there, not the other card's why. #vi-prop-linkwhy. */
+ *  there, not the other card's why. #map-depends. */
 function rowsHTML(ids, label, sub, held) {
   return ids
     .map((id) => {
@@ -296,11 +301,11 @@ function rowsHTML(ids, label, sub, held) {
     .join('')
 }
 
-/** A staged, not-yet-accepted change replaces the plain body — see #al-diff-cli. The
+/** A staged, not-yet-accepted change replaces the plain body — see #map-proposal. The
  *  card gets a blue border (`.hero.pending`, in style.css) and the changes show as blue
  *  inline marks, instead of the old text next to a separate boxed "proposed" panel:
  *  one card, one state, blue means "this is a proposal." A new card also gets a blue
- *  background (`.hero.is-ghost`) — #al-diff-render. The accept icon next to locate-btns calls `werk accept`
+ *  background (`.hero.is-ghost`) — #align-diff-look. The accept icon next to locate-btns calls `werk accept`
  *  directly (`/api/change/accept`) so a click replaces typing the word. Discard has
  *  no button — that path goes through the agent, by telling it what's wrong. */
 /** A proposed title or why line, as an inline diff against the current text. Same marks as
@@ -354,7 +359,7 @@ document.addEventListener('click', (e) => {
 })
 
 function pendingHTML(id, n) {
-  // A proposed removal keeps the body as it is: the ✓ takes the whole card out — #werk-remove.
+  // A proposed removal keeps the body as it is: the ✓ takes the whole card out — #map-remove.
   if (n.pending.remove) {
     const what = n.pending.reparent ? 'Its child cards move up one level.' : 'Its refines subtree, options and excerpts go with it.'
     return `<p class="why">Proposed: remove this card. ${what} The ✓ removes it.</p>${n.body ? `<div class="body">${md(n.body, knows)}</div>` : ''}`
@@ -377,10 +382,10 @@ function pendingHTML(id, n) {
 }
 
 /**
- * The kill criteria — #kill-render. A section right after the hero, one two-line row per
+ * The kill criteria — #ui-kill-rows. A section right after the hero, one two-line row per
  * criterion: state, trigger and fallback on line 1, the criterion in plain words on line 2.
  * Fired takes the stale red, unmonitored the postponed grey. A decided card with none on
- * record takes the unchallenged ring. An open card shows what #kill-ask will offer.
+ * record takes the unchallenged ring. An open card shows what #map-kill will offer.
  */
 function killHTML(id, n) {
   if (n.kind !== 'card') return ''
@@ -443,13 +448,13 @@ function section(title, html) {
 }
 
 /**
- * Why THIS card is flagged — #vi-prop-bornstale. The mark says a reopen reached here; this
+ * Why THIS card is flagged — #map-marks. The mark says a reopen reached here; this
  * says which reopen, how far away, and along which depends_on hops. Without it a card four
  * hops downstream just turns red, and nothing on the card names the cause.
  *
  * The born-after line is the important one. Seven of the nine marks on the map at the time
  * this was written were cards created after the reopen they inherit — a mark that says "new",
- * not "was true, may now be wrong". #vi-prop-bornstale decided not to prevent that, because
+ * not "was true, may now be wrong". #map-marks decided not to prevent that, because
  * creation-time is no proof the author read the correction. So it is labelled instead.
  */
 function flagWhyHTML(id) {
@@ -457,7 +462,7 @@ function flagWhyHTML(id) {
   if (!traces.length) return ''
   const rows = traces.map((t) => {
     const direct = t.via.length <= 1
-    // #vi-prop-linkwhy: one line per hop with its reason, so the reader can see where the
+    // #map-depends: one line per hop with its reason, so the reader can see where the
     // chain stops mattering to this card.
     const chain = t.via
       .map(
@@ -506,7 +511,7 @@ function flaggedDependsOnHTML(id) {
   return rows.length ? `<section><h2>Why a dependency is flagged</h2><div class="depwhy-list">${rows.join('')}</div></section>` : ''
 }
 
-/** #st-build-howto-titles: the two top cards of every map, the root of the requirements and the
+/** #agents-build-rule-titles: the two top cards of every map, the root of the requirements and the
  *  card that holds the build rules. Neither has a parent, so neither has ✕ or ▶. */
 const TOPS = [
   { id: WHAT, label: 'What', note: 'requirements: what the product does' },
@@ -543,7 +548,7 @@ function homeColumnHTML({ id, label, note }) {
   </div>`
 }
 
-/** #vi-home-howwhat: the home has no single card on top. Two columns of equal width show both
+/** #ui-home: the home has no single card on top. Two columns of equal width show both
  *  top cards and their children, so both trees are on the first screen. */
 function renderHome() {
   el('crumbs').innerHTML = `<div class="crumbs-row"><span class="crumb now">Home</span></div>`
@@ -646,7 +651,7 @@ function render() {
 
   // One line high. The last two segments always show, a third when the pane is wide
   // (container query). Hover opens the whole chain as an overlay, so the layout never moves.
-  // Every path starts at the home (#vi-home-howwhat).
+  // Every path starts at the home (#ui-home).
   const segs = [`<button class="crumb" data-go="${HOME}">Home</button>`]
     .concat(chain.map((c) => `<button class="crumb" data-go="${esc(c)}">${titleHTML(titleOf(node(c)))}</button>`))
     .concat(`<span class="crumb now">${titleHTML(titleOf(n))}</span>`)
@@ -666,11 +671,11 @@ function render() {
     alarms.push(`<div class="alarm gray"><b>Paused.</b> A card this one depends on was postponed, not invalidated. It still holds.</div>`)
   }
   // The root used to list every proposal, stale card, and postponed card here. Those lists
-  // live in the Flow tab now, with filters. #vi-flowtab-home.
+  // live in the Flow tab now, with filters. #ui-flow-list.
   el('alarms').innerHTML = alarms.join('')
 
   // A proposed removal is drawn in the stale red, not the proposal blue: the ✓ takes the
-  // card out of the map. #werk-remove.
+  // card out of the map. #map-remove.
   const removing = n.pending?.remove ? ' removing' : ''
   const tags = [
     `<button class="tag id" data-copy="${esc(id)}" title="Copy the id">#${esc(id)}</button>`,
@@ -701,7 +706,7 @@ function render() {
       ${n.pending || n.proposed ? `<button type="button" class="locate-btn accept-btn${removing}" data-accept-change="${esc(id)}" title="${acceptLabel}" aria-label="${acceptLabel}">✓</button>` : ''}
       ${
         // The ✕ is only for a real card. A proposed card is discarded by a typed correction,
-        // and a pending removal has its ✓ — #vi-remove-btn-ghost-no-x.
+        // and a pending removal has its ✓ — #ui-remove-btn.
         isTop(id) || n.proposed || n.pending?.remove
           ? ''
           : `<button type="button" class="locate-btn remove-btn" data-remove="${esc(id)}" title="Remove this card from the map — reversible" aria-label="Remove this card from the map">✕</button>`
@@ -851,9 +856,9 @@ function render() {
   paintBuildButton(id)
 }
 
-/** #werk-board-build-subtree: the Build button asks the server whether the subtree's plan
+/** #ui-build-button: the Build button asks the server whether the subtree's plan
  *  scope is fully decided, and greys itself with the reason when it is not.
- *  #vi-board-plan-controls: with unfinished work the card shows Resume and Restart… instead of
+ *  #ui-build-resume: with unfinished work the card shows Resume and Restart… instead of
  *  Build. A run in progress on the subtree or an ancestor disables them, and a line names that
  *  run with a link to its plan card. */
 function paintBuildButton(id) {
@@ -910,12 +915,12 @@ function buildControlsHTML(id, s) {
 }
 
 /** A tab is running while its turn is, and while a background agent it launched still is
- *  — #werk-mc-bgagents. A pending ask is waiting, not running. */
+ *  — #chat-background-agents. A pending ask is waiting, not running. */
 const isRunning = (tab) =>
   tab?.status?.state === 'running' || tab?.status?.state === 'thinking' || tab?.status?.state === 'writing' || tab?.background?.length > 0
 
 /**
- * #werk-mc-live, point 1: a pulsing dot on the card a running conversation is homed on,
+ * #chat-tabs-signal, point 1: a pulsing dot on the card a running conversation is homed on,
  * wherever that card shows on the map — the open card itself, a child card, a row, a crumb. `main`
  * has no home card, so its current card stands in.
  */
@@ -949,8 +954,8 @@ function threadHTML(id) {
 }
 
 // ---------- the chat pane ----------
-// Several conversations at once, in tabs. See #werk-multichat. Each is its own Agent on the
-// server, forked at a card (#werk-mc-fork) and named after it (#werk-mc-split). This module
+// Several conversations at once, in tabs. See #chat-tabs. Each is its own Agent on the
+// server, forked at a card (#chat-tabs-fork) and named after it (#chat-home-card). This module
 // keeps one DOM subtree per conversation — all but the active one sit `hidden` — so a
 // background tab keeps rendering its own stream without being on screen.
 
@@ -967,6 +972,7 @@ const contextClear = el('context-clear')
 const tabStrip = el('tab-strip')
 const tabScroll = el('tab-scroll')
 const tabChips = el('tab-chips')
+const tabPinned = el('tab-pinned')
 const tabMore = el('tab-more')
 const parkedMenu = el('tab-parked-menu')
 const tabSearch = el('tab-search')
@@ -983,17 +989,40 @@ const chatToast = el('chat-toast')
 const COMPOSER_HINT = chatInput.placeholder
 
 const MAX_VISIBLE_TABS = 5
+/** #chat-assistant-tab: the assistant's conversation. Its chip is pinned first, outside the
+ *  strip's order: it is never parked and does not count toward MAX_VISIBLE_TABS. */
+const ASSISTANT = 'assistant'
+/** Whether the server has an assistant conversation for this project. */
+let assistantOn = false
+/** #chat-assistant-tab: the chips in position order, the assistant first. Cmd+1.. and the
+ *  step keys walk this order. */
+const stripOrder = () => (assistantOn ? [ASSISTANT, ...tabOrder] : tabOrder)
 const TABS_KEY = projectKey('werk-tabs-v1')
 
-/** #werk-mc-reload-storm's fallback: what the `reload` handler stashed in sessionStorage —
- *  every tab's draft, and every half-filled question form. Read once, then dropped. */
+/** #chat-assistant-topics: a click on a topic chip shows that topic alone. */
+const topicFilter = createTopicFilter({
+  chatLogs,
+  bar: el('filter-bar'),
+  to: el('to-topic'),
+  bodyHTML: (m) => bodyHTML(m),
+  fullLog: () => tabs.get(ASSISTANT)?.logEl,
+  isActive: () => activeName === ASSISTANT,
+  tasks: () => shownTasks(tabs.get(ASSISTANT)?.background ?? []),
+  storageKey: projectKey('werk-topic'),
+})
+
+/** #chat-tabs-reload's fallback: what the `reload` handler stashed in sessionStorage —
+ *  every tab's draft, and every half-filled question form. Read once, then dropped. Both are
+ *  the project's own (#proj-display): a switch of project reloads this same browser tab. */
 function takeStashed(key) {
+  // A page from before the key held the project's name stashed under the bare key.
+  const held = sessionStorage.getItem(projectKey(key)) === null ? key : projectKey(key)
   try {
-    return JSON.parse(sessionStorage.getItem(key) || '{}')
+    return JSON.parse(sessionStorage.getItem(held) || '{}')
   } catch {
     return {}
   } finally {
-    sessionStorage.removeItem(key)
+    sessionStorage.removeItem(held)
   }
 }
 const stashedDrafts = takeStashed('werk-drafts')
@@ -1001,9 +1030,9 @@ const stashedDrafts = takeStashed('werk-drafts')
 /** One entry per conversation this browser knows about. Not persisted itself — see
  *  saveTabsState/loadTabsState for what survives a reload. */
 const tabs = new Map()
-/** Visible chip order — stable (insertion order), so Cmd+1..5 stays learnable. #werk-mc-keys. */
+/** Visible chip order — stable (insertion order), so Cmd+1..5 stays learnable. #chat-tabs-strip. */
 let tabOrder = []
-/** Parked, hidden from the strip, listed in the "…" menu. #werk-mc-park. */
+/** Parked, hidden from the strip, listed in the "…" menu. #chat-tabs-park. */
 let parkedOrder = []
 /** Set once the saved strip is loaded, so a status that arrives first cannot park a tab
  *  whose own status is not known yet. */
@@ -1013,23 +1042,26 @@ let activeName = 'main'
 function loadTabsState() {
   try {
     const saved = JSON.parse(localStorage.getItem(TABS_KEY) || 'null')
-    // Not "includes main": #werk-mc-close can park main like any other tab, and a strip
-    // without it is still a valid strip to restore.
-    if (saved && Array.isArray(saved.order) && saved.order.length > 0) return saved
+    // Not "includes main": #chat-tabs-park can park main like any other tab, and a strip
+    // without it is still a valid strip to restore. An empty one too: the assistant's chip
+    // stays beside it.
+    if (saved && Array.isArray(saved.order)) return saved
   } catch {}
   return { order: ['main'], parked: [], active: 'main' }
 }
 
 function saveTabsState() {
-  // #werk-mc-follow: each tab's own position survives a reload, not only the active one's
+  // #chat-tabs-follow: each tab's own position survives a reload, not only the active one's
   // (which the address already carries).
   const at = {}
   for (const [name, tab] of tabs) if (tab.at) at[name] = tab.at
-  // #werk-mc-parklist / #werk-mc-park: the ⋯ list's order and the cap's choice of tab to
+  // #chat-tabs-park / #chat-tabs-park: the ⋯ list's order and the cap's choice of tab to
   // park both read lastTouch, so it survives a reload too.
   const touched = {}
   for (const [name, tab] of tabs) touched[name] = tab.lastTouch
   localStorage.setItem(TABS_KEY, JSON.stringify({ order: tabOrder, parked: parkedOrder, active: activeName, at, touched }))
+  // #chat-history: which chats are open or parked is this strip.
+  chatHistory.paint()
 }
 
 /** A conversation's DOM and local state, created the first time anything mentions it —
@@ -1051,15 +1083,15 @@ function ensureTab(name, home) {
     logEl,
     bubbles: new Map(),
     toolGroup: null,
-    /** #werk-chat-turn-id: turn name -> the element that holds its message and reply, and
+    /** #chat-turns: turn name -> the element that holds its message and reply, and
      *  the turns sent and not yet ended, oldest first. */
     turnEls: new Map(),
     openTurns: [],
     draft: stashedDrafts[name] ?? '',
-    /** #werk-mc-follow: the images pasted into this tab's draft. They belong to the tab, as
+    /** #chat-tabs-follow: the images pasted into this tab's draft. They belong to the tab, as
      *  the draft text does, so a switch never sends them with another tab's message. */
     pending: [],
-    /** The session's own Claude Code title, from /api/convos. #werk-mc-desc. */
+    /** The session's own Claude Code title, from /api/convos. #chat-tabs-park. */
     title: '',
     status: { state: 'idle' },
     model: null,
@@ -1078,6 +1110,15 @@ function ensureTab(name, home) {
 const tabLabel = (name) => {
   const home = tabs.get(name)?.home
   return home === HOME ? 'Home' : (home ?? name)
+}
+
+/** The tab's card, told apart from another tab on the same card as the chips do it: by the
+ *  conversation's title, or by its name when it has none yet. */
+function askerLabel(name) {
+  const label = tabLabel(name)
+  if (![...tabs.keys()].some((other) => other !== name && tabLabel(other) === label)) return label
+  const title = tabs.get(name)?.title
+  return title ? `${label} · ${title}` : name
 }
 
 /**
@@ -1161,7 +1202,7 @@ setInterval(() => {
 }, 250)
 
 /**
- * #werk-chat-turn-id: where a message goes. A message with a turn goes into its turn's
+ * #chat-turns: where a message goes. A message with a turn goes into its turn's
  * element, so a reply that streams on after a second message was sent stays above it. A
  * turn this page has not seen, such as after a reload, starts a new element at the bottom.
  * A message with no turn goes at the bottom.
@@ -1240,6 +1281,9 @@ function keepDown(el_, was) {
 
 /** A raw text append, used while a block streams. Markdown waits for the final form. */
 function applyDelta(tab, { id, from, text, turn }) {
+  // #chat-assistant: the input of a call holds a subagent's prompt, so while a call of the
+  // assistant streams it shows its name only, which comes first.
+  if (from === 'tool' && tab.name === ASSISTANT && tab.bubbles.get(id)?.textContent) return
   const was = atBottomOf(tab.logEl)
   const node_ = bubble(tab, id, from, turn)
   const txt = node_.querySelector('.txt')
@@ -1256,7 +1300,10 @@ function applyDelta(tab, { id, from, text, turn }) {
 
 /** The finished block. Markdown renders here, replacing whatever streamed. */
 function addChat(tab, m) {
-  // #werk-chat-turn-id: a message sent while another turn is open waits under a mark.
+  // #chat-assistant: a hidden result still ends its call's timer. Nothing else hidden counts.
+  const hidden = tab.name === ASSISTANT && !shownInAssistant(m)
+  if (hidden && m.from !== 'result') return
+  // #chat-turns: a message sent while another turn is open waits under a mark.
   if (m.from === 'you' && m.turn && !tab.openTurns.includes(m.turn)) {
     tab.openTurns.push(m.turn)
   }
@@ -1267,6 +1314,7 @@ function addChat(tab, m) {
   // Anything the agent says after a call, or its result, ends the call. A message of the
   // person does not: it can arrive while the call runs.
   if (m.from !== 'tool' && m.from !== 'you' && m.at) endOpenCalls(tab, Date.parse(m.at))
+  if (hidden) return
 
   if (m.from === 'tool') {
     const node_ = bubble(tab, m.id, 'tool', m.turn)
@@ -1293,8 +1341,8 @@ function addChat(tab, m) {
   if (!(m.from === 'you' && m.turn)) tab.toolGroup = null
   // A suggested next action is only an offer until the next message is sent.
   if (m.from === 'you') for (const b of tab.logEl.querySelectorAll('.next-btns')) b.remove()
-  // #werk-mc-asks: an unclicked offer blinks the tab like a pending ask does.
-  if (m.from === 'you' || m.from === 'agent') {
+  // #chat-tabs-signal: an unclicked offer blinks the tab like a pending ask does.
+  if (!tab.readOnly && (m.from === 'you' || m.from === 'agent')) {
     const offer = m.from === 'agent' && nextOffers(m.text).length > 0
     if (!!tab.offer !== offer) {
       tab.offer = offer
@@ -1312,10 +1360,13 @@ function addChat(tab, m) {
     node_.className = `msg ${m.from}${m.error ? ' failed' : ''}`
     node_.innerHTML = html
     node_.querySelector('.txt')?.classList.remove('raw')
-    // #werk-mc-fork-notice: a fork's "continued from" link finds this message by its time.
+    // #chat-tabs-fork: a fork's "continued from" link finds this message by its time.
     node_.dataset.at = m.at
   } else {
-    host.insertAdjacentHTML('beforeend', `<div class="msg ${esc(m.from)}${m.error ? ' failed' : ''}" data-at="${esc(m.at)}">${html}</div>`)
+    host.insertAdjacentHTML(
+      'beforeend',
+      `<div class="msg ${esc(m.from)}${m.error ? ' failed' : ''}${m.late ? ' late' : ''}" data-at="${esc(m.at)}">${html}</div>`,
+    )
     if (m.from === 'you' && m.turn && tab.openTurns[0] !== m.turn && tab.openTurns.includes(m.turn)) {
       host.insertAdjacentHTML('beforeend', '<div class="turn-wait">waits for the reply above</div>')
     }
@@ -1349,8 +1400,9 @@ function shotsHTML(paths) {
   return `<div class="shot-row">${paths
     .map((p, i) => {
       const name = encodeURIComponent(p.split('/').pop())
-      return `<a class="sent-shot" href="/api/image?name=${name}" target="_blank">
-        <img src="/api/image?name=${name}" alt="">
+      // #proj-address: the browser loads these itself, so the address names the project here.
+      return `<a class="sent-shot" href="${BASE}/api/image?name=${name}" target="_blank">
+        <img src="${BASE}/api/image?name=${name}" alt="">
         <span class="shot-n">[Image #${i + 1}]</span></a>`
     })
     .join('')}</div>`
@@ -1368,6 +1420,8 @@ function bodyHTML(m) {
     const next = offers.length
       ? `<div class="next-btns">${offers.map((o) => `<button type="button" class="next-btn" data-say="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
       : ''
+    // #chat-assistant-topics: a block of the assistant shows its topic as a chip, not as text.
+    if (m.topic) return `${card}${topicChip(m.topic)}<div class="txt">${md(stripTopic(m.text), knows)}</div>${next}`
     return `${card}<div class="txt">${md(m.text, knows)}</div>${next}`
   }
   if (m.forkOf) {
@@ -1378,7 +1432,7 @@ function bodyHTML(m) {
     return `<div class="txt">Continued from <b>${esc(convo)}</b>.${jump}</div>`
   }
   if (m.from === 'thinking') return `<span class="on">thinking</span><div class="txt">${esc(m.text)}</div>`
-  if (m.from === 'tool') return `<div class="txt">${esc(m.text)}</div>`
+  if (m.from === 'tool') return `${topicChip(m.topic)}<div class="txt">${esc(m.text)}</div>`
   if (m.from === 'result') {
     const lines = m.text.split('\n')
     const head = lines.slice(0, 6).join('\n')
@@ -1388,205 +1442,37 @@ function bodyHTML(m) {
         : ''
     return `<div class="txt"><pre>${esc(head)}</pre>${rest}</div>`
   }
-  return `${card}<div class="txt">${esc(m.text)}</div>`
+  return `${card}${topicChip(m.topic)}<div class="txt">${esc(m.text)}</div>`
 }
 
 // ---------- approval ----------
-// A tool outside the allow list stops the turn and asks here. The agent is blocked on the
-// answer, so this bar sits at the bottom of the pane where the composer is, not in the log.
-
-const askBar = el('asks')
-
-// #werk-mc-askqa: selections made in an AskUserQuestion form, kept outside the DOM so a
-// re-render triggered by some other tab's ask does not wipe an answer half filled in.
-// Keyed by ask id, then by question index, to a Set of chosen option labels. A reload
-// restores it from the stash — #werk-mc-reload-storm.
-const pendingAnswers = new Map(
-  Object.entries(takeStashed('werk-answers')).map(([id, byQ]) => [id, new Map(byQ.map(([qi, picked]) => [Number(qi), new Set(picked)]))]),
-)
-
-/** questions[] straight off the AskUserQuestion call, or [] if this is not that tool. */
-function questionsOf(a) {
-  if (a.tool !== 'AskUserQuestion') return []
-  return Array.isArray(a.input?.questions) ? a.input.questions : []
-}
-
-const letterFor = (i) => String.fromCharCode(65 + i)
-
-/** The one chosen value that is not a predefined option — the typed "Other" answer, if any. */
-function otherValueOf(chosen, q) {
-  const predefined = new Set((q.options ?? []).map((o) => o.label))
-  return [...chosen].find((v) => !predefined.has(v)) ?? ''
-}
-
-function renderQuestion(askId, qi, q) {
-  const chosen = pendingAnswers.get(askId)?.get(qi) ?? new Set()
-  const rows = (q.options ?? [])
-    .map((o, oi) => {
-      const on = chosen.has(o.label)
-      return `<li class="ask-opt-row${on ? ' selected' : ''}">
-        <button type="button" class="ask-opt-letter${on ? ' selected' : ''}" data-qi="${qi}" data-opt="${esc(o.label)}">${letterFor(oi)}</button>
-        <div class="ask-opt-text">
-          <div class="ask-opt-label">${esc(o.label)}</div>
-          ${o.description ? `<div class="ask-opt-desc">${esc(o.description)}</div>` : ''}
-        </div>
-      </li>`
-    })
-    .join('')
-  const otherValue = otherValueOf(chosen, q)
-  const other = `<li class="ask-opt-row ask-opt-other${otherValue ? ' selected' : ''}">
-    <input type="text" class="ask-other-input" data-qi="${qi}" placeholder="Other — type your own answer" value="${esc(otherValue)}">
-  </li>`
-  return `<div class="ask-question">
-    <div class="ask-question-text">${esc(q.question)}</div>
-    <ul class="ask-opt-list">${rows}${other}</ul>
-  </div>`
-}
-
-let lastOpen = []
-let lastOpenAll = []
-
-// #werk-mc-asks: an ask belongs to its own tab. Only the active tab's ask shows here — a
-// background tab's ask blinks its own dot instead (see renderTabStrip / tabMore).
-function applyOpenAsks(open) {
-  lastOpenAll = open ?? []
-  renderAsks()
-}
-
-function renderAsks() {
-  const open = lastOpenAll.filter((a) => (a.convo || 'main') === activeName)
-  lastOpen = open
-  if (!open.length) {
-    askBar.innerHTML = ''
-    askBar.hidden = true
-    return
-  }
-  const openIds = new Set(lastOpenAll.map((a) => a.id))
-  for (const id of pendingAnswers.keys()) if (!openIds.has(id)) pendingAnswers.delete(id)
-
-  askBar.hidden = false
-  askBar.innerHTML = open
-    .map((a, i) => {
-      const questions = questionsOf(a)
-      return `<div class="ask${i === 0 ? ' head' : ''}${questions.length ? ' qa' : ''}" data-ask="${esc(a.id)}">
-        <div class="ask-head">${
-          questions.length ? `is asking a question. The turn is waiting.` : `<b>${esc(a.tool)}</b> wants to run. The turn is waiting.`
-        }</div>
-        ${questions.length ? questions.map((q, qi) => renderQuestion(a.id, qi, q)).join('') : `<pre class="ask-cmd">${esc(a.label)}</pre>`}
-        ${
-          // Claude Code's own word for why its permission engine could not settle this
-          // call. Shown raw, because werk does not know every value it can take, and
-          // inventing prose for one would read as fact.
-          a.reason ? `<div class="ask-why">Claude Code could not decide: <code>${esc(a.reason)}</code></div>` : ''
-        }
-        <div class="ask-buttons${questions.length ? ' qa' : ''}">
-          ${
-            questions.length
-              ? `<button data-answer="deny" class="deny">Decline</button><button data-answer="submit-answer" class="submit">Submit answer</button>`
-              : `<button data-answer="allow">Allow once</button>${
-                  // The CLI proposed nothing for this call, so there is nothing to widen to.
-                  // A button here would have to invent a rule, which is what #werk-perm-native
-                  // removed.
-                  a.always
-                    ? `<button data-answer="always" title="Stops asking about ${esc(a.always.label)}">Always allow <code>${esc(a.always.label)}</code></button>`
-                    : ''
-                }<button data-answer="deny" class="deny">Deny</button>`
-          }
-        </div>
-      </div>`
-    })
-    .join('')
-}
-
-/** "For \"<question>\": <picked labels>", one line per question, for the model to read. */
-function answerMessage(a) {
-  const questions = questionsOf(a)
-  const chosenByQ = pendingAnswers.get(a.id) ?? new Map()
-  return questions
-    .map((q, qi) => {
-      const picked = [...(chosenByQ.get(qi) ?? [])]
-      return `For "${q.question}": ${picked.length ? picked.join(', ') : '(no answer picked)'}`
-    })
-    .join('\n')
-}
-
-askBar.addEventListener('click', async (e) => {
-  const option = e.target.closest('[data-opt]')
-  if (option) {
-    const id = option.closest('[data-ask]')?.dataset.ask
-    const qi = Number(option.dataset.qi)
-    const a = lastOpen.find((x) => x.id === id)
-    const q = questionsOf(a)[qi]
-    if (!a || !q) return
-    if (!pendingAnswers.has(id)) pendingAnswers.set(id, new Map())
-    const byQ = pendingAnswers.get(id)
-    const chosen = byQ.get(qi) ?? new Set()
-    const label = option.dataset.opt
-    if (q.multiSelect) {
-      chosen.has(label) ? chosen.delete(label) : chosen.add(label)
-    } else {
-      // Single-select: this pick replaces whatever was chosen for this question.
-      chosen.clear()
-      chosen.add(label)
-    }
-    byQ.set(qi, chosen)
-    renderAsks()
-    return
-  }
-
-  const button = e.target.closest('[data-answer]')
-  if (!button) return
-  const id = button.closest('[data-ask]')?.dataset.ask
-  if (!id) return
-  const answer = button.dataset.answer
-  const a = lastOpen.find((x) => x.id === id)
-  // A picked answer is not a denial, but it travels back on the same channel: `deny` is the
-  // only response type that carries free text to the model. See #werk-mc-askqa.
-  const body = answer === 'submit-answer' ? { id, decision: 'deny', message: answerMessage(a) } : { id, decision: answer }
-  // Answer once. A second click on a resolved id is harmless, but the wait reads as broken.
-  for (const b of askBar.querySelectorAll('button')) b.disabled = true
-  await fetch('/api/ask/answer', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  })
+// Whatever an agent waits for from the person shows here, at the bottom of the pane where the
+// composer is, not in the log. The assistant's tab lists the requests of every conversation.
+const askList = createAskBar({
+  bar: el('asks'),
+  inbox: ASSISTANT,
+  active: () => activeName,
+  label: (name) => askerLabel(name),
+  goTo: (name) => switchTo(name),
+  // Before the strip is loaded its first paint comes later, and reads the list then.
+  changed: () => {
+    if (tabsReady) settleTabs()
+  },
+  stashed: takeStashed('werk-answers'),
 })
 
-// Typing "Other" text updates pendingAnswers directly, with no renderAsks call — a
-// full re-render replaces the DOM and drops the input's focus and cursor mid-keystroke.
-askBar.addEventListener('input', (e) => {
-  const input = e.target.closest('.ask-other-input')
-  if (!input) return
-  const id = input.closest('[data-ask]')?.dataset.ask
-  const qi = Number(input.dataset.qi)
-  const a = lastOpen.find((x) => x.id === id)
-  const q = questionsOf(a)[qi]
-  if (!a || !q) return
-  if (!pendingAnswers.has(id)) pendingAnswers.set(id, new Map())
-  const byQ = pendingAnswers.get(id)
-  const predefined = new Set((q.options ?? []).map((o) => o.label))
-  // Single-select: typing replaces any predefined pick, same as clicking a letter does.
-  // Multi-select: typing replaces only the previous free-text value, keeping other picks.
-  const kept = q.multiSelect ? [...(byQ.get(qi) ?? [])].filter((v) => predefined.has(v)) : []
-  const chosen = new Set(kept)
-  const value = input.value.trim()
-  if (value) chosen.add(value)
-  byQ.set(qi, chosen)
-  input.closest('.ask-opt-row')?.classList.toggle('selected', Boolean(value))
-})
-
-// A denied call is the one keystroke that must always work. Enter allows, Escape denies.
+// #chat-assistant-topics: Escape leaves the view of one topic. A question, a menu or a search
+// field that takes Escape comes first.
 document.addEventListener('keydown', (e) => {
-  if (askBar.hidden || !askBar.firstElementChild) return
-  if (e.key !== 'Escape' && !(e.key === 'Enter' && (e.metaKey || e.ctrlKey))) return
+  if (e.key !== 'Escape' || e.defaultPrevented || !topicFilter.shown()) return
+  if (e.target !== chatInput && typing()) return
   e.preventDefault()
-  const accept = e.key === 'Escape' ? '[data-answer="deny"]' : '[data-answer="submit-answer"], [data-answer="allow"]'
-  askBar.querySelector(accept)?.click()
+  topicFilter.close()
 })
 
 async function loadAsks() {
   const { open } = await (await fetch('/api/ask/open')).json()
-  applyOpenAsks(open)
+  askList.apply(open)
 }
 
 // ---------- the running indicator ----------
@@ -1594,15 +1480,18 @@ async function loadAsks() {
 // see the `status` stream handler — so switching to it shows the right thing immediately.
 let ticker = null
 
-/** #werk-mc-bgagents: a permanent line pinned to the bottom of the pane while the active
+/** #chat-background-agents: a permanent line pinned to the bottom of the pane while the active
  *  tab has a background agent running. Its own element, so a new turn starting — which
  *  repaints #chat-state — does not replace it. Gone once the last one finishes. */
 function renderBgLine() {
-  const bg = tabs.get(activeName)?.background ?? []
+  const all = tabs.get(activeName)?.background ?? []
+  const bg = activeName === ASSISTANT ? shownTasks(all) : all
   bgLine.hidden = bg.length === 0
   bgLine.innerHTML = bg.length
-    ? `<i class="pulse"></i>running in the background: ${esc(bg.map((t) => t.description || t.type).join(', '))}`
+    ? `<i class="pulse"></i>running in the background: ${esc(bg.map((t) => shortName(t.description || t.type)).join(', '))}`
     : ''
+  // The bar of one topic counts the tasks that run under it.
+  topicFilter.paintBar()
 }
 
 /** The header row's state: a dot, then one line of text that is cut when the row is narrow. */
@@ -1695,7 +1584,7 @@ function paintStatusUI(s) {
   paint()
 }
 
-// ---------- #werk-mc-live: a background death surfaces like an ask, naming its tab ----------
+// ---------- #chat-tabs-signal: a background death surfaces like an ask, naming its tab ----------
 const deadNotices = new Set()
 
 function renderDeadBar() {
@@ -1735,13 +1624,32 @@ deadBar.addEventListener('click', (e) => {
   }
 })
 
-// ---------- #werk-mc-tabs / #werk-mc-park / #werk-mc-open / #werk-mc-follow ----------
+// ---------- #chat-tabs-strip / #chat-tabs-park / #chat-tabs-open / #chat-tabs-follow ----------
+
+/** #chat-tabs-signal: the tab waits for the person. The list of open requests says so, so the
+ *  mark holds whatever status the running turn pushed last, and also after a reload. */
+const needsPerson = (tab) => Boolean(tab && (tab.status?.state === 'asking' || tab.offer || askList.waits(tab.name)))
 
 // #tab-chips, #tab-actions and #tab-parked-menu are static elements in index.html, not
 // rebuilt here — only their content changes. Rebuilding the lot on every render (this used
 // to replace the whole #tab-strip) destroyed the parked menu the moment it was open, since
 // a chat/status event repaints the strip far more often than anyone has it open.
 function renderTabStrip() {
+  // #chat-assistant-tab: the assistant's chip, pinned at the left end in its own colour. It
+  // has no close control: it is never parked.
+  const shift = assistantOn ? 1 : 0
+  if (assistantOn) {
+    const tab = tabs.get(ASSISTANT) ?? ensureTab(ASSISTANT)
+    const cls = ['tab-chip', 'assistant']
+    if (activeName === ASSISTANT) cls.push('active')
+    if (isRunning(tab)) cls.push('running')
+    // The assistant's tab holds the list of every request, so any of them marks it.
+    if (askList.any() || needsPerson(tab)) cls.push('waiting')
+    if (tab.dead) cls.push('dead')
+    tabPinned.innerHTML = `<button type="button" class="${cls.join(' ')}" data-tab="${ASSISTANT}" title="The assistant: it hands every task to a background subagent">
+        <span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">assistant</span><span class="tab-key">⌘1</span>
+      </button>`
+  } else tabPinned.innerHTML = ''
   // #chat-tabs-strip: a chip adds the conversation's title only when another chip on the
   // strip has the same card, so two tabs on one card read differently.
   const sharedLabels = new Set(tabOrder.map(tabLabel).filter((l, i, all) => all.indexOf(l) !== i))
@@ -1757,26 +1665,25 @@ function renderTabStrip() {
       if (withTitle) cls.push('titled')
       if (name === activeName) cls.push('active')
       if (isRunning(tab)) cls.push('running')
-      if (tab.status?.state === 'asking' || tab.offer) cls.push('waiting')
+      if (needsPerson(tab)) cls.push('waiting')
       if (tab.dead) cls.push('dead')
       // The label's own overflow/ellipsis, not the chip's: the chip must stay
       // overflow:visible so its corner pieces (::before/::after) aren't clipped.
-      // The last visible chip has no close control: the strip is never empty. #werk-mc-close.
-      const close = tabOrder.length > 1 ? `<span class="tab-close" data-close="${esc(name)}" role="button" aria-label="Close">×</span>` : ''
+      const close = canClose() ? `<span class="tab-close" data-close="${esc(name)}" role="button" aria-label="Close">×</span>` : ''
       return `<button type="button" class="${cls.join(' ')}" data-tab="${esc(name)}" title="${esc(title)}">
-        <span class="tab-status"><i class="tab-dot"></i>${close}</span><span class="tab-label">${name === 'main' ? 'main' : `#${esc(label)}`}${withTitle ? ` · ${esc(tab.title)}` : ''}</span>${i < 5 ? `<span class="tab-key">⌘${i + 1}</span>` : ''}
+        <span class="tab-status"><i class="tab-dot"></i>${close}</span><span class="tab-label">${name === 'main' ? 'main' : `#${esc(label)}`}${withTitle ? ` · ${esc(tab.title)}` : ''}</span>${i + shift < 9 ? `<span class="tab-key">⌘${i + shift + 1}</span>` : ''}
       </button>`
     })
     .join('')
   // ⋯ opens the complete list — every conversation, visible or parked, not only the
   // overflow. It counts and lists all of them, so nothing is only reachable by scrolling.
   const total = tabOrder.length + parkedOrder.length
-  tabMore.hidden = total <= 1
-  // #werk-mc-asks: the button itself blinks for whatever it can't show as a chip — every
+  tabMore.hidden = total <= 1 && !parkedOrder.length
+  // #chat-tabs-signal: the button itself blinks for whatever it can't show as a chip — every
   // parked tab, plus a visible one that isn't the current tab. Red wins over yellow.
   const others = [...tabOrder, ...parkedOrder].filter((n) => n !== activeName)
   const otherDead = others.some((n) => tabs.get(n)?.dead)
-  const otherWaiting = others.some((n) => tabs.get(n)?.status?.state === 'asking' || tabs.get(n)?.offer)
+  const otherWaiting = others.some((n) => needsPerson(tabs.get(n)))
   tabMore.classList.toggle('dead', otherDead)
   tabMore.classList.toggle('waiting', !otherDead && otherWaiting)
   if (!tabMore.hidden) tabMore.innerHTML = `<i class="tab-dot"></i>⋯ ${total}`
@@ -1812,7 +1719,7 @@ function renderAllTabsMenu() {
           if (name === activeName) cls.push('active')
           if (name === first) cls.push('first')
           if (tab?.dead) cls.push('dead')
-          else if (tab?.status?.state === 'asking' || tab?.offer) cls.push('waiting')
+          else if (needsPerson(tab)) cls.push('waiting')
           const mark = name === activeName ? '●' : parkedOrder.includes(name) ? '⋯' : '○'
           return `<div class="${cls.join(' ')}" data-pick="${esc(name)}">
         <span><i class="tab-dot"></i>${esc(mark)} ${name === 'main' ? 'main' : `#${esc(label)}`}</span>
@@ -1857,7 +1764,7 @@ tabSearch.addEventListener('keydown', (e) => {
   }
 })
 
-/** #werk-mc-desc: a session's title appears after its first turns, so the menu re-reads
+/** #chat-tabs-park: a session's title appears after its first turns, so the menu re-reads
  *  them each time it opens, and repaints if it is still open when they arrive. */
 async function refreshTitles() {
   try {
@@ -1895,7 +1802,7 @@ tabScroll.addEventListener('wheel', (e) => {
   }
 })
 
-// #werk-mc-split-plus: a long press on "+" opens a menu with "Fork" and "Start empty". A
+// #chat-tabs-open: a long press on "+" opens a menu with "Fork" and "Start empty". A
 // plain press forks, as before. A right-click opens the same menu. The click that ends a long
 // press is swallowed, so it does not also fork.
 const LONG_PRESS_MS = 450
@@ -1985,22 +1892,24 @@ async function renameTab(name) {
   } catch {}
 }
 
-/** #werk-mc-close: parks a tab immediately, ahead of the five-tab cap. If it was the active
- *  tab, switches to whichever remaining visible tab was touched most recently. `main` closes
- *  like any other tab. The last visible chip does not close — there would be nothing left to
- *  focus, and falling back to `main` used to put it back on the strip while it was still
- *  listed as parked. */
+/** The strip is never empty (#chat-tabs-park): the assistant's chip has no close control, so
+ *  every other chip can close. With no assistant, the last chip stays. */
+const canClose = () => assistantOn || tabOrder.length > 1
+
+/** #chat-tabs-park: parks a tab immediately, ahead of the five-tab cap. If it was the active
+ *  tab, switches to whichever remaining visible tab was touched most recently, and to the
+ *  assistant when none remains. `main` closes like any other tab. */
 function closeTab(name) {
-  if (!tabOrder.includes(name) || tabOrder.length <= 1) return
+  if (!tabOrder.includes(name) || !canClose()) return
   const wasActive = name === activeName
   parkTab(name)
   if (wasActive) {
     const next = [...tabOrder].sort((a, b) => (tabs.get(b)?.lastTouch ?? 0) - (tabs.get(a)?.lastTouch ?? 0))[0]
-    switchTo(next)
+    switchTo(next ?? ASSISTANT)
   }
 }
 
-/** Marks a tab as recently used, so it is not the next one #werk-mc-park evicts. */
+/** Marks a tab as recently used, so it is not the next one #chat-tabs-park evicts. */
 function touch(name) {
   const tab = tabs.get(name)
   if (!tab) return
@@ -2011,7 +1920,7 @@ function touch(name) {
 /** #chat-tabs-park: a tab is busy while its turn runs (thinking, running, writing), while an
  *  ask waits for an answer, while next-step offers wait for a click, and while a background
  *  agent it launched runs. A busy tab is never parked. */
-const isBusy = (tab) => isRunning(tab) || tab?.status?.state === 'asking' || Boolean(tab?.offer)
+const isBusy = (tab) => isRunning(tab) || needsPerson(tab)
 
 /** Parks the least recently touched idle tab, again and again, until the strip is at the cap
  *  or no idle tab is left. `keep` is never parked. If every other tab is busy, the strip runs
@@ -2040,10 +1949,10 @@ function settleTabs() {
 }
 
 /** Adds a tab to the visible strip. Over the cap of five, the least-recently-touched other
- *  tab is parked — never the one just added, and never a busy one. #werk-mc-park */
+ *  tab is parked — never the one just added, and never a busy one. #chat-tabs-park */
 function addTabToStrip(name) {
   touch(name)
-  if (tabOrder.includes(name)) return
+  if (name === ASSISTANT || tabOrder.includes(name)) return
   tabOrder.push(name)
   parkOverCap(name)
   saveTabsState()
@@ -2051,6 +1960,7 @@ function addTabToStrip(name) {
 }
 
 function moveToParked(name) {
+  if (name === ASSISTANT) return
   tabOrder = tabOrder.filter((n) => n !== name)
   if (!parkedOrder.includes(name)) parkedOrder.push(name)
   fetch('/api/convo/park', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })
@@ -2064,10 +1974,10 @@ function parkTab(name) {
 
 /** Puts a parked tab back on the strip. switchTo calls this for every way of reaching a
  *  parked tab — the ⋯ menu, a shift+click on its card, the dead-bar's switch link — so none
- *  of them can focus a tab that is still listed as parked. #werk-mc-open, #werk-mc-park. */
+ *  of them can focus a tab that is still listed as parked. #chat-tabs-open, #chat-tabs-park. */
 function unparkTab(name) {
   parkedOrder = parkedOrder.filter((n) => n !== name)
-  // Back on the strip, so its child is no longer #werk-mc-reap's to sweep.
+  // Back on the strip, so its child is no longer #chat-tabs-reap's to sweep.
   fetch('/api/convo/unpark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })
   addTabToStrip(name)
 }
@@ -2087,7 +1997,8 @@ function replaceTab(oldName, newName) {
   ensureTab(oldName)
   parkedOrder = parkedOrder.filter((n) => n !== newName)
   if (!parkedOrder.includes(oldName)) parkedOrder.push(oldName)
-  if (!tabOrder.includes(newName)) {
+  // A clear of the assistant keeps its name, and its chip is pinned, not on the order.
+  if (newName !== ASSISTANT && !tabOrder.includes(newName)) {
     const at = tabOrder.indexOf(oldName)
     tabOrder.splice(at < 0 ? tabOrder.length : at, 0, newName)
   }
@@ -2096,7 +2007,7 @@ function replaceTab(oldName, newName) {
   renderTabStrip()
 }
 
-/** #werk-mc-open: shift+click forks and focuses. A plain click still navigates — see the
+/** #chat-tabs-open: shift+click forks and focuses. A plain click still navigates — see the
  *  document click handler below, which only reaches here when shift is held. */
 async function forkAt(fromName, atCard) {
   // #chat-tabs-open: a fork always forks, also on a card that another tab has as its home.
@@ -2117,7 +2028,7 @@ async function forkAt(fromName, atCard) {
   }
 }
 
-/** #werk-mc-split-plus: always a new tab, also when a tab already has `atCard` as its
+/** #chat-tabs-open: always a new tab, also when a tab already has `atCard` as its
  *  home — a switch would show an old conversation with its history. */
 async function startEmptyAt(atCard) {
   try {
@@ -2142,7 +2053,7 @@ function scrollActiveTabIntoView() {
   tabChips.querySelector(`[data-tab="${CSS.escape(activeName)}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
 }
 
-/** #werk-mc-follow: the conversation owns the card. Focusing a tab moves the map to
+/** #chat-tabs-follow: the conversation owns the card. Focusing a tab moves the map to
  *  wherever that conversation last was — home, if it never sent a turn. */
 async function switchTo(name) {
   if (!tabs.has(name)) ensureTab(name)
@@ -2164,13 +2075,15 @@ async function switchTo(name) {
   touch(name)
   const tab = tabs.get(name)
   tab.logEl.hidden = false
-  // #werk-mc-tab-bottom: a hidden log has no height, so only now can it scroll to the end.
+  // #chat-scroll: a hidden log has no height, so only now can it scroll to the end.
   tab.logEl.scrollTop = tab.logEl.scrollHeight
+  // #chat-assistant-topics: a view of one topic stays with the assistant's tab.
+  topicFilter.paint()
   chatInput.value = tab.draft
   pending = tab.pending
   renderShots()
   paintStatusUI(tab.status)
-  renderAsks()
+  askList.render()
   if (tab.model) setModelSelect(tab.model)
   if (tab.context) renderContextFill(tab.context)
   saveTabsState()
@@ -2191,14 +2104,14 @@ function dropStaleTab(name) {
   const tab = tabs.get(name)
   tab?.logEl.remove()
   tabs.delete(name)
-  if (activeName === name) activeName = tabOrder[0] ?? 'main'
+  if (activeName === name) activeName = tabOrder[0] ?? (assistantOn ? ASSISTANT : 'main')
 }
 
 /** Fetches one conversation's transcript fresh — used the first time a tab is shown, and
  *  again after its turn ends so a newly created card reference becomes a link. */
 async function hydrateTab(name) {
   const tab = ensureTab(name)
-  // #werk-mc-tab-bottom: a rebuild of a log the person already reads keeps their place. Only
+  // #chat-scroll: a rebuild of a log the person already reads keeps their place. Only
   // a log that was at its end, or has never been shown, goes to the end.
   const res = await fetch(`/api/chat/history?convo=${encodeURIComponent(name)}`)
   // The server has no such conversation: the saved tab is stale, so it leaves the strip.
@@ -2223,6 +2136,11 @@ async function hydrateTab(name) {
   tab.dead = tab.status.state === 'dead'
   tab.wasRunning = turnRunning(tab.status)
   tab.loaded = true
+  if (name === ASSISTANT) {
+    if (!turnRunning(tab.status)) topicFilter.settle()
+    topicFilter.paint()
+    topicFilter.reload()
+  }
   if (name === activeName) {
     tab.logEl.scrollTop = stayAt ?? tab.logEl.scrollHeight
     paintStatusUI(tab.status)
@@ -2248,7 +2166,7 @@ const token = (i) => `[Image #${i + 1}]`
 function renderShots() {
   shots.innerHTML = pending
     .map((s, i) => {
-      const thumb = s.name ? `<img src="/api/image?name=${encodeURIComponent(s.name)}" alt="">` : `<span class="spin"></span>`
+      const thumb = s.name ? `<img src="${BASE}/api/image?name=${encodeURIComponent(s.name)}" alt="">` : `<span class="spin"></span>`
       return `<span class="shot${s.name ? '' : ' loading'}">${thumb}
         <span class="shot-n">${token(i)}</span>
         <button type="button" data-drop="${i}" title="Remove">×</button></span>`
@@ -2362,7 +2280,7 @@ function triggerToken() {
   const triggerChar = word[0]
   if (triggerChar !== '/' && triggerChar !== '#') return null
   if (value[start - 1] === '`') return null
-  // #werk-hash-trigger-second2: a second slash, hash or backtick means a path or a token,
+  // #chat-composer-menus: a second slash, hash or backtick means a path or a token,
   // not a request for a menu.
   if (/[/#`]/.test(word.slice(1))) return null
   return { kind: triggerChar === '/' ? 'command' : 'card', query: word.slice(1), start, end: caret }
@@ -2377,7 +2295,7 @@ function matchCommands(query) {
 }
 
 /**
- * Card matches, shaped for the shared menu renderer. #werk-hash-trigger-rank: ids first, in
+ * Card matches, shaped for the shared menu renderer. #chat-composer-menus: ids first, in
  * the header search's order with the exact id first; then cards whose title holds the text.
  * A bare hash lists nothing. The list is cut at the header search's limit, 12.
  */
@@ -2504,7 +2422,7 @@ cmdMenu.addEventListener('click', (e) => {
 })
 
 chatInput.addEventListener('input', updateCmdMenu)
-// #werk-mc-follow: a draft belongs to its tab, so it must survive a switch away and back.
+// #chat-tabs-follow: a draft belongs to its tab, so it must survive a switch away and back.
 chatInput.addEventListener('input', () => {
   const tab = tabs.get(activeName)
   if (tab) tab.draft = chatInput.value
@@ -2541,9 +2459,9 @@ el('chat-composer').addEventListener('submit', async (e) => {
   renderShots()
   closeCmdMenu()
   paintStatusUI({ state: 'thinking' })
-  // #werk-chat-turn-id: the turn is named here, when the message is sent.
-  const reason = await postChat({ text, images, card: chatCard(), convo, turn: turnName() })
-  if (reason === null) return
+  // #chat-turns: the turn is named here, when the message is sent.
+  const reason = await postChat({ text, images, card: chatCard(), convo, turn: turnName(), topic: topicFilter.sendTo() })
+  if (reason === null) return topicFilter.sent()
   // #chat-pane-refused: the message never entered the log. Its text and images go back.
   const back = tabs.get(convo)
   if (convo === activeName) {
@@ -2653,7 +2571,7 @@ function showToast(text) {
   }, TOAST_MS)
 }
 
-// #werk-mc-fork-notice: the fork's first line jumps to the parent tab, at the message that
+// #chat-tabs-fork: the fork's first line jumps to the parent tab, at the message that
 // was last when the fork was made. A message past the 200-line history window is not in the
 // DOM, so the jump then only switches tabs.
 document.addEventListener('click', async (e) => {
@@ -2684,8 +2602,9 @@ document.addEventListener('click', async (e) => {
   }
   paintStatusUI({ state: 'thinking' })
   const convo = activeName
-  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'button' })
-  if (reason === null) return
+  const topic = topicFilter.sendTo()
+  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'button', topic })
+  if (reason === null) return topicFilter.sent()
   // #chat-pane-refused: the reply never entered the log, so it goes to the composer, and the
   // offer's buttons work again.
   for (const b of btn.parentElement?.querySelectorAll('.next-btn') ?? []) b.disabled = false
@@ -2764,7 +2683,7 @@ const results = el('results')
 let sel = 0
 
 /**
- * #vi-jump-hash: a leading # matches ids only — the exact id, then ids that start with the
+ * #ui-search: a leading # matches ids only — the exact id, then ids that start with the
  * query, then ids that contain it. Without the #, every word of the card can match.
  */
 function searchHits(raw) {
@@ -2779,7 +2698,7 @@ function searchHits(raw) {
 }
 
 /**
- * #vi-jump-row: a card's dot takes its status color, red when stale. A postponed card's dot
+ * #ui-search: a card's dot takes its status color, red when stale. A postponed card's dot
  * is split on the diagonal, status color and grey. Other kinds have no status: the dot takes
  * the kind color.
  */
@@ -2830,7 +2749,7 @@ function go(id) {
 }
 
 /**
- * #vi-remove-btn-reparent: the three-answer confirmation for a card with children. Resolves
+ * #ui-remove-btn: the three-answer confirmation for a card with children. Resolves
  * to true (children move up), false (the whole subtree goes), or null (cancel). Each answer
  * names its count, so the choice reads without opening the tree.
  */
@@ -2885,7 +2804,7 @@ function runRemoval(btn, id, up, reparent) {
     })
 }
 
-// #werk-mc-open: shift+click forks at the card under the cursor and focuses it. A plain
+// #chat-tabs-open: shift+click forks at the card under the cursor and focuses it. A plain
 // click still navigates — same target, only the modifier differs.
 document.addEventListener('click', (e) => {
   if (e.shiftKey) {
@@ -2898,7 +2817,7 @@ document.addEventListener('click', (e) => {
       return
     }
   }
-  // #vi-routes: a card link opens the card on the map, from any view, without a page load.
+  // #ui-routes: a card link opens the card on the map, from any view, without a page load.
   // A modified click keeps the browser's own behaviour: a new tab at the card's address.
   const link = e.target.closest('a[href]')
   const linked = link && cardOfHref(link.getAttribute('href'))
@@ -2919,7 +2838,7 @@ document.addEventListener('click', (e) => {
     locateInGraph(locate.dataset.locate)
     return
   }
-  // #vi-board-plan: the planning marker opens the subtree's plan card on the board.
+  // #ui-board-plan: the planning marker opens the subtree's plan card on the board.
   const toPlan = e.target.closest('[data-open-plan]')
   if (toPlan) {
     openPlan(toPlan.dataset.openPlan)
@@ -2931,7 +2850,7 @@ document.addEventListener('click', (e) => {
     locateInDiagram(locateDiagram.dataset.locateDiagram)
     return
   }
-  // #werk-remove. Nothing leaves the log, so the only question worth asking is how many
+  // #map-remove. Nothing leaves the log, so the only question worth asking is how many
   // cards go at once — a subtree removal is the one that can surprise you.
   const remove = e.target.closest('[data-remove]')
   if (remove) {
@@ -2939,10 +2858,10 @@ document.addEventListener('click', (e) => {
     const n = node(id)
     const kids = subtreeSize(id) - 1
     const up = parent(id) ?? HOME
-    // #vi-remove-btn-reparent: a card with children gets a third answer, the reparent the
+    // #ui-remove-btn: a card with children gets a third answer, the reparent the
     // server already runs. A plain card and a ghost keep the one confirm.
     if (!n?.proposed && kids > 0) {
-      // A card with no parent has nowhere to send its children, so only the subtree answer shows — #vi-remove-btn-root-subtree-only.
+      // A card with no parent has nowhere to send its children, so only the subtree answer shows — #ui-remove-btn.
       askRemoval(id, n, kids, parent(id)).then((reparent) => {
         if (reparent !== null) runRemoval(remove, id, up, reparent)
       })
@@ -2976,7 +2895,7 @@ document.addEventListener('click', (e) => {
       })
     return
   }
-  // #vi-board-plan-controls: the same Resume and Restart the plan card on the board offers,
+  // #ui-build-resume: the same Resume and Restart the plan card on the board offers,
   // with the same confirmation for a restart.
   const resumeBtn = e.target.closest('[data-resume-subtree]')
   const restartBtn = e.target.closest('[data-restart-subtree]')
@@ -3117,7 +3036,7 @@ function locateInGraph(id) {
 }
 
 // #vi-sysdiag-render decided grid over the hand-drawn SVG, the intent+resolver router,
-// D2+TALA, and libavoid — see #vi-sysdiag-grid-mincell. #vi-sysdiag-grid-mincell then took
+// D2+TALA, and libavoid — see #ui-diagram-grid. #ui-diagram-grid then took
 // the switcher away too: grid-full-minimal is the one diagram now, not one of several
 // prototypes to flip between.
 const diagramSvgInlineEl = el('diagram-svg-inline')
@@ -3132,7 +3051,7 @@ const DIAGRAM_STYLE = 'grid-full-minimal'
 // The SVG is fetched as text and inlined, not set as an <img src=...> — the bug-icon button
 // toggles a <g id="debug-columns"> that already exists inside the file (render.ts always
 // emits it, hidden), and an <img> is opaque to script, so its internal elements would
-// otherwise be unreachable. The same inlining is what makes #vi-sysdiag-link's per-element
+// otherwise be unreachable. The same inlining is what makes #ui-diagram-link's per-element
 // data-cards attributes reachable at all.
 let svgLoaded = false
 async function mountDiagram() {
@@ -3164,11 +3083,11 @@ async function mountDiagram() {
   }
 }
 
-// ---------- #vi-sysdiag-zoomui: fit by default, 100% as the ceiling ----------
+// ---------- #ui-diagram-zoom: fit by default, 100% as the ceiling ----------
 // The whole 2586x1303 drawing never fits a pane at 1:1, and the first thing anyone wants from
 // an architecture picture is the shape of the whole thing. So the default is "fit", and 100%
 // is the top of the range, not the start of it — zooming in past the authored size would only
-// blur text the resolver already sized exactly (#vi-sysdiag-metrics).
+// blur text the resolver already sized exactly (#ui-diagram-metrics).
 const DIAGRAM_ZOOM_MIN = 0.15
 let diagramNatural = { w: 0, h: 0 }
 /** Either the string 'fit' or an explicit scale between DIAGRAM_ZOOM_MIN and 1. */
@@ -3230,8 +3149,8 @@ new ResizeObserver(() => {
   if (diagramZoom === 'fit') applyDiagramZoom()
 }).observe(diagramScrollEl)
 
-// ---------- #vi-sysdiag-link: the two-way link between a map card and this picture ----------
-// #vi-sysdiag-backedge wrote the card ids onto the diagram for one reason — "why is this box
+// ---------- #ui-diagram-link: the two-way link between a map card and this picture ----------
+// #ui-diagram-file wrote the card ids onto the diagram for one reason — "why is this box
 // here". This is that question answered in both directions: the map's ▦ button marks every
 // element a card shaped, and clicking an element lists the cards that shaped it.
 let pendingDiagramLocate = null
@@ -3375,7 +3294,7 @@ function renderDiagramLegend() {
 }
 renderDiagramLegend()
 
-// #vi-board: the ticket board. A cited card opens on the map, the same as a link anywhere.
+// #ui-board: the ticket board. A cited card opens on the map, the same as a link anywhere.
 const boardView = el('board-view')
 initBoard({
   root: el('board'),
@@ -3388,7 +3307,7 @@ initBoard({
   // closes it; an address that names a missing ticket falls back to the bare board.
   onSelect: (ticket) => navigate(ticketPath(ticket)),
   onMissing: () => history.replaceState(null, '', ticketPath(null)),
-  // #vi-board-ticket-decisions-2: what the builds of one ticket gave the map, read from its
+  // #ui-board-drawer: what the builds of one ticket gave the map, read from its
   // card obligations, which the board holds (#build-card-obligation); the cards that answer them
   // are on the map. Undefined while no build of the ticket has started.
   decisionsOf: (ticket) => {
@@ -3400,9 +3319,27 @@ initBoard({
   },
 })
 
-// #vi-flowtab: telemetry on the map. A card's id or title in it opens the card on the map (#vi-flowtab-click).
+// #ui-flow: telemetry on the map. A card's id or title in it opens the card on the map (#ui-flow).
 const flowView = el('flow-view')
+// #chat-history: the chats in the Flow view. The panel draws with the renderer of the chat
+// pane, into logs of its own that belong to no tab.
+const chatHistory = createChatHistory({
+  host: flowView,
+  header: document.querySelector('header'),
+  draw: {
+    tab: (name, logEl) => ({ name, logEl, readOnly: true, bubbles: new Map(), toolGroup: null, turnEls: new Map(), openTurns: [] }),
+    add: addChat,
+    delta: applyDelta,
+    settle: (tab, at) => {
+      endAllTurns(tab)
+      endOpenCalls(tab, at)
+    },
+  },
+  isOpen: (name) => (name === ASSISTANT ? assistantOn : tabOrder.includes(name)),
+  openCard: go,
+})
 initFlow({
+  chats: chatHistory,
   root: el('flow'),
   graph: () => G,
   rollupBar,
@@ -3410,7 +3347,7 @@ initFlow({
   openScope: (id) => navigate(pathFor('flow', id)),
 })
 
-// #vi-measure: the pipeline and tool measures. No card scope, so its address has no id.
+// #ui-measure: the pipeline and tool measures. No card scope, so its address has no id.
 const measureView = el('measure-view')
 initMeasure({ root: el('measure'), graph: () => G, openCard: go })
 
@@ -3501,13 +3438,13 @@ applyRoute()
 
 const typing = () => document.activeElement?.matches('input, textarea')
 
-// #werk-mc-keys: Cmd+1..5 select a tab by position — stable, since #werk-mc-park never
+// #chat-tabs-strip: Cmd+1..5 select a tab by position — stable, since #chat-tabs-park never
 // reshuffles the survivors, only closes the gap a park leaves. Works while typing: a
 // modifier combo does not collide with the text itself.
 document.addEventListener('keydown', (e) => {
   if (!(e.metaKey || e.ctrlKey)) return
-  if (e.key >= '1' && e.key <= '5') {
-    const target = tabOrder[Number(e.key) - 1]
+  if (e.key >= '1' && e.key <= '9') {
+    const target = stripOrder()[Number(e.key) - 1]
     if (target) {
       e.preventDefault()
       switchTo(target)
@@ -3515,11 +3452,12 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.key === '[' || e.key === ']') {
-    if (tabOrder.length < 2) return
+    const order = stripOrder()
+    if (order.length < 2) return
     e.preventDefault()
-    const i = tabOrder.indexOf(activeName)
+    const i = order.indexOf(activeName)
     const step = e.key === ']' ? 1 : -1
-    const next = tabOrder[(i + step + tabOrder.length) % tabOrder.length]
+    const next = order[(i + step + order.length) % order.length]
     if (next) switchTo(next)
   }
 })
@@ -3595,6 +3533,8 @@ contextClear.addEventListener('click', async () => {
     const out = await res.json()
     if (!out.ok) throw new Error(out.error)
     contextPop.hidden = true
+    // #chat-assistant-topics: a cleared assistant has no topic to show.
+    if (out.name === ASSISTANT) topicFilter.close()
     replaceTab(out.old, out.name)
     await switchTo(out.name)
     refreshTitles()
@@ -3606,7 +3546,7 @@ contextClear.addEventListener('click', async () => {
 })
 
 // A bad prompt can send the agent off for minutes with no way to cut it short. This kills
-// the child now — its own route, since a park no longer kills (#werk-mc-reap). The session
+// the child now — its own route, since a park no longer kills (#chat-tabs-reap). The session
 // is on disk, so the very next message to this tab resumes it, no restart needed.
 interruptBtn.addEventListener('click', async () => {
   interruptBtn.disabled = true
@@ -3631,12 +3571,12 @@ interruptBtn.addEventListener('click', async () => {
 
 /** {model, advisor} <-> the one option value the <select> shows. */
 const setModelSelect = ({ model, effort }) => {
-  modelSelect.value = model === 'claude-sonnet-5-5[1m]' ? 'sonnet+advisor' : model
+  modelSelect.value = model === 'claude-sonnet-5-6[1m]' ? 'sonnet+advisor' : model
   // A setting with no effort shows the model's start value, never the previous tab's.
   effortSelect.value = effort ?? startEffort(modelSelect.value)
 }
 const settingFor = (option) =>
-  option === 'sonnet+advisor' ? { model: 'claude-sonnet-5-5[1m]', advisor: 'claude-opus-5-5' } : { model: option, advisor: null }
+  option === 'sonnet+advisor' ? { model: 'claude-sonnet-5-6[1m]', advisor: 'claude-opus-5-6' } : { model: option, advisor: null }
 
 // A model change sends no effort, so the server applies that model's default. An effort
 // change keeps the model that is showing.
@@ -3668,7 +3608,7 @@ modelSelect.addEventListener('change', () => {
 })
 effortSelect.addEventListener('change', () => switchModel({ ...settingFor(modelSelect.value), effort: effortSelect.value }))
 
-// #werk-mc-follow: navigating the map inside a tab updates only that tab's position.
+// #chat-tabs-follow: navigating the map inside a tab updates only that tab's position.
 // Switching away and back restores it — see switchTo, which sets the address the other way.
 addEventListener('popstate', () => applyRoute())
 
@@ -3791,12 +3731,17 @@ function liveStream(url) {
 }
 
 const stream = liveStream('/api/live')
-// #werk-write-watch-start: a write before this connect sent no push to this page — the server
+// #map-views-read: a write before this connect sent no push to this page — the server
 // was down, or the page was not connected yet. So every connect, the first included and every
 // reconnect after a restart, fetches the whole map. No timer polls the log.
 stream.onopen = () => {
   clearInterval(retryTimer)
   el('live').classList.add('on')
+  // #chat-history: the channel replays nothing, so the chats are read again.
+  chatHistory.refresh()
+  // #proj-serve-trust: a read starts no agent. This change carries the token, so the server
+  // may start what waits in the project this person has open.
+  fetch('/api/open', { method: 'POST' }).catch(() => {})
   // The banner stays until the whole map is read: the controls work on a map that is current.
   load().then(
     () => setUnreachable(false),
@@ -3810,11 +3755,11 @@ stream.onerror = () => {
 }
 stream.addEventListener('changed', load)
 stream.addEventListener('measure', refreshMeasure)
-// #werk-projects-switcher: a project was added or removed, or a turn started or ended in one.
+// #ui-switcher: a project was added or removed, or a turn started or ended in one.
 stream.addEventListener('projects', refreshProjects)
-// #vi-sysdiag-quiet: the server keeps the diagram in step with the decided cards. The view
+// #ui-diagram-sync: the server keeps the diagram in step with the decided cards. The view
 // shows that a run is going or that the last one failed, and reloads a new drawing. After an
-// update it says whether the redraw was a local edit or a restructure (#vi-sysdiag-declare).
+// update it says whether the redraw was a local edit or a restructure (#ui-diagram-redraw).
 const diagramSyncEl = el('diagram-sync')
 function showDiagramSync(s) {
   if (!s) return
@@ -3840,11 +3785,11 @@ stream.addEventListener('diagram', (e) => showDiagramSync(JSON.parse(e.data)))
 fetch('/api/diagram-sync')
   .then((r) => r.json())
   .then(showDiagramSync, () => {})
-// #vi-board: board.jsonl or a ticket file changed, and new lines from a live build session.
+// #ui-board: board.jsonl or a ticket file changed, and new lines from a live build session.
 stream.addEventListener('board', refreshBoard)
 stream.addEventListener('ticket-log', (e) => onTicketLog(JSON.parse(e.data)))
 stream.addEventListener('plan-log', (e) => onPlanLog(JSON.parse(e.data)))
-// #vi-board-plan, #ui-board-plan-marker: a subtree whose plan or run still works carries a
+// #ui-board-plan, #ui-board-plan-marker: a subtree whose plan or run still works carries a
 // marker on the map.
 async function refreshLivePlans() {
   let next
@@ -3878,22 +3823,20 @@ refreshLiveReviews()
 // is in the hash, each tab's position and the strip are in localStorage, and the
 // transcripts are on the server. Only the drafts and half-filled question forms live in
 // the page — every tab's, not only the active one's — so they are stashed first. A reload
-// that eats a half-typed message is worse than no reload. #werk-mc-reload-storm.
+// that eats a half-typed message is worse than no reload. #chat-tabs-reload.
 function stashDrafts() {
   const tab = tabs.get(activeName)
   if (tab) tab.draft = chatInput.value
   const drafts = {}
   for (const [name, t] of tabs) if (t.draft) drafts[name] = t.draft
-  sessionStorage.setItem('werk-drafts', JSON.stringify(drafts))
+  sessionStorage.setItem(projectKey('werk-drafts'), JSON.stringify(drafts))
 }
-// #werk-client-reload-draft-pagehide: the browser signals every page that goes away, so a
+// #how-dev-loop: the browser signals every page that goes away, so a
 // forced reload, a manual reload and a closing tab all stash the draft. Not per keystroke.
 addEventListener('pagehide', stashDrafts)
 stream.addEventListener('reload', () => {
   stashDrafts()
-  const answers = {}
-  for (const [id, byQ] of pendingAnswers) answers[id] = [...byQ].map(([qi, picked]) => [qi, [...picked]])
-  sessionStorage.setItem('werk-answers', JSON.stringify(answers))
+  sessionStorage.setItem(projectKey('werk-answers'), JSON.stringify(askList.stash()))
   location.reload()
 })
 
@@ -3902,10 +3845,12 @@ stream.addEventListener('reload', () => {
 stream.addEventListener('chat', (e) => {
   const m = JSON.parse(e.data)
   addChat(ensureTab(m.convo || 'main'), m)
+  if (m.convo === ASSISTANT) topicFilter.onMessage(m)
 })
 stream.addEventListener('delta', (e) => {
   const d = JSON.parse(e.data)
   applyDelta(ensureTab(d.convo || 'main'), d)
+  if (d.convo === ASSISTANT) topicFilter.onDelta(d)
 })
 stream.addEventListener('status', (e) => {
   const s = JSON.parse(e.data)
@@ -3929,14 +3874,14 @@ stream.addEventListener('status', (e) => {
   if (s.state === 'dead' && tab.name !== activeName) noteDead(tab.name)
   settleTabs()
 })
-stream.addEventListener('asks', (e) => applyOpenAsks(JSON.parse(e.data)))
+stream.addEventListener('asks', (e) => askList.apply(JSON.parse(e.data)))
 stream.addEventListener('model', (e) => {
   const d = JSON.parse(e.data)
   const tab = ensureTab(d.convo || 'main')
   tab.model = d
   if (tab.name === activeName) setModelSelect(d)
 })
-// #werk-model-select-events: a clear in any page empties every page's transcript.
+// #chat-model: a clear in any page empties every page's transcript.
 stream.addEventListener('cleared', (e) => {
   const d = JSON.parse(e.data)
   if (tabs.has(d.convo || 'main')) hydrateTab(d.convo || 'main')
@@ -3945,13 +3890,21 @@ stream.addEventListener('cleared', (e) => {
 stream.addEventListener('title', () => {
   refreshTitles().then(renderTabStrip)
 })
+// #chat-history: the Flow view's list and panel follow the same events. They only read.
+stream.addEventListener('chat', (e) => chatHistory.onChat(JSON.parse(e.data)))
+stream.addEventListener('delta', (e) => chatHistory.onDelta(JSON.parse(e.data)))
+stream.addEventListener('status', (e) => chatHistory.onStatus(JSON.parse(e.data)))
+stream.addEventListener('background', (e) => chatHistory.onBackground(JSON.parse(e.data)))
+stream.addEventListener('asks', (e) => chatHistory.onAsks(JSON.parse(e.data)))
+stream.addEventListener('cleared', (e) => chatHistory.onCleared(JSON.parse(e.data).convo || 'main'))
+stream.addEventListener('title', () => chatHistory.readList())
 stream.addEventListener('context', (e) => {
   const d = JSON.parse(e.data)
   const tab = ensureTab(d.convo || 'main')
   tab.context = d
   if (tab.name === activeName) renderContextFill(d)
 })
-// #werk-mc-bgagents: its own event because it can change with the turn otherwise idle —
+// #chat-background-agents: its own event because it can change with the turn otherwise idle —
 // nothing else here would repaint the pinned line or the tab dot for that case.
 stream.addEventListener('background', (e) => {
   const d = JSON.parse(e.data)
@@ -3961,14 +3914,15 @@ stream.addEventListener('background', (e) => {
   settleTabs()
 })
 
-/** Every conversation this browser had open, live or parked, reappears — #werk-mc-park:
+/** Every conversation this browser had open, live or parked, reappears — #chat-tabs-park:
  *  nothing is ever closed. New from the server's own list are folded in too, so a fork
  *  made from another browser tab is not invisible here. */
 async function hydrateInitialTabs() {
   const saved = loadTabsState()
-  tabOrder = saved.order.filter((n, i) => saved.order.indexOf(n) === i)
-  parkedOrder = (saved.parked ?? []).filter((n) => !tabOrder.includes(n))
-  activeName = tabOrder.includes(saved.active) ? saved.active : tabOrder[0]
+  tabOrder = saved.order.filter((n, i) => n !== ASSISTANT && saved.order.indexOf(n) === i)
+  parkedOrder = (saved.parked ?? []).filter((n) => n !== ASSISTANT && !tabOrder.includes(n))
+  activeName = tabOrder.includes(saved.active) || saved.active === ASSISTANT ? saved.active : (tabOrder[0] ?? ASSISTANT)
+  ensureTab(activeName)
   for (const name of [...tabOrder, ...parkedOrder]) ensureTab(name).at = saved.at?.[name] ?? null
 
   try {
@@ -3978,18 +3932,30 @@ async function hydrateInitialTabs() {
       // The card of its last turn, for a tab this browser has no saved position for.
       tab.at ??= c.at ?? null
       tab.dead = c.dead
-      // #werk-mc-live: a background death found on load surfaces like one seen live, not
+      // #chat-tabs-signal: a background death found on load surfaces like one seen live, not
       // only as a red dot.
       if (c.dead && c.name !== activeName) noteDead(c.name)
       tab.background = c.background ?? []
       tab.title = c.title ?? ''
+      // #chat-assistant-tab: the assistant is pinned, never on the strip's order or parked.
+      if (c.kind === 'assistant') {
+        assistantOn = true
+        continue
+      }
       if (!tabOrder.includes(c.name) && !parkedOrder.includes(c.name)) parkedOrder.push(c.name)
     }
   } catch {}
+  // An empty strip is valid only beside the assistant's chip.
+  if (!assistantOn && !tabOrder.length) {
+    tabOrder = ['main']
+    parkedOrder = parkedOrder.filter((n) => n !== 'main')
+    activeName = 'main'
+    ensureTab('main')
+  }
   // A tab this browser never touched sorts as oldest, not as "just now".
   for (const [name, tab] of tabs) tab.lastTouch = saved.touched?.[name] ?? 0
 
-  // The map card is the active tab's position — #werk-mc-follow keeps them in step. A load
+  // The map card is the active tab's position — #chat-tabs-follow keeps them in step. A load
   // with no card in its address moves the map to wherever the active tab was instead.
   const active = tabs.get(activeName)
   if (startedOnCard) active.at = mapCard
@@ -4004,8 +3970,10 @@ async function hydrateInitialTabs() {
   for (const [name, tab] of tabs) tab.logEl.hidden = name !== activeName
   // A draft stashed by a reload. Unless something was typed while this loaded.
   if (!chatInput.value) chatInput.value = active.draft
-  await Promise.all([...tabOrder].map((name) => hydrateTab(name)))
+  await Promise.all([...stripOrder()].map((name) => hydrateTab(name)))
   for (const [name, tab] of tabs) tab.logEl.hidden = name !== activeName
+  // The view of one topic that was open before a reload of the page takes its place again.
+  topicFilter.paint()
   tabsReady = true
   renderTabStrip()
   saveTabsState()

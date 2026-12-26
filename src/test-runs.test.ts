@@ -1,4 +1,4 @@
-// #vi-flow-ms-tests: the record of unit test runs. A junit report folds into one run, and a
+// #ui-measure-tests: the record of unit test runs. A junit report folds into one run, and a
 // failure that a time limit caused is marked as a timeout.
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'

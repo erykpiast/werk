@@ -1,4 +1,4 @@
-// The role of a serve process (#werk-hmr-swap-serve-reexec). Pure: a wrong role looks like a
+// The role of a serve process (#how-runtime-serve-child). Pure: a wrong role looks like a
 // working server, so each branch is checked.
 import { describe, expect, test } from 'bun:test'
 import { PARENT_ENV, serveRole } from './hot-reexec.ts'

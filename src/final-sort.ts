@@ -15,6 +15,7 @@ import type { RedGroup, SortStep } from './final-sort-text.ts'
 import { sessionStep } from './heldout.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
+import { reap } from './reap.ts'
 import type { GraphNode } from './types.ts'
 
 export type { RedGroup, SortStep } from './final-sort-text.ts'
@@ -88,6 +89,8 @@ export async function sortFinal(
     )
     return { groups: named.map((n) => n.group), costUsd: named.reduce((a, n) => a + n.costUsd, 0) }
   } finally {
+    // #build-folder-reap
+    reap([tree])
     const removed = await runGit(repo, ['worktree', 'remove', '--force', tree])
     if (removed.code !== 0) {
       rmSync(tree, { recursive: true, force: true })

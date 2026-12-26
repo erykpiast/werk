@@ -1,6 +1,6 @@
 // Pass 1 of #vi-sysdiag-resolve. Widths come from a real font's rendered output, generated
 // once by headless Chrome's canvas measureText and checked in as .werk/font-metrics.json —
-// #vi-sysdiag-metrics option B, chosen over option A (embed the font in every SVG) because
+// #ui-diagram-metrics option B, chosen over option A (embed the font in every SVG) because
 // werk has no npm dependencies and no font-parsing library to read glyph tables directly.
 // The machine that generated the table is this one; a different system font elsewhere would
 // disagree, which is the option's known cost.

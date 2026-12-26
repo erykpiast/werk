@@ -9,13 +9,17 @@ import { findRoot, hasMap, paths, projectRoot } from './project.ts'
 import { addProject, devMode, SELF_ROOT } from './projects.ts'
 import { foldLog } from './fold-time.ts'
 import { serve } from './server.ts'
+import { TOKEN_HEADER, tokenInPage } from './serve-guard.ts'
 import { runChild, watchParent } from './hot-child.ts'
 import { serveRole } from './hot-reexec.ts'
 import { findForks, sample } from './sample.ts'
 import { prototype } from './prototype.ts'
 import { plan } from './plan.ts'
 import { findVerb, loadVerbs, verbHelp } from './verbs.ts'
+import { mapWriteRefusal, personVerbRefusal } from './map-write-guard.ts'
+import { ROLE_ENV } from './instructions.ts'
 import { decidedClosure, loop } from './loop.ts'
+import { endOnSignal } from './reap.ts'
 import { failReport, renderFailReport } from './fails.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
 import { RUN_PARALLEL, runPlan } from './run.ts'
@@ -32,7 +36,7 @@ import {
   runHolder,
   startRefusal,
 } from './board.ts'
-import { markChosen, nextDecisionId, splitOption } from './decisions.ts'
+import { MAX_DECISION_TITLE_WORDS, markChosen, nextDecisionId, splitOption } from './decisions.ts'
 import { alive } from './board-routes.ts'
 import { planBlockers } from './plan-tickets.ts'
 import { builtCards } from './ticket-watch.ts'
@@ -61,12 +65,23 @@ const SESSION = process.env.WERK_SESSION || undefined
 // #chat-proposer-told: a command run from a chat agent records its conversation the same way,
 // so the person's ✓ can tell the conversation that proposed a card.
 const CONVO = process.env.WERK_CONVO || undefined
-const append: typeof logAppend = (type, payload, opts = {}) => logAppend(type, payload, { ...opts, session: SESSION, convo: CONVO })
-const appendMany: typeof logAppendMany = (events, path) =>
-  logAppendMany(
+// #map-manager-only-writer: the assistant and its subagents carry the assistant's role, and
+// every write to the map log from that role refuses before it appends anything.
+const writeGuard = () => {
+  const refusal = mapWriteRefusal(process.env[ROLE_ENV])
+  if (refusal) fail(refusal)
+}
+const append: typeof logAppend = (type, payload, opts = {}) => {
+  writeGuard()
+  return logAppend(type, payload, { ...opts, session: SESSION, convo: CONVO })
+}
+const appendMany: typeof logAppendMany = (events, path) => {
+  writeGuard()
+  return logAppendMany(
     events.map((e) => ({ ...e, session: SESSION, convo: CONVO })),
     path,
   )
+}
 
 const HELP = `werk — a visual layer over Claude Code.
 
@@ -74,13 +89,13 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
 
   werk serve [--port 4000]            open the map in a browser, live
                                       "npm run dev" hot-reloads a change under src/ without
-                                      restarting (see #werk-hmr), and reloads the page on a
+                                      restarting (see #how-runtime), and reloads the page on a
                                       change under web/
        [--allow "Read,Edit,Bash"]     tools the chat pane's agent may use
        [--new]                        forget the stored conversation and start a fresh one.
                                       Without it, serve resumes where it left off.
   werk add <id> --title "..."         propose a card. It does NOT enter the map: it shows as a
-                                      ghost until Eryk accepts it — see #werk-propose-new
+                                      ghost until Eryk accepts it — see #map-ghost
        [--kind card|source|option] [--why "..."] [--body "..."]
        [--status open|proto] [--who you|me|prototype]
        [--no-basis]                   on record: this card needs no depends_on (a root, a source)
@@ -88,14 +103,14 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
        [--parent <id>]                also adds a refines edge to <id>
        [--url ...] [--finding ...]    for --kind source
        [--obligation <id>]            this card answers a build's card obligation
-                                      (#st-build-card)
+                                      (#build-card-obligation)
                                       cannot set --status decided directly — see "werk status"
                                       a ghost is frozen: no edit, no retitle, no re-add.
                                       To change one, discard it and propose it again.
   werk link <from> <to> --type <t>    t = refines|depends_on|supported_by|alternative_to
        [--why "..."]                  required for depends_on: what <from> takes from <to>.
                                       Linking an existing depends_on again sets its reason.
-                                      See #vi-prop-linkwhy
+                                      See #map-depends
   werk unlink <from> <to> --type <t>
   werk status <id> <status>           decided | open | proto
                                       decided requires, checked against the log, not the prose:
@@ -105,7 +120,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                         - a kill criterion on record (see "werk kill")
                                       each missing fact fails with the command that fixes it
   werk kill <id> --form metric|manual|no-metric|revisit   record when to revisit a decision.
-                                      See #kill. One call adds one criterion.
+                                      See #map-kill. One call adds one criterion.
        [--source ... --metric ... --threshold ... --window ... --min-sample N]   metric
        [--text "..."]                 manual test, or the reason words for no-metric
        [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD]
@@ -124,16 +139,19 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                       confirm and prints it again with the full list. A card with
                                       no stale mark writes nothing and exits 0. --status decided
                                       runs the same contract check as "werk status"
-                                      (#vi-prop-confirm-names, #werk-cli-reopen-flags)
+                                      (#map-review, #agents-cli-review)
   werk move <id> --parent <id>        promote or demote in the refines tree
   werk retitle <id> "new title"
   werk edit <id> --body "..." [--why "..."] [--who ...] [--no-basis "<why>"] [--unchallenged "<why>"]
   werk propose <id> [--title ..] [--why ..] [--ops '[{"tag":..}]'] [--who ..]
                       [--no-basis "<why>"] [--unchallenged "<why>"]
-                                      stage a change, not applied yet — see #al-diff-cli
+                                      stage a change, not applied yet — see #map-proposal
                                       ops tag: elaborated {old,new} | new {new} | removed {old}
                                       old must quote a real block verbatim or it is
                                       demoted to new+removed; never trusted silently
+  werk propose <id> --remove [--reparent]
+                                      stage a removal, alone. It never removes the card:
+                                      the ✓ runs it
   werk accept <id>                    commit the pending proposal, or make a ghost real.
                                       Yours alone: it needs --actor you, or the ✓ in the map
                                       a ghost brings its ghost refines parents and its own
@@ -141,7 +159,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk discard <id>                   drop it — tell the agent what to fix instead.
                                       A ghost takes its ghost children with it
   werk remove <id> [--reparent]       take a card out of the map. The log keeps everything,
-                                      so this is reversible — see #werk-remove
+                                      so this is reversible — see #map-remove
                                       an agent's remove is a proposal: the card shows it
                                       pending, and the ✓ (or accept --actor you) runs it
                                       the refines subtree goes too, unless --reparent lifts
@@ -154,9 +172,9 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                       the map. Refused when the obligation is unknown or closed.
                                       The record goes on the board, beside the obligation
   werk decide <ticket-id>             record a decision no card gives, made during a build —
-       --question "..." --rule "..."  see #build-agent-decisions. Only a choice a person can
-       --why "..." --chosen "<label>" judge from its words (#build-decision-scope). It goes on
-       --review "..."                 the board, shows on the ticket and its plan, and becomes
+       --question "..." --title "..." see #build-agent-decisions. Only a choice a person can
+       --rule "..." --why "..."       judge from its words (#build-decision-scope). It goes on
+       --chosen "<label>" --review ".." the board, shows on the ticket and its plan, and becomes
        [--option "<label> — <why>"]   a proposed, decided card when the run ends
        [--card <id>]                  (#build-decision-card). --review is the condition under
                                       which the choice should be reviewed: the card's kill
@@ -175,6 +193,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
        [--grep "term" ...]            only messages matching every term, plus context
        [--context 2] [--tail 20] [--max-chars 2000]
        [--tools] [--thinking]         include tool calls and results, or thinking
+       [--from <n>] [--to <n>]        only the lines at these positions of the chat log,
+                                      each printed with its position (#map-manager-request)
        [--raw]                        read Claude Code's own transcript instead, losing
                                       nothing and gaining its noise
   werk quote <card-id> <card|session|name> --text "..."
@@ -187,38 +207,38 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                       (default root), excluding stale and postponed ones.
                                       --status open|proto narrows to just one.
   werk sample --brief-file <path>     fan out N samples of one brief, find where they diverge
-       [--n 3] [--tier plan|output]   see #al-sample-runner. plan (default) is read-only;
+       [--n 3] [--tier plan|output]   see #align-build-options. plan (default) is read-only;
        [--timeout 300]                output gives each sample a private scratch directory
-                                      (see #al-sample-build-isolation) — worktree is rejected,
+                                      (see #align-build-tier) — worktree is rejected,
                                       that tier is "werk prototype"'s. n caps at 5, timeout at
                                       900s, enforced in code. Prints JSON
                                       {forks, rejected, samples} on stdout; a human-readable
                                       summary of each fork on stderr
   werk prototype --fork <question-id> build one artifact per option of a fork, in parallel —
-       [--fork-file <path>]           see #al-sample-proto-agent. --fork reads the options off
+       [--fork-file <path>]           see #align-build-options. --fork reads the options off
        [--tier output|worktree]       the map and proposes each result as a source,
        [--timeout 600]                supported_by its option, copied into .werk/prototypes/.
                                       --fork-file holds JSON {field, options:[{label, brief,
                                       id?}]}; only an option with a real "id" gets evidence.
                                       output (default)
                                       gives each option a scratch directory; worktree gives
-                                      each a throwaway git worktree (#al-ephem), diffed to a
+                                      each a throwaway git worktree (#align-ephem), diffed to a
                                       .patch and removed after, even on error or timeout.
                                       timeout caps at 900s. Prints JSON per option: artifact
                                       directory, patch path if any, error if any
   werk sample-options <target-id> "<brief>"
        [--n 3] [--timeout 300]        same run, but writes each fork straight to the map: one
                                       open card per fork under <target-id>, one option per
-                                      sampled choice — #al-two's rules. "I do not care" is
+                                      sampled choice — #align-two's rules. "I do not care" is
                                       offered live when you are asked, never written as a node
   werk plan <subtree-id>               turn a decided subtree into a spec, then tickets — see
-       [--timeout 600]                 #st-spec, #st-ticket. The spec goes to
+       [--timeout 600]                 #plan-stage, #plan-ticket. The spec goes to
        [--silence 60]                  seconds a writer may stay silent before it is cancelled
                                        .werk/specs/<subtree-id>.md, one file per ticket to
                                        .werk/tickets/<subtree-id>/NN.md, and each ticket that
                                        passes its own checks onto the board as
                                        "<subtree-id>/NN". A second plan of the same subtree
-                                       extends the first (#st-plan-extend): it updates the
+                                       extends the first (#plan-extend): it updates the
                                        spec, rewrites the open tickets under their ids, never
                                        touches a ticket that started to build, and archives an
                                        open ticket the spec no longer needs. A decision
@@ -233,20 +253,20 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        Prints JSON {ok, run, spec, tickets, planned, archived,
                                        checks, proposed} on stdout
   werk loop "<brief>" --check "..."    build one ticket in a throwaway worktree until the checks
-       [--brief-file <path>]           pass — see #lp-stateless. --check repeats. The worktree
+       [--brief-file <path>]           pass — see #build-stateless. --check repeats. The worktree
        [--card <id> ...]               is a snapshot of the working tree; branch
        [--cap 5] [--timeout 600]       werk-loop/<run> is kept. One new agent per pass, the
                                        repo is the only memory. --card adds the decided cards
                                        in its depends_on closure. One line per pass goes to
                                        .werk/runs/<run>.jsonl
   werk target [<path>]                set the project's target repository, or print it — see
-                                       #st-build-target. Every build, run, gate and board
+                                       #build-target. Every build, run, gate and board
                                        trigger works there: git, the worktrees and the checks.
                                        The board, the tickets and the logs stay in werk's
                                        store. Recorded on the board (project.target). Refused
                                        when the path is not a directory, has no main line, or
                                        holds or lies inside werk's store. There is no default
-  werk run <plan-run>                 the merge loop over one planned run — see #st-build-run.
+  werk run <plan-run>                 the merge loop over one planned run — see #build-merge.
        [--wait | --stop]               It returns once the loop has started or resumed, in a
                                        detached process with its output in
                                        .werk/runs/run-<plan-run>.log, and prints the run, its
@@ -259,7 +279,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
        [--cap 10] [--timeout 600]      Every build, merge and held-out run happens in the
        [--silence 60]                  target's main line (werk target). A ticket builds only
        [--check-timeout 300]           inside a run (#build-run-only): fresh passes in a
-                                       worktree off the tip of main (#st-plan-main) until the
+                                       worktree off the tip of main (#build-merge) until the
                                        checks, the grader and the review pass. Each build
                                        appends a card obligation to the board first
                                        (#build-card-obligation), then its started, pass and
@@ -267,10 +287,17 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        started and an ended event per build, pass, session and
                                        check in .werk/pipeline.jsonl, or $WERK_PIPELINE
                                        (#ms-store); every session's transcript and check's
-                                       output in .werk/runs/<loop run>/
+                                       output in .werk/runs/<loop run>/.
+                                       --check-timeout: the hard limit of one run of a test
+                                       check; a static check or an install gets more time on a
+                                       busy machine (#build-check-time-hard). A check that
+                                       writes nothing and uses no CPU for 120 s is killed
+                                       (#build-check-silent): $WERK_CHECK_SILENCE_MS changes
+                                       that, 0 turns it off. $WERK_TEST_TIMEOUT_MS: the limit
+                                       of one unit test, 15000
        [--budget <usd>]                no new build starts once the run's finished builds cost
                                        this much; the run then ends at G2 (#build-run-budget)
-       [--progress 300]                the overseer (#lp-overseer): a classifier checks for a
+       [--progress 300]                the overseer (#build-overseer): a classifier checks for a
        [--classify-timeout 60]         loop every --progress seconds; a running tool call whose
        [--inflight 60]                 process tree uses no CPU for --inflight seconds is
        [--probe-every 5]               killed (ps, sampled every --probe-every seconds); a
@@ -279,37 +306,40 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        Records the feature
                                        tier (run.tier). Up to 3 tickets build at once, and two
                                        whose touches: lines share a module never do
-                                       (#st-build-parallel). Builds a ticket once every blocker
-                                       is done, with a step author beside the builder writing
+                                       (#build-parallel). A ticket with an after: line builds
+                                       after those tickets when it can and never waits for one
+                                       that cannot merge (#build-parallel). Builds a ticket once
+                                       every blocker is done, with a step author beside the builder writing
                                        held-out steps to .werk/heldout/<run>/; merges it onto
                                        the main line,
-                                       the branch main (#st-plan-main, #werk-base-branch), in
+                                       the branch main (#build-merge, #werk-base-branch), in
                                        a temporary tree with its checks, each run once (ticket.merge).
-                                       A red check does not stop the merge: it files a follow-up
-                                       ticket to fix the check (#ms-merge-red-follow-up). A merge
-                                       git cannot make is a conflict (#st-build-conflict): the
-                                       next build starts fresh from main's tip, that pass does
-                                       not count against --cap, and ten conflicts in a row
-                                       stop the run as stuck. Where main
+                                       A red check on a tree that no pass checked does not move
+                                       main; on the tree a pass checked, main moves and a
+                                       follow-up ticket fixes the check (#build-merge-red). A
+                                       ticket that did not merge keeps its work: the next build
+                                       merges main's tip into its branch (#build-conflict). A
+                                       conflict pass does not count against --cap, and ten
+                                       conflicts in a row park the ticket. Where main
                                        is checked out, its worktree fast-forwards; a local
                                        change that blocks it stops the run ('checkout') and
                                        moves nothing. Then a binder runs every held-out step
                                        on the main line (ticket.heldout). A red step files a
                                        follow-up ticket in ready; the merge stands. A step the
-                                       binder could not run is not run (#st-heldout-notrun):
+                                       binder could not run is not run (#val-heldout-notrun):
                                        no follow-up, and not green. Ends at G2
                                        (gate.waiting) when every ticket is merged and every
                                        step is green. Stops, exit 1, on a ticket at its cap,
                                        a deadlock, a step the binder cannot bind, or a
                                        missing main. Every stop moves the tickets left in
                                        building or merging back to ready with the reason
-                                       (#st-build-stop-ready). Run it again to resume: those
+                                       (#build-column-live). Run it again to resume: those
                                        tickets build first. Refused, like plan and restart,
                                        while a run is in progress on the subtree or on an
                                        ancestor of it; the refusal names that run
-                                       (#st-run-start-guard)
+                                       (#build-run-guard)
   werk restart <subtree-id> [--yes]   end the subtree's unfinished work, then plan and run it
-                                       again — see #werk-board-restart. Without --yes it
+                                       again — see #ui-build-resume. Without --yes it
                                        prints what it ends and changes nothing: each running
                                        build it cancels (the branch stays), each ready,
                                        blocked, building or merging ticket it archives, and
@@ -320,7 +350,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        repository (werk target). approve passes the tree G2
                                        waits on, even when the target's main has moved past it.
                                        approve needs --actor you: a gate is a
-                                       person's call (#st-gates, #werk-loop-tier)
+                                       person's call (#pipeline, #werk-loop-tier)
   werk fails [--json]                 the builder loop's failed passes, over every build in
                                        the pipeline log — see #ms-fail. Each fail by gate
                                        and cause, first-pass green and cap-hit rates, passes
@@ -331,7 +361,7 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                       build started, and merged lines a later commit changed
                                       within 14 days. Reads the board log, the decision log
                                       and the target repository, writes nothing — see
-                                      #werk-cli-rework
+                                      #agents-cli-measure
   werk import <file.json>             seed the log from a decision-map/v1 dump
   werk events [-n 20]                 tail the log
   werk cost [--top 15] [--json]       plan cost per card and per day, folded from the
@@ -386,17 +416,46 @@ function str(flags: Flags, name: string): string | undefined {
   return typeof v === 'string' ? v : undefined
 }
 
+/** A line position of a chat log, from a flag: a whole number, or nothing. */
+function spanBound(flags: Flags, name: string): number | undefined {
+  const v = str(flags, name)
+  if (v === undefined) return undefined
+  if (!/^\d+$/.test(v)) fail(`--${name} takes a line position of the chat log, a whole number`, 2)
+  return Number(v)
+}
+
+/** #proj-serve-trust: the running server's token, from the lock of a project it holds open, or
+ *  from its page when no lock gives it. A server with no token yet gives none. */
+async function serverToken(port: number, base: string, projects: { root: string }[]): Promise<string | undefined> {
+  for (const p of projects) {
+    try {
+      const lock = JSON.parse(readFileSync(join(p.root, '.werk', 'serve.lock'), 'utf8'))
+      if (lock.port === port && lock.token && alive(lock.pid)) return lock.token
+    } catch {
+      // No lock: the server has not opened this project.
+    }
+  }
+  return tokenInPage(await (await fetch(`${base}/`, { signal: AbortSignal.timeout(1000) })).text())
+}
+
 /** A werk already answering on the port takes the folder and opens it in the browser. False
  *  when nothing, or something other than werk, answers there. */
 async function handOff(port: number, root: string): Promise<boolean> {
   const base = `http://localhost:${port}`
+  let projects: { root: string }[]
   try {
     const list = await fetch(`${base}/api/projects`, { signal: AbortSignal.timeout(1000) })
-    if (!list.ok || !Array.isArray((await list.json()).projects)) return false
+    projects = list.ok ? (await list.json()).projects : undefined
+    if (!Array.isArray(projects)) return false
   } catch {
     return false
   }
-  const r = await fetch(`${base}/api/projects/add`, { method: 'POST', body: JSON.stringify({ root }) })
+  const token = await serverToken(port, base, projects)
+  const r = await fetch(`${base}/api/projects/add`, {
+    method: 'POST',
+    headers: token ? { [TOKEN_HEADER]: token } : {},
+    body: JSON.stringify({ root }),
+  })
   const body = await r.json()
   if (!body.ok) fail(`werk on port ${port} did not add ${root}: ${body.error}`)
   const url = `${base}/p/${encodeURIComponent(body.project.name)}/map`
@@ -417,7 +476,7 @@ function addHere(root: string): string | undefined {
   }
 }
 
-// #al-sample-budget: budget lives in code, not in a prompt. Every verb that runs
+// #build-overseer-loop: budget lives in code, not in a prompt. Every verb that runs
 // claude calls reads n and its wall-clock cap through these two, so no verb can skip the cap.
 const MAX_N = 5
 const MAX_TIMEOUT_SEC = 900
@@ -466,7 +525,7 @@ function humanize(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** The limits `werk run` gives each build. #st-build-seam: every time limit is a
+/** The limits `werk run` gives each build. #how-pipeline-seam: every time limit is a
  *  parameter, so a test can set it to milliseconds. */
 function buildFlags(flags: Flags) {
   const capRaw = Number(str(flags, 'cap') ?? 10)
@@ -485,7 +544,7 @@ function buildFlags(flags: Flags) {
     silenceMs: seconds('silence', 60) * 1000,
     checkTimeoutMs: seconds('check-timeout', 300) * 1000,
     signal: stop.signal,
-    // #lp-overseer: the starting values the cards give, each a flag.
+    // #build-overseer: the starting values the cards give, each a flag.
     overseer: {
       asks: flags['no-asks'] !== true,
       progressMs: seconds('progress', 300) * 1000,
@@ -500,7 +559,7 @@ function graph() {
 }
 
 /**
- * #st-run-start-guard: a plan, a run or a restart refuses while a run is in progress on the
+ * #build-run-guard: a plan, a run or a restart refuses while a run is in progress on the
  * subtree or on an ancestor of it. This process and its parent are not a blocking run: the
  * Build button starts `werk plan` and `werk run` under its own process.
  */
@@ -554,7 +613,7 @@ async function startRunDetached(run: string): Promise<number> {
  * #agents-cli-run: stop the run's loop. The live holder is the Build button's process group
  * when it has one, else the `werk run` that took the run. SIGTERM goes to the group, or to the
  * process when it leads none; the loop moves what it left in building or merging back to
- * ready (#st-build-stop-ready). Waits for the process to end. Fails when no run is in progress.
+ * ready (#build-column-live). Waits for the process to end. Fails when no run is in progress.
  */
 async function stopRun(run: string, who: 'you' | 'agent'): Promise<number> {
   const b = foldBoard(readBoard())
@@ -601,7 +660,7 @@ function rollupLine(r: Rollup | undefined): string | undefined {
 
 /**
  * #al-sample-fork-options: a built option becomes evidence on its option card. The artifact
- * directory is copied out of the OS temp dir into .werk/prototypes/, because #al-ephem keeps
+ * directory is copied out of the OS temp dir into .werk/prototypes/, because #align-ephem keeps
  * the .patch and the artifact while the worktree goes. Proposed, not added: it is a ghost
  * until accepted, like every other node an agent writes. Returns the source id, or undefined
  * when the option has no card behind it.
@@ -645,13 +704,13 @@ function requireNode(id: string) {
 }
 
 /**
- * A ghost's words cannot be rewritten in place — #werk-propose-new. The map shows what the
+ * A ghost's words cannot be rewritten in place — #map-ghost. The map shows what the
  * ✓ will commit, so nothing may change between the reading and the click. The correction
  * path is discard, then propose again, which leaves both events in the log.
  */
 function frozen(id: string, what: string): void {
   // An excerpt's words are the transcript's, so they never change, before or after the
-  // accept. A note does not touch them, so `say` still works — #werk-excerpt-event.
+  // accept. A note does not touch them, so `say` still works — #map-excerpt-frozen.
   if (graph().nodes.get(id)?.kind === 'excerpt') {
     fail(`"${id}" is an excerpt, and its words are a verbatim quote, so "${what}" cannot change them.`)
   }
@@ -675,8 +734,8 @@ function decidedWords(id: string, what: string): void {
 }
 
 /**
- * The contract check — #werk-contract. Every path that sets a card to decided runs it:
- * `status` and `rederive --status decided` (#werk-contract-when). Fails with the command
+ * The contract check — #map-contract. Every path that sets a card to decided runs it:
+ * `status` and `rederive --status decided` (#map-contract). Fails with the command
  * that fixes each missing fact.
  */
 function contract(id: string): void {
@@ -687,7 +746,7 @@ function contract(id: string): void {
   }
 }
 
-/** #werk-contract-amend-scope: refuse a change that leaves a decided card missing a fact. */
+/** #map-frozen: refuse a change that leaves a decided card missing a fact. */
 function amendCheck(id: string, change: Change, all: boolean): void {
   requireNode(id)
   const refusal = amendRefusal(graph(), id, change, all)
@@ -695,7 +754,7 @@ function amendCheck(id: string, change: Change, all: boolean): void {
 }
 
 /** Refuse a refines parent that breaks the chain of real parents up to the root, before
- *  anything is written — #werk-propose-new-real-under-ghost. `asGhost` is for an id that is
+ *  anything is written — #map-tree. `asGhost` is for an id that is
  *  about to be proposed and is not in the graph yet. */
 function refuseParent(id: string, parent: string, asGhost = false): void {
   const g = graph()
@@ -717,8 +776,28 @@ function commitRemoval(g: Graph, id: string, removal: Removal): void {
   console.log(`Nothing left the log. Put it back with: werk restore ${id}`)
 }
 
+/** #map-remove: stage the removal of a real card. Nothing leaves the map: the card shows it
+ *  pending until the person's ✓. */
+function stageRemoval(g: Graph, id: string, reparent: boolean, by: 'you' | 'agent'): void {
+  const { node } = requireNode(id)
+  if (id === WHAT) fail(`the top card #${WHAT} cannot be removed. Every requirement hangs off it.`)
+  if (node.proposed) fail(`"${id}" is only proposed, so there is nothing to remove. Run: werk discard ${id}`)
+  // Checked now, so a removal that cannot run is refused here, not at the ✓.
+  let removal: Removal
+  try {
+    removal = planRemoval(g, id, reparent)
+  } catch (err) {
+    fail((err as Error).message)
+  }
+  append('change.proposed', { id, remove: true, reparent }, { actor: by })
+  console.log(
+    `${id}: removal proposed — ${removal.ids.length} node(s) would leave the map${reparent ? `, ${removal.moves.length} child card(s) move up` : ''}.\n` +
+      `  Eryk accepts it with the ✓ on the card, or: werk accept ${id} --actor you`,
+  )
+}
+
 /**
- * #werk-cli-hash-id: an argument that names a card takes `#auth` as `auth`, because an agent
+ * #agents-cli-args: an argument that names a card takes `#auth` as `auth`, because an agent
  * copies a reference out of a card or a note as it is written. Only the arguments that name a
  * card lose one leading `#`. Text keeps it, and so does a conversation reference (`recall
  * '#card'`, the second argument of `quote`), which reads the `#` itself.
@@ -762,7 +841,11 @@ const { positional, flags } = parse(rest)
 for (const i of ID_POSITIONS[command ?? ''] ?? []) if (positional[i] !== undefined) positional[i] = unhash(positional[i])
 await loadVerbs()
 
-// #werk-cli-name: a command works on the map of the nearest folder at or above this one that
+// #map-manager: it never accepts, removes or restores by itself.
+const notYours = personVerbRefusal(process.env[ROLE_ENV], command)
+if (notYours) fail(notYours)
+
+// #agents-cli-name: a command works on the map of the nearest folder at or above this one that
 // holds one. With none, it refuses instead of starting a new map in a random folder.
 const NO_MAP = new Set([undefined, 'help', '--help', '-h', 'serve'])
 if (!NO_MAP.has(command) && !process.env.WERK_LOG && !hasMap()) {
@@ -781,10 +864,10 @@ switch (command) {
     const port = Number(str(flags, 'port') ?? 4000)
     const allow = str(flags, 'allow')
     const here = findRoot(process.cwd()) ?? process.cwd()
-    // #werk-projects-one-process: with a werk already on the port, this folder joins it and
+    // #proj-many: with a werk already on the port, this folder joins it and
     // opens in the browser. A dev server runs its own checkout's code, so it never hands off.
     if (!devMode() && (await handOff(port, here))) break
-    // #werk-hmr-swap-serve-reexec: a plain serve waits on one child that runs with hot reload
+    // #how-runtime-serve-child: a plain serve waits on one child that runs with hot reload
     // on. The child holds the lock and the port, and stops when this process is gone.
     const role = serveRole({
       execPath: process.execPath,
@@ -830,7 +913,7 @@ switch (command) {
         'add cannot set --status decided directly. Add it as open or proto, link its facts, then run:\n' + `    werk status ${id} decided`,
       )
     }
-    // An excerpt has a transcript match behind it or it does not exist — #werk-excerpt-event.
+    // An excerpt has a transcript match behind it or it does not exist — #map-excerpt-frozen.
     if (str(flags, 'kind') === 'excerpt') {
       fail(`an excerpt cannot be added by hand. Quote it from the transcript:\n    werk quote <card-id> <card|session|name> --text "..."`)
     }
@@ -848,7 +931,7 @@ switch (command) {
       Object.assign(payload, { noAlternative: true, noAlternativeWhy: flags.unchallenged.trim() })
     if (payload.kind === 'card' && !payload.status) payload.status = 'open'
     // The parent is checked before anything is written, and travels inside the one event:
-    // the card and its place succeed or fail together — #pr-log-one-event. Fold holds the
+    // the card and its place succeed or fail together — #map-log. Fold holds the
     // edge back while either end is a ghost. No second accept for an edge.
     const parent = str(flags, 'parent')
     if (parent) {
@@ -859,10 +942,10 @@ switch (command) {
       refuseParent(id, parent, true)
       payload.parent = parent
     } else if (payload.kind === 'card' && id !== WHAT && before.nodes.get(WHAT)?.kind === 'card') {
-      // A card with no parent would sit on no page, so it goes under the root — #werk-write-add-root.
+      // A card with no parent would sit on no page, so it goes under the root — #map-tree.
       payload.parent = WHAT
     }
-    // Not `node.added`. Nothing enters the map that Eryk did not accept — #werk-propose-new.
+    // Not `node.added`. Nothing enters the map that Eryk did not accept — #map-ghost.
     append('node.proposed', payload, { actor: actor(flags) })
     console.log(
       `proposed ${payload.kind} ${id}${payload.parent ? ` under ${payload.parent}` : ''} — not in the map yet.\n` +
@@ -884,7 +967,7 @@ switch (command) {
         `"${from}" would be left with no parent, so a refines link cannot be unlinked. Move the card instead:\n    werk move ${from} --parent <new-parent>`,
       )
     }
-    // #vi-prop-linkwhy: a depends_on link says what `from` takes from `to`. Without it, the
+    // #map-depends: a depends_on link says what `from` takes from `to`. Without it, the
     // reader of a stale mark sees a path but cannot judge if the reopen reaches this card.
     const why = command === 'link' ? str(flags, 'why')?.trim() : undefined
     if (command === 'link' && type === 'depends_on' && !why) {
@@ -895,22 +978,22 @@ switch (command) {
       )
     }
     if (why && type !== 'depends_on') fail(`--why is only for depends_on links, not ${type}`, 2)
-    // #vi-edges: an option sits beside its card through alternative_to only. A refines link
+    // #map-links: an option sits beside its card through alternative_to only. A refines link
     // as well would list it twice, under the children and under Options.
     if (command === 'link' && (type === 'refines' || type === 'depends_on') && graph().nodes.get(from)?.kind === 'option') {
       fail(`"${from}" is an option. An option links to its card with alternative_to only, not ${type}.`)
     }
     if (command === 'link' && type === 'depends_on' && from === to) {
-      fail(`a depends_on link cannot point a card at itself: "${from}" is its own ancestor. See #vi-prop-nolineage.`)
+      fail(`a depends_on link cannot point a card at itself: "${from}" is its own ancestor. See #map-depends.`)
     }
     if (command === 'link' && type === 'depends_on') {
       const g = graph()
       const refusal = lineageRefusal([...g.edges, ...g.ghostEdges], from, to)
-      if (refusal) fail(`a depends_on link cannot point to an ancestor or a descendant: ${refusal} See #vi-prop-nolineage.`)
+      if (refusal) fail(`a depends_on link cannot point to an ancestor or a descendant: ${refusal} See #map-depends.`)
     }
     if (command === 'link' && type === 'refines') refuseParent(from, to)
     // A link that a decided card stands on goes only while the card keeps its facts —
-    // #werk-contract-amend-scope. Its depends_on link is a change of the card's links, so every
+    // #map-frozen. Its depends_on link is a change of the card's links, so every
     // fact must hold after. An option leaving a card is the removal of an option.
     if (command === 'unlink' && type === 'depends_on') amendCheck(from, { dropEdge: { from, to, type } }, true)
     if (command === 'unlink' && type === 'alternative_to') amendCheck(to, { dropEdge: { from, to, type } }, false)
@@ -938,7 +1021,7 @@ switch (command) {
     break
   }
 
-  // Kill criteria — #kill. Recorded on an open card, before the decision. Works on a ghost
+  // Kill criteria — #map-kill. Recorded on an open card, before the decision. Works on a ghost
   // like link and status do: a criterion is a contract fact, not words a person reads.
   case 'kill': {
     const id = positional[0] ?? fail('kill needs an id')
@@ -997,7 +1080,7 @@ switch (command) {
     const id = positional[0] ?? fail('reopen needs an id')
     const { g: before, node: target } = requireNode(id)
     // A card that is open with no postponed mark was never decided, so there is nothing to
-    // reopen — #vi-prop-reopen-scope. A postponed card may be reopened to change its reason.
+    // reopen — #map-reopen. A postponed card may be reopened to change its reason.
     if (target.status !== 'decided' && !before.postponedOrigins.has(id)) {
       fail(`"${id}" is ${target.status ?? 'not decided'} and not postponed, so there is nothing to reopen.`)
     }
@@ -1027,7 +1110,7 @@ switch (command) {
     const { g, node } = requireNode(id)
     const status = str(flags, 'status')
     if (status !== undefined && status !== 'decided') fail('--status takes only decided')
-    // #vi-prop-confirm-names: a confirm of a stale card lists every link it read.
+    // #map-review: a confirm of a stale card lists every link it read.
     const stale = g.stale.has(id)
     if (stale) {
       const outgoing = g.edges.filter((e) => e.type === 'depends_on' && e.from === id).map((e) => e.to)
@@ -1066,7 +1149,7 @@ switch (command) {
     requireNode(parent)
     if (node.kind === 'option') fail(`"${id}" is an option. An option has no place in the refines tree, only an alternative_to link.`)
     refuseParent(id, parent)
-    // #vi-prop-nolineage: the move goes ahead, and takes out each link it puts in one line.
+    // #map-depends: the move goes ahead, and takes out each link it puts in one line.
     const broken = brokenByMoves([...g.edges, ...g.ghostEdges], [{ id, parent }])
     append('level.moved', { id, parent }, { actor: actor(flags) })
     console.log(`${id} now refines ${parent}`)
@@ -1097,9 +1180,9 @@ switch (command) {
       if (v !== undefined) patch[key] = v
     }
     // who, no-basis and unchallenged are contract facts, not words on the card. They may
-    // still be set on a ghost; anything a person reads may not — see #werk-propose-new.
+    // still be set on a ghost; anything a person reads may not — see #map-ghost.
     const words = ['body', 'why', 'finding', 'why_not', 'url', 'text', 'context'].filter((k) => k in patch)
-    // An excerpt takes no change at all, not only a change of its words — #werk-excerpt-event-frozen-all.
+    // An excerpt takes no change at all, not only a change of its words — #map-excerpt-frozen.
     if (
       requireNode(id).node.kind === 'excerpt' &&
       (Object.keys(patch).length || flags['no-basis'] !== undefined || flags.unchallenged !== undefined)
@@ -1122,7 +1205,7 @@ switch (command) {
       fail('edit needs at least one of --body --why --finding --why_not --url --who --no-basis --unchallenged')
     }
     // Who decides and a waiver of a decided card change by an amend, so through a proposal —
-    // #werk-contract-amend-who.
+    // #map-frozen.
     const facts: NonNullable<Change['patch']> = {}
     if (patch.who !== undefined) facts.who = patch.who as GraphNode['who']
     if (patch.noBasis) facts.noBasis = true
@@ -1145,7 +1228,16 @@ switch (command) {
 
   case 'propose': {
     const id = positional[0] ?? fail('propose needs an id')
-    requireNode(id)
+    const { g } = requireNode(id)
+    // A staged removal has a form of its own here, because `remove` is a verb the project's
+    // settings ask about, and that question stops an agent that only wants to propose.
+    if (flags.remove !== undefined) {
+      const extra = Object.keys(flags).filter((k) => !['remove', 'reparent', 'actor'].includes(k))
+      if (flags.remove !== true || extra.length) fail('propose --remove takes only --reparent: a removal is staged alone')
+      stageRemoval(g, id, flags.reparent === true, actor(flags))
+      break
+    }
+    if (flags.reparent !== undefined) fail('--reparent goes with --remove')
     frozen(id, 'propose')
     const title = str(flags, 'title')
     const why = str(flags, 'why')
@@ -1211,7 +1303,7 @@ switch (command) {
     const { g, node } = requireNode(id)
     if (!node.pending && !node.proposed) fail(`"${id}" has no pending proposal.`)
     // The gate is the whole point. An agent that can accept its own proposal has not been
-    // gated, it has been given a longer path to the same silent append — #werk-propose-new.
+    // gated, it has been given a longer path to the same silent append — #map-ghost.
     if (actor(flags) !== 'you') {
       fail(`accept is Eryk's. Click the ✓ on the card in the map.\n` + `  If he asked you to do it from here, say so and pass --actor you.`)
     }
@@ -1227,13 +1319,13 @@ switch (command) {
       break
     }
     // The accept of a change to a decided card is an amend, so the card must hold every fact
-    // after it — #werk-contract-amend-scope. A ghost's accept is not a change of a decided card.
+    // after it — #map-frozen. A ghost's accept is not a change of a decided card.
     if (!node.proposed) amendCheck(id, pendingChange(node.pending), true)
     const ids = node.proposed ? acceptClosure(g, id) : [id]
     const atAccept = acceptRefusal(g, id, ids)
     if (atAccept) fail(atAccept)
     const fromSeq = readEvents(paths.log).at(-1)?.seq ?? 0
-    // One write: a failure leaves none of the events in the log — #werk-propose-new-node-events.
+    // One write: a failure leaves none of the events in the log — #map-ghost-carry.
     appendMany(ids.map((each) => ({ type: 'change.accepted' as const, payload: { id: each }, actor: 'you' as const })))
     console.log(`${id}: accepted`)
     // #map-review-start: the accept of an amend starts the reviewer, with or without a server.
@@ -1252,7 +1344,7 @@ switch (command) {
     const { g, node } = requireNode(id)
     if (!node.pending && !node.proposed) fail(`"${id}" has no pending proposal.`)
     const ids = node.proposed ? discardClosure(g, id) : [id]
-    // A child leaves before its parent, all in one write — #werk-propose-new-node-events.
+    // A child leaves before its parent, all in one write — #map-ghost-carry.
     appendMany([...ids].reverse().map((each) => ({ type: 'change.discarded' as const, payload: { id: each }, actor: actor(flags) })))
     console.log(`${id}: discarded`)
     for (const each of ids.filter((x) => x !== id)) {
@@ -1267,22 +1359,17 @@ switch (command) {
     if (id === WHAT) fail(`the top card #${WHAT} cannot be removed. Every requirement hangs off it.`)
     if (node.proposed) fail(`"${id}" is only proposed, so there is nothing to remove. Run: werk discard ${id}`)
     const reparent = flags.reparent === true
-    // Checked now, so a removal that cannot run is refused here, not at the ✓.
+    // An agent never removes a card directly. It proposes the removal, and the card shows it
+    // pending until the ✓ — #map-remove.
+    if (actor(flags) !== 'you') {
+      stageRemoval(g, id, reparent, actor(flags))
+      break
+    }
     let removal: Removal
     try {
       removal = planRemoval(g, id, reparent)
     } catch (err) {
       fail((err as Error).message)
-    }
-    // An agent never removes a card directly. It proposes the removal, and the card shows it
-    // pending until the ✓ — #werk-remove.
-    if (actor(flags) !== 'you') {
-      append('change.proposed', { id, remove: true, reparent }, { actor: actor(flags) })
-      console.log(
-        `${id}: removal proposed — ${removal.ids.length} node(s) would leave the map${reparent ? `, ${removal.moves.length} child card(s) move up` : ''}.\n` +
-          `  Eryk accepts it with the ✓ on the card, or: werk accept ${id} --actor you`,
-      )
-      break
     }
     commitRemoval(g, id, removal)
     break
@@ -1295,7 +1382,7 @@ switch (command) {
       if (g.nodes.has(id)) fail(`"${id}" is already in the map.`)
       fail(`"${id}" was never removed. Run "werk removed" to see what is out.`)
     }
-    // A card under a parent that is still out would sit in no tree — #werk-remove-restore-undo-parent-out.
+    // A card under a parent that is still out would sit in no tree — #map-restore.
     const outParent = g.removed.find((r) => r.id === id)?.parent
     if (outParent && g.removed.some((r) => r.id === outParent)) {
       fail(`"${id}" sits under "${outParent}", which is still removed. Restore "${outParent}" first: werk restore ${outParent}`)
@@ -1365,14 +1452,14 @@ switch (command) {
     }
     const line = rollupLine(g.rollup.get(id))
     if (line) console.log(`subtree: ${line}`)
-    // #vi-prop-bornstale: the mark alone never says which reopen reached here, or how far
+    // #map-marks: the mark alone never says which reopen reached here, or how far
     // away it is. A card four hops downstream turned red with nothing on it naming the cause.
     for (const t of g.flagWhy.get(id) ?? []) {
       const tag = t.kind === 'postponed' ? 'PAUSED' : 'STALE'
       const hops = t.via.length <= 1 ? 'a direct dependency' : `${t.via.length} hops: ${[id, ...t.via].join(' -> ')}`
       console.log(`${tag} from #${t.origin}, ${t.reason} on ${t.at.slice(0, 10)} — ${hops}`)
       if (t.why) console.log(`  ${t.why}`)
-      // #vi-prop-linkwhy: each hop's reason, so the reader can judge where the chain stops mattering.
+      // #map-depends: each hop's reason, so the reader can judge where the chain stops mattering.
       t.via.forEach((to, i) => {
         console.log(`    ${i === 0 ? id : t.via[i - 1]} -> ${to}: ${t.whys[i] ?? '(no reason recorded)'}`)
       })
@@ -1422,7 +1509,7 @@ switch (command) {
     // #map-contract: a waiver prints with its written reason wherever the card prints.
     if (node.noBasis) console.log(`no basis, on record: ${node.noBasisWhy ?? '(no reason recorded)'}`)
     if (node.noAlternative) console.log(`unchallenged, on record: ${node.noAlternativeWhy ?? '(no reason recorded)'}`)
-    // #vi-detail-cli-proof: the proof with its words, so the agent never needs a second
+    // #agents-cli-show-proof: the proof with its words, so the agent never needs a second
     // query to learn why an option was rejected or what was said.
     const proposedTag = (n: GraphNode) => (n.proposed ? '  proposed' : '')
     const options = inc
@@ -1509,6 +1596,8 @@ switch (command) {
       tools: flags.tools === true,
       thinking: flags.thinking === true,
       maxChars: Number(str(flags, 'max-chars') ?? 2000),
+      from: spanBound(flags, 'from'),
+      to: spanBound(flags, 'to'),
     })
     console.log(`# ${convo.name}${convo.home ? ` — home #${convo.home}` : ''}  session ${convo.sessionId ?? '?'}`)
     if (lines.length === 0) {
@@ -1550,7 +1639,7 @@ switch (command) {
     if ('repeated' in match) {
       fail(`"${text}" appears ${match.repeated} times in one message in ${convo.name}. Quote more of the sentence so it is unique.`)
     }
-    // A pointer with a part missing cannot be followed, so the quote refuses before it writes — #werk-excerpt-event-shape.
+    // A pointer with a part missing cannot be followed, so the quote refuses before it writes — #map-excerpt-frozen.
     const lacking = [
       ['speaker', match.speaker],
       ['time', match.at],
@@ -1560,7 +1649,7 @@ switch (command) {
       .map(([k]) => k)
     if (lacking.length)
       fail(`the matched message in ${convo.name} has no ${lacking.join(', ')}, so the excerpt's pointer would be incomplete.`)
-    // An id stays taken while its card is out of the map, ghost or removed — #werk-write-remove-links.
+    // An id stays taken while its card is out of the map, ghost or removed — #map-restore.
     const g = graph()
     const taken = (k: string) => g.nodes.has(k) || g.removed.some((r) => r.id === k)
     const exId =
@@ -1573,14 +1662,14 @@ switch (command) {
     if (taken(exId)) fail(`"${exId}" is already taken. Pick another --id.`)
     // An excerpt is verified verbatim against a real transcript, and it still stages: every
     // kind does, so there is one rule and no list of exceptions to remember. The excerpt and
-    // its link from the citing card are one event — #werk-excerpt-event.
+    // its link from the citing card are one event — #map-excerpt-frozen.
     append(
       'node.proposed',
       {
         id: exId,
         kind: 'excerpt',
         // An excerpt is a fixed copy of words, not a choice: decided from the start, so it
-        // is never an open card — #werk-excerpt-event-status.
+        // is never an open card — #map-excerpt-frozen.
         status: 'decided',
         title: text.length > 60 ? `${text.slice(0, 57)}...` : text,
         conversation: convo.name,
@@ -1694,9 +1783,9 @@ switch (command) {
       )
       field = typeof parsed.field === 'string' ? parsed.field : '(unnamed fork)'
     }
-    // #al-two: never build one option alone.
+    // #align-two: never build one option alone.
     if (options.length < 2) {
-      fail(`${forkId ? `#${forkId}` : `"${forkFile}"`} needs at least two options — #al-two: never build one option alone`)
+      fail(`${forkId ? `#${forkId}` : `"${forkFile}"`} needs at least two options — #align-two: never build one option alone`)
     }
 
     const tierRaw = str(flags, 'tier') ?? 'output'
@@ -1793,7 +1882,7 @@ switch (command) {
           )
           append('edge.added', { from: optId, to: qId, type: 'alternative_to' }, { actor: actor(flags) })
         })
-        // #al-two's "I do not care" is a live-question affordance, offered when the fork is
+        // #align-two's "I do not care" is a live-question affordance, offered when the fork is
         // actually asked — not a graph node. A card can only become decided by naming what
         // was picked; "I do not care" names nothing, so it must never be a competing option
         // an actor could pick their way into "deciding". If the human is indifferent, tag
@@ -1808,16 +1897,18 @@ switch (command) {
     const subtreeId = positional[0] ?? fail('plan needs <subtree-id>')
     requireNode(subtreeId)
     const timeoutSec = budgetTimeoutSec(flags, 600)
-    if (str(flags, 'run')) fail('plan takes no --run: the subtree id is the key of its spec and tickets (#st-plan-extend)')
+    if (str(flags, 'run')) fail('plan takes no --run: the subtree id is the key of its spec and tickets (#plan-extend)')
     refuseWhileRunInProgress(subtreeId)
 
-    // The same silence limit as `werk run --silence` (#lp-overseer-silence).
+    // The same silence limit as `werk run --silence` (#build-overseer-silence).
     const silenceRaw = Number(str(flags, 'silence'))
     const silenceMs = Number.isFinite(silenceRaw) && silenceRaw > 0 ? silenceRaw * 1000 : undefined
 
     // #plan-reads-target: a project with no target yet plans from the cards alone.
     const planTarget = targetFor()
     const target = 'repo' in planTarget ? planTarget.repo : undefined
+    // A stop of the plan takes its sessions' processes with it.
+    endOnSignal()
     console.error(`planning #${subtreeId}, up to ${timeoutSec}s${target ? `, reading the code in ${target}` : ''}...`)
     plan(projectRoot(), graph(), subtreeId, { timeoutMs: timeoutSec * 1000, silenceMs, target }).then((result) => {
       if (!result.ok && result.reason === 'blocked') {
@@ -1856,6 +1947,8 @@ switch (command) {
     const timeoutSec = budgetTimeoutSec(flags, 600)
     const cards = decidedClosure(graph(), cardIds)
 
+    // #build-check-reap: a check is in a group of its own, so Ctrl-C does not reach it.
+    endOnSignal()
     console.error(`loop, cap ${cap}, up to ${timeoutSec}s per pass, ${cards.length} decided card(s)...`)
     loop(projectRoot(), { brief, cards, checks, cap, passTimeoutMs: timeoutSec * 1000, run: str(flags, 'run') }).then((r) => {
       console.error(`${r.green ? 'green' : 'not green'} after ${r.passes} pass(es), ${Math.round(r.ms / 1000)}s, $${r.costUsd.toFixed(2)}`)
@@ -1868,7 +1961,7 @@ switch (command) {
   }
 
   case 'target': {
-    // #st-build-target: one target repository per project, with no default.
+    // #build-target: one target repository per project, with no default.
     const given = positional[0]
     if (given === undefined) {
       const t = targetFor()
@@ -1922,7 +2015,7 @@ switch (command) {
   }
 
   case 'restart': {
-    // #werk-board-restart, #st-run-start-guard: a restart ends the subtree's unfinished work,
+    // #ui-build-resume, #build-run-guard: a restart ends the subtree's unfinished work,
     // then plans and runs it again. It prints what it ends, and does it only with --yes.
     const id = positional[0] ?? fail('restart needs <subtree-id>')
     requireNode(id)
@@ -1955,9 +2048,9 @@ switch (command) {
     if (!run) fail('gate needs <plan-run>')
     const g2 = foldBoard(readBoard()).runs.get(run)?.gates.G2
     if (verb && verb !== 'approve') fail(`unknown gate verb "${verb}". Use: werk gate <run> approve --actor you`)
-    // A gate is a pause for a person (#st-gates). Like accept, it needs the claim that one asked.
+    // A gate is a pause for a person (#pipeline). Like accept, it needs the claim that one asked.
     if (verb && actor(flags) !== 'you') fail("gate approve is a person's call: it needs --actor you")
-    // #st-build-target: G2 belongs to the tip of the target's main line.
+    // #build-target: G2 belongs to the tip of the target's main line.
     const t = targetFor()
     if ('error' in t) fail(t.error)
     ;(async () => {
@@ -1994,7 +2087,7 @@ switch (command) {
   }
 
   case 'stale': {
-    // #werk-cli-stale. Reads the log, writes nothing, exits 0 when nothing is marked.
+    // #agents-cli-review. Reads the log, writes nothing, exits 0 when nothing is marked.
     const g = graph()
     const under = positional[0]
     if (under && !g.nodes.has(under)) fail(`no node with the id "${under}"`)
@@ -2020,7 +2113,7 @@ switch (command) {
       children.set(e.to, list)
     }
     const found: string[] = []
-    // #werk-find-scope-cli: with no id, read each tree of the map in turn.
+    // #agents-cli-read: with no id, read each tree of the map in turn.
     const hasParent = new Set(g.edges.filter((e) => e.type === 'refines').map((e) => e.from))
     const queue = root ? [root] : [...g.nodes.keys()].filter((id) => !hasParent.has(id))
     const seen = new Set(queue)
@@ -2055,7 +2148,7 @@ switch (command) {
   }
 
   case 'rework': {
-    // #werk-cli-rework. Reads the board log, the decision log and the target repository.
+    // #agents-cli-measure. Reads the board log, the decision log and the target repository.
     const t = targetFor()
     if ('error' in t) fail(t.error)
     const board = readBoard()
@@ -2081,7 +2174,7 @@ switch (command) {
   }
 
   case 'followed': {
-    // #werk-cli-followed: the other way a pass closes its obligation (#st-build-card). Every
+    // #werk-cli-followed: the other way a pass closes its obligation (#build-card-obligation). Every
     // refusal comes before the append, so a refused call writes nothing.
     const id = positional[0] ?? fail('followed needs an obligation id')
     const list = str(flags, 'cards')
@@ -2115,6 +2208,12 @@ switch (command) {
     const t = foldBoard(readBoard()).tickets.get(ticketId) ?? fail(`no ticket "${ticketId}" on the board`)
     const question = str(flags, 'question') ?? fail('--question is required')
     const rule = str(flags, 'rule') ?? fail('--rule is required: the chosen answer, as a rule in one sentence')
+    // #build-decision-card: the card's title is a short title of its own, because the rule
+    // carries every detail the next builders need.
+    const title = str(flags, 'title')?.trim() || fail('--title is required: the choice in about 12 words, the title of its card')
+    const words = title.split(/\s+/).length
+    if (words > MAX_DECISION_TITLE_WORDS)
+      fail(`--title has ${words} words; give the choice in at most ${MAX_DECISION_TITLE_WORDS}, and leave the details to --rule`)
     const reason = str(flags, 'why') ?? fail('--why is required: why the chosen answer wins')
     // #build-decision-card: the review condition becomes the card's kill criterion.
     const review = str(flags, 'review')?.trim() || fail('--review is required: the condition under which the choice should be reviewed')
@@ -2156,6 +2255,7 @@ switch (command) {
       decision,
       question,
       rule,
+      title,
       options,
       chosen,
       chosenIndex,
@@ -2185,7 +2285,7 @@ switch (command) {
     const g = graph()
     const since = Number(str(flags, 'since') ?? 0)
     const all = readEvents()
-    // A note above a later proposal of the same id was about the earlier words — #werk-propose-new-discard-thread-inbox.
+    // A note above a later proposal of the same id was about the earlier words — #map-ghost-thread.
     const reproposed = (node: string, seq: number) => all.some((x) => x.type === 'node.proposed' && x.payload.id === node && x.seq > seq)
     const notes = all.filter((e) => e.type === 'note.added' && e.seq > since && e.actor === 'you').slice(-Number(str(flags, 'n') ?? 20))
     if (notes.length === 0) {
@@ -2300,10 +2400,10 @@ switch (command) {
   }
 
   default: {
-    // A verb in its own module under src/verbs/ (#werk-verb-registry).
+    // A verb in its own module under src/verbs/ (#how-verb-registry).
     const verb = findVerb(command)
     if (!verb) fail(`unknown command "${command}". Run "werk help".`)
-    // #werk-hmr-entry-settles: the start-up does not wait for the verb. A callback prints its
+    // #how-runtime-swap: the start-up does not wait for the verb. A callback prints its
     // lines and ends the process, so the first evaluation finishes at once and a hot reload can run.
     void Promise.resolve()
       .then(() => verb.run({ positional, flags, actor: actor(flags) }))

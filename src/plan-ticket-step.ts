@@ -69,7 +69,7 @@ export type TicketStepCtx = {
  *  it rewrote, with the conflict that stays open (#plan-tickets-keep-passing). `open`: one
  *  sentence per conflict the second read still found (#plan-tickets-review), and per missing
  *  order edge the program did not add (#plan-tickets-review-order). The entries hold the order
- *  edges the program added. */
+ *  edges the program added, as blocked_by or as a soft order. */
 export type TicketStepResult = { ok: true; entries: OutlineEntry[]; reverted: string[]; open: string[] } | { ok: false; error: string }
 
 const nn = (num: number) => String(num).padStart(2, '0')
@@ -272,7 +272,8 @@ async function review(ctx: TicketStepCtx, outlined: OutlineEntry[], name: () => 
 }
 
 /** #plan-tickets-review-order: add each reported edge the order may take, on the entry and on the
- *  header of the ticket file, and say why each other one is not added. */
+ *  header of the ticket file, as blocked_by, or as `after` when the plan's shape has no room for
+ *  it, and say why each other one is not added. */
 function addOrder(ctx: TicketStepCtx, entries: OutlineEntry[], edges: Array<{ ticket: number; needs: number; finding: string }>) {
   if (!edges.length) return { entries, refused: [] as string[] }
   const nums = new Set(entries.map((e) => e.num))
@@ -280,18 +281,24 @@ function addOrder(ctx: TicketStepCtx, entries: OutlineEntry[], edges: Array<{ ti
     .filter((f) => !nums.has(f.num) && !ctx.open.has(f.num))
     .flatMap((f) => {
       const t = parseTicket(f.name, f.text)
-      return t ? [{ num: t.num, blockedBy: t.blockedBy }] : []
+      return t ? [{ num: t.num, blockedBy: t.blockedBy, after: t.after }] : []
     })
-  const { added, refused } = orderEdges([...others, ...entries.map((e) => ({ num: e.num, blockedBy: e.blockedBy }))], edges)
+  const { added, soft, refused } = orderEdges([...others, ...entries.map((e) => ({ num: e.num, blockedBy: e.blockedBy }))], edges)
   for (const line of refused) console.error(`  ticket review: ${line}`)
-  if (!added.length) return { entries, refused }
+  if (!added.length && !soft.length) return { entries, refused }
   const out = entries.map((e) => {
     const more = added.filter((a) => a.ticket === e.num).map((a) => a.needs)
-    if (!more.length) return e
-    const next = { ...e, blockedBy: [...e.blockedBy, ...more].sort((a, b) => a - b) }
+    const later = soft.filter((a) => a.ticket === e.num).map((a) => a.needs)
+    if (!more.length && !later.length) return e
+    const next = {
+      ...e,
+      blockedBy: [...e.blockedBy, ...more].sort((a, b) => a - b),
+      ...(later.length ? { after: later.sort((a, b) => a - b) } : {}),
+    }
     const path = join(ctx.dir, `${nn(e.num)}.md`)
     if (existsSync(path)) writeFileSync(path, composeTicket(next, readFileSync(path, 'utf8')))
-    console.error(`  ticket review: ticket ${nn(e.num)} now waits on ${more.map(nn).join(', ')}`)
+    if (more.length) console.error(`  ticket review: ticket ${nn(e.num)} now waits on ${more.map(nn).join(', ')}`)
+    if (later.length) console.error(`  ticket review: ticket ${nn(e.num)} builds after ${later.map(nn).join(', ')} when it can: a blocked_by would fail the plan's shape check`)
     return next
   })
   return { entries: out, refused }

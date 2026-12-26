@@ -244,7 +244,40 @@ function draftPass(
       transcript: impl.end?.file,
     },
   }
-  put({ box: implBox, iv: impl.iv })
+  // The resolve session of a merge conflict (#build-conflict-agent). A pass that only settled one has
+  // no builder, so the resolve box takes the builder's key and place.
+  const resolving = [...steps].filter(([k]) => k.startsWith(`session:resolve-${n}`)).flatMap(([, evs]) => evs)
+  const only = resolving.length > 0 && !steps.has(`session:pass-${n}`)
+  let builderBox = implBox
+  if (!only) put({ box: implBox, iv: impl.iv })
+  if (resolving.length) {
+    resolving.sort((a, b) => a.seq - b.seq)
+    const rs = sessionState(resolving, opts.orphan)
+    const ends = resolving.flatMap((e) => (e.end ? [e.end] : []))
+    const settled = rec?.resolve as { ok: boolean; why?: string } | undefined
+    const box: Box = {
+      key: only ? 'impl' : 'resolve',
+      kind: 'resolve',
+      label: 'Resolve',
+      state: rs.state,
+      ms: ends.reduce((sum, e) => sum + (e.ms ?? 0), 0) || undefined,
+      startedAt: rs.state === 'run' ? rs.startedAt : undefined,
+      ...(settled?.ok === false ? { note: 'It did not settle the merge, so the builder took the work.' } : {}),
+      detail: {
+        kind: 'impl',
+        result: rs.end?.result,
+        costUsd: ends.reduce((sum, e) => sum + (e.costUsd ?? 0), 0),
+        tokens: rs.end?.tokens,
+        turns: rs.end?.turns,
+        error: settled?.why ?? rs.end?.error,
+        commit: only ? (rec?.commit as string | undefined) : undefined,
+        causeOfLast: only ? (rec?.causeOfLast as Cause | undefined) : undefined,
+        transcript: rs.end?.file,
+      },
+    }
+    if (only) builderBox = box
+    put({ box, iv: rs.iv })
+  }
 
   // The checks: the ones the log saw, then the ticket's planned ones that never started.
   const seen: string[] = []
@@ -394,7 +427,7 @@ function draftPass(
   const green = passEnd?.pass_end ? passEnd.pass_end.green === true : null
   const failures: Draft['failures'] = []
   if (green === false) {
-    const hit = (box: Box | undefined, why: string, short: string) => failures.push({ box: box ?? implBox, why, short })
+    const hit = (box: Box | undefined, why: string, short: string) => failures.push({ box: box ?? builderBox, why, short })
     for (const g of gates) {
       if (g.gate === 'check') {
         // A red held-out step is a check gate whose name lists the steps; its box is the held-out box.
@@ -443,7 +476,8 @@ function draftPass(
                   : g.gate === 'timeout'
                     ? 'The session reached its wall-clock cap'
                     : 'The build process died'
-        hit(implBox, why, g.gate === 'merge' ? 'merge clash with the main line' : `builder ${g.gate}`)
+        const own = g.gate === 'merge' ? boxes.find((b) => b.kind === 'resolve') : undefined
+        hit(own ?? builderBox, why, g.gate === 'merge' ? 'merge clash with the main line' : `builder ${g.gate}`)
       }
     }
   }
@@ -462,6 +496,11 @@ function draftPass(
   if (rec?.deferred && (rec.deferred as string[]).length)
     notes.push(`Small gaps deferred to a follow-up: ${(rec.deferred as string[]).map((c) => `#${c}`).join(', ')}.`)
   if (rec?.gateOfLast) notes.push('This row started from a red merge.')
+  const merged = rec?.resolve as { ok: boolean; files: string[] } | undefined
+  if (merged?.ok)
+    notes.push(
+      `A resolve session settled a merge conflict in: ${merged.files.join(', ')}.${only ? ' This row ran no builder and no new review.' : ''}`,
+    )
   if (rec?.silent) notes.push('The builder session went silent.')
   // #build-failure-record: the class of a red pass, from facts, and whether it was charged.
   const fr = rec?.failureRecord as { class: string; charged: boolean; why: string } | undefined

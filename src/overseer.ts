@@ -1,20 +1,20 @@
 /**
- * The overseer's parts outside the silence timer. See #lp-overseer, #lp-overseer-det.
+ * The overseer's parts outside the silence timer. See #build-overseer.
  *
  * The overseer is code. It asks a model only two questions, each a short classification call
  * with no tools, waited for with a timeout like any other tool call:
  *
- *   - Does this permission ask make sense for the ticket? (#lp-overseer-asks)
- *   - Is this agent looping? (#lp-overseer-progress)
+ *   - Does this permission ask make sense for the ticket? (#build-overseer-asks)
+ *   - Is this agent looping? (#build-overseer-loop)
  *
- * The third part, telling a working tool call from a frozen one (#lp-overseer-inflight),
+ * The third part, telling a working tool call from a frozen one (#build-overseer-inflight),
  * needs no model: it reads the process tree under the agent through a ProcessProbe, so a
  * test can fake what the operating system reports.
  */
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { extractJson } from './grade-parse.ts'
-import { ASK_INPUT_MAX, askInput, askPrompt, descendants, progressPrompt } from './overseer-text.ts'
+import { ASK_INPUT_MAX, askInput, askPrompt, descendants, processTree, progressPrompt } from './overseer-text.ts'
 import type { ProcessSample } from './overseer-text.ts'
 import { runHeadless } from './prototype.ts'
 import type { HeadlessResult } from './prototype.ts'
@@ -26,20 +26,26 @@ export interface ProcessProbe {
   sample(rootPid: number): Promise<ProcessSample>
 }
 
-/** The real probe: one `ps` call per sample. Open files and connections are not read.
- *  A `ps` that cannot start or exits non-zero is a failed read, not an empty process tree. */
-export const psProbe: ProcessProbe = {
-  sample: (root) =>
+/** One `ps` call per sample. Open files and connections are not read. A `ps` that cannot start
+ *  or exits non-zero is a failed read, not an empty process tree. */
+const psSample =
+  (read: (psOutput: string, root: number) => ProcessSample): ProcessProbe['sample'] =>
+  (root) =>
     new Promise((resolve) => {
       const proc = spawn('ps', ['-A', '-o', 'pid=,ppid=,time='], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''
       proc.stdout.on('data', (d) => (out += d))
       proc.on('error', (e) => resolve({ cpuMs: 0, pids: [], error: e.message }))
       proc.on('close', (code, signal) =>
-        resolve(code === 0 ? descendants(out, root) : { cpuMs: 0, pids: [], error: `ps exited with ${signal ?? `code ${code}`}` }),
+        resolve(code === 0 ? read(out, root) : { cpuMs: 0, pids: [], error: `ps exited with ${signal ?? `code ${code}`}` }),
       )
-    }),
-}
+    })
+
+/** The processes under an agent: the agent's own idle ticks are not its tool call's work. */
+export const psProbe: ProcessProbe = { sample: psSample(descendants) }
+
+/** A check's processes, its root included (#build-check-silent). */
+export const psTreeProbe: ProcessProbe = { sample: psSample(processTree) }
 
 export type Classify = {
   timeoutMs: number
@@ -69,7 +75,7 @@ async function classify(prompt: string, name: string, role: AgentRole, o: Classi
   return { value: raw as Record<string, unknown>, costUsd }
 }
 
-/** #lp-overseer-asks: allow or deny one ask. No verdict is a deny: nobody judged it safe. */
+/** #build-overseer-asks: allow or deny one ask. No verdict is a deny: nobody judged it safe. */
 export async function classifyAsk(o: Classify & { brief: string; tool: string; input: unknown; name: string }): Promise<{ allow: boolean; comment: string; costUsd: number }> {
   // #build-overseer-asks-input: an allow on part of an input runs code nobody judged.
   const length = askInput(o.input).length
@@ -87,7 +93,7 @@ export async function classifyAsk(o: Classify & { brief: string; tool: string; i
   return { allow: r.value.allow, comment: typeof r.value.comment === 'string' ? r.value.comment : '', costUsd: r.costUsd }
 }
 
-/** #lp-overseer-progress: no verdict counts as "not looping". */
+/** #build-overseer-loop: no verdict counts as "not looping". */
 export async function classifyProgress(o: Classify & { brief: string; calls: string[]; name: string; session?: string }): Promise<{ looping: boolean; reason: string; costUsd: number }> {
   const r = await classify(progressPrompt(o), o.name, 'progress-classifier', o)
   if (!r.value || typeof r.value.looping !== 'boolean') return { looping: false, reason: `no verdict: ${r.error ?? 'no "looping" in the answer'}`, costUsd: r.costUsd }

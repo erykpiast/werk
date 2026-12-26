@@ -40,7 +40,7 @@ describe('gradePrompt', () => {
   })
 })
 
-describe('gradePrompt: delivery and contradiction lines (#lp-prod-judge)', () => {
+describe('gradePrompt: delivery and contradiction lines (#pipe-grader)', () => {
   test('each criterion is a delivery line, each card a contradiction line, and a part not built passes', () => {
     const p = gradePrompt([{ id: 'kid', kind: 'card', title: 'Kid' }], ['the log only grows', 'a ghost refuses an edit'], 'b', 'd')
     expect(p).toContain('- criterion-1: the log only grows\n- criterion-2: a ghost refuses an edit')
@@ -50,7 +50,7 @@ describe('gradePrompt: delivery and contradiction lines (#lp-prod-judge)', () =>
     expect(p).toContain('"built": <true or false, card lines only>')
   })
 
-  test('one scope line, with the stories in scope (#lp-prod-judge-scope)', () => {
+  test('one scope line, with the stories in scope (#pipe-grader)', () => {
     const p = gradePrompt([], ['c'], 'b', 'd', ['3. As a reader, I open a card'])
     expect(p).toContain(`The line "${SCOPE_LINE}" is the scope line`)
     expect(p).toContain(`the ticket's "What to build", its acceptance criteria and its user stories all leave out`)
@@ -77,7 +77,7 @@ describe('parseGrade', () => {
     ])
   })
 
-  test('a card line marked not built passes with no gap; a criterion or the scope line does not (#lp-prod-judge)', () => {
+  test('a card line marked not built passes with no gap; a criterion or the scope line does not (#pipe-grader)', () => {
     const text = JSON.stringify([
       { card: 'kid', score: 1, built: false, gap: 'Not implemented' },
       { card: 'base', score: 1, built: true, gap: 'contradicts' },
@@ -92,7 +92,7 @@ describe('parseGrade', () => {
     ])
   })
 
-  test('a failing line can say a person must settle its gap; a passing line cannot (#st-build-cap-spec-gap)', () => {
+  test('a failing line can say a person must settle its gap; a passing line cannot (#build-retry-cap)', () => {
     const text = JSON.stringify([
       { card: 'criterion-1', score: 2, gap: 'the step asks for what #kid forbids', person: true },
       { card: 'kid', score: 4, built: true, gap: '', person: true },
@@ -112,7 +112,7 @@ describe('parseGrade', () => {
   })
 })
 
-describe('the unrecorded-decision line (#st-build-card)', () => {
+describe('the unrecorded-decision line (#build-card-obligation)', () => {
   const named = [{ id: 'role-env', kind: 'card' as const, title: 'Each agent carries its role', why: 'A test tells agents apart.' }]
 
   test('a build with a "no new decision" record gets a fourth line and the cards it named', () => {
@@ -122,7 +122,7 @@ describe('the unrecorded-decision line (#st-build-card)', () => {
     expect(p).toContain('score four kinds of line')
   })
 
-  test('a card this build proposed counts as recorded, and the grader sees it marked proposed (#st-build-card-proposed-recorded)', () => {
+  test('a card this build proposed counts as recorded, and the grader sees it marked proposed (#build-card-obligation)', () => {
     const ghost = { id: 'chat-log', kind: 'card' as const, title: 'Each chat has a file', proposed: true }
     const both = recordedCards(named, [ghost, named[0]!])
     expect(both?.map((n) => n.id)).toEqual(['role-env', 'chat-log'])
@@ -149,7 +149,7 @@ describe('the unrecorded-decision line (#st-build-card)', () => {
   })
 })
 
-describe('the gaps that may merge on the last pass (#st-grade-defer)', () => {
+describe('the gaps that may merge on the last pass (#build-grade-defer)', () => {
   const small = { card: 'kid', score: GRADE_PASS - 1, gap: 'an empty list still sends the field' }
 
   test('card lines one point under a pass may merge', () => {

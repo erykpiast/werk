@@ -1,15 +1,15 @@
 // The Flow tab: telemetry on the map, beside the map, the graph, the diagram, and the board.
-// See #vi-flowtab, #vi-flow-telemetry, #vi-flowtab-subtrees, #vi-flowtab-list.
+// See #ui-flow, #ui-flow-loop, #ui-flow-subtrees, #ui-flow-list.
 //
 // The server sends the status history of each card (/api/flow). Everything here is an
 // aggregation of that history over a scope: the whole map, or one subtree. A click on a
 // subtree row narrows every section to it, the stats and the list together. Measures that
-// belong to passes, runs and conversations are in the Measure tab (#vi-measure).
+// belong to passes, runs and conversations are in the Measure tab (#ui-measure).
 
 import { WHAT } from './md.js'
 
 const STATUSES = ['open', 'proto', 'decided']
-// #vi-flowtab-removed: removed cards show under their own filter only, never under all.
+// #ui-flow-list: removed cards show under their own filter only, never under all.
 const FILTERS = ['all', ...STATUSES, 'stale', 'postponed', 'proposed', 'removed']
 
 /** A card is in a status filter by its status, in a mark filter by the mark set. */
@@ -17,7 +17,7 @@ const inFilter = (G, id, f) => (STATUSES.includes(f) ? G.byId.get(id)?.status ==
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
-let opts = null // { root, graph, openCard, openScope, rollupBar }
+let opts = null // { root, graph, openCard, openScope, rollupBar, chats? }
 let flows = null // the last /api/flow
 let mounted = false
 let scope = WHAT
@@ -43,7 +43,7 @@ export function initFlow(o) {
   })
 }
 
-/** The scope is part of the address, `/flow/<id>` (#vi-routes). A row click asks for a new
+/** The scope is part of the address, `/flow/<id>` (#ui-routes). A row click asks for a new
  *  address through `openScope`, and the address sets the scope here. */
 export function setFlowScope(id) {
   if (id === scope) return
@@ -55,11 +55,13 @@ export const flowScope = () => scope
 
 export async function mountFlow() {
   mounted = true
+  opts.chats?.mount()
   await refreshFlow()
 }
 
 export function unmountFlow() {
   mounted = false
+  opts.chats?.unmount()
 }
 
 /** Called on every log change. A hidden tab does not fetch. */
@@ -104,7 +106,7 @@ function cardDeps(G) {
 
 /**
  * Cross-tree depends_on edges in the scope: an edge counts when its ends sit under different
- * direct children of the scope, the scope card being one more part. See #vi-flowtab-xdeps.
+ * direct children of the scope, the scope card being one more part. See #ui-flow-subtrees.
  */
 function crossTotal(G, kids, deps) {
   const part = new Map([[scope, scope]])
@@ -201,6 +203,10 @@ function render() {
   const r = G.rollup?.[scope] ?? {}
   const proposed = proposals(G, ids)
   const deps = cardDeps(G)
+  // #chat-history: the chats have an element of their own, which moves back into the new
+  // content. Its search field keeps the focus it had.
+  const chats = opts.chats?.el
+  const typing = chats?.contains(document.activeElement) ? document.activeElement : null
 
   opts.root.innerHTML = `
     <div class="flow-scope">
@@ -215,6 +221,7 @@ function render() {
       ${tile('median to decide', dur(st.toDecide))}
       ${tile('cross-tree deps', crossTotal(G, kids, deps))}
     </section>
+    <div id="flow-chats"></div>
     <section class="flow-section">
       <h3>The loop</h3>
       ${loopHtml(st)}
@@ -235,6 +242,11 @@ function render() {
       </div>
       <div id="flow-list"></div>
     </section>`
+  if (chats) {
+    opts.root.querySelector('#flow-chats').replaceWith(chats)
+    opts.chats.setScope(scope === WHAT ? null : ids)
+    typing?.focus({ preventScroll: true })
+  }
   renderList()
 }
 
@@ -280,10 +292,10 @@ function loopHtml(st) {
 /**
  * The first column of a flow table: the id, and the title beside it. The column takes the
  * width the other columns leave. When that width is too small for the title, CSS hides the
- * title and only the id stays. The row keeps the title as a tooltip. See #vi-flowtab-narrow.
+ * title and only the id stays. The row keeps the title as a tooltip. See #ui-flow.
  *
  * The id and the title open the card on the map. The rest of the row narrows the scope to
- * it. See #vi-flowtab-click.
+ * it. See #ui-flow.
  */
 function nameCell(id, title) {
   return `<td class="flow-name" title="${esc(title ?? '')}"><div><span class="flow-id flow-link" data-open="${esc(id)}">#${esc(id)}</span><span class="flow-tw"><span class="flow-title flow-link" data-open="${esc(id)}">${esc(title ?? '')}</span></span></div></td>`
@@ -302,7 +314,7 @@ function subtreesHtml(G, kids, byFlow, deps) {
   if (!rows.length) return '<p class="flow-note">No subtrees below this card.</p>'
   const now = Date.now()
   // Rows for every parent nest, so one edge is out for a child and internal to its parent.
-  // The in / out column only means something for disjoint rows. See #vi-flowtab-xdeps.
+  // The in / out column only means something for disjoint rows. See #ui-flow-subtrees.
   const showXdeps = depth === 'top'
   return `<table class="flow-table">
     <thead><tr><th>subtree</th><th class="num">cards</th><th class="bar-col">status</th><th class="num">open</th><th class="num">proto</th><th class="num">decided</th><th class="num">stale</th><th class="num">postponed</th><th class="num">reopens</th><th class="num">to decide</th>${showXdeps ? '<th class="num" title="depends_on edges into / out of this subtree">in / out</th>' : ''}</tr></thead>
@@ -342,7 +354,7 @@ function filterCount(G, ids, proposed, f) {
 }
 
 /** The cards out of the map, newest removal first, narrowed by the search. A removed card has
- *  no place in the tree, so the scope does not narrow them (#werk-remove). */
+ *  no place in the tree, so the scope does not narrow them (#map-remove). */
 function removedRows(G) {
   return (G.removed ?? [])
     .filter((r) => !query || r.id.toLowerCase().includes(query) || (r.title ?? '').toLowerCase().includes(query))

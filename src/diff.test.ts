@@ -1,5 +1,5 @@
 // web/diff.js: a proposed body change as ops, verified against the real body, and rendered
-// as Markdown. Shared by fold.ts and the browser — see #al-diff-cli.
+// as Markdown. Shared by fold.ts and the browser — see #map-proposal.
 import { describe, expect, test } from 'bun:test'
 import { applyOps, changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks, splitBlocks, verifyOps } from '../web/diff.js'
 

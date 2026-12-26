@@ -1,5 +1,5 @@
 // The ticket board in a real browser, against `werk serve` on the fixture board.jsonl. See
-// #vi-board, #werk-board-columns, #werk-board-control. The specs run in order on one server,
+// #ui-board, #ui-board-columns, #ui-board-control. The specs run in order on one server,
 // so the ones that write to the board (reorder, archive) come last.
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
@@ -102,7 +102,7 @@ test('a cited card opens on the map', async ({ page }) => {
   await expect(page.locator('#hero h1')).toHaveText('Upstream decision')
 })
 
-test('an open ticket shows the cards its builds proposed, or that they proposed none (#vi-board-ticket-decisions-2)', async ({ page }) => {
+test('an open ticket shows the cards its builds proposed, or that they proposed none (#ui-board-drawer)', async ({ page }) => {
   // The server is shared, so the obligations are added to the board the page reads, and the
   // cards that answer them to the graph (#build-card-obligation).
   const obligations: Record<string, object[]> = {
@@ -153,6 +153,9 @@ test('the plan drawer has a Held-out tab: a dot per step, and the open step show
   await expect(drawer.locator('.td-side')).not.toContainText('demo/03')
   await drawer.locator('[data-ptab="tickets"]').click()
   await expect(drawer.locator('.ptab-tickets li')).toHaveCount(6)
+  // Each ticket shows the passes and the cost of its builds, so the digest's Merged list is not repeated.
+  await expect(drawer.locator('.ptab-tickets li', { hasText: 'demo/01' })).toContainText('3 passes, $')
+  await expect(drawer.locator('.td-side')).not.toContainText('3 passes, $1.00')
   // The digest shows each part once: the run's summary in the rail, the cards for G2 in the
   // Decisions tab, and not what the Decisions and Held-out tabs list in full.
   const rail = drawer.locator('.td-side')
@@ -214,7 +217,7 @@ test('dragging a ready ticket to the top reorders ready', async ({ page }) => {
   await expect(ready.first()).toHaveAttribute('data-ticket', last)
 })
 
-test('a building ticket does not drag back to ready; archiving it ends the build (#werk-board-control)', async ({ page }) => {
+test('a building ticket does not drag back to ready; archiving it ends the build (#ui-board-control)', async ({ page }) => {
   await expect(card(page, 'demo/02').locator('.pulse')).toBeVisible()
   await expect(card(page, 'demo/02')).not.toHaveAttribute('draggable', 'true')
   await card(page, 'demo/02').click()

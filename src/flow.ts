@@ -1,4 +1,4 @@
-// #vi-flowtab, #vi-flow-telemetry: the card status loop, read from the log.
+// #ui-flow, #ui-flow-loop: the card status loop, read from the log.
 //
 // Every status change is one timestamped event, so the history of a card is a fold, the same
 // as the map itself. This module returns the raw history per card. The page aggregates it
@@ -87,9 +87,9 @@ export type Rederive = {
 }
 
 /**
- * #vi-prop's kill metric: every rederive that cleared a stale mark, whether it was a confirm
+ * #map-marks's kill metric: every rederive that cleared a stale mark, whether it was a confirm
  * or an amend, and who made it. A rederive of a card that was not stale counts for nothing.
- * Until a review records its own ending (#rederive-reason), an amend is a text change since
+ * Until a review records its own ending (#map-review), an amend is a text change since
  * the reopen.
  *
  * Whether a card was stale is read from a fold of the log up to the rederive, so it is the
@@ -128,7 +128,7 @@ export function rederives(events: Event[], memo = new Map<string, Rederive | nul
         if (staged.delete(p.id)) {
           edit(p.id, e.seq)
           // The accept of a change to a stale decided card is an amend, and it ends the review
-          // of that card — #vi-prop-amended. It counts as a review that changed the card.
+          // of that card — #map-review. It counts as a review that changed the card.
           const key = `${e.seq}:${e.at}`
           let r = memo.get(key)
           if (r === undefined) {
@@ -170,7 +170,7 @@ export function rederives(events: Event[], memo = new Map<string, Rederive | nul
 export type ProbeCount = { at: string; samples: number; failed: number }
 
 /**
- * #lp-overseer-psfail-metric: the probe counts one pass event stream holds. A session records
+ * #build-overseer-inflight: the probe counts one pass event stream holds. A session records
  * one count line when it ends, so a stream with several sessions gives several counts. A line
  * that is not JSON, or not a count, is skipped: the stream is written while a pass runs.
  */
@@ -205,7 +205,7 @@ export type ChatWait = {
 }
 
 /**
- * #ms-outcome-interv-chat-q: every hanging question in the chat pane, and how long it waited.
+ * #ms-outcome-chat-wait: every hanging question in the chat pane, and how long it waited.
  *
  * A button wait starts at an agent message whose last line offers a next action, and ends at
  * the next message from the person in that conversation: a click posts the phrase as one. A

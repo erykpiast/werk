@@ -1,11 +1,11 @@
 /**
- * `werk run <plan run>`: the merge loop over one planned run. See #st-build-run,
- * #st-build-parallel.
+ * `werk run <plan run>`: the merge loop over one planned run. See #build-merge,
+ * #build-parallel.
  *
  * The board is the state. Each turn of the loop folds .werk/board.jsonl and:
  *
  *   1. Moves a blocked ticket whose blockers are all done to ready, with the reason.
- *   2. Ends the build of a ticket a person archived (#werk-board-control).
+ *   2. Ends the build of a ticket a person archived (#ui-board-control).
  *   3. Puts one ticket in merging through the merge queue (src/merge.ts), a ticket back from a
  *      conflict first. Green: the main line moves, and the ticket is done; its own held-out
  *      steps already ran in its build (#val-heldout-own). Red: nothing merges, and
@@ -14,41 +14,53 @@
  *      merge at a time.
  *   4. Starts builds up to RUN_PARALLEL at once (src/build.ts): tickets in building first,
  *      then ready, each worktree off the main line's tip at its start. Two tickets that
- *      touch a module in common never build at the same time (#st-build-parallel).
+ *      touch a module in common never build at the same time (#build-parallel).
  *
  * A ticket that stays red, uses its cap, or conflicts CONFLICT_LIMIT times in a row is parked
  * in blocked with the stuck hold. The tickets that need it wait behind it, and the rest go on
- * (#st-build-stuck-park). The run ends when nothing can build or merge: the whole held-out set
- * runs once as evidence, every agent decision becomes a proposed card, and G2 opens on the
- * run's digest (#build-run-digest).
+ * (#build-stuck-park). When nothing can build or merge, the whole held-out set runs once
+ * more on the final tree. Each group of its red steps with a product cause files a follow-up,
+ * and the loop builds those (#val-heldout-final-followup). The run ends when nothing can build
+ * or merge and the final run filed nothing new: every agent decision becomes a proposed card,
+ * and G2 opens on the run's digest (#build-run-digest).
+ *
+ * A run monitor in plain code reads the run's record after each build, merge and full run
+ * (#build-run-monitor). A problem of the run's health gets a ticket of its own, which builds
+ * first, or a line for the person. A short agent session judges a slow check and flaky tests
+ * before their ticket is filed; no build or merge waits for it. While a repair of a red main
+ * line goes on, no other ticket merges.
  *
  * The main line is the branch `main` of the target repository: tickets build from and merge
- * onto it, with no integration branch per run (#st-plan-main, #werk-base-branch,
- * #st-build-target).
+ * onto it, with no integration branch per run (#build-merge, #werk-base-branch,
+ * #build-target).
  *
  * Because the loop reads only the board, a stopped run picks up where it was when it is
  * started again. A loop that ends moves what it left in building or merging back to ready
- * (#st-build-stop-ready).
+ * (#build-column-live).
  *
- * Starting `werk run` is the person's trigger for the whole run (#werk-board-control). The
- * board's trigger on one ticket joins the run that holds it (`run.started`), or starts one.
+ * Starting `werk run` is the person's trigger for the whole run (#ui-board-control). The
+ * board's trigger on one ticket starts nothing: it waits on the ticket for the run that holds
+ * it (`run.started`) (#ui-board-control-trigger-waits).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { appendPipeline } from './pipeline.ts'
-import { runCheck } from './loop.ts'
+import { CHECK_TIMEOUT_MS, runCheck } from './loop.ts'
 import type { CheckResult } from './loop.ts'
 import { appendBoard, columns, foldBoard, readBoard, runHolder } from './board.ts'
 import { paths } from './project.ts'
 import { alive } from './board-routes.ts'
-import type { Ticket } from './board.ts'
+import type { BoardEventMap, Ticket } from './board.ts'
 import { build, storyLines } from './build.ts'
+import { fullRun } from './main-run.ts'
+import { fullSuiteChecks, isStaticCheck } from './rubric.ts'
 import type { BuildOptions, BuildResult } from './build.ts'
 import {
   authorSteps,
   diagnoseSteps,
   dropBound,
   dropSetup,
+  fileFollowUp,
   readHolds,
   readSteps,
   releaseHold,
@@ -59,10 +71,15 @@ import {
   stepsFile,
 } from './heldout.ts'
 import type { Step } from './heldout.ts'
-import { fileRedCheckFollowUp } from './follow-up.ts'
+import { holdsMerges } from './run-monitor.ts'
+import { judgeFinding, lookAtRun, repairRedMain } from './run-monitor-run.ts'
+import type { Finding, Monitor } from './run-monitor-run.ts'
+import { slowTestsIn } from './test-runs.ts'
+import { redTestsIn } from './failure-record.ts'
 import { evidenceDir, evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
 import { TICKETS_PER_WRITER, WRITERS_AT_ONCE } from './heldout-text.ts'
 import { sortFinal } from './final-sort.ts'
+import { finalFollowUps } from './final-sort-text.ts'
 import type { RedGroup } from './final-sort.ts'
 import { proposalsOf } from './decision-pass.ts'
 import { decidedClosure } from './loop.ts'
@@ -71,6 +88,8 @@ import type { GateStage, MergeResult } from './merge.ts'
 import {
   CONFLICT_LIMIT,
   dependentsOf,
+  sinceFullRun,
+  uncheckedMerge,
   lastHeldout,
   lastMerged,
   mergedSteps,
@@ -94,7 +113,7 @@ import { keepMainShots } from './visual.ts'
 
 export { lastHeldout, mergeFailure } from './run-state.ts'
 
-/** How many tickets build at the same time — #st-build-parallel. A first guess. */
+/** How many tickets build at the same time — #build-parallel. A first guess. */
 export const RUN_PARALLEL = 3
 /** #build-watchdog: the builds of one ticket that may end on a git failure under load in one
  *  run before the ticket is parked. */
@@ -108,7 +127,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  *  `checkout`: a merge went green, but the checkout of the main line refused the fast-forward. */
 export type RunEnd = 'done' | 'gate' | 'stuck' | 'blocked' | 'heldout' | 'checkout' | 'stopped' | 'error'
 
-/** #lp-overseer-silence-heldout: the binder's test runs are long and quiet, so its silence and
+/** #build-overseer-silence: the binder's test runs are long and quiet, so its silence and
  *  in-flight limits start at 3 minutes, not the builder's 60 seconds. */
 export const HELDOUT_SILENCE_MS = 180_000
 
@@ -126,7 +145,7 @@ export type RunResult = {
   run: string
   end: RunEnd
   detail?: string
-  /** #st-build-missing-decision: every card the run's builders proposed, first in the report,
+  /** #build-missing-decision: every card the run's builders proposed, first in the report,
    *  because each one waits for a person's ruling. `pending`: not accepted yet. */
   proposals: Array<{ card: string; title: string; ticket: string; pending: boolean }>
   builds: Array<Pick<BuildResult, 'ticket' | 'result' | 'passes' | 'branch' | 'loopRun'>>
@@ -138,7 +157,7 @@ export type RunResult = {
 /**
  * One merge attempt as a step of the pipeline log (#ms-store), under the build it merges.
  * Each check is a step of its own, with its whole output in a file beside the log, named by
- * the merge's start event (#ms-store-files). A check carries no pass: it is not the builder's.
+ * the merge's start event (#ms-store-detail). A check carries no pass: it is not the builder's.
  */
 function mergeStep(cwd: string, path: string, t: Ticket) {
   const build = t.loopRun ?? t.id
@@ -147,16 +166,34 @@ function mergeStep(cwd: string, path: string, t: Ticket) {
   const seq = appendPipeline('step.started', { ...ref, step: 'merge', name: 'merge' }, { path }).seq
   const dir = join(cwd, '.werk', 'runs', build)
   return {
-    check: async (tree: string, cmd: string, i: number, timeoutMs: number, signal?: AbortSignal): Promise<CheckResult> => {
+    check: async (
+      tree: string,
+      cmd: string,
+      i: number,
+      timeoutMs: number,
+      signal?: AbortSignal,
+      env?: Record<string, string>,
+    ): Promise<CheckResult> => {
       const at = Date.now()
       appendPipeline('step.started', { ...ref, step: 'check', name: cmd }, { path })
-      const c = await runCheck(tree, cmd, timeoutMs, signal)
+      const c = await runCheck(tree, cmd, timeoutMs, signal, env)
       mkdirSync(dir, { recursive: true })
       const file = join(dir, `merge-${seq}-${i}.txt`)
       writeFileSync(file, c.output ?? c.tail)
       appendPipeline(
         'step.ended',
-        { ...ref, step: 'check', name: cmd, ms: Date.now() - at, result: c.ok ? 'ok' : 'red', code: c.code, file: relative(cwd, file) },
+        {
+          ...ref,
+          step: 'check',
+          name: cmd,
+          ms: Date.now() - at,
+          result: c.ok ? 'ok' : 'red',
+          code: c.code,
+          file: relative(cwd, file),
+          ...(c.limit ? { limit: true as const } : {}),
+          ...(c.silent ? { silent: true as const } : {}),
+          ...(c.left ? { left: c.left } : {}),
+        },
         { path },
       )
       return c
@@ -181,7 +218,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     appendBoard(type, payload, { path: boardPath })
   const result: RunResult = { run, end: 'done', proposals: [], builds: [], merges: [], heldout: [], costUsd: 0 }
   const sessionDir = join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-heldout`)
-  // #lp-overseer: the in-flight watch covers the binder too, whose test runs can be long and quiet.
+  // #build-overseer: the in-flight watch covers the binder too, whose test runs can be long and quiet.
   const pipelinePath = opts.pipelinePath ?? paths.pipeline
   const heldoutSilenceMs = opts.heldoutSilenceMs ?? HELDOUT_SILENCE_MS
   const inflight = opts.overseer?.inflight && {
@@ -189,12 +226,18 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     flatMs: Math.max(opts.overseer.inflight.flatMs, heldoutSilenceMs),
   }
   const limits = { timeoutMs: opts.passTimeoutMs, silenceMs: heldoutSilenceMs, sessionDir, signal: opts.signal, inflight, pipelinePath }
-  /** Ends the held-out runs in flight when the run stops for a reason that is not theirs. */
+  /** Ends the held-out runs and the full run in flight when the run stops for a reason that is
+   *  not theirs. */
   const heldoutStop = new AbortController()
   const mainLine = opts.mainLine ?? MAIN_LINE
-  // #st-build-target: git, the worktrees, the checks, the merge and the binder run in the
+  // #build-target: git, the worktrees, the checks, the merge and the binder run in the
   // target; the board, the tickets, the specs and the steps stay in cwd.
   const repo = opts.repo ?? cwd
+  /** #build-run-monitor: what the monitor reads and writes. */
+  const monitor: Monitor = { cwd, run, boardPath, pipelinePath, limitMs: opts.checkTimeoutMs ?? CHECK_TIMEOUT_MS, graph, repo, mainLine }
+  /** Something ended that the monitor has not looked at: a build, a merge or a full run. A run
+   *  that starts again looks first at what the last one left. */
+  let unseen = true
 
   /** The steps of the run's merged tickets only (#st-heldout-merged-only). */
   const heldoutSteps = () => mergedSteps(readSteps(cwd, run), mine().all)
@@ -215,10 +258,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   }
 
   /** The tickets that no merge has brought in yet: the owners a binder may name for a capability
-   *  the main line lacks (#st-heldout-unbuilt-capability). A follow-up owns no scope. */
+   *  the main line lacks (#val-heldout-unbuilt). A follow-up owns no scope. */
   const unmerged = () =>
     mine()
-      .all.filter((t) => t.column !== 'done' && !t.followUpOf)
+      .all.filter((t) => t.column !== 'done' && !t.followUpOf && !t.monitor)
       .map((t) => ({ id: t.id, title: t.title }))
 
   /** What the binder last saw for each red step, for a diagnosis (#st-followup-diagnose). */
@@ -295,7 +338,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     })
   }
 
-  /** #st-heldout-step-fresh: one rewrite per ticket at a time, shared by the held-out runs that
+  /** #val-heldout-fresh: one rewrite per ticket at a time, shared by the held-out runs that
    *  start while it runs. */
   const rewriting = new Map<string, Promise<string | undefined>>()
   /** Rewrite the steps of every merged ticket whose source card changed since they were
@@ -306,7 +349,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const failed = new Map<string, string>()
     const holds = readHolds(cwd, run)
     // `only`: one ticket's own steps, before its build runs them (#val-heldout-own).
-    const tickets = mine().all.filter((t) => (only ? t.id === only : t.column === 'done') && !t.followUpOf)
+    const tickets = mine().all.filter((t) => (only ? t.id === only : t.column === 'done') && !t.followUpOf && !t.monitor)
     await Promise.all(
       tickets.map(async (t) => {
         const parsed = readTicketFile(cwd, t)
@@ -371,8 +414,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     return s.groups
   }
   /** #val-heldout-own: the whole held-out set runs once on the final tree, as evidence for the
-   *  digest. A step the binder could not run is not run, not red (#st-heldout-notrun). Nor is a
-   *  step whose source card changed and could not be rewritten (#st-heldout-step-fresh). */
+   *  digest. A step the binder could not run is not run, not red (#val-heldout-notrun). Nor is a
+   *  step whose source card changed and could not be rewritten (#val-heldout-fresh). */
   const heldout = async (after: Ticket, label: string, tip?: string) => {
     const signal = limits.signal ? AbortSignal.any([limits.signal, heldoutStop.signal]) : heldoutStop.signal
     const unfresh = await freshen(signal)
@@ -415,7 +458,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const detailOf = new Map(red.map((v) => [v.id, v.detail]))
     for (const [id, d] of detailOf) seenDetail.set(id, d)
     const failed = red.map((v) => byId.get(v.id)!)
-    // #st-heldout-unbuilt-capability: a step through a capability that an unmerged ticket builds
+    // #val-heldout-unbuilt: a step through a capability that an unmerged ticket builds
     // is not run, and files nothing.
     const binderErrors = [
       ...stale,
@@ -428,23 +471,56 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         ),
     ]
     // #val-heldout-final-sort: the final run's red steps, grouped by the error they end in, each
-    // group with a cause an agent named. It files nothing and changes no step.
+    // group with a cause an agent named. The sort changes no step.
     const groups = label.startsWith(FINAL_PREFIX) && failed.length ? await sortReds(failed, detailOf, label, after, signal, tip) : undefined
     if (signal.aborted) return false
-    // #val-heldout-own: evidence for the digest only. Nothing is filed, held or rewritten.
+    // #val-heldout-final-followup: each product group files one follow-up; no step is held or
+    // rewritten.
+    const followUps = groups?.length ? fileFinalFollowUps(groups, failed) : []
     const green = failed.length === 0 && binderErrors.length === 0
     board('ticket.heldout', {
       id: after.id,
       green,
       ...(failed.length ? { failed: failed.map(stepName) } : {}),
+      ...(followUps.length ? { followUps } : {}),
       ...(binderErrors.length ? { binderErrors } : {}),
       ...(groups?.length ? { groups } : {}),
     })
-    result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps: [], ...(groups ? { groups } : {}) })
+    result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps, ...(groups ? { groups } : {}) })
     console.error(
-      `  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}; each step's output in ${relative(cwd, join(evidenceDir(cwd, run), label))}`,
+      `  held-out evidence: ${green ? 'green' : `${failed.length} red, ${binderErrors.length} not run`}${followUps.length ? `; follow-up ${followUps.join(', ')}` : ''}; each step's output in ${relative(cwd, join(evidenceDir(cwd, run), label))}`,
     )
     return green
+  }
+  /** #val-heldout-final-followup: one follow-up per group of red steps with a product cause,
+   *  under the source ticket that owns most of the group's steps. It cites the cards of every
+   *  source ticket in the group and carries the group's steps, so its merge gate runs them
+   *  (stepGate). A step that a follow-up of this run already carried files nothing again.
+   *  Returns the ids filed. */
+  const fileFinalFollowUps = (groups: RedGroup[], red: Step[]): string[] => {
+    const all = mine().all
+    const covered = new Set(all.filter((t) => t.followUpOf).flatMap((t) => t.steps ?? []))
+    const byId = new Map(red.map((s) => [s.id, s]))
+    const ids: string[] = []
+    for (const f of finalFollowUps(groups, red.map((s) => ({ id: s.id, ticket: s.ticket, name: stepName(s) })), covered)) {
+      const steps = f.steps.map((id) => byId.get(id)!)
+      const sources = [...new Set(steps.map((s) => s.ticket))].flatMap((id) => all.find((t) => t.id === id) ?? [])
+      const of = sources.find((t) => t.id === f.source)
+      if (!of) continue
+      const parsed = sources.flatMap((t) => readTicketFile(cwd, t) ?? [])
+      const own = readTicketFile(cwd, of)
+      const id = fileFollowUp(graph(), cwd, {
+        run,
+        of,
+        steps,
+        cites: [...new Set(parsed.flatMap((p) => p.cites))],
+        checks: own ? ticketChecks(own) : [],
+        touches: [...new Set(parsed.flatMap((p) => p.touches ?? []))],
+        boardPath,
+      })
+      ids.push(id)
+    }
+    return ids
   }
   /** #st-heldout-followup-gate: the merge gate of a follow-up that carries red steps runs those
    *  steps, and only those, on the temporary tree. A step that ran and is red sends the ticket
@@ -490,7 +566,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     for (const p of result.proposals)
       console.error(`proposed by ${p.ticket}: #${p.card} ${p.title}${p.pending ? ' — waits for a person' : ''}`)
     if (held) {
-      // #st-build-stop-ready: a stopped loop builds nothing, so no ticket stays in building or
+      // #build-column-live: a stopped loop builds nothing, so no ticket stays in building or
       // merging. Every path that ends a held loop comes through here, after its builds settled.
       const reason = `the merge loop stopped: ${e}${detail ? ` — ${detail}` : ''}`
       for (const t of mine().all) {
@@ -519,7 +595,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   // tier is always feature, so every gate waits for a person.
   board('run.tier', { run, tier: 'feature' })
 
-  /** #st-g2-heldout: every ticket is merged and every held-out step is green. G2 opens and
+  /** #val-heldout-g2: every ticket is merged and every held-out step is green. G2 opens and
    *  the run stops until a person passes it with `werk gate <run> approve`. The gate keeps
    *  the run's key and records the main line's tip. */
   const g2 = async (reason: string) => {
@@ -535,8 +611,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     return end('gate', `G2 waits for a person: werk gate ${run} approve --actor you`)
   }
 
-  // One `werk run` holds a run. The board's trigger reads this to join it instead of
-  // starting a second one (#werk-board-control).
+  // One `werk run` holds a run. This run acts on the triggers of its tickets
+  // (#ui-board-control).
   const holder = runHolder(foldBoard(readBoard(boardPath)), run, alive)
   if (holder !== undefined && holder !== process.pid) return end('error', `werk run ${run} is already running (pid ${holder})`)
   // #pipe-stamp: the pipeline code that runs this run.
@@ -551,8 +627,94 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   const outsideEnds = new Map<string, number>()
   /** #build-run-budget: the run said once that its budget is spent. */
   let budgetSaid = false
-  const settle = () => Promise.allSettled([...building.values()].map((b) => b.done))
-  /** #st-build-stuck-park: the ticket stops, with its reason; what needs it waits behind it. */
+  /** #build-full-suite-main: the full run on the main line in flight. One at a time: the merges
+   *  made while it runs are covered by the next one. */
+  let fullSuite: Promise<void> | undefined
+  /** #build-run-monitor: the session that judges a finding, one at a time. No build or merge
+   *  waits for it. */
+  let judging: Promise<void> | undefined
+  /** The findings whose judgement broke: not tried again by this process. */
+  const broken = new Set<string>()
+  const settle = () =>
+    Promise.allSettled([...[...building.values()].map((b) => b.done), ...(fullSuite ? [fullSuite] : []), ...(judging ? [judging] : [])])
+  /** The checks of the run's merged tickets, and of the earlier ones on the board. */
+  const doneChecks = () =>
+    [...foldBoard(readBoard(boardPath)).tickets.values()]
+      .filter((t) => t.column === 'done' && !t.archived)
+      .flatMap((t) => {
+        const parsed = readTicketFile(cwd, t)
+        return parsed ? ticketChecks(parsed) : []
+      })
+  /** Every test on the main line at a merged commit. Red goes to the run monitor, which files a
+   *  ticket for the red main line. */
+  const runFullSuite = async (due: { ticket: string; commit: string }) => {
+    const signal = opts.signal ? AbortSignal.any([opts.signal, heldoutStop.signal]) : heldoutStop.signal
+    const since = Date.now()
+    const note = (o: Pick<BoardEventMap['run.full-suite'], 'failed' | 'checks' | 'followUp' | 'error'>) =>
+      board('run.full-suite', { run, ...due, ms: Date.now() - since, ...o })
+    try {
+      // Every test check the project has passed so far, from the checks of its done tickets,
+      // and each static check that was red at a merge (#build-merge-red), so that one new run
+      // on the tip decides whether the line is red.
+      const merged = sinceFullRun(readBoard(boardPath), mine().all)
+      const checks = [...new Set([...fullSuiteChecks(doneChecks()), ...merged.failed.filter(isStaticCheck)])]
+      const at = due.commit.slice(0, 8)
+      console.error(`every test on ${mainLine} at ${at}: ${checks.join(', ')}`)
+      const dir = join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-main`)
+      const results = await fullRun(repo, due.commit, checks, { dir, timeoutMs: opts.checkTimeoutMs, signal })
+      signal.throwIfAborted()
+      // The builders are told how long each check took here (#build-check-time-hard), and the
+      // monitor reads the same times (#build-run-monitor). A tree that did not install ran
+      // nothing.
+      const times = results.flatMap((c) => {
+        if (!c.ms) return []
+        const slow = slowTestsIn(c.output ?? '')
+        const marks = {
+          ...(c.limit ? { limit: true as const } : {}),
+          ...(c.silent ? { silent: true as const } : {}),
+          ...(c.left ? { left: c.left } : {}),
+          ...(c.file ? { file: relative(cwd, c.file) } : {}),
+        }
+        return [{ cmd: c.cmd, ms: c.ms, ok: c.ok, ...marks, ...(slow.length ? { slow } : {}), ...(c.flaky ? { flaky: c.flaky } : {}) }]
+      })
+      const failed = results.filter((c) => !c.ok)
+      if (!failed.length) return void note({ failed: [], checks: times })
+      const names = failed.map((c) => c.cmd)
+      const source = mine().all.find((t) => t.id === due.ticket)
+      const followUp = source
+        ? repairRedMain(monitor, {
+            full: { run, ...due, ms: Date.now() - since, failed: names, checks: times },
+            failed,
+            covered: merged.covered,
+            ticket: readTicketFile(cwd, source) ?? { cites: [], touches: [] },
+          })
+        : undefined
+      note({ failed: names, checks: times, ...(followUp ? { followUp } : {}) })
+      console.error(`  ${mainLine} is red at ${at} (${names.join(', ')}): ${followUp ? `follow-up ${followUp}` : 'no new ticket'}`)
+    } catch (e) {
+      // A stopped run records nothing, so the next one runs the suite on this commit.
+      if (signal.aborted) return
+      const error = e instanceof Error ? e.message : String(e)
+      note({ failed: [], error })
+      console.error(`  every test on ${mainLine} did not run: ${error}`)
+    }
+  }
+  const judge = (finding: Finding) => {
+    const signal = opts.signal ? AbortSignal.any([opts.signal, heldoutStop.signal]) : heldoutStop.signal
+    judging = judgeFinding(monitor, finding, doneChecks, { timeoutMs: opts.passTimeoutMs, silenceMs: heldoutSilenceMs, signal })
+      .then((usd) => {
+        result.costUsd += usd
+      })
+      .catch((e) => {
+        broken.add(finding.key)
+        console.error(`  run monitor failed: ${e instanceof Error ? e.message : String(e)}`)
+      })
+      .finally(() => {
+        judging = undefined
+        unseen = true
+      })
+  }
+  /** #build-stuck-park: the ticket stops, with its reason; what needs it waits behind it. */
   const park = (id: string, why: string) => {
     board('ticket.moved', { id, to: 'blocked', reason: `stuck: ${why}`, check: STUCK_HOLD })
     console.error(`  parked ${id}: ${why}`)
@@ -571,11 +733,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     console.error(`building ${next.id}, ${left} pass(es) left${resolveFrom ? ', resolving a conflict' : ''}...`)
     const done = (async () => {
       const g = graph()
-      // #lp-heldout-author: the step author starts with the builder, from the same brief. A
+      // #val-heldout-steps: the step author starts with the builder, from the same brief. A
       // follow-up carries steps that exist already, so it gets no author.
       const parsed = readTicketFile(cwd, next)
       const authoring =
-        !next.followUpOf && parsed && !existsSync(stepsFile(cwd, run, next.id))
+        !next.followUpOf && !next.monitor && parsed && !existsSync(stepsFile(cwd, run, next.id))
           ? authorSteps(cwd, {
               ...limits,
               signal,
@@ -585,7 +747,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
             })
           : undefined
       // #val-heldout-own: the ticket's own steps run in its own build, once its author wrote them.
-      const stepsGate = next.followUpOf
+      const stepsGate = next.followUpOf || next.monitor
         ? undefined
         : ownStepsGate(cwd, {
             ...limits,
@@ -595,7 +757,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
             ticketId: next.id,
             steps: async () => {
               await authoring
-              // #st-heldout-step-fresh: steps written from an older card are rewritten first; a
+              // #val-heldout-fresh: steps written from an older card are rewritten first; a
               // ticket whose steps could not be rewritten runs none of them.
               const unfresh = await freshen(signal, next.id)
               return unfresh.has(next.id) ? [] : readSteps(cwd, run).filter((s) => s.ticket === next.id)
@@ -664,7 +826,10 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         // #build-watchdog: an error the build did not catch parks its ticket, not the run.
         park(next.id, `the build broke: ${e instanceof Error ? e.message : String(e)}`)
       })
-      .finally(() => building.delete(next.id))
+      .finally(() => {
+        building.delete(next.id)
+        unseen = true
+      })
     return { ac, done }
   }
 
@@ -675,23 +840,49 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     }
     const { pick } = mine()
 
+    // #build-full-suite-main: after a merge, every test runs on the main line. No build or
+    // merge waits for it.
+    if (!fullSuite) {
+      const due = uncheckedMerge(readBoard(boardPath), mine().all)
+      if (due)
+        fullSuite = runFullSuite(due).finally(() => {
+          fullSuite = undefined
+          unseen = true
+        })
+    }
+
+    // #build-run-monitor: a fault of the monitor itself never stops the run.
+    if (unseen) {
+      unseen = false
+      try {
+        const finding = lookAtRun(monitor, doneChecks).find((f) => !broken.has(f.key))
+        if (finding && !judging) judge(finding)
+      } catch (e) {
+        console.error(`  run monitor failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+
     // A building ticket that went back to ready: end that build, not the run. An archive needs
     // no check here: the builder loop reads the board and ends its own build
-    // (#werk-board-control-archive-ends-build).
+    // (#build-archive-ends).
     for (const [id, b] of building) {
       const t = mine().all.find((x) => x.id === id)
       if (t && t.column === 'ready') b.ac.abort()
     }
 
-    // An agent's move between blocked and ready always states its reason (#werk-board-control).
-    // A ticket that a failed set check holds stays, done blockers or not (#st-build-parallel).
+    // An agent's move between blocked and ready always states its reason (#ui-board-control).
+    // A ticket that a failed set check holds stays, done blockers or not (#build-parallel).
     const unblocked = pick('blocked').filter((t) => t.openBlockers.length === 0 && !t.heldBy)
     for (const t of unblocked) {
       board('ticket.moved', { id: t.id, to: 'ready', reason: `every ticket it needs is merged: ${t.blockedBy.join(', ')}` })
     }
     if (unblocked.length) continue
 
-    const merging = nextToMerge(pick('merging'))
+    // #build-run-budget: past the run's budget, no new build starts.
+    const overBudget = opts.budgetUsd !== undefined && result.costUsd >= opts.budgetUsd
+    // #build-run-monitor: while the repair of a red main line goes on, no other ticket merges.
+    const redHeld = holdsMerges(mine().all, (id) => building.has(id), !stuck && !overBudget)
+    const merging = nextToMerge(pick('merging'), redHeld)
     if (merging) {
       const parsed = readTicketFile(cwd, merging)
       if (!parsed) return end('error', `no readable ticket file at ${merging.file}`)
@@ -710,6 +901,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           signal: opts.signal,
           check: step.check,
           gate: stepGate(merging),
+          allTests: merging.redMain,
         })
       } catch (e) {
         step.ended('error')
@@ -727,7 +919,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       }
       if ('checkoutBlocked' in m) {
         // Not the ticket's fault: no red merge is recorded. The stop returns it to ready, and
-        // the next loop builds it on from its own branch (#st-build-stop-ready).
+        // the next loop builds it on from its own branch (#build-column-live).
         const detail = `${merging.id} is green, but ${mainLine} is checked out at ${m.checkout} and the fast-forward to ${m.commit.slice(0, 8)} failed: ${m.detail}`
         result.merges.push({ ticket: merging.id, green: false, detail })
         console.error(`  ${detail}`)
@@ -737,24 +929,32 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       }
       if (m.green) {
         const failedChecks = m.failed?.map((c) => c.cmd) ?? []
-        board('ticket.merge', { id: merging.id, green: true, commit: m.commit, branch, ...(failedChecks.length ? { failedChecks } : {}) })
+        // #build-flaky-ticket: the red tests stay on the record, so that a green full run on
+        // this commit shows them flaky. A check that could not judge the code names none.
+        const red = (m.failed ?? []).filter((c) => !c.infra).map((c) => ({ cmd: c.cmd, tests: redTestsIn(c.output ?? '') }))
+        board('ticket.merge', {
+          id: merging.id,
+          green: true,
+          commit: m.commit,
+          branch,
+          ...(failedChecks.length ? { failedChecks } : {}),
+          ...(red.length ? { red } : {}),
+        })
         board('ticket.moved', { id: merging.id, to: 'done' })
+        unseen = true
         result.merges.push({ ticket: merging.id, green: true, commit: m.commit })
         console.error(`  merged: ${mainLine} is at ${m.commit.slice(0, 8)}`)
         rechecked = false
-        // #ms-merge-red-follow-up: the red checks the ticket merged with become a ticket of their own.
-        if (m.failed?.length) {
-          const f = fileRedCheckFollowUp(cwd, { g: graph(), of: merging.id, run: merging.run, failed: m.failed, ticket: parsed, boardPath })
-          console.error(
-            `  red checks (${failedChecks.join(', ')}): ${f ? `follow-up ${f}` : 'the follow-up failed its own checks and is not on the board'}`,
-          )
-        }
+        // #build-merge-red: the full run on the main line runs the red checks once more, and the
+        // run monitor files one ticket when they are still red (#build-run-monitor).
+        if (failedChecks.length) console.error(`  red checks (${failedChecks.join(', ')}): the full run on ${mainLine} runs them again`)
         // #pipe-visual-before: the screens this ticket took are the main line's screens now.
         if (merging.loopRun) keepMainShots(join(cwd, '.werk', 'runs', merging.loopRun))
         // #val-heldout-own: a ticket's own steps ran in its build. The whole set runs once, as
         // evidence for the digest, when the run ends; no merge waits for it or files from it.
       } else {
         const conflict = !!m.conflict
+        unseen = true
         board('ticket.merge', {
           id: merging.id,
           green: false,
@@ -764,10 +964,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           detail: m.tail,
           ...(conflict ? { conflict } : {}),
         })
-        // #st-build-conflict-resolve: a conflict means another ticket merged first. The next
-        // build merges the tip into the ticket's branch (resumeOf) and gets a pass back
-        // (passesLeft).
-        const why = conflict ? `conflicts with the main line: ${m.cmd} (exit ${m.code})` : `red on the main line: ${m.cmd} (exit ${m.code})`
+        // #build-conflict: the next build merges the tip into the ticket's branch (resumeOf), so
+        // its work is kept. A conflict gets a pass back (passesLeft); a red check does not.
+        const why = conflict
+          ? `conflicts with the main line: ${m.cmd} (exit ${m.code})`
+          : `red on the merged tree, ${mainLine} did not move: ${m.cmd} (exit ${m.code})`
         board('ticket.moved', { id: merging.id, to: 'building', reason: why })
         result.merges.push({ ticket: merging.id, green: false, detail: `${m.cmd} (exit ${m.code})` })
         console.error(`  ${conflict ? 'conflict' : 'red'}: ${m.cmd} (exit ${m.code}); back to building`)
@@ -777,11 +978,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       continue
     }
 
-    // #st-build-parallel: up to RUN_PARALLEL builds at once, in the order nextToBuild gives,
+    // #build-parallel: up to RUN_PARALLEL builds at once, in the order nextToBuild gives,
     // and never two that touch a module in common. The module names come from the ticket
     // files, which a later plan may rewrite. No new build starts once one is stuck.
-    // #build-run-budget: past the run's budget, no new build starts.
-    const overBudget = opts.budgetUsd !== undefined && result.costUsd >= opts.budgetUsd
     if (overBudget && !budgetSaid) {
       budgetSaid = true
       console.error(`the run spent $${result.costUsd.toFixed(2)} of its $${opts.budgetUsd!.toFixed(2)} budget: no new build starts`)
@@ -808,10 +1007,22 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       await Promise.race([...[...building.values()].map((b) => b.done), sleep(POLL_MS)])
       continue
     }
+    // #build-full-suite-main: the run ends only when every test ran on its last merge. A red
+    // one files a ticket, so the loop goes round again.
+    if (fullSuite) {
+      await Promise.race([fullSuite, sleep(POLL_MS)])
+      continue
+    }
+    // #build-run-monitor: a finding under judgement still files its ticket, which this run builds.
+    if (judging) {
+      await Promise.race([judging, sleep(POLL_MS)])
+      continue
+    }
     if (stuck) return end('stuck', stuck)
 
     // #val-heldout-own: the whole held-out set runs once on the final tree, as evidence for the
-    // digest. It files nothing: the person reads it at G2.
+    // digest. Its product groups file follow-ups (#val-heldout-final-followup): the loop goes on
+    // and builds them, and each green merge runs the set again on the new tip.
     if (heldoutSteps().length && pick('done').length && !rechecked) {
       rechecked = true
       // The result belongs to the last merge, so lastHeldout finds it on the tip.
@@ -871,8 +1082,11 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     writeFileSync(join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-digest.md`), d.text)
     board('run.digest', { run, ...d })
     console.error(d.text)
+    // #build-full-suite-main: a person must not pass the gate with a red main line unseen.
+    const last = readBoard(boardPath).findLast((e) => e.type === 'run.full-suite' && (e.payload as BoardEventMap['run.full-suite']).run === run)
+    const red = (last?.payload as BoardEventMap['run.full-suite'] | undefined)?.failed ?? []
     return g2(
-      `${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}`,
+      `${d.merged} merged, ${d.parked} parked, ${d.decisions} decision(s) by agents${d.questions ? `, ${d.questions} open question(s)` : ''}${budgetSaid ? '; the run budget stopped new builds' : ''}${red.length ? `; ${mainLine} is red: ${red.join(', ')}` : ''}`,
     )
   }
 }

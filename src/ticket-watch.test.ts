@@ -233,7 +233,7 @@ describe('the board record of cited cards', () => {
   })
 })
 
-describe('ticketWatch: a proposal a ticket was built on (#st-build-missing-decision)', () => {
+describe('ticketWatch: a proposal a ticket was built on (#build-missing-decision)', () => {
   /** A builder's ghost proposal, decided, with a held depends_on edge to b. */
   const ghost = () =>
     [...base(), ['node.proposed', { id: 'p', kind: 'card', title: 'P', why: 'why p', status: 'decided' }], dependsOn('p', 'b')] as Array<[string, Record<string, unknown>]>

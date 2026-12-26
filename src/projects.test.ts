@@ -1,7 +1,7 @@
-// The project list (#werk-projects-list). I/O: a config file and real folders with git, so
+// The project list (#proj-list). I/O: a config file and real folders with git, so
 // each behaviour is a named responsibility, run against a scratch config and scratch folders.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AddRefusal, addProject, initGit, lastProject, listPath, listProjects, removeProject, SELF_ROOT, useProject } from './projects.ts'
 import { scratchDir } from './test/harness.ts'
@@ -46,6 +46,35 @@ describe('the project list', () => {
     writeFileSync(join(used, '.werk', 'log.jsonl'), '{"seq":1}\n')
     addProject(used)
     expect(readFileSync(join(used, '.werk', 'log.jsonl'), 'utf8')).toBe('{"seq":1}\n')
+  })
+
+  test('a list file that cannot be read is refused, and no save writes over it', () => {
+    addProject(folder('a'))
+    const [project] = listProjects()
+    for (const broken of ['{"projects":[{"root":"/x', '', '[]', '{"projects":{}}', '{"projects":[{"added":"now"}]}']) {
+      writeFileSync(listPath(), broken)
+      for (const act of [listProjects, () => addProject(folder('b')), () => removeProject('a'), () => useProject(project), lastProject]) {
+        expect(act).toThrow('cannot read the project list')
+      }
+      expect(readFileSync(listPath(), 'utf8')).toBe(broken)
+    }
+  })
+
+  test('a save renames a new file over the list, so a crash never leaves half a list', () => {
+    addProject(folder('a'))
+    const before = statSync(listPath()).ino
+    addProject(folder('b'))
+    expect(statSync(listPath()).ino).not.toBe(before)
+    expect(readdirSync(join(dir, 'config'))).toEqual(['projects.json'])
+  })
+
+  test('a map that werk creates has an ignore file, so git sees only the map and never the lock or a chat log', () => {
+    const a = folder('a')
+    addProject(a)
+    mkdirSync(join(a, '.werk', 'conversations', 'main'), { recursive: true })
+    for (const local of ['serve.lock', 'conversations/main/chat.jsonl', 'asks.jsonl']) writeFileSync(join(a, '.werk', local), 'x\n')
+    const seen = Bun.spawnSync(['git', 'status', '--porcelain', '--untracked-files=all'], { cwd: a }).stdout.toString()
+    expect(seen.split('\n').filter(Boolean).sort()).toEqual(['?? .werk/.gitignore', '?? .werk/log.jsonl'])
   })
 
   test('a folder with no git repository is refused, nothing is written, and it can be added once git is there', () => {

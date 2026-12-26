@@ -22,6 +22,10 @@ The board is a **view**.
 `
 
 describe('parseTicketText', () => {
+  test('the soft order line is a header line, so the body does not hold it', () => {
+    expect(parseTicketText(TICKET.replace('stories:', 'after: 2\nstories:'))!).toEqual(parseTicketText(TICKET)!)
+  })
+
   test('reads the header, the slice, and the checks', () => {
     expect(parseTicketText(TICKET)).toEqual({
       title: 'Show the board',

@@ -1,12 +1,17 @@
 // The cap of the tab strip (#chat-tabs-park): at most five chips, a busy tab is never parked,
-// a strip over the cap parks down to five once a busy tab goes idle, and the last chip has no
-// close control. Busy is made by a status event sent into the page's live channel, so no real
+// a strip over the cap parks down to five once a busy tab goes idle. Every chip has a close
+// control, also the last one: only the assistant's pinned chip has none. Busy is made by a status event sent into the page's live channel, so no real
 // agent runs. Assertions are on structure only.
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://esm.sh/**', (route) => route.abort())
-  await page.addInitScript(() => localStorage.clear())
+  // Once per page, not on each load: a test reloads and reads what the strip saved.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('cleared')) return
+    localStorage.clear()
+    sessionStorage.setItem('cleared', '1')
+  })
   // A hook to send an event into the live channel as if the server had pushed it.
   await page.addInitScript(() => {
     const Native = window.EventSource
@@ -45,7 +50,8 @@ test('the strip holds five chips at most, and the menu still lists every convers
   // The least recently touched tabs were parked, the newest stay.
   expect(await names(page)).toEqual(made.slice(-5))
   await page.locator('#tab-more').click()
-  await expect(page.locator('#tab-rows [data-pick]')).toHaveCount(7)
+  // The specs share one server, so the menu can also list what an earlier spec made.
+  for (const name of made) await expect(page.locator(`#tab-rows [data-pick="${name}"]`)).toHaveCount(1)
 })
 
 test('a busy tab is never parked, and the strip parks down to five once a busy tab goes idle (#chat-tabs-park)', async ({ page }) => {
@@ -71,19 +77,41 @@ test('a busy tab is never parked, and the strip parks down to five once a busy t
   expect(await names(page)).toEqual([made[0], made[2], made[3], made[4], sixth])
 })
 
-test('the last chip has no close control, and a close parks that tab at once (#chat-tabs-park)', async ({ page }) => {
+test('every chip but the assistant\'s closes, the last one too, and a close parks that tab at once (#chat-tabs-park)', async ({ page }) => {
+  const assistant = page.locator('#tab-pinned .tab-chip.assistant')
+  const close = async (name: string) => {
+    await page.locator(`.tab-chip[data-tab="${name}"]`).hover()
+    await page.locator(`.tab-close[data-close="${name}"]`).click()
+  }
   await page.goto('/map/what')
   await expect(chips(page)).toHaveCount(1)
-  await expect(page.locator('#tab-chips .tab-close')).toHaveCount(0)
+  await expect(page.locator('#tab-chips .tab-close')).toHaveCount(1)
 
-  await fork(page)
-  await expect(page.locator('#tab-chips .tab-close')).toHaveCount(2)
-  const first = (await names(page))[0]
-  await page.locator(`.tab-chip[data-tab="${first}"]`).hover()
-  await page.locator(`.tab-close[data-close="${first}"]`).click()
-  await expect(chips(page)).toHaveCount(1)
-  await expect(page.locator('#tab-chips .tab-close')).toHaveCount(0)
-  // Parked, not closed: the menu still lists it.
+  // The only chip beside the assistant closes, and the assistant takes the focus.
+  await close('main')
+  await expect(chips(page)).toHaveCount(0)
+  await expect(assistant).toHaveClass(/active/)
+  await expect(page.locator('#tab-pinned .tab-close')).toHaveCount(0)
+  // Parked, not closed: the menu still opens and lists it, also when it is the only one.
   await page.locator('#tab-more').click()
-  await expect(page.locator(`#tab-rows [data-pick="${first}"]`)).toHaveCount(1)
+  await expect(page.locator('#tab-rows [data-pick="main"]')).toHaveCount(1)
+  await page.locator('#tab-more').click()
+
+  // A reload keeps the empty strip: it does not bring `main` back.
+  await page.reload()
+  await expect(assistant).toHaveClass(/active/)
+  await expect(chips(page)).toHaveCount(0)
+
+  // With several chips, a close of one that is not focused leaves the focus alone.
+  await page.locator('#tab-more').click()
+  await page.locator('#tab-rows [data-pick="main"]').click()
+  await expect(page.locator('.tab-chip[data-tab="main"]')).toHaveClass(/active/)
+  const second = await fork(page)
+  await expect(page.locator('#tab-chips .tab-close')).toHaveCount(2)
+  await close('main')
+  await expect(chips(page)).toHaveCount(1)
+  await expect(page.locator(`.tab-chip[data-tab="${second}"]`)).toHaveClass(/active/)
+  await close(second)
+  await expect(chips(page)).toHaveCount(0)
+  await expect(assistant).toHaveClass(/active/)
 })

@@ -5,10 +5,10 @@ import { reworkedCode } from '../rework-code.ts'
 import { targetFor } from '../target.ts'
 import { registerVerb } from '../verbs.ts'
 
-/** `werk rework` (#werk-cli-rework): both kinds of rework of #ms-outcome-rework, per ticket. */
+/** `werk rework` (#agents-cli-measure): both kinds of rework of #ms-outcome-rework, per ticket. */
 registerVerb({
   name: 'rework',
-  summary: 'rework [--json]   cited cards reopened and merged code changed, per ticket (#werk-cli-rework)',
+  summary: 'rework [--json]   cited cards reopened and merged code changed, per ticket (#agents-cli-measure)',
   run: ({ flags }) => {
     const board = readBoard()
     const t = targetFor()

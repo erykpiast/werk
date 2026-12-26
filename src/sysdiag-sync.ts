@@ -1,5 +1,5 @@
 /**
- * #vi-sysdiag-quiet: the product diagram follows the map from inside `werk serve`, not from a
+ * #ui-diagram-sync: the product diagram follows the map from inside `werk serve`, not from a
  * chat turn. A log change that touches a decided card queues one background run of
  * sysdiag-scout and, if scout names a change, sysdiag-updater. Nothing here writes to a chat.
  *
@@ -94,7 +94,7 @@ export type ChangeKind = { kind: 'local' | 'restructure'; reason: string }
 
 const KIND_LINE = 'CHANGE KIND:'
 
-/** #vi-sysdiag-declare: the last "CHANGE KIND: local|restructure — reason" line of a report. */
+/** #ui-diagram-redraw: the last "CHANGE KIND: local|restructure — reason" line of a report. */
 export function parseKind(report: string): ChangeKind | undefined {
   const line = report
     .split('\n')
@@ -124,7 +124,7 @@ export type SyncState = {
   seq: number
   state: 'idle' | 'running' | 'failed'
   /** The last finished run: updated, unchanged, or the reason it failed. An update also says
-   *  whether it was a local edit or a restructure, and why (#vi-sysdiag-declare). */
+   *  whether it was a local edit or a restructure, and why (#ui-diagram-redraw). */
   last?: { at: string; result: 'updated' | 'unchanged' | 'failed'; detail?: string } & Partial<ChangeKind>
 }
 
@@ -167,7 +167,7 @@ export const runClaudeAgent =
     new Promise((resolve) => {
       // The prompt goes first: --allowedTools is variadic and swallows what follows it.
       const args = ['--print', prompt, '--agent', agent, '--no-session-persistence', '--output-format', 'json', '--allowedTools', ...tools]
-      // #st-build-seam-role-env: the role is the subagent's own name.
+      // #how-agent-role: the role is the subagent's own name.
       const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv(agent as AgentRole) })
       let out = ''
       let err = ''

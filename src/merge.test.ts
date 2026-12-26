@@ -21,7 +21,7 @@ function commitHere(repo: string, files: Record<string, string>, message = 'a co
 
 const worktrees = (repo: string) => git(repo, 'worktree', 'list').split('\n')
 
-describe('the merge queue step (#st-build-run)', () => {
+describe('the merge queue step (#build-merge)', () => {
   test('the main line is the branch main', () => {
     expect(MAIN_LINE).toBe('main')
   })
@@ -37,12 +37,21 @@ describe('the merge queue step (#st-build-run)', () => {
     expect(m.cmd).toBe('git merge werk-build/B1')
     expect(m.code).not.toBe(0)
     expect(m.tail).toContain('CONFLICT')
-    // #st-build-conflict: the result says it was a conflict, not a red check.
+    // #build-conflict: the result says it was a conflict, not a red check.
     expect(m.conflict).toBe(true)
     // No check ran on a tree that did not merge.
     expect(m.checks).toEqual([])
     expect(git(repo, 'rev-parse', 'main')).toBe(before)
     expect(worktrees(repo)).toHaveLength(1)
+  })
+
+  test('two sides that only added lines conflict too, and the ticket goes back (#build-conflict-agent)', async () => {
+    const repo = makeRepo({ 'list.txt': 'a\n' })
+    commitOn(repo, 'werk-build/B1', 'main', { 'list.txt': 'a\nticket\n' })
+    commitHere(repo, { 'list.txt': 'a\nmain\n' })
+    const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['true'] })
+    expect(m).toMatchObject({ green: false, conflict: true })
+    expect(git(repo, 'show', 'main:list.txt')).toBe('a\nmain')
   })
 
   for (const checkedOut of [true, false]) {
@@ -64,7 +73,7 @@ describe('the merge queue step (#st-build-run)', () => {
     })
   }
 
-  test('a red check on the merged tree merges, where a conflict does not (#st-build-conflict)', async () => {
+  test('a red check on the tree the pass checked merges, where a conflict does not (#build-merge-red)', async () => {
     const repo = makeRepo()
     commitOn(repo, 'werk-build/B1', 'main', { 'ticket.txt': 'ticket\n' })
     const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['false'] })
@@ -119,7 +128,74 @@ describe('the merge queue step (#st-build-run)', () => {
   })
 })
 
-describe('a red check in the merge queue does not stop the merge (#ms-merge-red-follow-up)', () => {
+describe('a red check on a tree that no pass checked refuses the merge (#build-merge-red)', () => {
+  /** A ticket branch and a main line that moved on without touching the ticket's files. */
+  const moved = () => {
+    const repo = makeRepo()
+    commitOn(repo, 'werk-build/B1', 'main', { 'ticket.txt': 'ticket\n' })
+    commitHere(repo, { 'main.txt': 'main\n' })
+    return repo
+  }
+
+  for (const checkedOut of [true, false]) {
+    test(`the main line and the branch stay, and every red check is named (${checkedOut ? 'checked out' : 'not checked out'})`, async () => {
+      const repo = moved()
+      if (!checkedOut) git(repo, 'checkout', '-q', '--detach')
+      const before = git(repo, 'rev-parse', 'main')
+      const branch = git(repo, 'rev-parse', 'werk-build/B1')
+      let gated = false
+      const m = await mergeTicket(repo, {
+        branch: 'werk-build/B1',
+        ticket: 'r1/01',
+        checks: ['true', 'echo first; exit 3', 'echo second; exit 1'],
+        gate: async () => {
+          gated = true
+          return undefined
+        },
+      })
+      if (m.green || 'checkoutBlocked' in m) throw new Error('expected a red merge')
+      expect(m).toMatchObject({ cmd: 'echo first; exit 3', code: 3 })
+      expect(m.conflict).toBeUndefined()
+      expect(m.tail).toContain('$ echo second; exit 1 (exit 1)')
+      expect(m.checks.map((c) => c.ok)).toEqual([true, false, false])
+      // A stage after the checks does not run on a refused tree.
+      expect(gated).toBe(false)
+      expect(git(repo, 'rev-parse', 'main')).toBe(before)
+      expect(git(repo, 'rev-parse', 'werk-build/B1')).toBe(branch)
+      expect(worktrees(repo)).toHaveLength(1)
+    })
+  }
+
+  test('a check that could not judge the new tree refuses it too', async () => {
+    const repo = moved()
+    const m = await mergeTicket(repo, {
+      branch: 'werk-build/B1',
+      ticket: 'r1/01',
+      checks: ['no-such-tool-werk'],
+      check: async (_tree, cmd) => ({ cmd, ok: false, code: 127, ms: 1, tail: 'not found', infra: 'command not found' }),
+    })
+    expect(m).toMatchObject({ green: false, code: 127, tail: 'not found' })
+  })
+
+  test('green checks merge a new tree', async () => {
+    const repo = moved()
+    const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['true'] })
+    expect(m.green).toBe(true)
+  })
+
+  test('a branch that holds the main line’s tip is the checked tree, also with a merge commit', async () => {
+    const repo = moved()
+    // The pass's tip-in: the branch takes the tip, so the queue's tree is the branch's tree.
+    git(repo, 'checkout', '-q', 'werk-build/B1')
+    git(repo, 'merge', '-q', '--no-edit', 'main')
+    git(repo, 'checkout', '-q', 'main')
+    const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['false'] })
+    if (!m.green || 'checkoutBlocked' in m) throw new Error('expected a green merge')
+    expect(m.failed?.map((c) => c.cmd)).toEqual(['false'])
+  })
+})
+
+describe('a red check on the checked tree does not stop the merge (#build-merge-red)', () => {
   test('a red check is run once, the merge goes through, and the red check is named', async () => {
     const repo = makeRepo()
     commitOn(repo, 'werk-build/B1', 'main', { 'ticket.txt': 'ticket\n' })
@@ -159,5 +235,21 @@ describe('a red check in the merge queue does not stop the merge (#ms-merge-red-
     commitOn(repo, 'werk-build/B1', 'main', { 'ticket.txt': 'ticket\n' })
     const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: ['true'] })
     expect(m.green && !('checkoutBlocked' in m) && m.failed).toBeUndefined()
+  })
+})
+
+describe('the change set of a merge (#pipe-affected-tests)', () => {
+  const seen = (file: string) => `echo "[$WERK_CHANGED_SINCE]" > ${file}`
+
+  test("the checks get the main line's tip as the change base, and none when every test must run", async () => {
+    for (const allTests of [false, true]) {
+      const repo = makeRepo()
+      commitOn(repo, 'werk-build/B1', 'main', { 'ticket.txt': 'ticket\n' })
+      const before = git(repo, 'rev-parse', 'main')
+      const out = join(realpathSync(repo), '.git', 'seen')
+      const m = await mergeTicket(repo, { branch: 'werk-build/B1', ticket: 'r1/01', checks: [seen(out)], allTests })
+      expect(m.green).toBe(true)
+      expect(readFileSync(out, 'utf8').trim()).toBe(allTests ? '[]' : `[${before}]`)
+    }
   })
 })

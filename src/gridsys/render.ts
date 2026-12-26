@@ -1,6 +1,6 @@
 // Geometry to SVG.
 //
-// No label plate, and that is the point of #vi-sysdiag-grid: a router that draws centre-to-
+// No label plate, and that is the point of #ui-diagram-grid: a router that draws centre-to-
 // centre lines needs an opaque rectangle behind a label, because the label can land on a line
 // or a box and the plate hides the collision. Here a label owns its own cells, the checker's R4
 // refuses a label cell that is also a path cell, and the track solver gives those cells real
@@ -30,7 +30,7 @@ function esc(s: string): string {
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 // Shades every even column with the actual track width the solver gave it (colX/colW), so
-// a column-sizing question like #vi-sysdiag-grid-gaps's label-distance finding can be read
+// a column-sizing question like #ui-diagram-grid's label-distance finding can be read
 // off the picture instead of re-derived from a script each time.
 //
 // Always emitted, never built visible by default: the group carries a stable id and starts
@@ -154,7 +154,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
       ty += DESC_LINE_H
     }
     // One group per element, carrying its own id and the map cards that decided it. This is
-    // the whole mechanism behind #vi-sysdiag-link: the browser finds an element by card id
+    // the whole mechanism behind #ui-diagram-link: the browser finds an element by card id
     // with one querySelectorAll, and reads the ids back off a clicked element, without a
     // second copy of the mapping anywhere.
     parts.push(
@@ -172,7 +172,7 @@ export function render(g: ResolvedGrid, debugColumns = false): string {
     const marker = COLORS[e.cls] ? e.cls : 'read'
     const d = edgePath(e)
     // The line, its plate and its label go in one group, so clicking the label selects the
-    // connection — a 1.6px line is a hard target, its text is not. #vi-sysdiag-link.
+    // connection — a 1.6px line is a hard target, its text is not. #ui-diagram-link.
     parts.push(
       `<g class="wd-edge${e.blank ? ' wd-blank' : ''}" data-edge="${esc(e.id)}" data-cards="${esc(e.cards.join(','))}"${e.blank ? ' data-blank="1"' : ''}>`
     )

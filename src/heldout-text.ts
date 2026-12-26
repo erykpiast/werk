@@ -2,7 +2,7 @@
  * The pure half of the held-out set: where the steps live, what the step author and the binder
  * are told, how their answers are read, and the follow-up ticket's text. Split from heldout.ts
  * so the 90% line gate can hold it without holding git and the agents — see
- * #werk-test-scope-src0-pure-scope.
+ * #how-test-coverage.
  */
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { PORTS_LINE } from './build-prompt.ts'
 import { DECISION_MARK } from './decision-pass.ts'
 import { extractJson } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
+import { fenced } from './quoted.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { GraphNode } from './types.ts'
 
@@ -17,7 +18,7 @@ import type { GraphNode } from './types.ts'
 export type Step = { id: string; ticket: string; text: string }
 
 /** `unbuilt`: the step needs a capability that the ticket named in `owner` builds, and that ticket
- *  is not merged yet (#st-heldout-unbuilt-capability). `flaky`: the step's test was red, then
+ *  is not merged yet (#val-heldout-unbuilt). `flaky`: the step's test was red, then
  *  green when it ran once more on the same candidate (#val-heldout-own-rerun). */
 export type StepVerdict = {
   id: string
@@ -204,7 +205,7 @@ export function stepsFile(cwd: string, run: string, ticketId: string): string {
   return join(heldoutDir(cwd, run), `${ticketNum(ticketId)}.steps.md`)
 }
 
-/** #st-heldout-step-fresh: beside each steps file, the version of each card its steps were
+/** #val-heldout-fresh: beside each steps file, the version of each card its steps were
  *  written from, by card id. */
 export function sourcesFile(cwd: string, run: string, ticketId: string): string {
   return join(heldoutDir(cwd, run), `${ticketNum(ticketId)}.sources.json`)
@@ -257,7 +258,7 @@ ${p.stories.length ? p.stories.join('\n') : '(none)'}
 ${renderCards(p.cards)}`
 }
 
-/** #st-heldout-step-fresh: the step author again, after a card its steps came from changed. */
+/** #val-heldout-fresh: the step author again, after a card its steps came from changed. */
 export function rewritePrompt(p: {
   ticket: ParsedTicket
   stories: string[]
@@ -507,7 +508,7 @@ ${steps.map((s) => `### ${s.id}\n\nTicket: ${s.ticket}\n\n${s.text}`).join('\n\n
 
 /** The verdict for each step, or why the answer is unreadable. A step left out is a binder error.
  *  An `unbuilt` step counts only when its owner is one of `unmerged` and not the step's own
- *  ticket: a capability the source ticket forgot is a red step (#st-heldout-unbuilt-capability). */
+ *  ticket: a capability the source ticket forgot is a red step (#val-heldout-unbuilt). */
 export function parseVerdicts(text: string, steps: Step[], unmerged: string[] = []): StepVerdict[] | string {
   const raw = extractJson(text)
   if (!Array.isArray(raw)) return 'the binder did not answer with a JSON array'
@@ -529,7 +530,7 @@ export function parseVerdicts(text: string, steps: Step[], unmerged: string[] = 
 
 /** The follow-up ticket's text: the failed steps word for word, nothing else of the set. */
 /** `touches` is the followed ticket's: the fix lands in the modules whose merge went red, and
- *  the scheduler keeps the follow-up apart from tickets that touch them (#st-build-parallel). */
+ *  the scheduler keeps the follow-up apart from tickets that touch them (#build-parallel). */
 export function followUpText(o: { steps: Step[]; cites: string[]; checks: string[]; touches?: string[] }): string {
   return `title: Make ${o.steps.length === 1 ? 'a failed user path' : `${o.steps.length} failed user paths`} work
 cites: ${o.cites.join(', ')}
@@ -541,9 +542,9 @@ touches: ${(o.touches ?? []).join(', ')}
 
 After a merge, a user path that must work does not work on the merged product. Make it work. Each path, word for word:
 
-${o.steps.map((s) => s.text).join('\n\n')}
+${fenced(o.steps.map((s) => s.text).join('\n\n'))}
 
-## Before you build (#st-heldout-unbuilt-close)
+## Before you build (#val-heldout-unbuilt)
 
 Check two facts for each path. First, the path needs a capability that the main line does not provide and that another ticket, one that is not merged yet, builds. A capability is an operation of the command line, a screen or route, a field or kind of event in the log, or a behaviour of an agent. Second, the seam behind the path has unit tests that state its outcome, and they pass on the main line. When both facts hold for every path, change no code: the paths are not run until that ticket merges. When the second fact fails for a path, write the missing unit test at the seam and change nothing else for that path.
 

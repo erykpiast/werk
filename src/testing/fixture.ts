@@ -1,5 +1,5 @@
 /**
- * The test fixture for the build pipeline. See #st-build-seam.
+ * The test fixture for the build pipeline. See #how-pipeline-seam.
  *
  * A temporary git repository, a decision log in it, and a fake `claude` first on the PATH.
  * Tests run the real command line against it and read what a person would read: the exit
@@ -167,7 +167,7 @@ export async function buildTicket(repo: string, fake: Fake, id: string, o: Build
         checkTimeoutMs: 20_000,
         loopRun: 'B1',
         repo: root,
-        // The overseer's starting values (#lp-overseer), as a run gives them.
+        // The overseer's starting values (#build-overseer), as a run gives them.
         overseer: {
           asks: true,
           progressMs: 300_000,
@@ -204,7 +204,7 @@ export function planTicket(repo: string, o: { run?: string; num?: string; text: 
   const board = join(repo, '.werk', 'board.jsonl')
   const events = existsSync(board) ? readJsonl(board) : []
   const lines = []
-  // #st-build-target: a build needs the project's target. The fixture keeps the map and the
+  // #build-target: a build needs the project's target. The fixture keeps the map and the
   // code in one repository and writes the event directly, past the store-overlap refusal of
   // `werk target`, which its own tests cover.
   if (events.length === 0) lines.push({ seq: 1, at: '2026-10-01T10:00:00.000Z', actor: 'you', type: 'project.target', payload: { repo: realpathSync(repo) } })

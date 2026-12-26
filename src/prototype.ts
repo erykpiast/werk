@@ -1,17 +1,17 @@
 /**
- * The per-option build runner. See #al-sample-proto-agent.
+ * The per-option build runner. See #align-build-options.
  *
  * The unit is an **option**, not a sample: a fork clusters N plan-rung samples into two or
  * three choices, and this builds exactly one artifact per choice, in parallel. The fan-out
  * lives here, in code, not in nested subagents — the prototyper agent picks the tier per
  * option and calls this once; it does not spawn a subagent per option itself.
  *
- * Two tiers, picked per option per #al-sample-build-isolation, extended from a sample to a
+ * Two tiers, picked per option per #align-build-tier, extended from a sample to a
  * built option:
  *   - 'output'   the option only produces an artifact from the checkout as it stands. A
  *                private scratch directory, no git operation at all.
  *   - 'worktree' the option must change tracked files. A throwaway git worktree per
- *                #al-ephem, diffed to a `.patch` and removed afterward — always, even on a
+ *                #align-ephem, diffed to a `.patch` and removed afterward — always, even on a
  *                timeout or an error.
  */
 import { spawn } from 'node:child_process'
@@ -26,7 +26,7 @@ import type { AgentRole } from './instructions.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { sessionTree, transcriptDir } from './cost-history.ts'
 import { GIT_BACKOFF_MS, isTransientGit } from './git-transient.ts'
-import { reap } from './reap.ts'
+import { atEnd, killTree, reap } from './reap.ts'
 import { portsFor } from './ports.ts'
 import { fileConnection, type ConnectionPort } from './connection.ts'
 
@@ -47,7 +47,7 @@ const ROOT_COPY_HOOK = join(import.meta.dirname, 'root-copy-hook.ts')
 const TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
 /** Claude Code's setting that streams a tool call's input in pieces (#build-overseer-silence-tool-stream). */
 export const TOOL_STREAM_ENV = 'CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING'
-/** #al-sample-proto-agent's own default in its CLI sketch. */
+/** #align-build-options's own default in its CLI sketch. */
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 
 /** No-questions contract, shared with sample.ts's in spirit: a headless build cannot stop at
@@ -138,7 +138,7 @@ export function rootCopyHookArgs(): string[] {
 }
 
 /**
- * #lp-prod-judge-read-only: the arguments that make `tools` the whole tool set of a session.
+ * #pipe-judge-read-only: the arguments that make `tools` the whole tool set of a session.
  * `--tools` names the only built-in tools that exist; `--restricted` ignores the user, project
  * and local settings files, so no allow rule there widens the list; `--strict-mcp-config`
  * loads no MCP server. With no permission prompt tool, the runtime refuses every call that
@@ -156,7 +156,7 @@ export type HeadlessResult = {
   stdout: string
   result?: string
   costUsd?: number
-  /** The whole session's tokens by kind, from the same event (#vi-flow-ms-stage-unit). */
+  /** The whole session's tokens by kind, from the same event (#ui-measure-units). */
   tokens?: Tokens
   turns?: number
   /** The session's id, from the result event. */
@@ -164,7 +164,7 @@ export type HeadlessResult = {
   /** The responses the cost covers, and the subagents and forks among them (#ms-cost-tree). */
   responses?: number
   subagents?: number
-  /** The overseer cancelled it: no event for `silenceMs` (#lp-overseer-silence). */
+  /** The overseer cancelled it: no event for `silenceMs` (#build-overseer-silence). */
   silent?: boolean
   /** The overseer cancelled it at the wall-clock cap, after its last stretch (#build-overseer-loop). */
   timedOut?: boolean
@@ -195,11 +195,11 @@ function addTree(out: HeadlessResult, cwd: string): void {
   out.subagents = tree.subagents
 }
 
-/** A permission ask the agent made, and the overseer's answer (#lp-overseer-asks). */
+/** A permission ask the agent made, and the overseer's answer (#build-overseer-asks). */
 export type AskAnswer = { allow: boolean; message: string }
 export type OnAsk = (ask: { tool: string; input: Record<string, unknown> }) => Promise<AskAnswer>
 
-/** How the overseer reads a tool call that is still running (#lp-overseer-inflight). */
+/** How the overseer reads a tool call that is still running (#build-overseer-inflight). */
 export type InflightWatch = {
   probe: ProcessProbe
   /** No CPU change in the call's process tree and no new line on the stream for this long: the
@@ -227,8 +227,8 @@ export function isHookFeedback(content: unknown): boolean {
  * handed to `onEvent`. The final `result` event gives the answer, the cost and the turns.
  *
  * Three things end a session early, each a parameter so a test can set it to milliseconds:
- * the wall-clock cap `timeoutMs`, `silenceMs` with no new event (#lp-overseer-silence,
- * #st-build-silence-act), and `signal`.
+ * the wall-clock cap `timeoutMs`, `silenceMs` with no new event (#build-overseer-silence,
+ * #build-overseer-silence), and `signal`.
  *
  * Two overseer parts are optional:
  *
@@ -238,7 +238,7 @@ export function isHookFeedback(content: unknown): boolean {
  *   the call's processes are killed. The agent gets the kill as the call's result and goes
  *   on. A frozen call with no process of its own is silence after all. A probe that cannot
  *   read the process table proves nothing: the sample is skipped, and the wall-clock cap is
- *   the stop (#lp-overseer-psfail). At the end the session records its probe counts.
+ *   the stop (#build-overseer-inflight). At the end the session records its probe counts.
  * - `onAsk`: the session runs with `--permission-prompt-tool stdio`, and every `can_use_tool`
  *   request is answered by `onAsk`.
  *
@@ -248,18 +248,18 @@ export function isHookFeedback(content: unknown): boolean {
  * killed the answer is the evidence, as `additionalContext` on the call's result.
  *
  * Every overseer act is a `werk_overseer` line in the same event stream: an ask, a frozen
- * call, a silence cancel, a wall-clock cancel (#lp-overseer-mechanics). */
+ * call, a silence cancel, a wall-clock cancel (#build-overseer). */
 export async function runHeadless(
   cwd: string,
   prompt: string,
   opts: {
     timeoutMs: number
     logPath: string
-    /** The job of this agent, in its environment (#st-build-seam-role-env). */
+    /** The job of this agent, in its environment (#how-agent-role). */
     role: AgentRole
     tools?: string[]
     /** The tool list is the whole tool set: no other tool exists in the session, whatever the
-     *  settings files allow. A judge reads only (#lp-prod-judge-read-only). */
+     *  settings files allow. A judge reads only (#pipe-judge-read-only). */
     onlyTools?: boolean
     extraArgs?: string[]
     onEvent?: (event: any) => void
@@ -271,10 +271,10 @@ export async function runHeadless(
     werk?: { bin: string; log: string }
     inflight?: InflightWatch
     /** Asked when the wall-clock cap is reached: the reason to run another stretch, or nothing
-     *  to end the session (#lp-overseer-cap-extend). */
+     *  to end the session (#build-overseer-loop). */
     moreTime?: () => string | undefined
     onAsk?: OnAsk
-    /** Append the werk agent instructions to the system prompt (#werk-agent-instructions). */
+    /** Append the werk agent instructions to the system prompt (#agents-instructions). */
     instructions?: boolean
     /** The session is alone in `cwd`, so what runs there when it ends is its own and goes too
      *  (#build-agent-reap). Leave it out where other sessions share the folder. */
@@ -297,11 +297,16 @@ export async function runHeadless(
   // #build-agent-reap: a temp folder of the session's own, as its temporary directory, so the
   // scratch folders it makes and the processes it leaves in them are found when it ends.
   const tmp = mkdtempSync(join(tmpdir(), 'werk-agent-tmp-'))
+  const clear = () => {
+    reap([tmp, ...(opts.ownTree ? [cwd] : [])])
+    rmSync(tmp, { recursive: true, force: true })
+  }
+  const gone = atEnd(clear)
   try {
     return await headless(cwd, prompt, { ...opts, env: { ...ports, ...opts.env, TMPDIR: tmp } })
   } finally {
-    reap([tmp, ...(opts.ownTree ? [cwd] : [])])
-    rmSync(tmp, { recursive: true, force: true })
+    gone()
+    clear()
   }
 }
 
@@ -322,9 +327,9 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     const stdin = !!(opts.onAsk || opts.inflight)
     const input = stdin ? ['--input-format', 'stream-json', ...(opts.onAsk ? ['--permission-prompt-tool', 'stdio'] : [])] : [prompt]
     // Partial messages stream the model's tokens, a long file write included, so the silence
-    // limit sees a model that is still writing (#lp-overseer-silence). They keep it armed and
+    // limit sees a model that is still writing (#build-overseer-silence). They keep it armed and
     // go nowhere else: not to the log, not to onEvent.
-    // #st-build-howto-titles: a stage agent gets the project's build-rule titles, with the
+    // #agents-build-rule-titles: a stage agent gets the project's build-rule titles, with the
     // instructions or alone. The map is the one the agent's own werk command writes to.
     const rules = buildRulesFor(opts.role, opts.werk?.log ?? opts.env?.WERK_LOG)
     const system = opts.instructions ? instructionArgs(cwd, '', rules) : rules ? ['--append-system-prompt', rules] : []
@@ -357,11 +362,14 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     let err = ''
     let ended: 'timeout' | 'silence' | 'stopped' | undefined
     let silenceWhy: string | undefined
+    // #build-folder-reap: a session that werk ends loses its whole process tree, the tool calls
+    // that left its group too. After the agent is gone, only the folders can find them.
     const end = (why: 'timeout' | 'silence' | 'stopped') => {
       if (ended) return
       ended = why
-      proc.kill()
+      killTree(proc.pid)
     }
+    const gone = atEnd(() => killTree(proc.pid))
     const record = (event: object) => {
       const e = { type: 'werk_overseer', at: new Date().toISOString(), ...event }
       try {
@@ -374,13 +382,13 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     const write = (o: object) => {
       if (proc.stdin?.writable) proc.stdin.write(JSON.stringify(o) + '\n')
     }
-    // #lp-overseer-mechanics: every overseer act is a werk_overseer line, a cancel included.
+    // #build-overseer: every overseer act is a werk_overseer line, a cancel included.
     const cancel = (why: 'timeout' | 'silence', event: object) => {
       if (ended) return
       record(event)
       end(why)
     }
-    // #lp-overseer-inflight: the hooks that let werk add the evidence to a killed call's result.
+    // #build-overseer-inflight: the hooks that let werk add the evidence to a killed call's result.
     const HOOK = 'werk_frozen'
     if (opts.inflight) {
       const hooks = [{ hookCallbackIds: [HOOK] }]
@@ -392,14 +400,14 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     }
     if (stdin) write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt }] } })
 
-    // The tool calls that started and have no result yet (#lp-overseer-inflight).
+    // The tool calls that started and have no result yet (#build-overseer-inflight).
     const running = new Map<string, { name: string; input: unknown; at: number }>()
-    // #lp-overseer-inflight: the last line on the stream. While a call runs the agent is quiet,
+    // #build-overseer-inflight: the last line on the stream. While a call runs the agent is quiet,
     // so a line is output of the work in flight: a subagent's message, or a new call starting.
     let streamAt = 0
     // The calls werk killed, by tool_use_id, with the note the agent gets as part of the result.
     const killed = new Map<string, string>()
-    // #lp-overseer-cap-extend: the cap is a checkpoint. A session that the progress classifier
+    // #build-overseer-loop: the cap is a checkpoint. A session that the progress classifier
     // last judged not looping gets another stretch, up to MAX_STRETCHES in all (#build-overseer-loop).
     let stretch = 1
     const onCap = () => {
@@ -421,11 +429,11 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
         cancel('silence', { kind: 'silence', silenceMs: opts.silenceMs, act: 'cancel the session' })
       }, opts.silenceMs)
     }
-    // #lp-overseer-silence-start: the clock starts at the agent's first event, not at spawn. A
+    // #build-overseer-silence: the clock starts at the agent's first event, not at spawn. A
     // start that never ends is still stopped by the wall-clock timer above.
 
     let probe: ReturnType<typeof setInterval> | undefined
-    // #lp-overseer-psfail-metric: every sample the probe took, and the ones that failed.
+    // #build-overseer-inflight: every sample the probe took, and the ones that failed.
     const probes = { samples: 0, failed: 0 }
     if (opts.inflight) {
       const w = opts.inflight
@@ -440,7 +448,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
         try {
           const s = await w.probe.sample(proc.pid)
           probes.samples++
-          // #lp-overseer-psfail: a failed read is unknown. It cancels nothing, and the flat
+          // #build-overseer-inflight: a failed read is unknown. It cancels nothing, and the flat
           // window starts again at the next read that works.
           if (s.error !== undefined) {
             probes.failed++
@@ -486,7 +494,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       const response = a.allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: a.message, interrupt: false }
       write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } })
     }
-    /** #lp-overseer-inflight: a finished call. A call werk killed gets the evidence as extra
+    /** #build-overseer-inflight: a finished call. A call werk killed gets the evidence as extra
      *  context on its result; any other call gets an empty answer, so the CLI never waits. */
     const hook = (requestId: string, request: any) => {
       const id = String(request?.tool_use_id ?? request?.input?.tool_use_id ?? '')
@@ -558,6 +566,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       // The CLI exited before it read an answer. Its exit says why.
     })
     const finish = () => {
+      gone()
       clearTimeout(timer)
       if (silence) clearTimeout(silence)
       if (probe) clearInterval(probe)
@@ -616,8 +625,9 @@ async function runWorktreeOption(
       writeFileSync(patchPath, diff.stdout)
     }
   } finally {
-    // #al-ephem: the worktree is always removed, including on a timeout or an error above —
+    // #align-ephem: the worktree is always removed, including on a timeout or an error above —
     // never left behind for the next run to trip over.
+    reap([worktreeDir])
     const removed = await runGit(cwd, ['worktree', 'remove', '--force', worktreeDir])
     if (removed.code !== 0) {
       try {
@@ -631,7 +641,7 @@ async function runWorktreeOption(
   return { label: opt.label, artifactDir, patchPath, error }
 }
 
-/** Build every option of one fork, concurrently. #al-sample-proto-agent: one artifact per
+/** Build every option of one fork, concurrently. #align-build-options: one artifact per
  *  option, never one per sample — `fork.options` is already the clustered set. */
 export async function prototype(
   cwd: string,

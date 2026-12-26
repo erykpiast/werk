@@ -1,6 +1,6 @@
 /**
  * The pure half of reading a spec back: its required sections and its user stories. Split
- * from plan.ts so the 90% line gate can hold it — see #werk-test-scope-src0-pure-scope.
+ * from plan.ts so the 90% line gate can hold it — see #how-test-coverage.
  */
 import { section } from './ticket.ts'
 

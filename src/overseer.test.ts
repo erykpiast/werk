@@ -27,7 +27,7 @@ beforeEach(() => {
 
 const progress = (timeoutMs = 10_000) => classifyProgress({ timeoutMs, sessionDir, brief: 'Build the list.', calls: ['Bash {"command":"make test"}'], name: 'progress-1-1' })
 
-describe('the progress classifier (#lp-overseer-progress)', () => {
+describe('the progress classifier (#build-overseer-loop)', () => {
   test('an answer with no verdict counts as not looping', async () => {
     use([{ match: 'You are the progress classifier', result: 'Hard to say.' }])
     expect(await progress()).toEqual({ looping: false, reason: 'no verdict: no JSON object in the answer', costUsd: 0.01 })
@@ -62,7 +62,7 @@ describe('the progress classifier (#lp-overseer-progress)', () => {
   })
 })
 
-describe('the permission classifier (#lp-overseer-asks)', () => {
+describe('the permission classifier (#build-overseer-asks)', () => {
   test('an answer with no readable verdict denies the call, with a comment', async () => {
     use([{ match: 'You are the permission classifier', times: 1, result: 'Looks fine, I guess.' }, { match: 'You are the permission classifier', result: '{"comment": "fine"}' }])
     const ask = () => classifyAsk({ timeoutMs: 10_000, sessionDir, brief: 'Build the list.', tool: 'Bash', input: { command: 'ls' }, name: 'ask-1' })

@@ -126,7 +126,7 @@ describe('agent instructions', () => {
 })
 
 describe('the shipped prompts', () => {
-  // #werk-agent-selfcontained: an agent in another project cannot open a card of werk's map.
+  // #agents-selfcontained: an agent in another project cannot open a card of werk's map.
   const PLACEHOLDERS = new Set(['#id', '#x', '#y', '#z', '#checkout-retry', '#orders', '#order-format'])
   const files = [INSTRUCTIONS_PATH, ...readdirSync(AGENTS_DIR).map((f) => join(AGENTS_DIR, f))]
 
@@ -157,23 +157,27 @@ describe('a subagent file', () => {
   })
 })
 
-describe('the model of each pipeline role (#st-model-per-role)', () => {
+describe('the model of each pipeline role (#pipe-model-per-role)', () => {
   test('the planners, the ticket reviewer and the grader run on Opus', () => {
     for (const role of ['spec-writer', 'outline-writer', 'ticket-reviewer', 'grader', 'card-reviewer'] as const)
-      expect(modelArgs(role)).toEqual(['--model', 'claude-opus-5-5'])
+      expect(modelArgs(role)).toEqual(['--model', 'claude-opus-5-6'])
   })
 
   test('a ticket body writer runs on Sonnet, because the ticket reviewer judges its work (#pipe-model-per-role)', () => {
-    expect(modelArgs('body-writer')).toEqual(['--model', 'claude-sonnet-5-5'])
+    expect(modelArgs('body-writer')).toEqual(['--model', 'claude-sonnet-5-6'])
   })
 
   test('the builder runs on Sonnet with an Opus advisor', () => {
-    expect(modelArgs('builder')).toEqual(['--model', 'claude-sonnet-5-5', '--advisor', 'claude-opus-5-5'])
+    expect(modelArgs('builder')).toEqual(['--model', 'claude-sonnet-5-6', '--advisor', 'claude-opus-5-6'])
   })
 
   test('the reviewers, the binder, the step author and the classifiers run on Sonnet', () => {
     for (const role of ['reviewer-security', 'binder', 'step-author', 'ask-classifier', 'progress-classifier'] as const)
-      expect(modelArgs(role)).toEqual(['--model', 'claude-sonnet-5-5'])
+      expect(modelArgs(role)).toEqual(['--model', 'claude-sonnet-5-6'])
+  })
+
+  test('the session that settles a merge conflict runs on Haiku (#build-conflict-agent)', () => {
+    expect(modelArgs('resolver')).toEqual(['--model', 'claude-haiku-5-5'])
   })
 
   test('a role outside the pipeline keeps the Claude Code default', () => {

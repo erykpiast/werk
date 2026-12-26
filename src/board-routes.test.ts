@@ -33,7 +33,7 @@ process.on('SIGTERM', () => {
 setInterval(() => appendFileSync(log, JSON.stringify({ text: 'tick' }) + '\\n'), 50)
 `
 
-/** The archive signals nothing (#werk-board-control-archive-ends-build). A stub build does not
+/** The archive signals nothing (#build-archive-ends). A stub build does not
  *  read the board, so a test that archives to clean up also ends the stub itself. */
 async function archiveAndStop(id: string) {
   await post('/api/ticket/archive', { id, reason: 'the test ends' })
@@ -111,6 +111,17 @@ const post = (path: string, body: unknown) =>
   }))
 const board = () => foldBoard(readBoard(boardPath))
 
+/** The server starts a build by itself in one case only: a build that ended without an end
+ *  event (#build-died). This puts that state on the board and lets the server act. */
+async function startDeadBuild(id: string, on: ReturnType<typeof boardRoutes> = routes) {
+  const dead = Bun.spawn(['true'])
+  await dead.exited
+  appendBoard('run.started', { run: 'r', pid: dead.pid }, { path: boardPath })
+  appendBoard('ticket.moved', { id, to: 'building' }, { path: boardPath })
+  appendBoard('ticket.build.started', { id, loopRun: 'L0' }, { path: boardPath })
+  on.reap()
+}
+
 /** A second server over the same board and tickets, with its own (empty) map of children. */
 const mount = () => mountWith({})
 async function mountWith(o: Parameters<typeof boardRoutes>[0]) {
@@ -156,7 +167,7 @@ describe('GET /api/board', () => {
   })
 })
 
-describe('plans (#vi-board-plan)', () => {
+describe('plans (#ui-board-plan)', () => {
   const line = (text: string) => JSON.stringify({ text }) + '\n'
 
   test('a running plan is listed with its state, and its log is both writers, spec first', async () => {
@@ -303,7 +314,7 @@ describe('plans (#vi-board-plan)', () => {
   })
 })
 
-describe("the map's Build button (#werk-board-build-subtree)", () => {
+describe("the map's Build button (#ui-build-button)", () => {
   /** Stands in for plan-then-run: writes its argument, then waits for a signal. */
   const SUBTREE_STUB = `
 import { writeFileSync } from 'node:fs'
@@ -407,7 +418,7 @@ setInterval(() => {}, 1000)
   })
 })
 
-describe('Build, Resume and Restart on a map card (#vi-board-plan-controls, #werk-board-restart, #st-run-start-guard)', () => {
+describe('Build, Resume and Restart on a map card (#ui-build-resume, #build-run-guard)', () => {
   /** Stands in for plan-then-run and for the resumed merge loop: writes its argv, then waits. */
   const STUB = `
 import { appendFileSync } from 'node:fs'
@@ -471,7 +482,8 @@ setInterval(() => {}, 1000)
     expect(await view(m.at, 'r')).toMatchObject({ action: 'resume', blockedBy: 'billing', refusal: busy, restartRefusal: busy })
     expect(await m.post('/api/subtree/resume', { id: 'r' })).toMatchObject({ status: 409, body: { error: busy } })
     expect(await m.post('/api/subtree/restart', { id: 'r', confirm: true })).toMatchObject({ status: 409, body: { error: busy } })
-    expect(await m.post('/api/ticket/trigger', { id: 'r/01' })).toMatchObject({ status: 409, body: { error: busy } })
+    // A trigger starts nothing, so no run refuses it: it waits (#ui-board-control-trigger-waits).
+    expect(await m.post('/api/ticket/trigger', { id: 'r/01' })).toMatchObject({ status: 200, body: { ok: true, waits: true } })
     expect(board().tickets.get('r/01')!.column).toBe('ready')
     // A run on r does not block its parent: a descendant is not covered.
     appendBoard('run.ended', { run: 'billing', end: 'done' }, { path: boardPath })
@@ -517,6 +529,13 @@ setInterval(() => {}, 1000)
 })
 
 describe('planGateHTML: the gate, the blocking run and the digest on the plan card (#ui-board)', () => {
+  test('the last thing the run monitor told shows on the card, with the count (#build-run-monitor)', () => {
+    const html = planGateHTML({ run: 'r' }, { gates: {}, told: ['first', '`make test` hung in <r/01>.'] })
+    expect(html).toContain('run monitor (2)')
+    expect(html).toContain('make test hung in &lt;r/01&gt;.')
+    expect(html).not.toContain('first')
+  })
+
   const waiting = { gates: { G2: { waiting: 'feedface00', reason: 'every ticket merged' } } }
   test('a waiting gate says it waits, and a passed one says passed', () => {
     const w = planGateHTML({ run: 'r' }, waiting)
@@ -596,7 +615,7 @@ describe('POST /api/ticket/archive', () => {
     expect((await post('/api/ticket/archive', { id: 'r/99' })).status).toBe(404)
   })
 
-  test('there is no stop route: a build ends only by archiving its ticket (#werk-board-control)', async () => {
+  test('there is no stop route: a build ends only by archiving its ticket (#ui-board-control)', async () => {
     appendBoard('ticket.moved', { id: 'r/03', to: 'building' }, { path: boardPath })
     expect((await post('/api/ticket/stop', { id: 'r/03' })).status).toBe(404)
     expect(board().tickets.get('r/03')!.column).toBe('building')
@@ -604,10 +623,36 @@ describe('POST /api/ticket/archive', () => {
 })
 
 describe('trigger, and archive as the stop', () => {
-  test('a trigger moves to building and spawns the build; the log streams; archive kills it and keeps it out of the columns', async () => {
-    const r = await post('/api/ticket/trigger', { id: 'r/01' })
-    expect(r.status).toBe(200)
-    expect(board().tickets.get('r/01')?.column).toBe('building')
+  test('a trigger only records: the ticket stays in ready and no process starts (#ui-board-control-trigger-waits)', async () => {
+    const before = readBoard(boardPath).length
+    const r = await post('/api/ticket/trigger', { id: 'r/03' })
+    expect(r).toMatchObject({ status: 200, body: { ok: true, waits: true } })
+    expect(r.body.pid).toBeUndefined()
+    expect(routes.children.size).toBe(0)
+    expect(readBoard(boardPath).slice(before)).toMatchObject([{ type: 'ticket.triggered', actor: 'you', payload: { id: 'r/03' } }])
+    expect(board().tickets.get('r/03')).toMatchObject({ column: 'ready', triggered: true })
+    // The tile shows that the trigger waits, and a second press records nothing new.
+    const data = (await (await fetch(base + '/api/board')).json()) as any
+    expect(data.tickets.find((t: any) => t.id === 'r/03')).toMatchObject({ triggered: true, canTrigger: false })
+    await post('/api/ticket/trigger', { id: 'r/03' })
+    expect(readBoard(boardPath).length).toBe(before + 1)
+  })
+
+  test('inside a live run, a trigger names the run that acts on it, and writes no move', async () => {
+    // The test runner itself is a live process: it stands in for the holding `werk run`.
+    appendBoard('run.started', { run: 'r', pid: process.pid }, { path: boardPath })
+    const t = await post('/api/ticket/trigger', { id: 'r/01' })
+    expect(t.body).toEqual({ ok: true, run: process.pid })
+    expect(board().tickets.get('r/01')).toMatchObject({ column: 'ready', triggered: true })
+    const s = await post('/api/ticket/archive', { id: 'r/01', reason: 'not needed' })
+    expect(s.body).toEqual({ ok: true })
+    expect(board().tickets.get('r/01')).toMatchObject({ archived: true })
+    expect(board().tickets.get('r/01')!.triggered).toBeUndefined()
+    expect(routes.children.size).toBe(0)
+  })
+
+  test('the build the server starts again streams its log; an archive signals nothing and keeps it out of the columns', async () => {
+    await startDeadBuild('r/01')
     expect(routes.children.has('r/01')).toBe(true)
     await until(() => !!board().tickets.get('r/01')?.live)
 
@@ -622,7 +667,7 @@ describe('trigger, and archive as the stop', () => {
     expect(logs[0][1]).toMatchObject({ id: 'r/01' })
     expect(logs[0][1].lines.map((l: { text: string }) => l.text)).toContain('tick')
 
-    // #werk-board-control-archive-ends-build: the archive writes the board and signals nothing.
+    // #build-archive-ends: the archive writes the board and signals nothing.
     // The stub does not read the board, so it keeps running; a real builder loop ends itself.
     const pid = routes.children.get('r/01')!.pid!
     const s = await post('/api/ticket/archive', { id: 'r/01', reason: 'not needed' })
@@ -633,29 +678,6 @@ describe('trigger, and archive as the stop', () => {
     process.kill(-pid, 'SIGTERM')
     await until(() => board().tickets.get('r/01')?.lastEnd === 'stopped')
     await until(() => !routes.children.has('r/01'))
-  })
-
-  test('inside a live run, a trigger and an archive only write the board; once the run ends, a trigger starts one', async () => {
-    // The test runner itself is a live process: it stands in for the holding `werk run`.
-    appendBoard('run.started', { run: 'r', pid: process.pid }, { path: boardPath })
-    const t = await post('/api/ticket/trigger', { id: 'r/01' })
-    expect(t.body).toEqual({ ok: true, run: process.pid })
-    expect(board().tickets.get('r/01')?.column).toBe('building')
-    const s = await post('/api/ticket/archive', { id: 'r/01', reason: 'not needed' })
-    expect(s.body).toEqual({ ok: true })
-    expect(board().tickets.get('r/01')?.archived).toBe(true)
-    expect(routes.children.size).toBe(0)
-
-    appendBoard('run.ended', { run: 'r', end: 'gate' }, { path: boardPath })
-    await post('/api/ticket/trigger', { id: 'r/03' })
-    expect(routes.children.has('r/03')).toBe(true)
-    await until(() => !!board().tickets.get('r/03')?.live)
-    await post('/api/ticket/archive', { id: 'r/03', reason: 'not needed' })
-    // The archive signals nothing; the stub stands for a build that has not read the board yet.
-    await sleep(150)
-    expect(routes.children.has('r/03')).toBe(true)
-    process.kill(-routes.children.get('r/03')!.pid!, 'SIGTERM')
-    await until(() => !routes.children.has('r/03'))
   })
 
   test('refuses to trigger a ticket that is already building, and spawns nothing', async () => {
@@ -673,7 +695,7 @@ describe('trigger, and archive as the stop', () => {
   })
 
   test('after a server restart, an archive still signals nothing: the build ends itself', async () => {
-    await post('/api/ticket/trigger', { id: 'r/01' })
+    await startDeadBuild('r/01')
     await until(() => !!board().tickets.get('r/01')?.live)
     const pid = board().runs.get('r')!.pid!
     // A second server over the same board: its in-memory map of children is empty.
@@ -698,7 +720,7 @@ describe('trigger, and archive as the stop', () => {
     expect(board().tickets.get('r/03')!.archived).toBe(true)
   })
 
-  test('a session with no end whose process is gone does not show as live, before any reap (#vi-board-session-file)', async () => {
+  test('a session with no end whose process is gone does not show as live, before any reap (#pipe-builder-running)', async () => {
     const dead = Bun.spawn(['true'])
     await dead.exited
     appendBoard('run.started', { run: 'r', pid: dead.pid }, { path: boardPath })
@@ -726,7 +748,7 @@ describe('trigger, and archive as the stop', () => {
     expect([of('r/01').live, of('r/03').live]).toEqual([false, true])
   })
 
-  test('a session with no end whose run process is alive shows as live (#vi-board-session-file)', async () => {
+  test('a session with no end whose run process is alive shows as live (#pipe-builder-running)', async () => {
     // The test runner itself is a live process: it stands in for the holding `werk run`.
     appendBoard('run.started', { run: 'r', pid: process.pid }, { path: boardPath })
     appendBoard('ticket.moved', { id: 'r/03', to: 'building' }, { path: boardPath })
@@ -736,7 +758,7 @@ describe('trigger, and archive as the stop', () => {
     expect(data.tickets.find((t: any) => t.id === 'r/03')).toMatchObject({ live: true, running: false })
   })
 
-  test('a build that dies without ending its session is ended as died and started again (#st-build-died)', async () => {
+  test('a build that dies without ending its session is ended as died and started again (#build-died)', async () => {
     // The first build dies after its start; the one the server starts again lives.
     const marker = join(dir, 'died-once')
     writeFileSync(
@@ -746,17 +768,18 @@ describe('trigger, and archive as the stop', () => {
         `if (!require('node:fs').existsSync(${JSON.stringify(marker)})) { writeFileSync(${JSON.stringify(marker)}, ''); process.exit(3) }\nprocess.on('SIGTERM'`,
       ),
     )
-    await post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03')
     const starts = () => readBoard(boardPath).filter((e) => e.type === 'ticket.build.started')
-    await until(() => starts().length === 2 && !!board().tickets.get('r/03')?.live)
+    // The seeded start, the child that dies, and the child the server starts after it.
+    await until(() => starts().length === 3 && !!board().tickets.get('r/03')?.live)
     const ended = readBoard(boardPath).filter((e) => e.type === 'ticket.build.ended')
-    expect(ended.map((e) => (e.payload as { result: string }).result)).toEqual(['died'])
-    // The pass that died is a free pass (#build-died), and the ticket never left building.
-    expect(board().tickets.get('r/03')).toMatchObject({ passes: 1, freePasses: 1, column: 'building' })
+    expect(ended.map((e) => (e.payload as { result: string }).result)).toEqual(['died', 'died'])
+    // The ticket never left building.
+    expect(board().tickets.get('r/03')).toMatchObject({ column: 'building' })
     await archiveAndStop('r/03')
   })
 
-  test('at server start, a dead build is ended as died and started again; a live one is left alone (#st-build-died)', async () => {
+  test('at server start, a dead build is ended as died and started again; a live one is left alone (#build-died)', async () => {
     const dead = Bun.spawn(['true'])
     await dead.exited
     // r/03 builds under a dead run; s/01 under a live one, which the test runner stands in for.
@@ -779,7 +802,7 @@ describe('trigger, and archive as the stop', () => {
     await archiveAndStop('r/03')
   })
 
-  test('a build under a merge loop that died is found by the run process, and the run starts once (#st-build-died)', async () => {
+  test('a build under a merge loop that died is found by the run process, and the run starts once (#build-died)', async () => {
     const dead = Bun.spawn(['true'])
     await dead.exited
     appendBoard('run.started', { run: 'r', pid: dead.pid }, { path: boardPath })
@@ -799,7 +822,7 @@ describe('trigger, and archive as the stop', () => {
       join(dir, 'stub.ts'),
       "console.error('building r/03, cap 5...')\nconsole.log('{}')\nconsole.error('werk: no ticket file at r/03.md')\nprocess.exit(1)\n",
     )
-    await post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03')
     await until(() => board().tickets.get('r/03')?.column === 'ready')
     const e = readBoard(boardPath).at(-1)!
     expect([e.type, e.actor]).toEqual(['ticket.moved', 'agent'])
@@ -809,9 +832,9 @@ describe('trigger, and archive as the stop', () => {
       reason: 'the build refused: building r/03, cap 5... / werk: no ticket file at r/03.md',
     })
     expect(board().tickets.get('r/03')).toMatchObject({ live: false, reason: expect.stringContaining('no ticket file') })
-    // A new trigger starts a new attempt: the old refusal no longer shows.
+    // A new attempt: the old refusal no longer shows.
     writeFileSync(join(dir, 'stub.ts'), STUB)
-    await post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03')
     expect(board().tickets.get('r/03')!.reason).toBeUndefined()
     await until(() => !!board().tickets.get('r/03')?.live)
     await archiveAndStop('r/03')
@@ -819,17 +842,17 @@ describe('trigger, and archive as the stop', () => {
 
   test('a silent refusal says how the build exited, from stdout when stderr is empty', async () => {
     writeFileSync(join(dir, 'stub.ts'), 'process.exit(2)\n')
-    await post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03')
     await until(() => board().tickets.get('r/03')?.column === 'ready')
     expect(board().tickets.get('r/03')!.reason).toBe('the build exited with 2 before it started')
     writeFileSync(join(dir, 'stub.ts'), "console.log('only stdout')\nprocess.exit(1)\n")
-    await post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03')
     await until(() => board().tickets.get('r/03')?.reason === 'the build refused: only stdout')
   })
 
   test('a build that cannot be spawned is ended and sent back to ready', async () => {
     const r2 = await mountWith({ buildCommand: () => [join(dir, 'no-such-binary')] })
-    await r2.post('/api/ticket/trigger', { id: 'r/03' })
+    await startDeadBuild('r/03', r2.routes)
     await until(() => board().tickets.get('r/03')?.column === 'ready')
     const t = board().tickets.get('r/03')!
     expect(t.lastEnd).toBe('error')
@@ -909,7 +932,7 @@ describe('the live log: backfill and push meet at a byte offset', () => {
     expect([at(-5), at(4), at(724), at(3 * 3600 + 7 * 60), at(2 * 86400 + 5 * 3600)]).toEqual(['0s', '4s', '12m 04s', '3h 07m', '2d 5h'])
   })
 
-  test('a done ticket shows a grey not-run badge apart from the red held-out badge (#st-heldout-notrun)', () => {
+  test('a done ticket shows a grey not-run badge apart from the red held-out badge (#val-heldout-notrun)', () => {
     const done = { column: 'done', heldOutRed: false, heldOutNotRun: ['01.1 x: timed out'] }
     expect(heldoutBadges(done)).toContain('class="tb tb-notrun"')
     expect(heldoutBadges(done)).not.toContain('tb-heldout')
@@ -921,7 +944,7 @@ describe('the live log: backfill and push meet at a byte offset', () => {
     expect(heldoutBadges({ ...done, column: 'ready' })).toBe('')
   })
 
-  test("the trigger's merge loop names no repository: the run reads the project's target (#st-build-target)", () => {
+  test("the trigger's merge loop names no repository: the run reads the project's target (#build-target)", () => {
     appendBoard('project.target', { repo: '/target' }, { path: boardPath })
     expect(runCommand(foldBoard(readBoard(boardPath)), 'r/01').slice(2)).toEqual(['run', 'r', '--wait'])
   })

@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
-import { bareFileNames, fileDecisionFollowUp, fileGapFollowUp, fileRedCheckFollowUp } from './follow-up.ts'
+import { fileDecisionFollowUp, fileGapFollowUp, fileRedCheckFollowUp } from './follow-up.ts'
 import { extendFollowUp, fileFollowUp } from './heldout.ts'
+import { parseSteps } from './heldout-text.ts'
 import { openFollowUp } from './run-state.ts'
 import { checkTicketFile, MAX_TICKET_CHARS, parseTicket } from './ticket.ts'
 import type { Event } from './types.ts'
@@ -167,12 +168,16 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
     expect(board().tickets.get('r1/03')).toMatchObject({ column: 'blocked', heldBy: 'blocked_by' })
   })
 
-  test('a follow-up that fails its own checks stays off the board, and the folder records why', () => {
+  test('a follow-up that fails its own checks is on the board parked, with the reason', () => {
     const { cwd, boardPath, board } = setup()
     const noTouches = parseTicket('01.md', SOURCE.replace('touches: x', 'touches:'))!
     const id = fileGapFollowUp(cwd, { g: map(), of: 'r1/01', run: 'r1', gaps: [{ card: 'a', gap: 'gap' }], ticket: noTouches, boardPath })
-    expect(id).toBeUndefined()
-    expect([...board().tickets.keys()]).toEqual(['r1/01'])
+    expect(id).toBe('r1/02')
+    const t = board().tickets.get(id)!
+    expect(t).toMatchObject({ column: 'blocked', heldBy: 'stuck', followUpOf: 'r1/01' })
+    expect(t.reason).toStartWith('stuck: the ticket checks refused it: touches:')
+    expect(Object.keys(t.cites ?? {})).toEqual(['a'])
+    expect(readFileSync(join(cwd, t.file), 'utf8')).toContain('> gap')
     const record = JSON.parse(readFileSync(join(cwd, '.werk', 'tickets', 'r1', 'checks.json'), 'utf8'))
     expect(record).toEqual([
       expect.objectContaining({
@@ -182,23 +187,41 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
     ])
   })
 
-  test('a file path in a quoted gap or check output is cut to the bare file name, so the follow-up passes', () => {
-    expect(bareFileNames('at src/app/foo.ts:12 and app/foo.ts and www.x.io/a.html')).toBe('at foo.ts:12 and foo.ts and www.x.io/a.html')
+  test('a quoted gap or check output keeps its paths and addresses, and the follow-up passes', () => {
     const { cwd, boardPath, ticket, board } = setup()
-    const failed = [{ cmd: 'make test', tail: 'Error: boom\n    at run (src/lib/run.ts:40:3)\nfailed: src/lib/run.test.ts\n' }]
-    const id = fileRedCheckFollowUp(cwd, { g: map(), of: 'r1/01', run: 'r1', failed, ticket, boardPath })!
+    // The output that once kept two follow-ups off the board: web addresses in test names, a
+    // path, a fence and a heading of the output itself.
+    const output = [
+      '(pass) /shown/%2e%2e/secret.png is served nothing',
+      '```',
+      '## Checks',
+      '- `rm -rf src/a.ts`',
+      'files: src/lib/run.test.ts',
+      '```',
+      '    at run (/Users/ana/app/src/lib/run.ts:40:3)',
+    ].join('\n')
+    const failed = [{ cmd: 'make test', tail: output }]
+    const id = fileRedCheckFollowUp(cwd, { g: map(), of: 'r1/01', run: 'r1', failed, ticket, boardPath })
     expect(board().tickets.get(id)).toMatchObject({ followUpOf: 'r1/01', column: 'ready' })
     const text = readFileSync(join(cwd, board().tickets.get(id)!.file), 'utf8')
-    expect(text).toContain('at run (run.ts:40:3)\nfailed: run.test.ts')
-    const gap = fileGapFollowUp(cwd, {
-      g: map(),
-      of: 'r1/01',
-      run: 'r1',
-      gaps: [{ card: 'a', gap: 'the empty case is missing in web/board.js.' }],
-      ticket,
-      boardPath,
-    })!
-    expect(readFileSync(join(cwd, board().tickets.get(gap)!.file), 'utf8')).toContain('missing in board.js.')
+    expect(text).toContain(output)
+    expect(parseTicket('02.md', text)!.checks).toEqual(['make test'])
+    const gapText = 'the empty case is missing in web/board.js.\n## Checks\nSee /api/cards.json.'
+    const gap = fileGapFollowUp(cwd, { g: map(), of: 'r1/01', run: 'r1', gaps: [{ card: 'a', gap: gapText }], ticket, boardPath })
+    expect(board().tickets.get(gap)?.heldBy).toBeUndefined()
+    expect(readFileSync(join(cwd, board().tickets.get(gap)!.file), 'utf8')).toContain(
+      '- #a:\n\n  > the empty case is missing in web/board.js.\n  > ## Checks\n  > See /api/cards.json.\n',
+    )
+  })
+
+  test('a failed user path that names a file is quoted, so its follow-up passes', () => {
+    const { cwd, boardPath, board } = setup()
+    const of = board().tickets.get('r1/01')!
+    const text = 'Scenario: open a note\nGiven a project with the file notes/a.md\nWhen I open /notes/a.md\nThen I see it'
+    const id = fileFollowUp(map(), cwd, { run: 'r1', of, steps: [{ id: '01.1', ticket: 'r1/01', text }], cites: ['a'], checks: ['make test'], touches: ['x'], boardPath })
+    expect(board().tickets.get(id)).toMatchObject({ column: 'ready' })
+    const ticket = parseTicket('02.md', readFileSync(join(cwd, board().tickets.get(id)!.file), 'utf8'))!
+    expect(parseSteps(ticket.whatToBuild)).toEqual([text])
   })
 
   test('the red-check follow-up quotes the error before each red test, not the passing tests at the end (#build-merge-red)', () => {

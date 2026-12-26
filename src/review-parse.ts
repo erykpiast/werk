@@ -1,6 +1,6 @@
 /**
  * The pure half of the quality review: a reviewer's prompt, and how its answer is read. Split
- * from review.ts so the 90% line gate can hold it — see #werk-test-scope-src0-pure-scope.
+ * from review.ts so the 90% line gate can hold it — see #how-test-coverage.
  */
 import { extractJson } from './grade-parse.ts'
 import { BLOCKING, REVIEW_AREAS, SEVERITIES } from './rubric.ts'
@@ -65,7 +65,7 @@ export function parseFindings(text: string, area: string): Finding[] | string {
       const sev = String(x.severity ?? '').toUpperCase()
       return {
         area: typeof x.area === 'string' && x.area.trim() ? x.area.trim() : area,
-        // #lp-prod-review-unknown-severity: an unknown severity is recorded as written, or as
+        // #pipe-review: an unknown severity is recorded as written, or as
         // UNKNOWN when there is none. It never blocks: BLOCKING lists only CRITICAL and HIGH.
         severity: ((SEVERITIES as readonly string[]).includes(sev) ? sev : sev || 'UNKNOWN') as Severity,
         file: typeof x.file === 'string' ? x.file : undefined,

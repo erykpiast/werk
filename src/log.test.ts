@@ -11,6 +11,20 @@ import { citePrints } from './ticket-watch.ts'
 const scratch = () => join(mkdtempSync(join(tmpdir(), 'werk-log-')), 'nested', 'log.jsonl')
 
 describe('the log', () => {
+  test('#map-manager-only-writer: a write from the assistant role refuses and appends nothing', () => {
+    const path = scratch()
+    const before = process.env.WERK_ROLE
+    process.env.WERK_ROLE = 'assistant'
+    try {
+      expect(() => append('node.added', { id: 'a' }, { path })).toThrow('werk request')
+      expect(() => appendMany([{ type: 'node.added', payload: { id: 'a' } }], path)).toThrow('werk request')
+    } finally {
+      if (before === undefined) delete process.env.WERK_ROLE
+      else process.env.WERK_ROLE = before
+    }
+    expect(existsSync(path)).toBe(false)
+  })
+
   test('reads the scratch WERK_LOG the preload set, never the repository log', () => {
     expect(paths.log).toBe(process.env.WERK_LOG!)
   })
@@ -30,7 +44,13 @@ describe('the log', () => {
   test('appendMany continues the sequence and keeps a given timestamp', () => {
     const path = scratch()
     expect(appendMany([{ type: 'node.added', payload: { id: 'a' } }], path)).toBe(1)
-    appendMany([{ type: 'node.added', payload: { id: 'b' }, actor: 'you', at: 'then' }, { type: 'node.added', payload: { id: 'c' } }], path)
+    appendMany(
+      [
+        { type: 'node.added', payload: { id: 'b' }, actor: 'you', at: 'then' },
+        { type: 'node.added', payload: { id: 'c' } },
+      ],
+      path,
+    )
     const events = readEvents(path)
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3])
     expect([events[1].actor, events[1].at]).toEqual(['you', 'then'])
@@ -50,13 +70,15 @@ describe('the log', () => {
   })
 })
 
-describe('the ticket watch on each append (#st-ticket-watch)', () => {
-  /** A log with one decided card x, and a board beside it whose ticket cites x as it is now. */
-  function project() {
+describe('the ticket watch on each append (#plan-ticket-watch)', () => {
+  /** A log with one decided card x, and a board beside it whose ticket cites x as it is now.
+   *  `file` is the ticket file. A later `ticket.planned` for the id is a replan, which keeps the
+   *  first file (#pipe-board-replan). */
+  function project(file = 'f') {
     const path = scratch()
     append('node.added', { id: 'x', kind: 'card', title: 'x', status: 'decided' }, { path })
     const boardPath = join(dirname(path), 'board.jsonl')
-    appendBoard('ticket.planned', { id: 'x/01', run: 'x', file: 'f', title: 't', blockedBy: [] }, { path: boardPath })
+    appendBoard('ticket.planned', { id: 'x/01', run: 'x', file, title: 't', blockedBy: [] }, { path: boardPath })
     appendBoard('ticket.cites', { id: 'x/01', cards: citePrints(fold(readEvents(path)), ['x']) }, { path: boardPath })
     return { path, boardPath }
   }
@@ -72,7 +94,7 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.column).toBe('blocked')
   })
 
-  test('a change to a cited card waits while the ticket\'s run is in progress, and holds the ticket at the first write after it (#build-map-pinned)', () => {
+  test("a change to a cited card waits while the ticket's run is in progress, and holds the ticket at the first write after it (#build-map-pinned)", () => {
     const { path, boardPath } = project()
     // The test runner is a live process: it stands in for the run that holds x.
     appendBoard('run.started', { run: 'x', pid: process.pid }, { path: boardPath })
@@ -85,17 +107,25 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
 
   test('appendMany runs the watch once, on the whole batch', () => {
     const { path, boardPath } = project()
-    appendMany([{ type: 'node.retitled', payload: { id: 'x', title: 'new' } }, { type: 'node.retitled', payload: { id: 'x', title: 'x' } }], path)
+    appendMany(
+      [
+        { type: 'node.retitled', payload: { id: 'x', title: 'new' } },
+        { type: 'node.retitled', payload: { id: 'x', title: 'x' } },
+      ],
+      path,
+    )
     expect(readBoard(boardPath)).toHaveLength(2)
   })
 
-  test('a discarded proposal a merged ticket was built on files one follow-up beside the .werk directory (#st-build-missing-decision)', () => {
-    const { path, boardPath } = project()
+  test('a discarded proposal a merged ticket was built on files one follow-up beside the .werk directory (#build-missing-decision)', () => {
+    const { path, boardPath } = project('.werk/tickets/x/01.md')
     const cwd = dirname(dirname(boardPath))
     mkdirSync(join(cwd, '.werk', 'tickets', 'x'), { recursive: true })
-    writeFileSync(join(cwd, '.werk', 'tickets', 'x', '01.md'), 'title: T\ncites: x\nblocked_by:\nstories:\ntouches: server\n\n## What to build\n\nIt.\n\n## Acceptance criteria\n\n- [ ] It works\n\n## Checks\n\n- `make test`\n')
+    writeFileSync(
+      join(cwd, '.werk', 'tickets', 'x', '01.md'),
+      'title: T\ncites: x\nblocked_by:\nstories:\ntouches: server\n\n## What to build\n\nIt.\n\n## Acceptance criteria\n\n- [ ] It works\n\n## Checks\n\n- `make test`\n',
+    )
     append('node.proposed', { id: 'p', kind: 'card', title: 'P', status: 'decided', obligation: 'build-b1' }, { path })
-    appendBoard('ticket.planned', { id: 'x/01', run: 'x', file: '.werk/tickets/x/01.md', title: 't', blockedBy: [] }, { path: boardPath })
     appendBoard('ticket.proposals', { id: 'x/01', cards: citePrints(fold(readEvents(path)), ['p'], { held: true }) }, { path: boardPath })
     for (const to of ['building', 'merging', 'done'] as const) appendBoard('ticket.moved', { id: 'x/01', to }, { path: boardPath })
 
@@ -134,7 +164,7 @@ describe('the ticket watch on each append (#st-ticket-watch)', () => {
     expect(foldBoard(readBoard(boardPath)).tickets.get('x/01')!.column).not.toBe('blocked')
   })
 
-  test('a board in the log\'s own folder is the one the watch reads, wherever WERK_BOARD names it', () => {
+  test("a board in the log's own folder is the one the watch reads, wherever WERK_BOARD names it", () => {
     const { path, boardPath } = project()
     const was = { log: process.env.WERK_LOG, board: process.env.WERK_BOARD }
     process.env.WERK_LOG = path

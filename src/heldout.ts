@@ -1,13 +1,13 @@
 /**
- * The held-out set. See #lp-prod-heldout, #st-validate-heldout.
+ * The held-out set. See #val-heldout, #val-stage.
  *
  * Three parts, each its own agent, none of them the builder:
  *
- *   - The step author (#lp-heldout-author) writes Given/When/Then steps (#lp-heldout-steps)
+ *   - The step author (#val-heldout-steps) writes Given/When/Then steps (#val-heldout-steps)
  *     from the ticket's brief, while the builder builds. It gets no tools: it cannot read the
  *     code, and the steps it answers with are stored by this file in .werk/heldout/<run>/,
  *     outside every worktree a builder works in.
- *   - The binder (#lp-heldout-binder) turns a step of the run's merged tickets
+ *   - The binder (#val-heldout-binder) turns a step of the run's merged tickets
  *     (#st-heldout-merged-only) into a test on the merged tree, once (#val-heldout-bind-new):
  *     it binds only the steps with no bound test for their current text. The kept bound tests of
  *     the other steps run with no agent. Each step reports pass, fail (a missing feature), or binder-error.
@@ -15,11 +15,11 @@
  *     changes a file outside its test directory has fitted the code to the test, so its whole
  *     report is void.
  *   - A failed step files a follow-up ticket whose text holds that step, word for word, and
- *     no other step and no test code (#lp-heldout-feedback).
+ *     no other step and no test code (#val-heldout-feedback).
  *
  * Each steps file records the version of each card it was written from. Before a run, the
  * step author rewrites or drops the steps of a ticket whose source card changed since
- * (#st-heldout-step-fresh).
+ * (#val-heldout-fresh).
  */
 import { createHash } from 'node:crypto'
 import {
@@ -91,6 +91,7 @@ import { runWatched } from './heldout-scratch.ts'
 import { SHOTS_ENV } from './visual.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import type { HeadlessResult, InflightWatch } from './prototype.ts'
+import { reap } from './reap.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
 
@@ -113,7 +114,7 @@ const BINDER_TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash']
 
 /**
  * One held-out agent session as a step of the pipeline log (#ms-store), with its cost
- * (#ms-cost) and its transcript named by the event (#ms-store-files). `build` is the held-out
+ * (#ms-cost) and its transcript named by the event (#ms-store-detail). `build` is the held-out
  * session directory's name, the same for every session of the run.
  */
 export async function sessionStep(
@@ -198,7 +199,7 @@ export async function authorSteps(
   return { file: writeSteps(cwd, o.run, o.ticketId, steps, o.brief.cards), count: steps.length, costUsd }
 }
 
-/** The version of each card, by id, as a steps file records its sources (#st-heldout-step-fresh). */
+/** The version of each card, by id, as a steps file records its sources (#val-heldout-fresh). */
 export const sourcePrints = (cards: GraphNode[]) => Object.fromEntries(cards.map((n) => [n.id, textPrint(n)]))
 
 /** Store the steps of one ticket and the versions of the cards they were written from. */
@@ -210,7 +211,7 @@ function writeSteps(cwd: string, run: string, ticketId: string, steps: string[],
 }
 
 /** The source cards of one ticket's steps that changed since they were written. Empty when
- *  the ticket has no steps file (#st-heldout-step-fresh). */
+ *  the ticket has no steps file (#val-heldout-fresh). */
 export function staleSources(cwd: string, run: string, ticketId: string, cards: GraphNode[]): string[] {
   if (!existsSync(stepsFile(cwd, run, ticketId))) return []
   const path = sourcesFile(cwd, run, ticketId)
@@ -218,7 +219,7 @@ export function staleSources(cwd: string, run: string, ticketId: string, cards: 
   return changedSources(recorded, sourcePrints(cards))
 }
 
-/** #st-heldout-step-fresh: the step author rewrites the steps of one ticket from its current
+/** #val-heldout-fresh: the step author rewrites the steps of one ticket from its current
  *  cards, or drops them, after a card they came from changed. On an error the steps stay as
  *  they were, still stale. */
 export async function rewriteSteps(
@@ -514,10 +515,10 @@ async function inPool<T, R>(items: T[], atOnce: number, firstAlone: boolean, f: 
   return out
 }
 
-/** Run every step on the main line's tip (#st-plan-main), in a throwaway worktree: a step with a
+/** Run every step on the main line's tip (#build-merge), in a throwaway worktree: a step with a
  *  kept bound test runs it, and the binder binds the rest (#val-heldout-bind-new).
  *  `cwd` holds the map, the steps and the kept bound tests; `repo` is the target repository
- *  whose main line the binder runs on (#st-build-target), `cwd` when not given. */
+ *  whose main line the binder runs on (#build-target), `cwd` when not given. */
 export async function runHeldout(
   cwd: string,
   o: {
@@ -525,7 +526,7 @@ export async function runHeldout(
     steps: Step[]
     timeoutMs: number
     silenceMs: number
-    /** #lp-overseer-inflight: a test run the binder starts is a tool call in flight, not
+    /** #build-overseer-inflight: a test run the binder starts is a tool call in flight, not
      *  silence, while its process tree works. */
     inflight?: InflightWatch
     sessionDir: string
@@ -540,7 +541,7 @@ export async function runHeldout(
     after?: string
     pipelinePath?: string
     /** The run's tickets that are not merged yet: the owners the binder may name for a
-     *  capability the main line lacks (#st-heldout-unbuilt-capability). */
+     *  capability the main line lacks (#val-heldout-unbuilt). */
     unmerged?: Unmerged[]
     /** #val-heldout-rebind-red: a kept test that fails is not bound again. Set by a run that
      *  expects red, such as the probe of a test on the base commit. A rebind happens only in a
@@ -731,7 +732,7 @@ export async function runHeldout(
         cpSync(join(wt, BOUND_DIR), bound, { recursive: true })
       }
       if (out.error) return { verdicts: failAll(`the binder session failed: ${out.error}`), error: out.error }
-      // #lp-heldout-binder rule 2: a binder that touched the product has fitted it to the test.
+      // #val-heldout-binder rule 2: a binder that touched the product has fitted it to the test.
       // -z: raw paths. Without it git quotes a path with unusual characters, and the quote hides
       // the test directory prefix.
       const status = (await runGit(wt, ['status', '--porcelain', '-z', '--untracked-files=all'])).stdout
@@ -893,6 +894,8 @@ export async function runHeldout(
     evidence.finish(verdicts)
     return { verdicts, costUsd, reused: haveTest.length, bound, ...(error ? { error } : {}) }
   } finally {
+    // #build-folder-reap: one sweep over every folder of this run, before any of them goes.
+    reap([...bases, tree, ...trees])
     for (const b of bases) rmSync(b, { recursive: true, force: true })
     for (const t of [tree, ...trees]) {
       const removed = await runGit(repo, ['worktree', 'remove', '--force', t])
@@ -926,12 +929,12 @@ export function extendFollowUp(
 }
 
 /** Write a follow-up ticket file and place it alone, in ready (#build-followup-file). Returns its
- *  id, or undefined when it failed its own checks and is not filed. */
+ *  id. */
 export function fileFollowUp(
   g: Graph,
   cwd: string,
   o: { run: string; of: Ticket; steps: Step[]; cites: string[]; checks: string[]; touches?: string[]; boardPath: string },
-): string | undefined {
+): string {
   const title = `Follow-up for ${o.of.id}: ${o.steps.map((s) => s.id).join(', ')}`
   return fileStepFollowUp(g, cwd, {
     run: o.run,

@@ -1,5 +1,5 @@
 // Text widths from the checked-in font table, and the word wrap built on them. Pure: a wrong
-// width wraps a title at the wrong word and nothing fails — see #werk-test-scope-src0-pure-scope.
+// width wraps a title at the wrong word and nothing fails — see #how-test-coverage.
 import { describe, expect, test } from 'bun:test'
 import { measureText, wrapText, type FontSize } from './metrics.ts'
 

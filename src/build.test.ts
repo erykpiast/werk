@@ -110,12 +110,12 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     // Every session's events go to the live file the board tails, tagged with the session.
     const live = readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl'))
     expect(new Set(live.map((e) => e.werk_session))).toEqual(new Set(['pass-1', 'pass-2', 'grade-1', 'grade-2', 'review-2']))
-    // #vi-board-session-file: each line carries its time.
+    // #pipe-builder-running: each line carries its time.
     expect(live.every((e) => typeof (e.timestamp ?? e.at) === 'string')).toBe(true)
     // Each session's prompt is kept beside its transcript, so a pass can be read back later.
     expect(readFileSync(join(repo, '.werk', 'runs', 'B1', 'pass-2.prompt.md'), 'utf8')).toContain('You are pass 2 of')
     expect(passesOf(repo).map((x) => x.failure)).toEqual(['check', undefined])
-    // #st-build-seam-role-env: every launch carries its role. #lp-prod-judge-read-only: only
+    // #how-agent-role: every launch carries its role. #pipe-judge-read-only: only
     // the judges run with a fixed, read-only tool set.
     const calls = fake.calls()
     expect(calls.filter((c) => c.role === 'builder')).toHaveLength(2)
@@ -290,7 +290,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(fold(events).answers.get('build-B1')).toEqual(['kid-file'])
   })
 
-  test('a "no new decision" record closes the obligation, and the grader checks the diff against the named cards as advice (#st-build-card, #build-unrecorded-advisory)', async () => {
+  test('a "no new decision" record closes the obligation, and the grader checks the diff against the named cards as advice (#build-card-obligation, #build-unrecorded-advisory)', async () => {
     const { repo, id } = setup()
     const follow = `werk followed build-B1 --cards kid`
     const lines = (unrecorded: number) =>
@@ -455,7 +455,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(fake.calls().some((c) => c.prompt.includes('You are the grader'))).toBe(true)
   })
 
-  test('builds on what the main line holds, not on uncommitted files (#st-plan-main)', async () => {
+  test('builds on what the main line holds, not on uncommitted files (#build-merge)', async () => {
     const { repo, id } = setup()
     await Bun.write(join(repo, 'done.txt'), 'from an earlier ticket\n')
     git(repo, 'add', 'done.txt')
@@ -617,19 +617,169 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(pass1.prompt).toContain('Earlier passes worked on this ticket.')
   })
 
-  test('after a conflict, the build keeps its old branch, merges the main line into it, and the first pass resolves the files git names (#st-build-conflict-resolve)', async () => {
+  /** A ticket whose branch `old-work` and the main line both changed the same line of list.txt. */
+  function sentBack(o: { checks?: string; makefile?: string } = {}) {
+    const { repo, id } = setup({ checks: o.checks })
+    writeFileSync(join(repo, 'list.txt'), 'a\n')
+    if (o.makefile) writeFileSync(join(repo, 'Makefile'), o.makefile)
+    git(repo, 'add', '-A', '--', 'list.txt', 'Makefile')
+    git(repo, 'commit', '-q', '-m', 'the list')
+    git(repo, 'checkout', '-q', '-b', 'old-work')
+    writeFileSync(join(repo, 'list.txt'), 'old\n')
+    writeFileSync(join(repo, 'done.txt'), '')
+    git(repo, 'add', 'list.txt', 'done.txt')
+    git(repo, 'commit', '-q', '-m', 'feat: the old work')
+    git(repo, 'checkout', '-q', 'main')
+    writeFileSync(join(repo, 'list.txt'), 'main\n')
+    git(repo, 'commit', '-q', '-am', 'feat: another ticket merged first')
+    const lastFailure = {
+      kind: 'merge' as const,
+      cmd: 'git merge old-work',
+      code: 1,
+      tail: 'CONFLICT (content): Merge conflict in list.txt',
+      conflict: true,
+    }
+    return { repo, id, o: { resolveFrom: 'old-work', lastFailure } }
+  }
+  const settles = (text: string) => [`printf '${text}' > list.txt`, 'git add list.txt']
+
+  describe('the resolve session of a merge conflict (#build-conflict-agent)', () => {
+    test('settles a sent-back conflict in a pass with no builder and no new review, and the checks and the grader judge it', async () => {
+      const { repo, id, o } = sentBack()
+      const fake = judged([{ role: 'resolver', sh: settles('a\\nmain\\nold\\n') }])
+      const r = await buildTicket(repo, fake, id, o)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+      // Both sides, merged and committed on the branch.
+      expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nold')
+      expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
+      expect(git(repo, 'merge-base', '--is-ancestor', 'old-work', 'werk-build/B1')).toBe('')
+
+      const calls = fake.calls()
+      expect(calls.map((c) => c.role).sort()).toEqual(['grader', 'resolver'])
+      const resolver = calls.find((c) => c.role === 'resolver')!
+      expect(resolver.argv.join(' ')).toContain('--model claude-haiku-5-5')
+      expect(resolver.prompt).toContain('- list.txt')
+      expect(resolver.prompt).toContain('feat: the old work')
+      expect(resolver.prompt).toContain('feat: another ticket merged first')
+      const [pass] = passesOf(repo)
+      expect(pass).toMatchObject({ green: true, resolve: { ok: true, files: ['list.txt'] } })
+      expect(pass.checks).toMatchObject([{ cmd: 'make test', ok: true }])
+    })
+
+    test('gets the red static check once, in the same session, and settles on the second try', async () => {
+      const makefile = 'test:\n\t@test -f done.txt\ntypecheck:\n\t@! grep BAD list.txt\nlint:\n\t@true\n'
+      const { repo, id, o } = sentBack({ checks: '- `make test`\n- `make typecheck`', makefile })
+      const fake = judged([
+        { role: 'resolver', times: 1, sh: settles('a\\nBAD\\n') },
+        // A continued session reports the cost of both tries together.
+        { role: 'resolver', sh: settles('a\\nmain\\nold\\n'), costUsd: 0.03 },
+      ])
+      const r = await buildTicket(repo, fake, id, o)
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+      const [first, second] = fake.calls().filter((c) => c.role === 'resolver')
+      expect(first.argv).not.toContain('--resume')
+      expect(second.argv[second.argv.indexOf('--resume') + 1]).toBe('fake-2-1')
+      expect(second.prompt).toContain('`make typecheck` is red')
+      expect(second.prompt).toContain('BAD')
+      expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nold')
+      expect(passesOf(repo)[0].resolve.checks).toMatchObject([{ cmd: 'make typecheck', ok: true }])
+      const ended = pipelineOf(repo).filter((e) => e.type === 'step.ended' && (e.payload as any).name === 'resolve-1-again')
+      expect((ended[0].payload as any).costUsd).toBeCloseTo(0.02, 5)
+    })
+
+    test('a ticket back for a red check gets the builder after the session, on the settled merge (#build-merge-red)', async () => {
+      const { repo, id, o } = sentBack()
+      const lastFailure = { kind: 'merge' as const, cmd: 'make test', code: 2, tail: 'red on the merged tree' }
+      const fake = judged([
+        { role: 'resolver', sh: settles('a\\nmain\\nold\\n') },
+        { role: 'builder', files: { 'fix.txt': 'fixed\n' } },
+      ])
+      const r = await buildTicket(repo, fake, id, { ...o, lastFailure })
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+      const build = fake.calls().find((c) => c.role === 'builder')!
+      expect(build.prompt).toContain('a check failed on the tree')
+      expect(build.prompt).toContain('red on the merged tree')
+      expect(build.prompt).toContain('## Merge conflicts a resolve session settled')
+      expect(build.prompt).not.toContain('Git left conflict markers')
+      expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nold')
+      expect(git(repo, 'show', 'werk-build/B1:fix.txt')).toBe('fixed')
+    })
+
+    test('a sent-back ticket whose merged tree does not install goes to the builder, not to an error (#build-merge-red)', async () => {
+      const { repo, id } = setup()
+      git(repo, 'branch', 'old-work')
+      // The main line now holds a dependency that its lock file does not.
+      writeFileSync(join(repo, 'package.json'), '{"name":"a","private":true,"dependencies":{"gone":"file:./gone"}}\n')
+      git(repo, 'add', 'package.json')
+      git(repo, 'commit', '-q', '-m', 'a manifest that does not install')
+      const fake = judged([{ role: 'builder', files: { 'done.txt': '', 'package.json': '{"name":"a","private":true}\n' } }])
+      const lastFailure = { kind: 'merge' as const, cmd: 'bun install --frozen-lockfile', code: 1, tail: 'no install' }
+      const r = await buildTicket(repo, fake, id, { resolveFrom: 'old-work', lastFailure, cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+    })
+
+    test('leaves the builder the conflict as git left it, with the reason, when it cannot settle it (#build-conflict)', async () => {
+      const { repo, id, o } = sentBack()
+      const seen = join(mkdtempSync(join(tmpdir(), 'werk-seen-')), 'list.txt')
+      const fake = judged([
+        { role: 'resolver', sh: ['echo half > list.txt', 'echo stray > stray.txt'], result: 'Both cannot hold: two names.' },
+        { role: 'builder', sh: [`cp list.txt '${seen}'`, "printf 'a\\nmain\\nold\\n' > list.txt"] },
+      ])
+      const r = await buildTicket(repo, fake, id, { ...o, cap: 1 })
+      expect(r).toMatchObject({ result: 'green', passes: 1 })
+      // Two tries, then the builder, in the same pass. The builder reads git's own markers.
+      expect(fake.calls().filter((c) => c.role === 'resolver')).toHaveLength(2)
+      expect(readFileSync(seen, 'utf8')).toContain('<<<<<<< ')
+      expect(git(repo, 'ls-tree', '--name-only', 'werk-build/B1')).not.toContain('stray.txt')
+      expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nold')
+      const build = fake.calls().find((c) => c.role === 'builder')!
+      expect(build.prompt).toContain('- list.txt')
+      expect(build.prompt).toContain('did not settle it')
+      expect(build.prompt).toContain('Both cannot hold: two names.')
+      expect(passesOf(repo)[0]).toMatchObject({ green: true, resolve: { ok: false } })
+      // The builder did the work, so the review reads it.
+      expect(fake.calls().some((c) => c.role === 'reviewer')).toBe(true)
+    })
+
+    test('a settled merge that fails a check goes to the builder, which is told where to look', async () => {
+      const makefile = 'test:\n\t@grep -q ticket list.txt || (echo "the ticket line is gone" && exit 1)\n'
+      const { repo, id, o } = sentBack({ makefile })
+      const fake = judged([
+        { role: 'resolver', sh: settles('a\\nmain\\n') },
+        { role: 'builder', sh: ["printf 'a\\nmain\\nticket\\n' > list.txt"] },
+      ])
+      const r = await buildTicket(repo, fake, id, o)
+      expect(r).toMatchObject({ result: 'green', passes: 2 })
+      expect(passesOf(repo).map((p) => p.failure)).toEqual(['check', undefined])
+      const build = fake.calls().find((c) => c.role === 'builder')!
+      expect(build.prompt).toContain('You are pass 2 of')
+      expect(build.prompt).toContain('## Merge conflicts a resolve session settled')
+      expect(build.prompt).toContain('the ticket line is gone')
+    })
+  })
+
+  test('the builder and the grader are told about a soft order, from the board as it is (#plan-tickets-review-order)', async () => {
+    const { repo, id } = setup()
+    appendBoard(repo, 'ticket.planned', { id: 'r1/02', run: 'r1', file: 'f', title: 'The edit verb', blockedBy: [] })
+    appendBoard(repo, 'ticket.planned', { id, run: 'r1', file: '.werk/tickets/r1/01.md', title: '01', blockedBy: [], after: ['r1/02'] })
+    const fake = judged([{ role: 'builder', files: { 'done.txt': '' } }])
+    expect(await buildTicket(repo, fake, id)).toMatchObject({ result: 'green', passes: 1 })
+    const line = '- Ticket r1/02 "The edit verb" builds what this ticket uses, and is not merged. Build only what this ticket needs.'
+    for (const role of ['builder', 'grader']) expect(fake.calls().find((c) => c.role === role)!.prompt).toContain(line)
+  })
+
+  test('after a conflict the resolve session cannot settle, the build keeps its old branch, merges the main line into it, and the builder resolves the files git names (#build-conflict)', async () => {
     const { repo, id } = setup()
     writeFileSync(join(repo, 'list.txt'), 'a\n')
     git(repo, 'add', 'list.txt')
     git(repo, 'commit', '-q', '-m', 'the list')
     git(repo, 'checkout', '-q', '-b', 'old-work')
-    // Both sides change the same line, so the clash is real (#build-conflict-add-only).
     writeFileSync(join(repo, 'list.txt'), 'old\n')
     git(repo, 'commit', '-q', '-am', 'old work')
     git(repo, 'checkout', '-q', 'main')
     writeFileSync(join(repo, 'list.txt'), 'main\n')
     git(repo, 'commit', '-q', '-am', 'another ticket merged first')
-    const fake = judged([{ files: { 'done.txt': '', 'list.txt': 'a\nmain\nold\n' } }])
+    const fake = judged([{ role: 'resolver', result: 'cannot' }, { files: { 'done.txt': '', 'list.txt': 'a\nmain\nold\n' } }])
     const PATH = process.env.PATH
     process.env.PATH = `${fake.bin}:${PATH}`
     process.env.FAKE_CLAUDE_SCRIPT = fake.script
@@ -666,7 +816,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(pass1.prompt).toContain('- list.txt')
   })
 
-  test('a conflict in the package manifest reaches the builder, and the install waits until it is resolved (#st-build-conflict-resolve, #build-tree-install)', async () => {
+  test('a conflict in the package manifest reaches the builder, and the install waits until it is resolved (#build-conflict, #build-tree-install)', async () => {
     const { repo, id } = setup()
     writeFileSync(join(repo, 'package.json'), '{"name":"a","private":true}\n')
     git(repo, 'add', 'package.json')
@@ -677,7 +827,10 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     git(repo, 'checkout', '-q', 'main')
     writeFileSync(join(repo, 'package.json'), '{"name":"main","private":true}\n')
     git(repo, 'commit', '-q', '-am', 'another ticket merged first')
-    const fake = judged([{ files: { 'done.txt': '', 'package.json': '{"name":"both","private":true}\n' } }])
+    const fake = judged([
+      { role: 'resolver', result: 'cannot' },
+      { files: { 'done.txt': '', 'package.json': '{"name":"both","private":true}\n' } },
+    ])
     const PATH = process.env.PATH
     process.env.PATH = `${fake.bin}:${PATH}`
     process.env.FAKE_CLAUDE_SCRIPT = fake.script
@@ -721,7 +874,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(first).toMatchObject({ green: false, failure: 'check' })
   })
 
-  describe("the main line's tip goes into the branch before the checks (#st-build-tip-in)", () => {
+  describe("the main line's tip goes into the branch before the checks (#build-tip-in)", () => {
     /** A check that fails twice, the rerun included. On its first run it commits to the main
      *  line the way another ticket's merge would: the file in its argument gets the line "main". */
     const MOVER = [
@@ -762,11 +915,12 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(second.green).toBe(true)
     })
 
-    test('a clash is the next pass to resolve, and it costs no pass of the cap', async () => {
+    test('a clash the resolve session cannot settle is the next pass to resolve, and it costs no pass of the cap', async () => {
       const { repo, id } = movingRepo('list.txt')
       const fake = judged([
+        { role: 'resolver', result: 'cannot' },
         { match: 'You are pass 3 of', files: { 'done.txt': '', 'list.txt': 'a\nmain\nticket\n' } },
-        // The ticket rewrites the line the main line kept: a real clash (#build-conflict-add-only).
+        // The ticket rewrites the line the main line kept: a real clash.
         { files: { 'done.txt': '', 'list.txt': 'ticket\n' } },
       ])
       // Cap 2: the red checks of pass 1 use one pass. Pass 2 ends on the clash and is free.
@@ -777,18 +931,25 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(third.green).toBe(true)
       const pass3 = fake.calls().find((c) => c.prompt.includes('You are pass 3 of'))!
       expect(pass3.prompt).toContain('- list.txt')
+      expect(pass3.prompt).toContain('did not settle it')
       expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nmain\nticket')
       expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
     })
 
-    test('a clash where both sides only added lines merges in code, and the pass checks the merged tree (#build-conflict-add-only)', async () => {
+    test('a clash goes to the resolve session in the same pass, and the checks and the review judge the merged tree (#build-conflict-agent)', async () => {
       const { repo, id } = movingRepo('list.txt')
-      const fake = judged([{ files: { 'done.txt': '', 'list.txt': 'a\nticket\n' } }])
+      const fake = judged([
+        { role: 'resolver', sh: ["printf 'a\\nticket\\nmain\\n' > list.txt", 'git add list.txt'] },
+        { files: { 'done.txt': '', 'list.txt': 'a\nticket\n' } },
+      ])
       const r = await buildTicket(repo, fake, id, { cap: 3 })
       expect(r).toMatchObject({ result: 'green', passes: 2 })
       expect(passesOf(repo).map((p) => p.failure)).toEqual(['check', undefined])
+      expect(passesOf(repo)[1].resolve).toMatchObject({ ok: true, files: ['list.txt'] })
       expect(git(repo, 'show', 'werk-build/B1:list.txt')).toBe('a\nticket\nmain')
       expect(git(repo, 'merge-base', '--is-ancestor', 'main', 'werk-build/B1')).toBe('')
+      // The builder ran in that pass, so the review reads the candidate.
+      expect(fake.calls().some((c) => c.role === 'reviewer')).toBe(true)
     })
 
     test('a main line that has not moved merges nothing', async () => {
@@ -816,7 +977,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
   })
 
-  describe('an archive of its own ticket (#werk-board-control-archive-ends-build)', () => {
+  describe('an archive of its own ticket (#build-archive-ends)', () => {
     test('the builder loop ends its own build when its ticket is archived, with no signal from outside', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ hangMs: 20_000 }])
@@ -850,7 +1011,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     })
   })
 
-  describe('the grader (#lp-prod-judge)', () => {
+  describe('the grader (#pipe-grader)', () => {
     test('a low score fails the pass, and its gap is in the next brief', async () => {
       const { repo, id } = setup()
       const low = {
@@ -932,7 +1093,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       ]),
     })
 
-    test('the next grade gets the gaps of the last one, and the first grade is told to name every gap (#st-grade-converge)', async () => {
+    test('the next grade gets the gaps of the last one, and the first grade is told to name every gap (#pipe-grader-converge)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([{ ...smallGap(2), times: 1 }, ...JUDGES, { files: { 'done.txt': '' } }])
       const r = await buildTicket(repo, fake, id)
@@ -945,7 +1106,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(second.prompt).toContain('Fail a line that passed before only for a regression')
     })
 
-    test('on the last counted pass, a built card with a small gap merges, and a follow-up for the gap waits for the ticket (#st-grade-defer)', async () => {
+    test('on the last counted pass, a built card with a small gap merges, and a follow-up for the gap waits for the ticket (#build-grade-defer)', async () => {
       const { repo, id } = setup()
       const fake = fakeClaude([smallGap(2), ...JUDGES, { files: { 'done.txt': '' } }])
       const r = await buildTicket(repo, fake, id, { cap: 1 })
@@ -957,7 +1118,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(follow).toMatchObject({ column: 'blocked', blockedBy: [id] })
       const text = readFileSync(join(repo, follow.file), 'utf8')
       expect(text).toContain('cites: kid')
-      expect(text).toContain('- #kid: an empty list still sends the field')
+      expect(text).toContain('- #kid:\n\n  > an empty list still sends the field')
     })
 
     test('a small gap before the last counted pass still fails the pass', async () => {
@@ -1029,7 +1190,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     })
   })
 
-  describe('the review (#lp-prod-review)', () => {
+  describe('the review (#pipe-review)', () => {
     test('one review session reads the candidate after its checks and its grader pass, and no reviewer reads a red pass (#build-review-final)', async () => {
       const { repo, id } = setup()
       const fake = judged([{ match: 'You are pass 1 of', result: 'not yet' }, { files: { 'done.txt': '' } }])
@@ -1182,7 +1343,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     })
   })
 
-  describe('the overseer on silence (#lp-overseer-silence, #st-build-silence-act)', () => {
+  describe('the overseer on silence (#build-overseer-silence)', () => {
     test('a silent builder is cancelled, and a fresh pass starts with the reason in its brief', async () => {
       const { repo, id } = setup()
       const fake = judged([
@@ -1199,7 +1360,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(git(repo, 'show', 'werk-build/B1~1:half.txt')).toBe('half')
       const pass2 = fake.calls().filter((c) => c.prompt.includes('You are pass 2'))[0]
       expect(pass2.prompt).toContain('cancelled by the overseer: cancelled: no event for 400ms')
-      // #lp-overseer-mechanics: the cancel is a werk_overseer line in the session log and the live log.
+      // #build-overseer: the cancel is a werk_overseer line in the session log and the live log.
       const cancel = { type: 'werk_overseer', kind: 'silence', silenceMs: 400, act: 'cancel the session' }
       expect(readJsonl(join(repo, '.werk', 'runs', 'B1', 'pass-1.jsonl')).filter((e) => e.type === 'werk_overseer')).toEqual([
         expect.objectContaining(cancel),
@@ -1261,7 +1422,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     })
   })
 
-  describe('the overseer (#lp-overseer-progress, #lp-overseer-asks)', () => {
+  describe('the overseer (#build-overseer-loop, #build-overseer-asks)', () => {
     const toolUse = (n: number) => ({
       type: 'assistant',
       message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Bash', input: { command: 'make test' } }] },
@@ -1291,7 +1452,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
       expect(git(repo, 'show', 'werk-build/B1~1:half.txt')).toBe('half')
       const live = readJsonl(join(repo, '.werk', 'runs', 'B1', 'live.jsonl'))
       expect(live.find((e) => e.type === 'werk_overseer' && e.kind === 'progress')).toMatchObject({ looping: true, werk_session: 'pass-1' })
-      // #lp-overseer-mechanics: the verdict and its cancel are in the session log too.
+      // #build-overseer: the verdict and its cancel are in the session log too.
       const own = readJsonl(join(repo, '.werk', 'runs', 'B1', 'pass-1.jsonl')).filter((e) => e.type === 'werk_overseer')
       expect(own).toEqual([
         expect.objectContaining({
@@ -1375,7 +1536,7 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
   })
 })
 
-describe('the builder loop: a decision no card makes (#st-build-missing-decision)', () => {
+describe('the builder loop: a decision no card makes (#build-missing-decision)', () => {
   test('a pass that names a spec gap and stays red makes the next pass a decision pass', async () => {
     const { repo, id } = setup()
     const fake = judged([
@@ -1404,7 +1565,7 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
     ])
   })
 
-  test('the grader of a follow-up ticket reads each held-out scenario in full as a story of the ticket (#lp-prod-judge-scope)', async () => {
+  test('the grader of a follow-up ticket reads each held-out scenario in full as a story of the ticket (#pipe-grader)', async () => {
     const repo = makeRepo({ Makefile: MAKEFILE })
     writeLog(repo, [{ id: 'kid', body: 'Kid body.' }])
     const scenario = 'Scenario: G2 opens again\nGiven a merged ticket\nWhen the person approves G2\nThen G2 opens for the next tip'
@@ -1416,7 +1577,7 @@ describe('the builder loop: a decision no card makes (#st-build-missing-decision
     expect(grade.slice(grade.indexOf('## User stories'), grade.indexOf('## Decided cards'))).toContain(scenario)
   })
 
-  describe('a pass that ends on a spec gap does not count against the cap (#st-build-cap-spec-gap)', () => {
+  describe('a pass that ends on a spec gap does not count against the cap (#build-retry-cap)', () => {
     const asks = (card: string) => ({
       match: 'You are the grader',
       times: 1,

@@ -1,7 +1,7 @@
 /**
  * Where a conversation lives, and what a fork is called. Pure: a name in, a path or a name
  * out. Split from convo-manager.ts so the 90% line gate can hold these two functions without
- * holding the class around them — see #werk-test-scope-src0-pure-scope.
+ * holding the class around them — see #how-test-coverage.
  */
 import { join } from 'node:path'
 import { MAIN } from './convos.ts'

@@ -198,7 +198,7 @@ export type AttemptEscapes = {
   /** Red steps: each one is an escape found in the held-out set. */
   heldout: number
   failed: string[]
-  /** Steps the binder could not run: neither red nor green (#st-heldout-notrun). */
+  /** Steps the binder could not run: neither red nor green (#val-heldout-notrun). */
   notRun: number
 }
 

@@ -4,9 +4,11 @@
  * A final run can turn dozens of steps red from a few causes. Red steps whose output ends in
  * the same error line form one group; one agent session per group reads one step's output and
  * the code it names, and names the cause. The digest lists each group with its steps, its
- * error and its cause, product defects first. The sort files no ticket and changes no step.
+ * error and its cause, product defects first. The sort changes no step; a product group files
+ * a follow-up (#val-heldout-final-followup).
  *
- * Pure: the error line of an output, the groups, the prompt, the answer, the digest lines.
+ * Pure: the error line of an output, the groups, the prompt, the answer, the follow-ups to
+ * file, the digest lines.
  */
 import { extractJson } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
@@ -156,6 +158,29 @@ export function parseSort(text: string): { cause?: SortCause; why: string } {
 export function sortedGroups(groups: RedGroup[]): RedGroup[] {
   const rank = (g: RedGroup) => (g.cause ? SORT_CAUSES.indexOf(g.cause) : SORT_CAUSES.length)
   return [...groups].sort((a, b) => rank(a) - rank(b) || b.steps.length - a.steps.length)
+}
+
+/** #val-heldout-final-followup: the follow-ups the final run files. Each group with a product
+ *  cause files one, under the source ticket that owns most of its steps (the first step's
+ *  ticket on a tie). A step already carried by a follow-up of this run files nothing again, so
+ *  a step gets one follow-up per run and the run still ends. */
+export function finalFollowUps(
+  groups: RedGroup[],
+  red: { id: string; ticket: string; name: string }[],
+  covered: ReadonlySet<string>,
+): { source: string; steps: string[] }[] {
+  const byName = new Map(red.map((s) => [s.name, s]))
+  const out: { source: string; steps: string[] }[] = []
+  for (const g of groups) {
+    if (g.cause !== 'product') continue
+    const steps = g.steps.flatMap((n) => byName.get(n) ?? []).filter((s) => !covered.has(s.id))
+    if (!steps.length) continue
+    const count = new Map<string, number>()
+    for (const s of steps) count.set(s.ticket, (count.get(s.ticket) ?? 0) + 1)
+    const source = [...count].reduce((best, c) => (c[1] > best[1] ? c : best))[0]
+    out.push({ source, steps: steps.map((s) => s.id) })
+  }
+  return out
 }
 
 /** The digest's lines for the groups: each group with its cause, its error and its steps. */

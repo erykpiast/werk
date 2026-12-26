@@ -164,7 +164,7 @@ describe('foldBoard', () => {
     expect(b.setAside).toEqual([])
   })
 
-  test('a failed set check holds a ticket until a move to ready (#st-ticket-partial)', () => {
+  test('a failed set check holds a ticket until a move to ready (#plan-ticket-checks)', () => {
     const hold = ['ticket.moved', { id: 'a', to: 'blocked', reason: 'set check blocked_by failed: x', check: 'blocked_by' }] as const
     expect(foldBoard(log(planned('a'), [...hold])).tickets.get('a')!.heldBy).toBe('blocked_by')
     // A move within blocked without a check keeps the hold.
@@ -234,7 +234,7 @@ describe('foldBoard', () => {
     expect([green.heldOutRed, green.heldOutFailed]).toEqual([false, []])
   })
 
-  test('a step the binder could not run is not run, not red (#st-heldout-notrun)', () => {
+  test('a step the binder could not run is not run, not red (#val-heldout-notrun)', () => {
     const notRun = foldBoard(
       log(planned('a'), ['ticket.heldout', { id: 'a', green: false, binderErrors: ['01.1 x: timed out'] }]),
     ).tickets.get('a')!
@@ -257,7 +257,7 @@ describe('foldBoard', () => {
     expect(later.heldOutNotRun).toEqual([])
   })
 
-  test('conflicts count in total and in a row; any other merge result ends the row (#st-build-conflict)', () => {
+  test('conflicts count in total and in a row; any other merge result ends the row (#build-conflict)', () => {
     const conflict = ['ticket.merge', { id: 'a', green: false, conflict: true }] as ['ticket.merge', BoardEventMap['ticket.merge']]
     const red = ['ticket.merge', { id: 'a', green: false, cmd: 'make test', code: 2 }] as ['ticket.merge', BoardEventMap['ticket.merge']]
     const t = foldBoard(log(planned('a'), conflict, conflict, red, conflict)).tickets.get('a')!
@@ -265,7 +265,7 @@ describe('foldBoard', () => {
     expect(foldBoard(log(planned('a'), conflict, conflict)).tickets.get('a')!.conflictStreak).toBe(2)
   })
 
-  test('a move back to ready by a stopped loop carries its end until the ticket leaves ready (#st-build-stop-ready)', () => {
+  test('a move back to ready by a stopped loop carries its end until the ticket leaves ready (#build-column-live)', () => {
     const stopped = ['ticket.moved', { id: 'a', to: 'ready', reason: 'the merge loop stopped: stuck — a: cap', loopStop: 'stuck' }] as [
       'ticket.moved',
       BoardEventMap['ticket.moved'],
@@ -276,7 +276,7 @@ describe('foldBoard', () => {
     expect(again.loopStop).toBeUndefined()
   })
 
-  test('the project has no target until one is set, and the last one holds (#st-build-target)', () => {
+  test('the project has no target until one is set, and the last one holds (#build-target)', () => {
     expect(foldBoard(log()).target).toBeUndefined()
     const b = foldBoard(log(['project.target', { repo: '/a' }], ['project.target', { repo: '/b' }]))
     expect(b.target).toBe('/b')
@@ -305,7 +305,7 @@ describe('foldBoard', () => {
   })
 })
 
-describe('plans (#vi-board-plan)', () => {
+describe('plans (#ui-board-plan)', () => {
   test('a plan is creating while it runs, records its steps and logs, then follows its tickets', () => {
     const events = log(
       ['plan.started', { run: 'r', pid: 7 }],
@@ -402,7 +402,7 @@ describe('the moves a person may make', () => {
   test('ready to building is refused while a blocker is open, and names it', () => {
     expect(manualMove(t('held'), 'building')).toEqual({ ok: false, why: 'blocked by dep' })
   })
-  test('building back to ready is refused: archiving the ticket ends a build (#werk-board-control)', () => {
+  test('building back to ready is refused: archiving the ticket ends a build (#ui-board-control)', () => {
     expect(manualMove(t('built'), 'ready')).toEqual({ ok: false, why: 'a build is not stopped in place: archive its ticket to end it' })
   })
   test('nothing else, and never an archived ticket', () => {
@@ -445,7 +445,7 @@ describe('board.jsonl', () => {
   })
 })
 
-// ---- the board's rules for a person's drag and an agent's move (#werk-board-control) ----
+// ---- the board's rules for a person's drag and an agent's move (#ui-board-control) ----
 
 /** A loosely typed board log, for the rule tests below. */
 function rlog(...events: Array<[BoardEventType, unknown]>): BoardEvent[] {
@@ -507,6 +507,27 @@ describe("the person's moves", () => {
   })
 })
 
+describe("the person's trigger (#ui-board-control-trigger-waits)", () => {
+  const triggered = (id: string) => ['ticket.triggered', { id }] as ['ticket.triggered', BoardEventMap['ticket.triggered']]
+  const moved = (id: string, to: 'building') => ['ticket.moved', { id, to }] as ['ticket.moved', BoardEventMap['ticket.moved']]
+
+  test('it waits on the ticket, which stays in ready', () => {
+    expect(foldBoard(log(planned('a'), triggered('a'))).tickets.get('a')).toMatchObject({ column: 'ready', triggered: true })
+  })
+
+  test('the move to building, or an archive, ends the wait', () => {
+    expect(foldBoard(log(planned('a'), triggered('a'), moved('a', 'building'))).tickets.get('a')!.triggered).toBeUndefined()
+    const archived = log(planned('a'), triggered('a'), ['ticket.archived', { id: 'a' }], ['ticket.restored', { id: 'a' }])
+    expect(foldBoard(archived).tickets.get('a')!.triggered).toBeUndefined()
+  })
+
+  test('a trigger on a ticket that is not in ready is set aside', () => {
+    const b = foldBoard(log(planned('a'), planned('b', ['a']), triggered('b')))
+    expect(b.tickets.get('b')!.triggered).toBeUndefined()
+    expect(b.setAside).toMatchObject([{ type: 'ticket.triggered', id: 'b' }])
+  })
+})
+
 describe('agentMove', () => {
   const board = foldBoard(rlog(rplanned('r/01'), rplanned('r/02', ['r/01']), rplanned('r/03'), rmoved('r/03', 'building')))
   const t = (id: string) => board.tickets.get(id)!
@@ -526,7 +547,7 @@ describe('agentMove', () => {
   })
 })
 
-// ---- the start guard and the restart (#st-run-start-guard, #werk-board-restart) ----
+// ---- the start guard and the restart (#build-run-guard, #ui-build-resume) ----
 
 describe('a run in progress refuses a start on its subtree and below it', () => {
   const ev = (type: BoardEventType, payload: unknown): [BoardEventType, unknown] => [type, payload]

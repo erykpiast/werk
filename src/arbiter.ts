@@ -17,7 +17,7 @@ import type { AgentDecision, DecisionSource } from './decisions.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { GraphNode } from './types.ts'
 
-export type Ruling = Pick<AgentDecision, 'question' | 'rule' | 'options' | 'chosen' | 'chosenIndex' | 'reason' | 'review' | 'cards'> & { blocking?: true }
+export type Ruling = Pick<AgentDecision, 'question' | 'rule' | 'title' | 'options' | 'chosen' | 'chosenIndex' | 'reason' | 'review' | 'cards'> & { blocking?: true }
 
 export function arbiterPrompt(o: { question: string; source: DecisionSource; ticket: ParsedTicket; cards: GraphNode[]; made: AgentDecision[]; options?: Array<{ label: string; why: string }> }): string {
   const from: Record<DecisionSource, string> = {
@@ -61,7 +61,7 @@ ${o.made.map((d) => `- ${d.rule} — ${d.reason}`).join('\n') || '(none)'}
 
 Answer with only a JSON object:
 
-{"rule": "<the answer, as a rule in one sentence>", "options": [{"label": "<option>", "why": "<what it gives, or why it loses>"}], "chosen": "<the label of the chosen option, exactly as in options>", "reason": "<why it wins, in one or two sentences>", "review": "<the condition under which a person should review this answer: what they would see, try or learn that shows it was wrong>", "cards": ["<id of the decided card the rule refines, then any other card it rests on>"], "blocking": false}`
+{"title": "<the choice in about 12 words, a plain sentence with a subject and a verb>", "rule": "<the answer, as a rule in one sentence>","options": [{"label": "<option>", "why": "<what it gives, or why it loses>"}], "chosen": "<the label of the chosen option, exactly as in options>", "reason": "<why it wins, in one or two sentences>", "review": "<the condition under which a person should review this answer: what they would see, try or learn that shows it was wrong>", "cards": ["<id of the decided card the rule refines, then any other card it rests on>"], "blocking": false}`
 }
 
 /** The ruling in the arbiter's answer, or why it cannot be read. */
@@ -75,9 +75,11 @@ export function parseRuling(text: string, question: string): Ruling | string {
   // The chosen option is marked by its place, so it never shows among the rejected ones.
   const { options, chosen, chosenIndex } = markChosen(given, named)
   const review = typeof r.review === 'string' && r.review.trim() ? r.review.trim() : undefined
+  const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : undefined
   return {
     question,
     rule: r.rule.trim(),
+    ...(title ? { title } : {}),
     options,
     chosen,
     chosenIndex,

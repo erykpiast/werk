@@ -1,6 +1,6 @@
 // The map in a real browser, against a real `werk serve` on the fixture log. Every assertion
 // is on structure: roles, names, classes, visibility. The PNG each test writes is evidence
-// for a human or a subagent to look at, never a verdict — #werk-test-visual-judge.
+// for a human or a subagent to look at, never a verdict — #how-test-browser.
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,7 +30,7 @@ test.afterEach(() => {
 })
 
 const hero = (page: Page) => page.locator('#hero')
-/** The home's two columns, What then How (#vi-home-howwhat). */
+/** The home's two columns, What then How (#ui-home). */
 const homeColumns = (page: Page) => page.locator('#sections .home .home-col')
 const expectHome = async (page: Page) => {
   await expect(homeColumns(page).locator('.home-top h2')).toHaveText(['Fixture map', 'Fixture build rules'])
@@ -91,7 +91,7 @@ test('the stale mark sits on the dependent, not on the reopened card', async ({ 
   await expect(card('downstream')).toHaveClass(/is-stale/)
   await expect(card('upstream')).not.toHaveClass(/is-stale/)
   await expect(card('sibling')).not.toHaveClass(/is-stale/)
-  // The stale count lives in the Flow tab, not on the home card (#vi-flowtab-home).
+  // The stale count lives in the Flow tab, not on the home card (#ui-flow-list).
   await page.goto('/flow')
   await expect(page.locator('.flow-tile[data-filter="stale"] .v')).toHaveText('1')
 
@@ -109,7 +109,7 @@ test('the stale mark sits on the dependent, not on the reopened card', async ({ 
 test('a #card-id link in a body navigates to that card', async ({ page }) => {
   await page.goto('/#downstream')
   const link = hero(page).locator('.body').getByRole('link', { name: '#upstream' })
-  // #vi-routes: a card link stays in the current project.
+  // #ui-routes: a card link stays in the current project.
   await expect(link).toHaveAttribute('href', /^\/p\/[^/]+\/map\/upstream$/)
   await link.click()
   await expect(page).toHaveURL(/\/map\/upstream$/)
@@ -147,7 +147,7 @@ test('the view switch moves between map, graph and diagram', async ({ page }) =>
   await expectHome(page)
 })
 
-test('removed cards are listed only under the removed filter in Flow, never on the root page (#vi-flowtab-removed)', async ({ page }) => {
+test('removed cards are listed only under the removed filter in Flow, never on the root page (#ui-flow-list)', async ({ page }) => {
   // The server is shared, so the removal is added to the graph the page reads, not to the log.
   await page.route('**/api/graph', async (route) => {
     const res = await route.fetch()
@@ -172,7 +172,7 @@ test('removed cards are listed only under the removed filter in Flow, never on t
   await evidence(page, 'flow-removed')
 })
 
-test('the ✕ on a card with children asks whether they go too or move up (#vi-remove-btn-reparent)', async ({ page }) => {
+test('the ✕ on a card with children asks whether they go too or move up (#ui-remove-btn)', async ({ page }) => {
   // The server is shared, so the child is added to the graph the page reads, and the removal
   // request is caught before it reaches the log.
   await page.route('**/api/graph', async (route) => {
@@ -205,11 +205,11 @@ test('the ✕ on a card with children asks whether they go too or move up (#vi-r
   await expect.poll(() => removals).toEqual([{ id: 'sibling', reparent: true }])
 })
 
-test('an option id is a valid encoded address, and a card not in the map gets a page that says so (#vi-routes)', async ({ page }) => {
+test('an option id is a valid encoded address, and a card not in the map gets a page that says so (#ui-routes)', async ({ page }) => {
   await page.goto(`/map/${encodeURIComponent('upstream:opt0')}`)
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Store a snapshot instead')
 
-  // The page for an address with no card is pinned in states.spec.ts (#ui-card-page-notfound).
+  // The page for an address with no card is pinned in states.e2e.ts (#ui-card-page-notfound).
   await page.goto('/map/no-such-card')
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('No card #no-such-card')
   await page.goto('/map/%')

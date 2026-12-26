@@ -1,8 +1,8 @@
-// The Measure tab: how the pipeline and the tool perform. See #vi-measure.
+// The Measure tab: how the pipeline and the tool perform. See #ui-measure.
 //
 // Flow counts map cards. Measure counts what belongs to no card: passes, runs, folds and
-// conversations. So it has a time window and no card scope (#vi-measure-scope). It opens with
-// one gauge for every metric kill criterion on the map (#vi-measure-kill), then the panel
+// conversations. So it has a time window and no card scope (#ui-measure). It opens with
+// one gauge for every metric kill criterion on the map (#ui-measure-gauges), then the panel
 // groups. A rail on the left lists the panel questions, with a red dot on a panel that has a
 // mark outside its band.
 
@@ -65,7 +65,7 @@ function dur(ms) {
   return `${Math.round(h / 24)}d`
 }
 
-// ---------- the kill-criterion gauges (#vi-measure-kill) ----------
+// ---------- the kill-criterion gauges (#ui-measure-gauges) ----------
 
 /** "> 80%", "< 0.8", "> 100 ms", "above 20%": the direction and the number of a threshold. */
 function parseThreshold(s) {
@@ -177,7 +177,7 @@ function nextReader(k) {
   }
 }
 
-/** #vi-prop-metric: of your reviews that cleared a stale mark, the share that changed nothing. */
+/** #ms-review-unchanged: of your reviews that cleared a stale mark, the share that changed nothing. */
 function reviewsReader(k) {
   const from = Date.now() - days(k) * 864e5
   const all = (data.rederives ?? []).filter((r) => Date.parse(r.at) >= from)
@@ -198,7 +198,7 @@ function reviewsReader(k) {
   }
 }
 
-/** #lp-overseer-psfail-metric: the share of process probe samples that failed. */
+/** #build-overseer-inflight: the share of process probe samples that failed. */
 function probesReader(k) {
   const from = Date.now() - days(k) * 864e5
   const rows = (data.probes ?? []).filter((p) => Date.parse(p.at) >= from)
@@ -218,7 +218,7 @@ function probesReader(k) {
   }
 }
 
-/** #vi-flow-ms-fold: the median time of a full fold. Its detail is the fold panel. */
+/** #ui-measure-fold: the median time of a full fold. Its detail is the fold panel. */
 function foldReader(k) {
   const from = Date.now() - days(k) * 864e5
   const rows = (data.folds ?? []).filter((f) => Date.parse(f.at) >= from)
@@ -339,7 +339,7 @@ const GROUPS = [
 ]
 
 /**
- * #vi-flow-ms-tests: every recorded run of the unit tests in the window. A strip draws one bar
+ * #ui-measure-tests: every recorded run of the unit tests in the window. A strip draws one bar
  * per run (red: a timeout broke a test, amber: another failure, grey: a clean run). The table
  * names each test that failed, how many runs it failed in, and how many of those failures were
  * a time limit. Rows with a timeout come first, since those are the failures that move with the
@@ -411,8 +411,8 @@ function testsPanel() {
 }
 
 /**
- * #ms-outcome-interv-chat: how long the chat pane's hanging questions waited for the person.
- * Every wait counts, with or without a card. A chat-pane wait raises no alert (#lp-trend-alert),
+ * #ms-outcome-chat-wait: how long the chat pane's hanging questions waited for the person.
+ * Every wait counts, with or without a card. A chat-pane wait raises no alert (#ms-trend),
  * so the panel never puts a dot in the rail.
  */
 function chatWaits() {
@@ -464,9 +464,9 @@ function chatWaits() {
 const FOLD_CARD = 'pr-log-snapshot'
 
 /**
- * #vi-flow-ms-fold: the time of every full fold in the window, against the log size it
- * replayed. The criterion on #pr-log-snapshot sets the threshold, so the panel draws that line
- * and no learned band (#vi-flow-ms-ref).
+ * #ui-measure-fold: the time of every full fold in the window, against the log size it
+ * replayed. The criterion on #map-fold-replay sets the threshold, so the panel draws that line
+ * and no learned band (#ui-measure-ref).
  */
 function foldPanel() {
   const k = opts.graph()?.byId.get(FOLD_CARD)?.kill?.find((c) => c.form === 'metric')

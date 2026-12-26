@@ -1,5 +1,5 @@
-// The globals rule from #werk-test-globals, as the preload in test/setup.ts meets it for
-// werk (#werk-test-dom). Server code and component code share one process here.
+// The globals rule from #how-test-globals, as the preload in test/setup.ts meets it for
+// werk (#how-test-globals). Server code and component code share one process here.
 import { describe, expect, test } from 'bun:test'
 
 describe('each test sees the globals its own code expects', () => {

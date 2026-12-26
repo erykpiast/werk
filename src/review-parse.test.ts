@@ -28,7 +28,7 @@ describe('parseFindings', () => {
     ])
   })
 
-  // #lp-prod-review-unknown-severity: recorded as written, or as UNKNOWN, never as blocking.
+  // #pipe-review: recorded as written, or as UNKNOWN, never as blocking.
   test('an unknown severity is recorded as written and a missing one as UNKNOWN', () => {
     const out = parseFindings('[{"severity": "BLOCKER", "impact": "a"}, {"impact": "b"}]', 'design')
     expect(out as unknown).toEqual([

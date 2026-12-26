@@ -10,7 +10,7 @@ const transcript = (...records: unknown[]) => {
   return path
 }
 
-describe('sessionTitle (#werk-mc-desc)', () => {
+describe('sessionTitle (#chat-tabs-park)', () => {
   test('a rename beats a generated title, and the last of each counts', () => {
     const path = transcript(
       { type: 'ai-title', aiTitle: 'first guess' },

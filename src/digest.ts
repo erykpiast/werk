@@ -14,6 +14,7 @@ import type { ReviewOutcome } from './card-review.ts'
 import type { PassFacts } from './pipeline.ts'
 import { becomesCard, decisionLine } from './decisions.ts'
 import { groupLines } from './final-sort-text.ts'
+import { monitorLines } from './run-monitor.ts'
 import { stampLabel } from './stamp.ts'
 import type { Stamp } from './stamp.ts'
 
@@ -30,7 +31,13 @@ export function reviewLines(review: ReviewOutcome | undefined): string[] {
   const { groups, notes, unknown } = review.result
   const lines = ['## Proposed cards, reviewed', '']
   for (const g of groups) lines.push(`### ${g.title}`, '', ...g.cards.map((c) => `- #${c.id}${c.sentence ? ` — ${c.sentence}` : ''}`), '')
-  if (notes.length) lines.push('### Merged, moved or discarded', '', ...notes.map((n) => `- ${n.kind}${n.card ? ` #${n.card}` : ''}${n.text ? `: ${n.text}` : ''}`), '')
+  if (notes.length)
+    lines.push(
+      '### Merged, moved or discarded',
+      '',
+      ...notes.map((n) => `- ${n.kind}${n.card ? ` #${n.card}` : ''}${n.text ? `: ${n.text}` : ''}`),
+      '',
+    )
   if (unknown?.length) lines.push(`Not found in the map, so check them: ${unknown.map((c) => `#${c}`).join(', ')}.`, '')
   return lines
 }
@@ -60,7 +67,11 @@ export function digestOf(o: {
   }
   // A ticket id can repeat across boards: only the passes since this board planned the run's
   // first ticket are this run's.
-  const since = mine.filter((e) => e.type === 'ticket.planned').map((e) => e.at).sort()[0] ?? ''
+  const since =
+    mine
+      .filter((e) => e.type === 'ticket.planned')
+      .map((e) => e.at)
+      .sort()[0] ?? ''
   const merged = o.tickets.filter((t) => t.column === 'done')
   const parked = o.tickets.filter((t) => t.column === 'blocked' && t.heldBy === 'stuck')
   const waiting = o.tickets.filter((t) => t.column !== 'done' && !parked.includes(t))
@@ -73,10 +84,14 @@ export function digestOf(o: {
   const masked = [...new Set(passes.flatMap((p) => (Array.isArray(p.masked) ? (p.masked as string[]) : [])))]
   // #val-heldout-own-rerun: each own held-out step green only on its second run, with its passes.
   const flakySteps = new Map<string, string[]>()
-  for (const p of passes) for (const id of p.flakySteps ?? []) flakySteps.set(`${p.ticket} step ${id}`, [...(flakySteps.get(`${p.ticket} step ${id}`) ?? []), `pass ${p.pass}`])
+  for (const p of passes)
+    for (const id of p.flakySteps ?? [])
+      flakySteps.set(`${p.ticket} step ${id}`, [...(flakySteps.get(`${p.ticket} step ${id}`) ?? []), `pass ${p.pass}`])
   // #val-heldout-notrun-before-merge: each own held-out step a green pass left not run after its
   // extra try, with the pass that merged without it.
-  const notRunSteps = passes.filter((p) => p.green).flatMap((p) => (p.notRunSteps ?? []).map((id) => `- ${p.ticket} step ${id} — pass ${p.pass}`))
+  const notRunSteps = passes
+    .filter((p) => p.green)
+    .flatMap((p) => (p.notRunSteps ?? []).map((id) => `- ${p.ticket} step ${id} — pass ${p.pass}`))
   const total = [...cost.values()].reduce((a, b) => a + b, 0)
   const classes = new Map<string, number>()
   for (const p of red) {
@@ -108,11 +123,36 @@ export function digestOf(o: {
       '',
     )
   }
+  lines.push(...monitorLines(o.events, o.run))
   lines.push(...reviewLines(o.review))
-  lines.push(`## Decisions the agents made`, '', ...(decisions.length ? decisions.map((d) => `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'}`) : ['None.']), '')
+  lines.push(
+    `## Decisions the agents made`,
+    '',
+    ...(decisions.length
+      ? decisions.map(
+          (d) =>
+            `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'}`,
+        )
+      : ['None.']),
+    '',
+  )
   if (merged.length) lines.push('## Merged', '', ...merged.map(ticketLine), '')
-  if (waiting.length) lines.push('## Not built', '', ...waiting.map((t) => `- ${t.id} ${t.title} — ${t.column}${t.openBlockers.length ? `, waits on ${t.openBlockers.join(', ')}` : ''}`), '')
-  if (masked.length) lines.push('## Tests that merged red', '', 'Each was red on the base commit too, under the same load, so no ticket answered for it.', '', ...masked.map((m) => `- ${m}`), '')
+  if (waiting.length)
+    lines.push(
+      '## Not built',
+      '',
+      ...waiting.map((t) => `- ${t.id} ${t.title} — ${t.column}${t.openBlockers.length ? `, waits on ${t.openBlockers.join(', ')}` : ''}`),
+      '',
+    )
+  if (masked.length)
+    lines.push(
+      '## Tests that merged red',
+      '',
+      'Each was red on the base commit too, under the same load, so no ticket answered for it.',
+      '',
+      ...masked.map((m) => `- ${m}`),
+      '',
+    )
   if (flakySteps.size)
     lines.push(
       '## Flaky held-out steps',
@@ -134,11 +174,18 @@ export function digestOf(o: {
   lines.push('## Held-out evidence', '')
   if (!o.heldout) lines.push('No held-out run on the last merge.', '')
   else {
-    lines.push(o.heldout.green ? 'Every step ran green on the last merge.' : `${o.heldout.failed?.length ?? 0} step(s) red and ${o.heldout.binderErrors?.length ?? 0} not run on the last merge.`, '')
+    lines.push(
+      o.heldout.green
+        ? 'Every step ran green on the last merge.'
+        : `${o.heldout.failed?.length ?? 0} step(s) red and ${o.heldout.binderErrors?.length ?? 0} not run on the last merge.`,
+      '',
+    )
     // #val-heldout-final-sort: the final run's red steps by the error they share, each with its cause.
     if (o.heldout.groups?.length) lines.push(...groupLines(o.heldout.groups))
     else for (const f of o.heldout.failed ?? []) lines.push(`- red: ${f}`)
     for (const f of o.heldout.binderErrors ?? []) lines.push(`- not run: ${f}`)
+    // #val-heldout-final-followup: the follow-ups this run's product groups filed.
+    if (o.heldout.followUps?.length) lines.push('', `Follow-ups filed for the product defects: ${o.heldout.followUps.join(', ')}`)
     lines.push('')
   }
   lines.push(

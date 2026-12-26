@@ -1,4 +1,4 @@
-// #vi-sysdiag-grid, step 1: read a .wgrid file into two independent halves.
+// #ui-diagram-grid, step 1: read a .wgrid file into two independent halves.
 //
 // CONTENT is what exists and what it says. GRID is where it sits. Neither half can express
 // the other's job, which is the whole point of the split — CONTENT never names a cell, GRID
@@ -13,7 +13,7 @@ export type GridCard = {
   title: string
   desc: string
   cls: string
-  // The map cards that decided this element — #vi-sysdiag-backedge. Inline on the node's own
+  // The map cards that decided this element — #ui-diagram-file. Inline on the node's own
   // line as `@id,id`, not in a separate mapping block, per #vi-sysdiag-intent-edgecard: a
   // node's citation already lives on the line that names the node.
   cards: string[]
@@ -31,7 +31,7 @@ export type GridEdge = {
   // `<from>-><to>`. Mermaid does not name an edge and does not need to: the pair is already
   // unique and already written in the content section. The grid section refers to the edge
   // by this derived id, so nothing has to be declared twice. The `->` separator (not `_`) is
-  // what #vi-sysdiag-grid-gaps's gap 5 asked for: `_` collides with any card id containing an
+  // what #ui-diagram-grid's gap 5 asked for: `_` collides with any card id containing an
   // underscore, and `a_b -> c` / `a -> b_c` both derived `a_b_c` before, a guess disguised as
   // a rule. No card id can contain `->`, so a grid token is unambiguous now, always.
   id: string
@@ -41,7 +41,7 @@ export type GridEdge = {
   cls: string
   // Same `@id,id` suffix as a node's, for the same reason — #vi-sysdiag-intent-edgecard.
   // A list, not the single card that card accepted as a loss: the browser now uses these ids
-  // as a live two-way link (#vi-sysdiag-link), so a dropped citation is a dead link, not just
+  // as a live two-way link (#ui-diagram-link), so a dropped citation is a dead link, not just
   // a missing footnote.
   cards: string[]
   // A blank edge, written `from -.-> to` (Mermaid's dotted arrow): two drawn parts must talk,
@@ -55,7 +55,7 @@ export type Token =
   | { kind: 'empty' }
   // `~`: empty, but its column and row keep at least one lane's width. A column of `.` alone
   // collapses to nothing, so a spacer is the only way to buy air between two cards.
-  // #vi-sysdiag-grid-gaps, gap 4.
+  // #ui-diagram-grid, gap 4.
   | { kind: 'spacer' }
   | { kind: 'card'; id: string }
   | { kind: 'path'; id: string }

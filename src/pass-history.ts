@@ -238,6 +238,7 @@ const HELDOUT = /heldout|held-out|binder|bound/i
 function describe(file: string): string | undefined {
   const top = file.split('/')[0]
   if (/^pass-\d+\.jsonl$/.test(top)) return 'builder transcripts'
+  if (/^resolve-\d+.*\.jsonl$/.test(top)) return 'resolve sessions'
   if (/^check-\d+-\d+-rerun\.txt$/.test(top)) return 'check reruns'
   if (/^check-\d+-\d+\.txt$/.test(top)) return 'check outputs'
   if (/^grade-\d+.*\.jsonl$/.test(top)) return 'grader sessions'
@@ -249,6 +250,7 @@ function describe(file: string): string | undefined {
 
 const KINDS: Array<[string, string]> = [
   ['builder transcripts', 'pass-<n>.jsonl: the builder session of pass n, as stream JSON'],
+  ['resolve sessions', 'resolve-<n>.jsonl: the session of pass n that settled a merge conflict'],
   ['check outputs', 'check-<n>-<m>.txt: the whole output of check m (its place in the Checks list of that build) in pass n'],
   ['check reruns', 'check-<n>-<m>-rerun.txt: the same check run again on the same commit after it went red'],
   ['grader sessions', 'grade-<n>.jsonl: the grader session of pass n'],

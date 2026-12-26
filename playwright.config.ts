@@ -4,12 +4,14 @@ import { testPort } from './src/test/test-ports.ts'
 const PORT = process.env.WERK_E2E_PORT ?? String(testPort(0))
 
 /**
- * The browser half of #werk-test-runner. Specs assert DOM and accessibility structure;
+ * The browser half of #how-test-runner. Specs assert DOM and accessibility structure;
  * every spec also writes a PNG to e2e/evidence/, which nothing compares — see
- * #werk-test-visual-judge. Read a PNG through a subagent, not in the main conversation.
+ * #how-test-browser. Read a PNG through a subagent, not in the main conversation.
  */
 export default defineConfig({
   testDir: 'e2e',
+  // #how-test-e2e-name: the unit runner loads .test and .spec files, so these have a suffix of their own.
+  testMatch: '**/*.e2e.ts',
   outputDir: 'test-results',
   fullyParallel: false,
   workers: 1,

@@ -1,6 +1,6 @@
 /**
- * The map index and the map search (#werk-cli-search). A builder pass reads the index and
- * searches before it decides a question no cited card answers (#st-build-implement-search).
+ * The map index and the map search (#agents-cli-read). A builder pass reads the index and
+ * searches before it decides a question no cited card answers (#build-missing-decision).
  * Pure: it reads a folded graph and returns lines.
  */
 import { subtreeCards } from './plan-tickets.ts'

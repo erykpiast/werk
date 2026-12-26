@@ -11,10 +11,10 @@
     "werk": "bun src/cli.ts",
     "serve": "bun src/cli.ts serve",
     "dev": "WERK_DEV=1 bun --hot src/cli.ts serve",
-    "test": "bun test --parallel=4 --timeout=${WERK_TEST_TIMEOUT_MS:-15000} --reporter=junit --reporter-outfile=.werk/test-run.xml; c=$?; bun src/test/record-run.ts; exit $c",
+    "test": "bun test ${WERK_CHANGED_SINCE:+--changed=$WERK_CHANGED_SINCE} --parallel=4 --timeout=${WERK_TEST_TIMEOUT_MS:-15000} --reporter=junit --reporter-outfile=.werk/test-run.xml; c=$?; bun src/test/record-run.ts; exit $c",
     "test:coverage": "bun run test && bun src/test/coverage-gate.ts",
-    "typecheck": "tsc --noEmit",
-    "lint": "biome lint",
+    "typecheck": "tsc --noEmit && bun src/test/ratchet.ts types",
+    "lint": "biome lint && bun src/test/ratchet.ts lint",
     "lint:fix": "biome check --write --no-errors-on-unmatched",
     "test:live": "node src/permission.live.mjs",
     "e2e": "playwright test"

@@ -1,5 +1,5 @@
 /**
- * The record of unit test runs, for the Measure tab's test panel (#vi-flow-ms-tests). A run of
+ * The record of unit test runs, for the Measure tab's test panel (#ui-measure-tests). A run of
  * the unit tests leaves a junit report; this folds it into one line per run — how many tests
  * ran and which failed — and appends that line to a log beside the pipeline log. Pure parsing
  * and one append, so the recorder script and the server share them.

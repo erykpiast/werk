@@ -1,16 +1,18 @@
 /**
  * The pure half of the builder loop: what a builder pass is told. Split from build.ts so the
  * 90% line gate can hold it without holding git and the agents — see
- * #werk-test-scope-src0-pure-scope.
+ * #how-test-coverage.
  */
 import { commitsSection } from './commit-message.ts'
 import { isCriterion, SCOPE_LINE, UNRECORDED_LINE } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
 import { section } from './ticket.ts'
+import { CHANGED_SINCE_ENV } from './rubric.ts'
+import { SLOW_TEST_SHARE } from './test-runs.ts'
 import { PORT_FIRST_ENV, PORT_LAST_ENV } from './ports.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
-import type { BoardEvent, BoardEventMap } from './board.ts'
+import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
 
 /** Why a pass did not go green. The next pass gets it in its brief. */
 type FailureKind =
@@ -22,18 +24,20 @@ type FailureKind =
   | { kind: 'review'; findings: Array<{ area: string; severity: string; file?: string; line?: number; impact: string; fix?: string }> }
   /** A grader or reviewer that went silent, failed, or answered in no readable form. */
   | { kind: 'step'; step: string; detail: string }
-  /** The progress classifier said the pass was looping (#lp-overseer-progress). */
+  /** The progress classifier said the pass was looping (#build-overseer-loop). */
   | { kind: 'looping'; reason: string }
   /** The builder session reached its wall-clock cap after its last stretch. Its work is
    *  committed and the checks do not run (#build-overseer-loop). */
   | { kind: 'timeout'; detail: string }
-  /** The build process died mid-pass, and the server started the build again (#st-build-died). */
+  /** The build process died mid-pass, and the server started the build again (#build-died). */
   | { kind: 'died'; detail: string }
-  /** Green alone, red on the main line plus the ticket (#st-build-run). `conflict`: git could
-   *  not merge it at all. `resolving`: the pass starts on the ticket's own branch with the tip
-   *  merged in, and these are the files git left conflicted, maybe none
-   *  (#st-build-conflict-resolve). Without it, the pass starts fresh from the tip. */
-  | { kind: 'merge'; cmd: string; code: number; tail: string; conflict?: boolean; resolving?: string[] }
+  /** Green alone, red on the main line plus the ticket (#build-merge). `conflict`: git could
+   *  not merge it at all; without it, a check failed on the merged tree (#build-merge-red).
+   *  `resolving`: the pass starts on the ticket's own branch with the tip merged in, and these
+   *  are the files git left conflicted, maybe none (#build-conflict). Without it,
+   *  the pass starts fresh from the tip. `resolver`:
+   *  why the resolve session that tried the merge first did not settle it (#build-conflict-agent). */
+  | { kind: 'merge'; cmd: string; code: number; tail: string; conflict?: boolean; resolving?: string[]; resolver?: string }
 
 /** Why a pass did not go green. When the checks and the grader ran at the same time and more
  *  than one went red, `also` holds the rest, so the next pass reads every failure (#build-stages). */
@@ -111,7 +115,35 @@ ${f.kind === 'check' || f.kind === 'merge' ? '- test-wrong: the test asserts old
 The record never makes a pass free. When no cause fits, record nothing.`
 }
 
-/** The spec lines of the stories a ticket delivers (#st-ticket-stories). */
+/** #plan-tickets-review-order: what the builder and the grader of ticket `id` are told about the
+ *  soft orders it is in, read from the board as it is now. One line per other ticket: a ticket in
+ *  its `after` that merged or has not, and a merged ticket that named it in its `after` and so
+ *  was built without it. Empty when there is nothing to say. An archived ticket builds nothing,
+ *  so no line names it. */
+export function softOrderSection(id: string, tickets: ReadonlyMap<string, Ticket>): string {
+  const t = tickets.get(id)
+  if (!t) return ''
+  const name = (x: Ticket) => `Ticket ${x.id} "${x.title}"`
+  const needed = (t.after ?? []).flatMap((a) => {
+    const x = tickets.get(a)
+    if (!x || x.archived) return []
+    return x.column === 'done'
+      ? [`- ${name(x)} builds what this ticket uses, and is merged. Use what it built, and keep no stand-in for it.`]
+      : [`- ${name(x)} builds what this ticket uses, and is not merged. Build only what this ticket needs.`]
+  })
+  const early = [...tickets.values()]
+    .filter((x) => !x.archived && x.column === 'done' && x.after?.includes(id))
+    .map((x) => `- ${name(x)} uses what this ticket builds, and merged without it. Connect it to what you build.`)
+  const lines = [...needed, ...early]
+  if (!lines.length) return ''
+  return `## Tickets with a soft order
+
+The plan found that these tickets and this one share a part, and set no blocked_by between them. The work that these lines ask for is in scope for this ticket.
+
+${lines.join('\n')}`
+}
+
+/** The spec lines of the stories a ticket delivers (#plan-ticket). */
 export function storyLines(spec: string, numbers: number[]): string[] {
   return section(spec, 'User Stories')
     .split('\n')
@@ -168,11 +200,19 @@ function renderOne(f: FailureKind): string {
     case 'died':
       return `The last pass did not finish: ${f.detail}. Nothing is known to be wrong with its work, but the file changes it did not commit are gone. Read the repository and carry on.`
     case 'merge':
-      if (f.conflict && f.resolving) {
+      if (f.resolving) {
         const files = f.resolving.length
           ? `Git left conflict markers in these files, and the merge is not committed yet:\n\n${f.resolving.map((p) => `- ${p}`).join('\n')}\n\nResolve every conflict so both sides keep working: the other ticket's change and this ticket's. Do not run \`git merge --abort\` or \`git reset\`.`
-          : 'Git merged the tip in without a conflict this time, so only the checks are left to pass.'
-        return `The ticket went green on its own branch, but git could not merge it onto the main line's current tip: another ticket changed the same code first. This pass starts on the ticket's own branch, with the main line's current tip merged into it, so the earlier work is still here. ${files} Command that failed in the merge queue: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
+          : f.conflict
+            ? 'Git merged the tip in without a conflict this time, so only the checks are left to pass.'
+            : ''
+        const tried = f.resolver
+          ? `\n\nA short resolve session tried this merge first and did not settle it. The merge is as git left it. What stopped it:\n\n${f.resolver}`
+          : ''
+        const why = f.conflict
+          ? "git could not merge it onto the main line's current tip: another ticket changed the same code first."
+          : "a check failed on the tree that the merge queue made from it and the main line's current tip. No pass had checked that tree, so the main line did not move."
+        return `The ticket went green on its own branch, but ${why} This pass starts on the ticket's own branch, with the main line's current tip merged into it, so the earlier work is still here.${files ? ` ${files}` : ''} Command that failed in the merge queue: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\`${tried}`
       }
       if (f.conflict) {
         return `The ticket went green on its own branch, but git could not merge it onto the main line's current tip: another ticket changed the same code first. This pass starts fresh from that tip, so the earlier work is not in the repository. Build the ticket on top of what is there now. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
@@ -193,9 +233,9 @@ const BASIS_HINT = `Give --card first the cited card the rule refines, then each
 
 /** The command that records one decision (#build-decision-card). */
 const decideCommand = (cli: string, ticketId: string, question: string, other: string) =>
-  `    ${cli} decide ${ticketId} --question "${question}" --option "<an answer> — <what it gives>" --option "${other}" --chosen "<the label of the chosen option, the words before its dash>" --rule "<the chosen answer, as a rule in one sentence>" --why "<why it wins>" --review "<the condition under which the choice should be reviewed>" --card <the cited card it refines> [--card <another card it rests on> --basis "<that card's id> — <what the choice takes from it>" ...] [--unchallenged "<why no other option was weighed>"]`
+  `    ${cli} decide ${ticketId} --question "${question}" --option "<an answer> — <what it gives>" --option "${other}" --chosen "<the label of the chosen option, the words before its dash>" --title "<the choice in at most 12 words: a plain sentence with a subject and a verb>" --rule "<the chosen answer, as a rule in one sentence, with every detail the next builder needs>" --why "<why it wins>" --review "<the condition under which the choice should be reviewed>" --card <the cited card it refines> [--card <another card it rests on> --basis "<that card's id> — <what the choice takes from it>" ...] [--unchallenged "<why no other option was weighed>"]`
 
-/** #st-build-missing-decision: the guideline and the commands of a decision pass. */
+/** #build-missing-decision: the guideline and the commands of a decision pass. */
 export function decisionSection(cli: string, ticketId: string, why: string): string {
   return `## This is a decision pass
 
@@ -237,15 +277,70 @@ As your last step, write the proof-of-work report of this pass to \`${dir}/${REP
 The folder is also in \`$${REPORT_ENV}\`, so a task of the project that takes screenshots or recordings can write there. Do not commit the report: it lives outside the repository.`
 }
 
+/** #build-conflict-agent: the builder is told where a small model put two tickets together. */
+const settledSection = (files: string[]) => `## Merge conflicts a resolve session settled
+
+A short session merged the main line into this branch and settled the conflicts in these files:
+
+${files.map((f) => `- ${f}`).join('\n')}
+
+Both tickets' behaviour and tests must survive. When a check or a grade is red, read these files first.`
+
 /** #build-tree-ports: other trees run their checks at the same time, each in its own range. */
 export const PORTS_LINE = `Other builds and merges run their checks on this machine at the same time. Every server you or a test start takes its port from the range \`$${PORT_FIRST_ENV}\` to \`$${PORT_LAST_ENV}\` in your environment, and the checks get the same range. Never fix one port in code or in a test.`
+
+/** #pipe-affected-tests, #build-implement: which tests the builder runs while it builds. The
+ *  project's tool picks them from the change set, so the builder picks none. `all`: the ticket
+ *  repairs a red main line, and its checks run every test (#build-full-suite-main). */
+export const testsSection = (all?: boolean) =>
+  all
+    ? `## Tests
+
+This ticket repairs a red main line, so its checks run every test, not only the tests that your change affects: the red test can lie outside your change. While you work, run the failing tests alone. Run a whole check only when the fix is ready.`
+    : `## Tests
+
+While you build, run only the tests that your change affects, not the full suite. You do not pick them: \`$${CHANGED_SINCE_ENV}\` in your environment names the commit that your work starts from, the project's make targets read it, and the project's tool picks the tests. So run the tests through the make targets under Checks, and do not unset or change the variable. The checks of this loop use the same pick, and the full suite runs on the main line after your work merges.
+
+A make target that runs tests, when you add or change one, reads the variable: with it set, the target runs only the tests that the changes since that commit affect, as the project's own test tool finds them; without it, the target runs every test.`
+
+/** #build-check-time-hard, #build-check-silent: the limits that the checks of this build run
+ *  under, and how long the test checks took on the main line last. */
+export type TimeLimits = {
+  checkMs: number
+  testMs: number
+  /** 0: the silence rule is off. */
+  silenceMs: number
+  lastFullRun?: Array<{ cmd: string; ms: number; limit?: true }>
+}
+
+const seconds = (ms: number) => `${Math.round(ms / 1000)} s`
+
+/** The limits as the builder reads them: the program holds the numbers, so they are true. */
+export function limitsSection(l: TimeLimits): string {
+  const last = l.lastFullRun?.length
+    ? `\n- The last full run on the main line: ${l.lastFullRun
+        .map((c) => (c.limit ? `\`${c.cmd}\` was killed after ${seconds(c.ms)}, so it did not finish` : `\`${c.cmd}\` took ${seconds(c.ms)}`))
+        .join('; ')}.`
+    : ''
+  const silent = l.silenceMs
+    ? `\n- A check that writes nothing and uses no processor time for ${seconds(l.silenceMs)} is killed. So no test waits on a person, or on a port or a process that never answers.`
+    : ''
+  return `## Time limits
+
+These limits are hard. A busy machine gets no extra time.
+
+- One run of a check that runs tests (a make target that is not a type check or a lint) is killed after ${seconds(l.checkMs)}.
+- One unit test has ${seconds(l.testMs)}. The checks get the number in \`$WERK_TEST_TIMEOUT_MS\`, in milliseconds. A make target that runs unit tests passes it to the test runner as the limit of one test, when the runner has one. Write each new test to take less than ${seconds(l.testMs * SLOW_TEST_SHARE)} alone, because a busy machine runs it several times slower.${silent}${last}
+
+The full suite runs on the main line after your work merges, under the same limit for one run. Every test you add takes time from every later ticket, so keep test time small: test in the test process before you start a program or a server, share an expensive setup between tests when they stay independent, and wait for the event you need, not for a fixed time. Never raise the limit of a test or of a check.`
+}
 
 export function buildPrompt(p: {
   ticket: ParsedTicket
   stories: string[]
   cards: GraphNode[]
   rejected: Array<{ card: string; title: string; whyNot?: string }>
-  /** Every decided card of the map, by id and title (#st-build-implement-search). */
+  /** Every decided card of the map, by id and title (#build-missing-decision). */
   index?: Array<{ id: string; title: string }>
   checks: string[]
   pass: number
@@ -256,9 +351,9 @@ export function buildPrompt(p: {
   /** The branch starts from an earlier build's work, not from the base. */
   resumed?: boolean
   /** Cards earlier builds of this ticket proposed: the ticket holds to them as if decided
-   *  (#st-build-missing-decision). */
+   *  (#build-missing-decision). */
   proposed?: GraphNode[]
-  /** Why this pass is a decision pass, when it is one (#st-build-missing-decision). */
+  /** Why this pass is a decision pass, when it is one (#build-missing-decision). */
   decision?: string
   /** The last pass repeated an earlier one: same tree, same failure (#build-router). */
   repeat?: string
@@ -270,15 +365,23 @@ export function buildPrompt(p: {
   report?: { dir: string; previous?: string }
   /** The history of the ticket's earlier passes, as a section (#build-stateless). */
   earlier?: string
+  /** The files whose merge conflicts a resolve session settled in this build (#build-conflict-agent). */
+  settled?: string[]
+  /** The ticket repairs a red main line, so its checks run every test (#build-full-suite-main). */
+  allTests?: boolean
+  /** The time limits of the checks (#build-check-time-hard). */
+  limits?: TimeLimits
+  /** The soft orders the ticket is in, as `softOrderSection` wrote them. */
+  order?: string
 }): string {
   const t = p.ticket
   const history =
     p.pass === 1 && !p.resumed
       ? 'You are the first pass. Nothing has been done yet.'
       : `Earlier passes worked on this ticket. You do not have their conversation. The repository holds their work: run \`git log --oneline ${p.base}..HEAD\` and \`git diff ${p.base} HEAD\` to see what they did.${p.earlier ? ' What each pass ended with, and where its logs are, is in the section "Earlier passes of this ticket" below.' : ''}`
-  // #werk-cli-name: the plain name, on the PATH of every agent werk starts.
+  // #agents-cli-name: the plain name, on the PATH of every agent werk starts.
   const cli = 'werk'
-  // The pass runs the /implement skill — #st-build-implement. The skill's own tests and
+  // The pass runs the /implement skill — #build-implement. The skill's own tests and
   // review help the agent; the loop's checks, grader and review after the pass decide it.
   return `/implement the ticket below.
 
@@ -308,7 +411,7 @@ ${t.acceptance.map((a) => `- ${a}`).join('\n')}
 
 ${p.stories.length ? p.stories.join('\n') : t.stories.length ? t.stories.map((n) => `Story ${n}`).join('\n') : 'None: this ticket delivers no user story (a prefactor, a refactor, or an internal fix).'}
 
-## Decided cards this ticket depends on
+${p.order ? `${p.order}\n\n` : ''}## Decided cards this ticket depends on
 
 ${renderCards(p.cards)}
 ${p.proposed?.length ? `\n## Decisions earlier passes of this ticket proposed\n\nNo cited card made these, so an earlier pass decided them and proposed each as a card. The person rules on them later. Until then, hold to each as if it were decided, and so do the grader and the reviewers.\n\n${renderCards(p.proposed)}\n` : ''}
@@ -320,6 +423,8 @@ ${p.rejected.length ? p.rejected.map((r) => `- for #${r.card}: ${r.title}${r.why
 
 ${p.checks.map((c) => `- \`${c}\``).join('\n')}
 
+${testsSection(p.allTests)}
+${p.limits ? `\n${limitsSection(p.limits)}\n` : ''}
 ## The map
 
 The cards above are the ones this ticket cites. The rest of the map holds other decided cards, and one of them may already answer a question this ticket raises. Here is every decided card, by id and title:
@@ -350,7 +455,7 @@ B. When every choice in your diff came from a cited card, a card your search fou
     ${cli} followed ${p.obligation} --cards <card-id>,<card-id>
 
 WERK_LOG and WERK_BOARD are already set, so the decision or the record lands in the project's board and map, not in this worktree.
-${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}${p.earlier ? `\n${p.earlier}\n` : ''}
+${p.settled?.length ? `\n${settledSection(p.settled)}\n` : ''}${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}${p.earlier ? `\n${p.earlier}\n` : ''}
 ## Last failure
 
 ${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure, cli, p.ticketId ?? '<ticket-id>')}` : ''}`

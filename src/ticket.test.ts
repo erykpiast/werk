@@ -26,7 +26,7 @@ ${over.checks ?? '- `make test`'}
 const ticket = (file: string, over: Parameters<typeof text>[0] = {}) => parseTicket(file, text(over))!
 
 describe('parseTicket', () => {
-  test('reads every #st-ticket field', () => {
+  test('reads every #plan-ticket field', () => {
     const t = ticket('01.md', { blocked: '02, #03' })
     expect(t).toMatchObject({
       num: 1,
@@ -81,12 +81,12 @@ describe('checkTicket', () => {
     expect(failing(over, pad)).toEqual([
       'size: 4001 chars',
       'no-file-paths: names file paths: a "files:" line (line 6), src/a.ts (line 6)',
-      'make-targets: not a make target (#lp-checks-scripts): bun test',
+      'make-targets: not a make target (#pipe-check-make): bun test',
     ])
   })
 
-  test('a ticket with no touches line, or an empty one, fails the touches check (#st-build-parallel)', () => {
-    expect(failing({ touches: '' })).toEqual(['touches: no "touches:" module names (#st-build-parallel)'])
+  test('a ticket with no touches line, or an empty one, fails the touches check (#build-parallel)', () => {
+    expect(failing({ touches: '' })).toEqual(['touches: no "touches:" module names (#build-parallel)'])
     const body = text().replace(/^touches:.*\n/m, '')
     expect(checkTicket(parseTicket('01.md', body)!, body).find((c) => c.check === 'touches')).toMatchObject({ ok: false })
   })
@@ -95,13 +95,13 @@ describe('checkTicket', () => {
     expect(failing({ touches: 'balance view, src/gridsys, run.ts' })).toEqual(['touches: a module name is a file path: src/gridsys, run.ts'])
   })
 
-  test('a missing header line or section heading fails the shape check, and each one is named (#st-ticket-shape)', () => {
+  test('a missing header line or section heading fails the shape check, and each one is named (#plan-ticket-shape)', () => {
     const body = text()
       .replace(/^blocked_by:.*\n/m, '')
       .replace(/^stories:.*\n/m, '')
       .replace('## Checks', '')
     const shape = checkTicket(parseTicket('01.md', body)!, body).find((c) => c.check === 'shape')
-    expect(shape).toEqual({ file: '01.md', check: 'shape', ok: false, detail: 'missing (#st-ticket-shape): blocked_by:, stories:, ## Checks' })
+    expect(shape).toEqual({ file: '01.md', check: 'shape', ok: false, detail: 'missing (#plan-ticket-shape): blocked_by:, stories:, ## Checks' })
   })
 
   test('an empty header line passes the shape check, and a heading matches in any case', () => {
@@ -119,7 +119,7 @@ describe('checkTicket', () => {
   })
 })
 
-describe('filePaths (#st-ticket-own-checks no-file-paths)', () => {
+describe('filePaths (#plan-ticket-checks no-file-paths)', () => {
   test('finds a path or a glob in the body, with its line number', () => {
     expect(filePaths('Change the loop.\nEdit `src/loop.ts` and every src/*.ts file.')).toEqual([
       { path: 'src/loop.ts', line: 2 },
@@ -128,7 +128,47 @@ describe('filePaths (#st-ticket-own-checks no-file-paths)', () => {
   })
 
   test('a URL, a bare file name, a slash command, a card id, a make target, and a folder do not count', () => {
-    expect(filePaths('See https://example.com/a/b.html and Makefile. Run /implement for #st-ticket via make test in src/gridsys.')).toEqual([])
+    expect(filePaths('See https://example.com/a/b.html and Makefile. Run /implement for #plan-ticket via make test in src/gridsys.')).toEqual([])
+  })
+
+  test('a web address does not count, with or without a scheme (#plan-ticket-checks)', () => {
+    const addresses = [
+      '/shown/%2e%2e/secret.png',
+      '/shown/a%2f..%2f..%2fsecret.png',
+      '/shown/a/note.md',
+      '//cdn.example.org/lib.js',
+      'example.com/a/b.html',
+      'docs.example.co.uk/a/b.html',
+      'localhost:4242/prototypes/secret.png',
+      '127.0.0.1/a/b.png',
+      'git+ssh://host/a/b.git',
+      'www.x.io/a.html',
+      'url=/img/a.png',
+      '--base=https://x.io/a.js',
+    ]
+    expect(filePaths(`GET ${addresses.join(' and ')}.`)).toEqual([])
+  })
+
+  test('a path of a disk, a relative path and a path behind a flag still count', () => {
+    const paths = ['/Users/ana/app/a.ts', '/tmp/x/out.log', '/private/var/a.json', './a.ts', '../src/a.ts', '--out=src/a.ts', 'web/v2.0/app.js']
+    expect(filePaths(paths.join(' ')).map((p) => p.path)).toEqual(paths)
+  })
+
+  test('quoted output does not count, and the lines after it keep their numbers (#plan-ticket-checks)', () => {
+    const text = 'The run printed:\n```\nerror in src/a.ts\n```\n  > see web/b.js\nEdit src/c.ts.'
+    expect(filePaths(text)).toEqual([{ path: 'src/c.ts', line: 6 }])
+    expect(filePaths('```\nsrc/a.ts')).toEqual([{ path: 'src/a.ts', line: 2 }])
+  })
+
+  test('quoted output holds no header line, heading or criterion of the ticket', () => {
+    const quote = '```stack\nfiles: src/a.ts\n## Checks\n- [ ] not mine\ntouches: y/z\n```'
+    const body = text().replace('A customer opens the app and sees the balance.', quote)
+    const t = parseTicket('01.md', body)!
+    expect(checkTicket(t, body).filter((c) => !c.ok)).toEqual([])
+    expect(t.whatToBuild).toContain('- [ ] not mine')
+    expect(t.namesFiles).toBe(false)
+    expect(t.acceptance).not.toContain('not mine')
+    expect(t.checks).toEqual(parseTicket('01.md', text())!.checks)
   })
 
   test('a path in the body fails the ticket, and the failure lists it with its line', () => {
@@ -168,7 +208,7 @@ describe('checkTicketSet', () => {
     expect(failing([one, ticket('02.md', { cites: 'b', stories: '', blocked: '1' })])).toEqual([])
   })
 
-  test('only a failed blocked_by check names tickets (#st-ticket-partial)', () => {
+  test('only a failed blocked_by check names tickets (#plan-ticket-checks)', () => {
     const named = (tickets: ParsedTicket[], c = ctx) => checkTicketSet(tickets, c).filter((x) => !x.ok).map((x) => [x.check, x.tickets])
     // The tickets in a cycle, not the one outside it.
     const cyc1 = ticket('01.md', { cites: 'a', stories: '1,2,3', blocked: '2' })
@@ -185,7 +225,22 @@ describe('checkTicketSet', () => {
   })
 })
 
-describe('touchesOverlap (#st-build-parallel)', () => {
+describe('the soft order line (#plan-tickets-review-order)', () => {
+  const withAfter = (t: string) => t.replace(/^(blocked_by:.*)$/m, '$1\nafter: 04, #07')
+
+  test('the after line is read, is optional, and is not read from quoted output', () => {
+    expect(parseTicket('01.md', withAfter(text()))!.after).toEqual([4, 7])
+    expect(parseTicket('01.md', text())!.after).toBeUndefined()
+    expect(parseTicket('01.md', `${text()}\n\n\`\`\`\nafter: 9\n\`\`\`\n`)!.after).toBeUndefined()
+  })
+
+  test('the line the program adds does not count toward the size limit', () => {
+    const size = (t: string) => checkTicketFile('01.md', t).checks.find((c) => c.check === 'size')!.detail
+    expect(size(withAfter(text()))).toBe(size(text()))
+  })
+})
+
+describe('touchesOverlap (#build-parallel)', () => {
   test('two tickets overlap only on a shared module name, after trim and case-folding', () => {
     expect(touchesOverlap(['merge queue', 'board'], ['Ticket drawer'])).toBe(false)
     expect(touchesOverlap(['merge queue', 'board'], [' Board '])).toBe(true)

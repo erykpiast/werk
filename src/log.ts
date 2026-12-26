@@ -6,6 +6,8 @@ import { fileDecisionFollowUp } from './follow-up.ts'
 import { paths } from './project.ts'
 import { openFollowUp } from './run-state.ts'
 import { ticketWatch } from './ticket-watch.ts'
+import { ROLE_ENV } from './instructions.ts'
+import { mapWriteRefusal } from './map-write-guard.ts'
 import type { Event, EventType } from './types.ts'
 
 export function readEvents(path = paths.log): Event[] {
@@ -23,16 +25,27 @@ export function readEvents(path = paths.log): Event[] {
 }
 
 /**
- * The map is created by its first event. Its folder gets an ignore file that keeps every
+ * The ignore file of a map folder, written only when the folder has none. It keeps every
  * local file out of version control except the map's log and the pipeline log
  * (#map-local-ignore). werk never edits the project's own ignore file.
  */
-function createMapFolder(logPath: string): void {
-  const dir = dirname(logPath)
-  mkdirSync(dir, { recursive: true })
-  const ignore = join(dir, '.gitignore')
-  if (existsSync(logPath) || existsSync(ignore)) return
+export function writeIgnoreFile(logPath: string): void {
+  const ignore = join(dirname(logPath), '.gitignore')
+  if (existsSync(ignore)) return
   writeFileSync(ignore, `*\n!.gitignore\n!${basename(logPath)}\n!pipeline.jsonl\n`)
+}
+
+/** The map is created by its first event, with its ignore file. */
+function createMapFolder(logPath: string): void {
+  mkdirSync(dirname(logPath), { recursive: true })
+  if (!existsSync(logPath)) writeIgnoreFile(logPath)
+}
+
+/** #map-manager-only-writer: every writer of the map log appends here, so a write from the
+ *  assistant's role refuses here too, whichever command or module makes it. */
+function guardWrite(): void {
+  const refusal = mapWriteRefusal(process.env[ROLE_ENV])
+  if (refusal) throw new Error(refusal)
 }
 
 /** Append one event. The seq and the timestamp are assigned here, not by the caller. */
@@ -42,6 +55,7 @@ export function append(
   opts: { actor?: 'you' | 'agent'; path?: string; at?: string; session?: string; convo?: string } = {},
 ): Event {
   const path = opts.path ?? paths.log
+  guardWrite()
   createMapFolder(path)
   const prev = readEvents(path)
   const event: Event = {
@@ -60,7 +74,7 @@ export function append(
 
 /**
  * Every writer of a card appends here, so this is where the open tickets are checked against
- * the change (#st-ticket-watch). The board sits beside the log. A project with no board has
+ * the change (#plan-ticket-watch). The board sits beside the log. A project with no board has
  * no tickets, and the watch does nothing.
  *
  * The configured board counts only when it sits in the log's own folder. A log in another
@@ -94,7 +108,7 @@ export function watchTickets(events: Event[], boardPath: string, source = ''): v
         appendBoard(e.type, e.payload, { path: boardPath })
         continue
       }
-      // #st-build-missing-decision: the merged ticket stays done; a follow-up reworks it. The
+      // #build-missing-decision: the merged ticket stays done; a follow-up reworks it. The
       // tickets live beside the .werk directory that holds the board.
       const of = board.tickets.get(e.payload.id)!
       const live = (id: string) => g.nodes.has(id)
@@ -123,6 +137,7 @@ export function appendMany(
   events: Array<{ type: EventType; payload: unknown; actor?: 'you' | 'agent'; at?: string; session?: string; convo?: string }>,
   path = paths.log,
 ): number {
+  guardWrite()
   createMapFolder(path)
   const prev = readEvents(path)
   let seq = prev.length === 0 ? 0 : prev[prev.length - 1].seq

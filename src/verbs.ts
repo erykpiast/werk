@@ -1,5 +1,5 @@
 /**
- * The verb registry (#werk-verb-registry). A verb lives in its own module under src/verbs/
+ * The verb registry (#how-verb-registry). A verb lives in its own module under src/verbs/
  * and calls `registerVerb` when it loads. The command line imports every module in that
  * folder, so a new verb edits no shared list, and the help text reads its verb list from
  * what registered.

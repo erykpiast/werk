@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { brokenByMoves, lineageRefusal } from './lineage.ts'
+import { brokenByMoves, lineageRefusal, parentRefusal } from './lineage.ts'
 import type { Edge } from './types.ts'
 
 // root
@@ -41,7 +41,7 @@ describe('brokenByMoves', () => {
     expect(brokenByMoves(edges, [{ id: 'a1', parent: 'b' }])).toEqual([{ from: 'a1', to: 'b', type: 'depends_on', why: 'x' }])
   })
 
-  test('a move reaches links from the moved card\'s descendants too', () => {
+  test("a move reaches links from the moved card's descendants too", () => {
     const edges: Edge[] = [...tree, { from: 'a11', to: 'b', type: 'depends_on' }]
     expect(brokenByMoves(edges, [{ id: 'a', parent: 'b' }]).map((e) => e.from)).toEqual(['a11'])
   })
@@ -49,5 +49,27 @@ describe('brokenByMoves', () => {
   test('a move that keeps the link across subtrees removes nothing', () => {
     const edges: Edge[] = [...tree, { from: 'a1', to: 'b1', type: 'depends_on' }]
     expect(brokenByMoves(edges, [{ id: 'a1', parent: 'root' }])).toEqual([])
+  })
+})
+
+describe('parentRefusal', () => {
+  const real = () => false
+
+  test('allows a parent in another subtree', () => {
+    expect(parentRefusal(tree, real, 'a1', 'b')).toBeNull()
+  })
+
+  test('refuses a card as its own parent', () => {
+    expect(parentRefusal(tree, real, 'a1', 'a1')).toContain('under itself')
+  })
+
+  test('refuses a parent that already sits below the card, and names the loop', () => {
+    expect(parentRefusal(tree, real, 'a', 'a11')).toContain('a11 -> a1 -> a')
+  })
+
+  test('refuses a ghost parent for a real card, and allows it for a ghost', () => {
+    const ghost = (id: string) => id === 'b'
+    expect(parentRefusal(tree, ghost, 'a1', 'b')).toContain('Accept "b" first')
+    expect(parentRefusal(tree, (id) => id === 'b' || id === 'a1', 'a1', 'b')).toBeNull()
   })
 })

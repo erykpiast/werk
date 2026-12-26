@@ -16,11 +16,14 @@ export type Price = { input: number; output: number; cacheRead: number }
  */
 export const PRICES_FROM = '2026-09-25'
 export const PRICES: Record<string, Price> = {
+  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2 },
   'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25 },
   'claude-fable-5': { input: 10, output: 50, cacheRead: 1 },
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5 },
   'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
   'claude-sonnet-4-6': { input: 3, output: 15, cacheRead: 0.3 },
@@ -92,13 +95,25 @@ export type Block = { type: string; name?: string; input?: any }
 
 /** The map verbs that write to a card. The first id after the verb is the card written. */
 const MAP_VERBS = [
-  'add', 'link', 'unlink', 'status', 'reopen', 'say', 'edit', 'retitle', 'kill', 'rederive',
-  'accept', 'discard', 'remove', 'restore', 'quote', 'move', 'propose',
+  'add',
+  'link',
+  'unlink',
+  'status',
+  'reopen',
+  'say',
+  'edit',
+  'retitle',
+  'kill',
+  'rederive',
+  'accept',
+  'discard',
+  'remove',
+  'restore',
+  'quote',
+  'move',
+  'propose',
 ]
-const MAP_WRITE = new RegExp(
-  String.raw`(?:cli\.ts|\bwerk)\s+(?:${MAP_VERBS.join('|')})\s+['"]?#?([A-Za-z0-9][\w.:-]*)`,
-  'g',
-)
+const MAP_WRITE = new RegExp(String.raw`(?:cli\.ts|\bwerk)\s+(?:${MAP_VERBS.join('|')})\s+['"]?#?([A-Za-z0-9][\w.:-]*)`, 'g')
 const CODE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 /** An option, source or excerpt id (`card:opt0`) counts toward the card it hangs on. */
@@ -178,8 +193,8 @@ export function planTurn(turn: Turn, homeCard: string | null, prices = PRICES_FR
     turnId: turn.turnId,
     card: turn.openCard ?? homeCard,
     cardsWritten: [...written],
-    mapResponses: turn.responses.filter(r => r.cards.length > 0).length,
-    codeResponses: turn.responses.filter(r => r.cards.length === 0 && r.code).length,
+    mapResponses: turn.responses.filter((r) => r.cards.length > 0).length,
+    codeResponses: turn.responses.filter((r) => r.cards.length === 0 && r.code).length,
     responses: turn.responses.length,
     subagentResponses: turn.subagent.length,
     ms: Math.round(turn.wallSec * 1000),
@@ -195,7 +210,7 @@ export function planTurn(turn: Turn, homeCard: string | null, prices = PRICES_FR
 export const partKey = (t: { session: string; turnId: string; part?: number }) => `${t.session}\u0000${t.turnId}\u0000${t.part ?? 0}`
 
 /**
- * What a turn added since the parts the log holds (#ms-store-plan). A background task can wake
+ * What a turn added since the parts the log holds (#ms-cost-plan-turn). A background task can wake
  * a turn after its result: the wake's responses belong to the same prompt, so they are the
  * turn's next part, not a second record of it. Returns null when nothing is new.
  *
@@ -205,14 +220,16 @@ export const partKey = (t: { session: string; turnId: string; part?: number }) =
  */
 export function nextPart(turn: Turn, recorded: PlanTurnEnded[]): (Turn & { part: number }) | null {
   const mainDone = recorded.reduce((n, p) => n + p.responses, 0)
-  const subDone = recorded.some(p => p.subagentResponses === undefined) ? Infinity : recorded.reduce((n, p) => n + (p.subagentResponses ?? 0), 0)
+  const subDone = recorded.some((p) => p.subagentResponses === undefined)
+    ? Infinity
+    : recorded.reduce((n, p) => n + (p.subagentResponses ?? 0), 0)
   const subagent = [...turn.subagent].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
   const responses = turn.responses.slice(mainDone)
   const newSub = subDone === Infinity ? [] : subagent.slice(subDone)
   if (responses.length === 0 && newSub.length === 0) return null
-  const part = recorded.length === 0 ? 0 : Math.max(...recorded.map(p => p.part ?? 0)) + 1
+  const part = recorded.length === 0 ? 0 : Math.max(...recorded.map((p) => p.part ?? 0)) + 1
   const from = part === 0 ? turn.at : (turn.responses[mainDone - 1]?.at ?? turn.at)
-  const ats = [...responses, ...newSub].map(r => r.at).filter((a): a is string => !!a)
+  const ats = [...responses, ...newSub].map((r) => r.at).filter((a): a is string => !!a)
   return { ...turn, part, responses, subagent: newSub, wallSec: activeSeconds(from, ats) }
 }
 
@@ -220,7 +237,7 @@ export function nextPart(turn: Turn, recorded: PlanTurnEnded[]): (Turn & { part:
 export type Allocation = {
   /** Fraction of the turn that is plan cost, 0 to 1. */
   plan: number
-  /** The part of the plan fraction that is the prototype step (#st-six). The rest is refinement. */
+  /** The part of the plan fraction that is the prototype step (#pipeline). The rest is refinement. */
   prototype: number
   /** Each card's share of the plan part. The shares add up to 1. */
   cards: Record<string, number>
@@ -240,7 +257,7 @@ export function allocate(t: PlanTurnEnded): Allocation {
   if (t.card) return { plan: 1, prototype, cards: { [cardOf(t.card)]: 1 }, reason: 'chat-pane' }
   if (map === 0) return { plan: 0, prototype: 0, cards: {}, reason: code ? 'code-only' : 'no-map-write' }
   const cards = [...new Set(t.cardsWritten.map(cardOf))]
-  const share = Object.fromEntries(cards.map(c => [c, 1 / cards.length]))
+  const share = Object.fromEntries(cards.map((c) => [c, 1 / cards.length]))
   return { plan: 1, prototype, cards: share, reason: code === 0 ? 'map-write' : 'mixed' }
 }
 
@@ -264,7 +281,7 @@ export const IDLE_SEC = 15 * 60
 
 /** Wall time from the prompt to the last response, without the idle gaps. */
 export function activeSeconds(promptAt: string, responseAts: string[]): number {
-  const times = [Date.parse(promptAt), ...responseAts.map(t => Date.parse(t))].sort((a, b) => a - b)
+  const times = [Date.parse(promptAt), ...responseAts.map((t) => Date.parse(t))].sort((a, b) => a - b)
   let sec = 0
   for (let i = 1; i < times.length; i++) {
     const gap = (times[i] - times[i - 1]) / 1000
@@ -392,8 +409,8 @@ export function foldPlanCost(pipeline: PipelineEvent[], decisions: Event[]): Pla
     unpricedResponses: unpriced,
     cards: cardList,
     days: dayList,
-    perCard: distribution(cardList.map(c => c.dollars)),
-    perDecidedCardPerDay: distribution(dayList.flatMap(d => (d.perDecided === null ? [] : [d.perDecided]))),
+    perCard: distribution(cardList.map((c) => c.dollars)),
+    perDecidedCardPerDay: distribution(dayList.flatMap((d) => (d.perDecided === null ? [] : [d.perDecided]))),
   }
 }
 
@@ -408,15 +425,16 @@ export const settingKey = (s: PlanTurnEnded['setting']) =>
  * turn: Opus never had one, a line that names an advisor had it, a line that names Sonnet
  * alone did not, and with no line the turn ran on the default, which has the advisor.
  */
-export function inferSetting(turn: Turn, switches: { at: string; text: string }[], defaultAdvisor = 'claude-opus-5-5'): TurnSetting | undefined {
+export function inferSetting(turn: Turn, switches: { at: string; text: string }[], defaultAdvisor?: string): TurnSetting | undefined {
   const counts = new Map<string, number>()
   for (const r of turn.responses) if (r.model !== '<synthetic>') counts.set(r.model, (counts.get(r.model) ?? 0) + 1)
   const model = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
   if (!model) return undefined
   let advisor: string | null = null
   if (!model.includes('opus')) {
-    const last = switches.filter(s => s.at <= turn.at).at(-1)?.text ?? ''
-    advisor = /advisor/.test(last) || !/sonnet/.test(last) ? defaultAdvisor : null
+    const last = switches.filter((s) => s.at <= turn.at).at(-1)?.text ?? ''
+    // The advisor of a Sonnet is the Opus of the same generation.
+    advisor = /advisor/.test(last) || !/sonnet/.test(last) ? (defaultAdvisor ?? model.replace('claude-sonnet-', 'claude-opus-')) : null
   }
   return { model, advisor, effort: turn.effort ?? null, advisorInferred: !model.includes('opus') }
 }

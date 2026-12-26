@@ -41,7 +41,7 @@ import {
 } from './heldout-text.ts'
 import type { ParsedTicket } from './ticket.ts'
 
-describe('held-out steps (#lp-heldout-steps)', () => {
+describe('held-out steps (#val-heldout-steps)', () => {
   test('splits an answer into scenarios, names an unnamed one, and drops a block with no Then', () => {
     const steps = parseSteps(
       'Here you go:\n```gherkin\nGiven a\nWhen b\nThen c\nGiven d\nWhen e\nThen f\n\nScenario: named\nGiven x\nAnd y\nThen z\n\nGiven only a given\n```',
@@ -71,7 +71,7 @@ describe('held-out steps (#lp-heldout-steps)', () => {
       touches: ['item store', 'list view'],
     })
     expect(text).toContain('cites: kid')
-    // #st-build-parallel: the follow-up touches what the followed ticket touched.
+    // #build-parallel: the follow-up touches what the followed ticket touched.
     expect(text).toContain('touches: item store, list view')
     expect(text).toContain('Scenario: kept\nGiven a\nThen b')
     expect(text).not.toMatch(/^files:/m)
@@ -84,7 +84,7 @@ describe('where the steps live, and how a step is named', () => {
     expect(stepsFile('/repo', 'r1', 'r1/03')).toBe('/repo/.werk/heldout/r1/03.steps.md')
   })
 
-  test('the source versions sit beside the steps; a changed or gone card, or no record, makes them stale (#st-heldout-step-fresh)', () => {
+  test('the source versions sit beside the steps; a changed or gone card, or no record, makes them stale (#val-heldout-fresh)', () => {
     expect(sourcesFile('/p', 'r1', 'r1/03')).toBe('/p/.werk/heldout/r1/03.sources.json')
     expect(changedSources({ a: '1', b: '2', c: '3' }, { a: '1', b: '9', d: '4' })).toEqual(['b', 'c'])
     expect(changedSources({ a: '1' }, { a: '1', d: '4' })).toEqual([])
@@ -128,7 +128,7 @@ describe('the prompts', () => {
     expect(authorPrompt({ ticket, stories: [], cards: [] })).toContain('### User stories it delivers\n\n(none)')
   })
 
-  test('the step author rewrites its earlier steps from the current cards, and may drop them all (#st-heldout-step-fresh)', () => {
+  test('the step author rewrites its earlier steps from the current cards, and may drop them all (#val-heldout-fresh)', () => {
     const steps = ['Scenario: a drag stops it\nGiven a build\nWhen the person drags it back\nThen the build stops']
     const p = rewritePrompt({
       ticket,
@@ -196,7 +196,7 @@ describe('followUpText, more', () => {
   })
 })
 
-describe('changedPaths (#lp-heldout-binder)', () => {
+describe('changedPaths (#val-heldout-binder)', () => {
   test('reads raw paths, so a name git would quote keeps its directory prefix', () => {
     const z = '?? .werk-heldout/test-results/69-72-a person ✓/trace.zip\0 M src/app.ts\0R  new.ts\0old.ts\0'
     expect(changedPaths(z)).toEqual(['.werk-heldout/test-results/69-72-a person ✓/trace.zip', 'src/app.ts', 'new.ts'])
@@ -204,7 +204,7 @@ describe('changedPaths (#lp-heldout-binder)', () => {
   })
 })
 
-describe('a step through a capability that no merged ticket built (#st-heldout-unbuilt-capability)', () => {
+describe('a step through a capability that no merged ticket built (#val-heldout-unbuilt)', () => {
   const steps = [
     { id: '01.1', ticket: 'r1/01', text: 'Scenario: one\nGiven a\nThen b' },
     { id: '01.2', ticket: 'r1/01', text: 'Scenario: two\nGiven c\nThen d' },
@@ -236,7 +236,7 @@ describe('a step through a capability that no merged ticket built (#st-heldout-u
     ])
   })
 
-  test('a follow-up tells its builder to close with no change when both facts hold (#st-heldout-unbuilt-close)', () => {
+  test('a follow-up tells its builder to close with no change when both facts hold (#val-heldout-unbuilt)', () => {
     const text = followUpText({ steps: [steps[0]], cites: ['kid'], checks: ['make test'] })
     expect(text).toContain('When both facts hold for every path, change no code')
     expect(text).toContain('or both facts above hold for it and a passing unit test at its seam states its outcome')

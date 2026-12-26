@@ -27,7 +27,7 @@ describe('nextOffers (#chat-next-shapes)', () => {
   test('the asking word may stand later in the line, after a clause', () => {
     expect(nextOffers('Next: send the test mail, then tell me "sent".')).toEqual(['sent'])
     expect(nextOffers('Next: click ✓ on #x, or say "next". Then I show card 7.')).toEqual(['next'])
-    expect(nextOffers('Next: accept #st-grade-converge. Reply "v0 too" if v0 must build them.')).toEqual(['v0 too'])
+    expect(nextOffers('Next: accept #pipe-grader-converge. Reply "v0 too" if v0 must build them.')).toEqual(['v0 too'])
     expect(nextOffers('Next: check the pane. Otherwise say "ask oracle" and I run it.')).toEqual(['ask oracle'])
     expect(nextOffers('Next: say "reword it" and I do that. Say "leave it" and you click ✓.')).toEqual(['reword it', 'leave it'])
   })
@@ -60,9 +60,9 @@ describe('nextOffers (#chat-next-shapes)', () => {
 
   test('an asking word inside a clause, a quote after pick or choose, and a single bare item give nothing', () => {
     expect(nextOffers('Next: decide whether the title should say "paused" or "postponed".')).toEqual([])
-    expect(nextOffers('Next: tell me if `#al-diff-cli` should say `--ops` in place of `--body`.')).toEqual([])
+    expect(nextOffers('Next: tell me if `#map-proposal` should say `--ops` in place of `--body`.')).toEqual([])
     expect(nextOffers('Next: restart the server. Pick "Opus" in a tab and check the pie.')).toEqual([])
-    expect(nextOffers('Next: choose option C on #st-build-howto.')).toEqual([])
+    expect(nextOffers('Next: choose option C on #agents-build-rules.')).toEqual([])
     expect(nextOffers('Next: open "fit" to compare, or "+16 more".')).toEqual([])
   })
 

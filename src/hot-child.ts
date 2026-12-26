@@ -1,4 +1,4 @@
-// The two live halves of #werk-hmr-swap-serve-reexec: the parent that waits on its child, and
+// The two live halves of #how-runtime-serve-child: the parent that waits on its child, and
 // the child that stops when its parent is gone. The decision of who plays which half is in
 // hot-reexec.ts.
 import { spawn } from 'node:child_process'

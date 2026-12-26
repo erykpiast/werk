@@ -3,8 +3,8 @@
  * {seq, at, actor, type, payload} shape of the decision log and the board log. Every step of
  * a build, and every plan, writes a started and an ended event; every measure of a step is a
  * fold over these events. Large detail — agent transcripts, full check output, a plan's copy
- * of what it wrote — stays in files beside it, named by the events (#ms-store-files,
- * #ms-store-plancopy). Git tracks this file (#ms-store-git).
+ * of what it wrote — stays in files beside it, named by the events (#ms-store-detail,
+ * #ms-store-plancopy). Git tracks this file (#ms-store-detail).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -48,13 +48,13 @@ export type PassEnd = {
   [record: string]: unknown
 }
 
-/** What a session that reported no usage is logged with (#ms-store-nousage). */
+/** What a session that reported no usage is logged with (#ms-cost). */
 export const NO_USAGE = { costUsd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } as const
 
 /** The end of one step of a build. */
 export type BuildStepEnded = StepRef & {
   /** An archive of the ticket stopped this step: the pass is no evidence about the ticket
-   *  (#ms-store-archived-pass). */
+   *  (#ms-fail). */
   archived?: true
   ms: number
   /** The step's own result: green or red for a pass, ok for a check, the end of a build. */
@@ -68,6 +68,11 @@ export type BuildStepEnded = StepRef & {
   code?: number
   /** A check run again on the same commit, to tell a flaky check (#ms-fail-cause). */
   rerun?: boolean
+  /** Of a check: werk killed it at its limit, `silent` for no output; `left` counts the
+   *  processes it left behind. The run monitor reads them (#build-run-monitor). */
+  limit?: true
+  silent?: true
+  left?: number
   error?: string
   pass_end?: PassEnd
   /** The model responses the cost covers, and how many subagents and forks it counts (#ms-cost-tree). */
@@ -79,7 +84,7 @@ export type BuildStepEnded = StepRef & {
 }
 
 /**
- * The end of one plan turn (#ms-store-plan). It holds the turn's facts, not a share of its
+ * The end of one plan turn (#ms-cost-plan-turn). It holds the turn's facts, not a share of its
  * cost: the rule that turns facts into plan cost per card (#ms-cost-history) is a fold, so
  * a change to the rule needs no rewrite of the log.
  */
@@ -100,7 +105,7 @@ export type PlanTurnEnded = {
   /** The subagent responses this event counts. Unset on an event written before parts existed. */
   subagentResponses?: number
   /** A background task can wake a turn after its result. Each wake adds the next part, with
-   *  only the responses since the part before (#ms-store-plan). Unset means part 0. */
+   *  only the responses since the part before (#ms-cost-plan-turn). Unset means part 0. */
   part?: number
   ms: number
   costUsd: number
@@ -165,7 +170,7 @@ export type PipelineEventMap = {
 export type PipelineEventType = keyof PipelineEventMap
 
 /**
- * The cost of a past session, rebuilt from its transcripts (#ms-cost-history-pipeline). It
+ * The cost of a past session, rebuilt from its transcripts (#ms-cost-tree). It
  * names the session event by the file it wrote. The original event stays in the log; a read
  * folds the correction into it.
  */

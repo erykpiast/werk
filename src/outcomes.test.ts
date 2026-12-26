@@ -107,7 +107,7 @@ describe('reworkedCards (#ms-outcome-rework)', () => {
   })
 })
 
-describe('reworkReport (#werk-cli-rework)', () => {
+describe('reworkReport (#agents-cli-measure)', () => {
   test('one row per ticket with rework, with totals, open windows and gone merges', () => {
     const code = (ticket: string, lines: number, changed: number, extra: object = {}) => ({
       ticket,

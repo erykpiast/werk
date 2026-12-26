@@ -1,5 +1,5 @@
 /**
- * The ticket files on disk: .werk/tickets/<run>/<NN>.md (#st-ticket). The I/O half of
+ * The ticket files on disk: .werk/tickets/<run>/<NN>.md (#plan-ticket). The I/O half of
  * board-text.ts, which parses what these functions read.
  */
 import { existsSync, readFileSync } from 'node:fs'

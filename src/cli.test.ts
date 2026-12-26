@@ -20,10 +20,10 @@ function repo(from?: string) {
   const card = (id: string, ...flags: string[]) => {
     expect(run('add', id, '--title', id, ...flags).code).toBe(0)
     expect(run('accept', id, '--actor', 'you').code).toBe(0)
-    // A quote needs a session for its pointer — #werk-excerpt-event-shape.
+    // A quote needs a session for its pointer — #map-excerpt-frozen.
     if (!existsSync(join(dir, '.werk', 'session'))) writeFileSync(join(dir, '.werk', 'session'), 'sess-t\n')
   }
-  /** Decide a card that needs no basis, so a reopen has something to reopen (#vi-prop-reopen-scope). */
+  /** Decide a card that needs no basis, so a reopen has something to reopen (#map-reopen). */
   const decide = (id: string) => {
     expect(run('edit', id, '--who', 'me', '--no-basis', 'a test card has no basis').code).toBe(0)
     expect(run('kill', id, '--form', 'revisit').code).toBe(0)
@@ -229,7 +229,7 @@ describe('cli.ts', () => {
     for (const reason of [undefined, 'invalidated', 'rejected']) {
       const s = chain()
       const out = s.run('reopen', 'a', ...(reason ? ['--reason', reason] : []))
-      // A stale mark goes one hop only (#vi-prop).
+      // A stale mark goes one hop only (#map-marks).
       expect(out.stdout).toContain('1 card(s) went stale')
       expect([[...s.graph().stale], [...s.graph().postponed]]).toEqual([['b'], []])
     }
@@ -288,7 +288,7 @@ describe('cli.ts', () => {
     ]) {
       const out = r.run('link', from, to, '--type', 'depends_on', '--why', 'test')
       expect(out.code).toBe(1)
-      expect(out.stderr).toContain('#vi-prop-nolineage')
+      expect(out.stderr).toContain('#map-depends')
     }
     expect(r.graph().edges.some((e) => e.type === 'depends_on')).toBe(false)
 
@@ -323,7 +323,7 @@ describe('cli.ts', () => {
     const ex = r.graph().nodes.get('c:ex0')!
     expect([ex.kind, ex.msgIndex, ex.span, ex.speaker, ex.session]).toEqual(['excerpt', 0, [12, 27], 'you', 'sess-q'])
     expect([ex.conversation, ex.saidAt]).toEqual(['main', 't1'])
-    // The excerpt and its link are one event — #werk-excerpt-event.
+    // The excerpt and its link are one event — #map-excerpt-frozen.
     const last = r.events().at(-1)!
     expect([last.type, last.payload.citedBy]).toEqual(['node.proposed', 'c'])
     expect(r.graph().ghostEdges).toContainEqual({ from: 'c', to: 'c:ex0', type: 'supported_by' })
@@ -356,7 +356,7 @@ describe('cli.ts', () => {
     expect(r.run('retitle', 'c:ex0', 'other').code).toBe(1)
     expect(r.run('say', 'c:ex0', 'a note is fine').code).toBe(0)
     expect(r.graph().nodes.get('c:ex0')!.text).toBe('seats are the unit we bill')
-    // A repeat inside one message is refused too — #werk-excerpt-once.
+    // A repeat inside one message is refused too — #map-excerpt-unique.
     writeFileSync(
       join(r.dir, '.werk', 'chat.jsonl'),
       JSON.stringify({ at: 't1', from: 'you', text: 'the grid wins, and the grid is faster' }) + '\n',
@@ -450,7 +450,7 @@ describe('cli.ts', () => {
     expect(r.run('rederive', 'b').code).toBe(0)
   })
 
-  test('9b. a confirm of a stale card lists every older link it read (#vi-prop-confirm-names)', () => {
+  test('9b. a confirm of a stale card lists every older link it read (#map-review)', () => {
     const r = repo()
     for (const id of ['b', 'd', 'c']) r.card(id)
     r.decide('b')
@@ -661,7 +661,7 @@ describe('cli.ts', () => {
   })
 })
 
-describe('#werk-hmr-entry-settles: a registered verb runs from a callback', () => {
+describe('#how-runtime-swap: a registered verb runs from a callback', () => {
   test('its lines print, an unknown verb exits 1, and a verb that throws exits 1 with its message', () => {
     const r = repo()
     r.card('rule', '--no-basis')
@@ -677,7 +677,7 @@ describe('#werk-hmr-entry-settles: a registered verb runs from a callback', () =
   })
 })
 
-describe('#werk-contract-amend-scope: a change to a decided card cannot leave it missing a fact', () => {
+describe('#map-frozen: a change to a decided card cannot leave it missing a fact', () => {
   /** A decided card: accepted, one kill criterion, then the decide. */
   function decided(r: ReturnType<typeof repo>, id: string, ...flags: string[]) {
     r.card(id, '--no-basis', ...flags)

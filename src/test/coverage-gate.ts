@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 /**
- * The 90% line gate, per pure file. See #werk-test-scope and #werk-test-scope-src0-pure-scope.
+ * The 90% line gate, per pure file. See #pipe-test-scope and #how-test-coverage.
  *
  * Bun's own `coverageThreshold` is one number over every file a test loads. That prices an
  * I/O line the same as a pure one — the exact thing #werk-test-scope:opt0 lost on. So this
  * judges only the files on the list of pure files (pure-files.txt), each on its own.
  *
- * #werk-reflink-own-test-coverage: a line counts only when the file's own test file runs it.
+ * #how-test-own-coverage: a line counts only when the file's own test file runs it.
  * The own test file of `src/x.ts` is `src/x.test.ts`, and of `web/x.js` it is `src/x.test.ts`.
  * Each own test file runs alone with coverage on, and only the record of its pure file is
  * kept. The records join into one report, and the check reads that report. A pure file with
@@ -24,7 +24,7 @@ const THRESHOLD = 90
 const LIST = join(dirname(new URL(import.meta.url).pathname), 'pure-files.txt')
 
 /** The pure files, from the list's text. One path per line; `#` starts a comment. The list
- *  is a set (#werk-test-pure-list-union): a repeat counts once, and the order is kept only
+ *  is a set (#how-test-coverage): a repeat counts once, and the order is kept only
  *  so the output reads in the list's order. */
 export function parsePureList(text: string): string[] {
   const out = new Set<string>()
@@ -101,7 +101,9 @@ if (import.meta.main) {
       continue
     }
     const dir = join(scratch, String(i))
-    const run = Bun.spawnSync(['bun', 'test', own, '--coverage', '--coverage-reporter=lcov', `--coverage-dir=${dir}`], {
+    // The same limit per test as the whole run has (#how-test-limit-fixed): Bun's own default is shorter.
+    const limit = `--timeout=${process.env.WERK_TEST_TIMEOUT_MS || 15000}`
+    const run = Bun.spawnSync(['bun', 'test', own, limit, '--coverage', '--coverage-reporter=lcov', `--coverage-dir=${dir}`], {
       stdout: 'ignore',
       stderr: 'pipe',
       env: { ...process.env, CI: 'true' },

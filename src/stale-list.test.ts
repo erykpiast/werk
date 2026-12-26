@@ -1,4 +1,4 @@
-// The list behind `werk stale` (#werk-cli-stale): which cards are marked, of what kind, in
+// The list behind `werk stale` (#agents-cli-review): which cards are marked, of what kind, in
 // what order, and with what reason.
 import { describe, expect, test } from 'bun:test'
 import { fold } from './fold.ts'

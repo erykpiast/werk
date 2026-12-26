@@ -116,7 +116,7 @@ export function reworkedCards(board: BoardEvent[], decisions: Event[]): Reworked
   return out
 }
 
-/** One row of the rework report: a ticket with at least one kind of rework (#werk-cli-rework). */
+/** One row of the rework report: a ticket with at least one kind of rework (#agents-cli-measure). */
 export type ReworkRow = { ticket: string; cards: string[]; lines: number; changed: number }
 
 export type ReworkReport = {

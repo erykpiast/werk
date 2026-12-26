@@ -1,13 +1,13 @@
 /**
- * The board's HTTP routes, its live channel, and the build children it starts. See #vi-board,
- * #werk-board-control.
+ * The board's HTTP routes, its live channel, and the build children it starts. See #ui-board,
+ * #ui-board-control.
  *
  * Kept out of server.ts so a test can mount it on a bare http server with a scratch board and
  * a stub build command, with no agent and no lock. server.ts calls handle() before its own
  * routes and passes its SSE push in.
  *
  * Every write here is a person's action (actor "you"), checked by board.ts's rules first:
- * manualMove for trigger and stop, canArchive for archive, checkReorder for reorder.
+ * manualMove for trigger, canArchive for archive, checkReorder for reorder.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
@@ -53,20 +53,20 @@ export type BoardRoutesOptions = {
   /** The pipeline log the ticket view reads its builds from. Default: the project's. */
   pipelinePath?: string
   cwd?: string
-  /** The argv a trigger spawns when no `werk run` holds the ticket's run. Default:
-   *  bun src/cli.ts run <run>, which builds the triggered ticket first (#werk-board-control). */
+  /** The argv that starts a run again after a build of it died (#build-died). Default:
+   *  bun src/cli.ts run <run>. */
   buildCommand?: (id: string) => string[]
   /** The open and proto cards in the plan scope of a map card, or undefined when the map has
    *  no such card. Without it, the Build button refuses every card. */
   blockers?: (id: string) => string[] | undefined
   /** The argv the map's Build button spawns: the plan, then the merge loop on a plan that
-   *  ended ok (#werk-board-build-subtree). */
+   *  ended ok (#ui-build-button). */
   subtreeCommand?: (id: string) => string[]
   /** The argv Resume spawns: the merge loop again over the subtree's tickets
-   *  (#werk-board-restart). */
+   *  (#ui-build-resume). */
   resumeCommand?: (id: string) => string[]
   /** The refines ancestors of a map card, nearest first. A run in progress on one of them
-   *  refuses every start on the card (#st-run-start-guard). Default: none. */
+   *  refuses every start on the card (#build-run-guard). Default: none. */
   ancestors?: (id: string) => string[]
   push?: (event: string, data: unknown) => void
   /** How often to look for new lines in a building ticket's log. */
@@ -163,8 +163,8 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** The argv a trigger spawns: the merge loop over the ticket's run. It builds in the project's
- *  target (#st-build-target), and refuses when none is set. Every argv here passes --wait, so
+/** The argv that starts a died build again: the merge loop over the ticket's run. It builds in the project's
+ *  target (#build-target), and refuses when none is set. Every argv here passes --wait, so
  *  the spawned process is the loop and lives as long as it (#agents-cli-run). */
 export function runCommand(b: Board, id: string): string[] {
   const run = b.tickets.get(id)?.run ?? id.split('/')[0]
@@ -177,7 +177,7 @@ export function subtreeCommand(id: string): string[] {
 }
 
 /** The argv Resume spawns: the merge loop over the subtree's tickets, which builds the tickets
- *  a stopped loop left first (#st-build-run-mechanics). */
+ *  a stopped loop left first (#build-merge). */
 export function resumeCommand(id: string): string[] {
   return ['bun', CLI, 'run', id, '--wait']
 }
@@ -198,7 +198,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   const board = (): Board => foldBoard(readBoard(boardPath))
   const logPath = (t: Ticket) => (t.log ? (isAbsolute(t.log) ? t.log : join(cwd, t.log)) : undefined)
 
-  /** A session runs while the board log says so and its process is alive (#vi-board-session-file). */
+  /** A session runs while the board log says so and its process is alive (#pipe-builder-running). */
   function isLive(b: Board, t: Ticket): boolean {
     // #pipe-builder-running-loop: the session's own start names its loop; an older start
     // falls back to the run's process.
@@ -211,15 +211,16 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const cols = columns(b)
     const tickets = [...b.tickets.values()].map((t) => {
       const text = readTicketText(t, ticketsDir, cwd)
-      // #vi-board-session-file: a session runs while the board log says it started and has not
+      // #pipe-builder-running: a session runs while the board log says it started and has not
       // ended, and its process is alive. A build runs only under `werk run` (#build-run-only):
       // the run's process is its process. A start with no run process at all is trusted.
       const live = isLive(b, t)
       return {
         ...t,
         live,
-        // A trigger the person can press right now. The board greys the icon otherwise.
-        canTrigger: manualMove(t, 'building').ok,
+        // A trigger the person can press right now. The board greys the icon otherwise, and
+        // one that already waits has nothing to add.
+        canTrigger: manualMove(t, 'building').ok && !t.triggered,
         canArchive: canArchive(t),
         // A run this server spawned for the ticket is still running: a stop has something to kill.
         running: children.has(t.id),
@@ -232,7 +233,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       runs: Object.fromEntries(b.runs),
       columns: Object.fromEntries(COLUMNS.map((c) => [c, cols[c].map((t) => t.id)])),
       tickets,
-      // #vi-board-plan: one card per planned subtree, in the row below the columns.
+      // #ui-board-plan: one card per planned subtree, in the row below the columns.
       plans: [...b.plans.values()]
         .map(planView)
         .sort((x, y) => (y.startedAt ?? '').localeCompare(x.startedAt ?? '') || x.run.localeCompare(y.run)),
@@ -243,12 +244,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   function planView(
     p: Plan,
   ): Plan & { building: boolean; marker: boolean; inProgress: boolean; unfinished: number; blockedBy: string | null } {
-    // #werk-board-build-subtree: a Build-button build that is alive shows its stop.
+    // #ui-build-button: a Build-button build that is alive shows its stop.
     const building = p.buildPid !== undefined && alive(p.buildPid)
     // #ui-board-plan-marker: the map's planning marker stays while the plan or the process
     // that one press started (the plan, then its run) still works.
     const marker = building || (p.live && (p.pid === undefined || alive(p.pid)))
-    // #vi-board-plan-controls: the plan card offers Resume and Restart while the subtree has
+    // #ui-build-resume: the plan card offers Resume and Restart while the subtree has
     // unfinished work and no run is in progress on it; a run above it disables them.
     const b = board()
     const busy = startRefusal(b, p.run, ancestors(p.run), alive)
@@ -323,18 +324,18 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /**
-   * A build the trigger started that never reached ticket.build.started — `werk run`
+   * A build this server started again that never reached ticket.build.started — `werk run`
    * refused the run, or the process did not start — would sit in building, not live, until
    * a person dragged it back. Move it back to ready with the reason instead.
    */
-  function sendBackIfRefused(id: string, triggerSeq: number, why: string) {
+  function sendBackIfRefused(id: string, startSeq: number, why: string) {
     const events = readBoard(boardPath)
-    const started = events.some((e) => e.seq > triggerSeq && e.type === 'ticket.build.started' && (e.payload as { id: string }).id === id)
+    const started = events.some((e) => e.seq > startSeq && e.type === 'ticket.build.started' && (e.payload as { id: string }).id === id)
     if (started || foldBoard(events).tickets.get(id)?.column !== 'building') return
     appendBoard('ticket.moved', { id, to: 'ready', reason: why }, { path: boardPath })
   }
 
-  function startBuild(id: string, triggerSeq: number): ChildProcess {
+  function startBuild(id: string, startSeq: number): ChildProcess {
     const [cmd, ...args] = buildCommand(id)
     // The child's output goes to files, not pipes: a pipe would break when this server
     // restarts, and the build must outlive that. Their tail is the reason for a refusal.
@@ -366,7 +367,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       const t = board().tickets.get(id)
       const detail = `the build did not start: ${e.message}`
       appendBoard('ticket.build.ended', { id, loopRun: t?.loopRun ?? '', result: 'error', detail }, { path: boardPath })
-      sendBackIfRefused(id, triggerSeq, detail)
+      sendBackIfRefused(id, startSeq, detail)
     })
     child.on('exit', (code, signal) => {
       children.delete(id)
@@ -376,14 +377,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       reap()
       const said = outputTail(`${base}.err`) || outputTail(`${base}.out`)
       const how = signal ? `was killed by ${signal}` : `exited with ${code}`
-      sendBackIfRefused(id, triggerSeq, said ? `the build refused: ${said}` : `the build ${how} before it started`)
+      sendBackIfRefused(id, startSeq, said ? `the build refused: ${said}` : `the build ${how} before it started`)
     })
     child.unref()
     return child
   }
 
   /**
-   * #st-build-died: a session that started, has no end, and whose process is gone died. Its
+   * #build-died: a session that started, has no end, and whose process is gone died. Its
    * end is written as `died`, and its run starts again unless a live `werk run` holds it. The
    * merge loop builds a ticket in building first, from the passes the dead build committed.
    * Runs when a child of this server exits and when the server starts.
@@ -429,8 +430,8 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /**
-   * #werk-board-build-subtree: plan the subtree, then run the merge loop, as one detached
-   * process that leads its own group. Like a trigger's build, it outlives a server restart
+   * #ui-build-button: plan the subtree, then run the merge loop, as one detached
+   * process that leads its own group. Like a build started again, it outlives a server restart
    * and has no time limit; its output goes to files, and its pid to the board.
    */
   function startSubtree(id: string, argv: string[] = spawnSubtree(id)): ChildProcess {
@@ -479,7 +480,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         // restore, so an archive without one is refused.
         const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
         if (!reason) refuse(`archiving ${t.id} needs a reason that is not empty`)
-        // #werk-board-control-archive-ends-build: the archive is the whole stop. It sends no
+        // #build-archive-ends: the archive is the whole stop. It sends no
         // signal. The builder loop of the ticket reads the board and ends its own build.
         appendBoard('ticket.archived', { id: t.id, reason }, { actor: 'you', path: boardPath })
         return { ok: true }
@@ -488,18 +489,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         const t = lookup(body.id)
         const ok = manualMove(t, 'building')
         if (!ok.ok) refuse(ok.why)
-        // A live `werk run` holds this run: it builds tickets in building first, so the move
-        // is the whole trigger. Otherwise the trigger starts the run (#werk-board-control),
-        // and a run in progress on the subtree or above it refuses that (#st-run-start-guard).
+        // #ui-board-control-trigger-waits: the board records the trigger. It moves nothing and
+        // starts nothing: nothing builds before a person starts the run (#build-run-only). The
+        // run that holds the ticket writes the move to building, or the return to ready.
+        if (!t.triggered) appendBoard('ticket.triggered', { id: t.id }, { actor: 'you', path: boardPath })
         const holder = runHolder(board(), t.run, alive)
-        if (holder === undefined) {
-          const busy = startRefusal(board(), t.run, ancestors(t.run), alive)
-          if (busy) refuse(busy.why)
-        }
-        const moved = appendBoard('ticket.moved', { id: t.id, to: 'building' }, { actor: 'you', path: boardPath })
-        if (holder !== undefined) return { ok: true, run: holder }
-        const child = startBuild(t.id, moved.seq)
-        return { ok: true, pid: child.pid }
+        return holder === undefined ? { ok: true, waits: true } : { ok: true, run: holder }
       }
       case '/api/subtree/build': {
         const id = typeof body.id === 'string' ? body.id : refuse('build needs the id of a map card')
@@ -508,7 +503,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         const child = startSubtree(id)
         return { ok: true, pid: child.pid }
       }
-      // #werk-board-restart: Resume starts the merge loop again over the same tickets.
+      // #ui-build-resume: Resume starts the merge loop again over the same tickets.
       case '/api/subtree/resume': {
         const id = typeof body.id === 'string' ? body.id : refuse('resume needs the id of a map card')
         const why = resumeRefusal(board(), id, alive, ancestors(id))
@@ -533,7 +528,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         const pid = buildHolder(board(), run, alive)
         if (pid === undefined) refuse(`no build of ${run} is running`)
         // The group holds the plan, the merge loop, and their agents. The merge loop moves
-        // what it left in building back to ready on SIGTERM (#st-build-stop-ready).
+        // what it left in building back to ready on SIGTERM (#build-column-live).
         try {
           process.kill(-pid!, 'SIGTERM')
         } catch {
@@ -547,7 +542,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   }
 
   /**
-   * What the map card's controls show (#vi-board-plan-controls): Build when the subtree has no
+   * What the map card's controls show (#ui-build-resume): Build when the subtree has no
    * unfinished work, Resume and Restart when it has. `blockedBy` names the run in progress on
    * the subtree or an ancestor, which disables every start; the card links to its plan card.
    */
@@ -585,7 +580,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         // `offset` is the byte the read stopped at, after the last whole line. The live push
         // sends each line's end offset, so the preview drops what this read already gave it.
         const read = path && existsSync(path) ? readFrom(path, 0) : { lines: [], offset: 0 }
-        // #vi-board-session-file-line-shape: the preview shows the last 200 events, oldest first.
+        // #pipe-builder-running: the preview shows the last 200 events, oldest first.
         const lines = summarize(read.lines).map(({ end, ...l }) => l)
         send(res, 200, { id: t.id, live: t.live, column: t.column, lines: lines.slice(-200), offset: read.offset })
       } catch (err) {
@@ -767,7 +762,8 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     boardStamp = stamp
   }
 
-  function start() {
+  /** `reap: false`: the caller calls `reap` itself, when a start of agents is allowed. */
+  function start(o: { reap?: boolean } = {}) {
     mkdirSync(dirname(boardPath), { recursive: true })
     mkdirSync(ticketsDir, { recursive: true })
     const name = basename(boardPath)
@@ -778,7 +774,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     }
     watchOn(dirname(boardPath), {}, (f) => f === name && changed())
     watchOn(ticketsDir, { recursive: true }, changed)
-    reap()
+    if (o.reap !== false) reap()
     poll()
     const timer = setInterval(() => {
       poll()

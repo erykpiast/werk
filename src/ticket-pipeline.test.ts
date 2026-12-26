@@ -417,6 +417,50 @@ describe('the held-out box (#val-heldout, #ui-board-pipeline)', () => {
   })
 })
 
+describe('the resolve session box (#build-conflict-agent)', () => {
+  const session = (sec: number, name: string, ms = 1000) => [
+    start(sec, 'session', { pass: 1, name }),
+    end(sec + 1, 'session', { pass: 1, name, ms, result: 'ok', costUsd: 0.1 }),
+  ]
+  const build = (events: PipelineEvent[], passEnd: Record<string, unknown>) =>
+    foldTicketPipeline('x/01', [
+      start(0, 'build', { cap: 5 }),
+      start(0, 'pass', { pass: 1 }),
+      ...events,
+      end(30, 'pass', { pass: 1, ms: 30000, result: passEnd.green ? 'green' : 'red', pass_end: passEnd }),
+    ]).attempts[0].passes[0]
+
+  test('a pass that only settled a conflict shows the resolve box in the place of the builder', () => {
+    const p = build([...session(1, 'resolve-1'), ...session(3, 'resolve-1-again', 2000)], {
+      green: true,
+      grade: [],
+      checks: [],
+      resolve: { ok: true, files: ['a.ts'] },
+    })
+    const box = p.boxes.find((b) => b.key === 'impl')!
+    expect(box).toMatchObject({ label: 'Resolve', kind: 'resolve', state: 'pass', ms: 3000 })
+    expect(box.detail).toMatchObject({ costUsd: 0.2 })
+    expect(p.boxes.filter((b) => b.label === 'Implement')).toHaveLength(0)
+    expect(p.columns[0].title).toBe('Resolve')
+    expect(p.notes.join(' ')).toContain('A resolve session settled a merge conflict in: a.ts. This row ran no builder and no new review.')
+  })
+
+  test('a merge the session cannot settle after the builder fails its own box', () => {
+    const p = build([...session(1, 'pass-1'), ...session(3, 'resolve-1')], {
+      green: false,
+      failure: 'merge',
+      gate: { gate: 'merge', name: 'git merge main' },
+      checks: [],
+      resolve: { ok: false, files: ['a.ts'], why: 'two names' },
+    })
+    expect(p.boxes.find((b) => b.key === 'impl')).toMatchObject({ label: 'Implement', state: 'pass' })
+    const box = p.boxes.find((b) => b.key === 'resolve')!
+    expect(box).toMatchObject({ state: 'fail', note: 'It did not settle the merge, so the builder took the work.' })
+    expect(box.detail).toMatchObject({ error: 'two names' })
+    expect(p.short).toBe('merge clash with the main line')
+  })
+})
+
 test('a check label drops the make prefix', () => {
   expect(checkLabel('make test-coverage')).toBe('test-coverage')
   expect(checkLabel('pnpm lint')).toBe('pnpm lint')

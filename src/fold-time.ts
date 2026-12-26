@@ -1,6 +1,6 @@
-// #pr-log-snapshot: the fold is a runtime operation, and its kill criterion watches how long a
+// #map-fold-replay: the fold is a runtime operation, and its kill criterion watches how long a
 // full fold takes. Every read that folds the whole log goes through `foldLog`, which times the
-// fold and appends one line to a local file beside the log. #vi-flow-ms-fold draws the lines.
+// fold and appends one line to a local file beside the log. #ui-measure-fold draws the lines.
 //
 // A fold over a prefix of the log (a past state, as the rederive metric and the diagram sync
 // take) is not a read of the map, so it is not timed.

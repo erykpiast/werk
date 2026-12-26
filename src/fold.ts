@@ -15,7 +15,7 @@ export function fold(events: Event[]): Graph {
   const reopenedAt = new Map<string, { seq: number; reason: ReopenReason; why?: string; at: string }>()
   const rederivedAt = new Map<string, number>()
   /** When each live link was made. A link newer than a reopen carries no mark from it —
-   *  #vi-prop-bornstale. Keyed `from to type`. */
+   *  #map-marks. Keyed `from to type`. */
   const linkedAt = new Map<string, number>()
   const notes = new Map<string, Note[]>()
   const answers = new Map<string, string[]>()
@@ -34,7 +34,7 @@ export function fold(events: Event[]): Graph {
     const p = e.payload ?? {}
     switch (e.type) {
       // A card added under a parent is one event: the payload names the parent, and the
-      // refines edge comes from it at the same seq — #pr-log-one-event. Old logs carry a
+      // refines edge comes from it at the same seq — #map-log. Old logs carry a
       // separate edge.added instead, and fold the same.
       case 'node.added': {
         const { id, parent, ...rest } = p
@@ -49,13 +49,13 @@ export function fold(events: Event[]): Graph {
         const { id, parent, citedBy, ...rest } = p
         if (nodes.has(id)) break
         // An excerpt whose span is not as long as its words is set aside, so a pointer and
-        // its words always agree — #werk-excerpt-event-span.
+        // its words always agree — #map-excerpt-frozen.
         if (rest.kind === 'excerpt') {
           const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0
           const [start, end] = Array.isArray(rest.span) ? rest.span : []
           if (!whole(rest.msgIndex) || !whole(start) || !whole(end) || typeof rest.text !== 'string' || end - start !== rest.text.length) break
           // A quote that marks its pointer as whole carries every part of it. An older
-          // excerpt has no mark and keeps loading — #werk-excerpt-event-shape.
+          // excerpt has no mark and keeps loading — #map-excerpt-frozen.
           if (rest.pointerWhole === true) {
             const part = (v: unknown) => typeof v === 'string' && v !== ''
             if (![rest.conversation, rest.session, rest.speaker, rest.saidAt].every(part)) break
@@ -64,7 +64,7 @@ export function fold(events: Event[]): Graph {
         nodes.set(id, { id, ...rest, proposed: true })
         if (parent) placeUnder(id, parent, e.seq)
         // A quote is one event too: the excerpt and the supported_by link from the card it
-        // was quoted for — #werk-excerpt-event. The link ends with either end, as every link.
+        // was quoted for — #map-excerpt-frozen. The link ends with either end, as every link.
         if (citedBy) {
           const edge: Edge = { from: citedBy, to: id, type: 'supported_by' }
           if (!allEdges.some((x) => sameEdge(x, edge))) allEdges.push(edge)
@@ -89,7 +89,7 @@ export function fold(events: Event[]): Graph {
         break
       }
       case 'edge.added': {
-        // Linking an existing edge again with a reason sets the reason — #vi-prop-linkwhy.
+        // Linking an existing edge again with a reason sets the reason — #map-depends.
         // Without one it changes nothing, so an old replayed link never erases a reason.
         const edge: Edge = { from: p.from, to: p.to, type: p.type }
         if (p.why) edge.why = p.why
@@ -163,7 +163,7 @@ export function fold(events: Event[]): Graph {
           break
         }
         // Verified fresh on every fold, against the body as folded so far — not trusted
-        // from whatever the log recorded at propose time. See #al-diff-cli.
+        // from whatever the log recorded at propose time. See #map-proposal.
         const { ops, rejected } = p.ops ? verifyOps(n.body ?? '', p.ops) : { ops: undefined, rejected: [] }
         n.pending = { title: p.title, why: p.why, ops, rejected, ...(p.facts ? { facts: p.facts } : {}) }
         break
@@ -171,14 +171,14 @@ export function fold(events: Event[]): Graph {
       case 'change.accepted': {
         const n = nodes.get(p.id)
         // Two things wear the same verb: a ghost node becoming real, and a staged edit
-        // committing. One accept button, one CLI verb, either meaning. #werk-propose-new.
+        // committing. One accept button, one CLI verb, either meaning. #map-ghost.
         if (n?.proposed) {
           n.proposed = undefined
           break
         }
         if (n?.pending) {
           // The accept of a change to a decided card is an amend. It marks the next hop like a
-          // reopen does, and the card stays decided — #map-frozen, #vi-prop-amended.
+          // reopen does, and the card stays decided — #map-frozen, #map-review.
           if (n.status === 'decided' && !n.pending.remove) {
             reopenedAt.set(p.id, { seq: e.seq, reason: 'amended', at: e.at })
             // The amend is the review of the card itself, so its older marks clear.
@@ -234,7 +234,7 @@ export function fold(events: Event[]): Graph {
 
   // A removed card leaves the map, not the log. Taking it out here, once, means nothing
   // downstream has to know about removal: no edge of a removed card is live, it counts in
-  // no rollup, and it makes nothing stale. #werk-remove.
+  // no rollup, and it makes nothing stale. #map-remove.
   const removed: Removed[] = []
   for (const [id, at] of removedAt) {
     const n = nodes.get(id)
@@ -300,7 +300,7 @@ export function fold(events: Event[]): Graph {
     reopens,
     unchallenged,
     // A postponed card counts as postponed in its parents' bars, the same as one downstream of
-    // it (#pr-wf-postponed). Stale still wins, as it does on the mark.
+    // it (#map-reopen). Stale still wins, as it does on the mark.
     rollup: deriveRollup(nodes, edges, stale, new Set([...postponed, ...[...postponedOrigins].filter((id) => !stale.has(id))]), unchallenged),
     answers,
   }
@@ -309,7 +309,7 @@ export function fold(events: Event[]): Graph {
 /**
  * The order to fix flagged cards in: a card's own depends_on targets, if they are also
  * flagged, come first. Fixing in this order never redoes work — you never rewrite a card
- * against a dependency that is itself still wrong. #vi-prop calls for this; nothing computed
+ * against a dependency that is itself still wrong. #map-marks calls for this; nothing computed
  * it before now, so `werk stale` printed the two Sets in scan order instead.
  */
 function topoOrderForRederive(edges: Edge[], stale: Set<string>, postponed: Set<string>): string[] {
@@ -343,9 +343,9 @@ function topoOrderForRederive(edges: Edge[], stale: Set<string>, postponed: Set<
 
 /**
  * A decided card whose author stated, with `--unchallenged`, that no option was weighed
- * against it. The map reads that statement and infers nothing — #werk-contract-guess. The
+ * against it. The map reads that statement and infers nothing — #map-contract. The
  * data cannot tell "no option weighed" from "weighed and never written down"; only the
- * author can. See #al-two: one option turns a decision into a rubber stamp.
+ * author can. See #align-two: one option turns a decision into a rubber stamp.
  *
  * An option linked later answers the statement, so a challenged card is not flagged.
  *
@@ -365,14 +365,14 @@ function deriveUnchallenged(nodes: Map<string, GraphNode>, edges: Edge[]): Set<s
 }
 
 /**
- * #vi-prop: a reopen marks the next hop only — the cards that depend on it, and its own
+ * #map-marks: a reopen marks the next hop only — the cards that depend on it, and its own
  * child cards. A child is reached through its refines edge, so a depends_on link to an
- * ancestor is never needed (#vi-prop-nolineage). Every marked card is stale unless it was
+ * ancestor is never needed (#map-depends). Every marked card is stale unless it was
  * rederived after the reopen.
  *
  * A reopen with reason `postponed` marks `postponed`, not `stale`: the card still holds, it is
  * just not being worked on. A postponed card is never reviewed, so a postponement that stopped
- * at the first hop would stop there for good. It goes every distance (#pr-wf-paused). If two
+ * at the first hop would stop there for good. It goes every distance (#map-reopen). If two
  * reopens disagree on one card, stale wins over postponed — a real invalidation is never
  * allowed to look calm.
  */
@@ -403,7 +403,7 @@ function deriveStaleness(
   for (const [origin, { seq, reason, why, at }] of reopenedAt) {
     const kind = reason === 'postponed' ? 'postponed' : 'stale'
     const target = kind === 'postponed' ? postponed : stale
-    // A postponement ends when its card is decided again — #vi-prop-review-clears-stale.
+    // A postponement ends when its card is decided again — #map-paused.
     if (kind === 'postponed' && isDecided(origin)) continue
     const queue = [origin]
     const seen = new Set<string>([origin])
@@ -414,7 +414,7 @@ function deriveStaleness(
       const current = queue.shift()!
       for (const { id: dependent, type } of dependents.get(current) ?? []) {
         if (seen.has(dependent)) continue
-        // #vi-prop-bornstale: the link was written against the text as it is after this
+        // #map-marks: the link was written against the text as it is after this
         // change, so nothing reaches past it. Not marked as seen: an older path may still.
         if ((linkedAt.get(`${dependent} ${current} ${type}`) ?? 0) > seq) continue
         seen.add(dependent)
@@ -448,7 +448,7 @@ function deriveStaleness(
   for (const [id, list] of flagWhy) {
     if (stale.has(id)) flagWhy.set(id, list.filter((t) => t.kind === 'stale'))
   }
-  // #vi-prop-confirm-names: a confirm of a stale card must list every depends_on target whose
+  // #map-review: a confirm of a stale card must list every depends_on target whose
   // link is older than the card's newest stale mark. A newer link was written against the text
   // as it is now, so it has nothing to read.
   const unread = new Map<string, { to: string; why?: string }[]>()
@@ -467,14 +467,14 @@ function deriveStaleness(
  *
  * Status answers for one card. This answers for the branch: is the subtree
  * finished, or barely started? A branch can be all green and still be drained
- * rather than settled. See #drained.
+ * rather than settled. See #map-rollup.
  *
  * "unchallenged" counts a `who: you` card that was decided with no option
  * against it. Only `who: you` counts. A `who: me` card is a reversible call the
  * agent made and reported, and a `who: prototype` card is answered by building.
  * Neither has an alternative to present, so counting them buried the signal:
- * on the first run the count read 44 of 49, which ranks nothing. See #ro-unchal
- * and #al-two.
+ * on the first run the count read 44 of 49, which ranks nothing. See #map-rollup
+ * and #align-two.
  *
  * Cost is O(nodes * average subtree size). The maps stay small, so a plain
  * walk per card beats a memo that has to be invalidated.

@@ -1,7 +1,7 @@
 // Checks for the approval path. `bun test src/permission.test.ts`.
 //
 // werk no longer decides what is safe — Claude Code's own permission engine does, and only
-// asks werk about a call it could not resolve (see #werk-perm-native). So there is nothing
+// asks werk about a call it could not resolve (see #chat-permissions). So there is nothing
 // here about shell splitting, read-only commands or rule matching. What is left is the
 // translation between the CLI's `permission_suggestions` and the pane's "always" button.
 //
@@ -30,7 +30,7 @@ const ASKS_PATH = paths.asks
 
 // ---- the suggestion lists the CLI actually sends ----
 // Captured from claude 2.1.235 with --permission-prompt-tool stdio. These two came from
-// --permission-mode manual, which werk no longer runs (see #werk-perm-mode) — under `auto`
+// --permission-mode manual, which werk no longer runs (see #chat-permissions) — under `auto`
 // no ask has yet carried a suggestion at all. They are kept because they are the only real
 // samples of the shape, and because the translation still has to be right if `auto` ever
 // starts sending one. Nothing here asserts that werk will see them.

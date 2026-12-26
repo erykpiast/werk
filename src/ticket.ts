@@ -1,5 +1,5 @@
 /**
- * The ticket format and the checks on a ticket set. See #st-ticket, #st-ticket-stories.
+ * The ticket format and the checks on a ticket set. See #plan-ticket.
  *
  * A ticket is a markdown file. Five header lines, then three sections:
  *
@@ -8,15 +8,22 @@
  *   blocked_by: ticket numbers
  *   stories: spec story numbers (empty for a prefactor, a refactor, an internal fix)
  *   touches: the names of the modules it changes, concept names and not paths
- *            (#st-build-parallel: the scheduler compares them)
+ *            (#build-parallel: the scheduler compares them)
+ *
+ * A sixth line, `after:`, is optional. The plan writes it, no agent does: the ticket numbers of
+ * a soft order. The scheduler builds the ticket after those when it can, and never blocks it on
+ * them (#plan-tickets-review-order, #build-parallel).
  *
  *   ## What to build
  *   ## Acceptance criteria
  *   ## Checks
  *
- * A ticket names no file paths: they go out of date before the build reaches the ticket.
+ * A ticket names no file paths: they go out of date before the build reaches the ticket. A web
+ * address is not a file path, and quoted output (quoted.ts) is not read for paths, headings or
+ * header lines.
  * Everything here is pure, so `werk plan` and the build read a ticket the same way.
  */
+import { unquoted } from './quoted.ts'
 import { DEFAULT_CHECKS, isMakeCheck } from './rubric.ts'
 
 export type ParsedTicket = {
@@ -25,21 +32,23 @@ export type ParsedTicket = {
   title: string
   cites: string[]
   blockedBy: number[]
+  /** The soft order: tickets to build after when they can merge. Unset when the file has none. */
+  after?: number[]
   stories: number[]
-  /** The modules the ticket changes, by name (#st-build-parallel). */
+  /** The modules the ticket changes, by name (#build-parallel). */
   touches: string[]
   whatToBuild: string
   acceptance: string[]
   /** As written. Empty when the ticket names none; see `ticketChecks`. */
   checks: string[]
-  /** The file still has a `files:` header, which #st-ticket removed. */
+  /** The file still has a `files:` header, which #plan-ticket removed. */
   namesFiles: boolean
 }
 
-/** #st-ticket-own-checks: the checks on one ticket file, each read from the file alone.
- *  `touches` exists because the scheduler reads the module names (#st-build-parallel). */
+/** #plan-ticket-checks: the checks on one ticket file, each read from the file alone.
+ *  `touches` exists because the scheduler reads the module names (#build-parallel). */
 export const OWN_CHECKS = ['title', 'shape', 'size','what-to-build', 'acceptance', 'no-file-paths', 'make-targets', 'touches'] as const
-/** #st-ticket-set-checks: the three checks on the whole set. */
+/** #plan-ticket-set-checks: the three checks on the whole set. */
 export const SET_CHECKS = ['cards-cited', 'stories', 'blocked_by'] as const
 export type CheckName = (typeof OWN_CHECKS)[number] | (typeof SET_CHECKS)[number]
 
@@ -48,11 +57,11 @@ export type TicketCheck = {
   check: CheckName
   ok: boolean
   detail: string
-  /** The ticket numbers a failed set check names. Only blocked_by names any (#st-ticket-partial). */
+  /** The ticket numbers a failed set check names. Only blocked_by names any (#plan-ticket-checks). */
   tickets?: number[]
 }
 
-/** One ticket file's entry in .werk/tickets/<run>/checks.json (#st-ticket-own-checks). */
+/** One ticket file's entry in .werk/tickets/<run>/checks.json (#plan-ticket-checks). */
 export type TicketFileChecks = { file: string; chars: number; checks: Array<{ check: CheckName; ok: boolean; detail: string }> }
 
 export const MAX_TICKET_CHARS = 4000
@@ -81,40 +90,47 @@ touches: <comma-separated names of the modules this ticket changes — concept n
 
 const csv = (s: string | undefined) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : [])
 
-/** The text under `## <heading>`, up to the next `## ` heading. */
+/** The text under `## <heading>`, up to the next `## ` heading. A heading in quoted output is
+ *  no heading of the text. */
 export function section(text: string, heading: string): string {
-  const lines = text.split('\n')
-  const start = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading.toLowerCase()}`)
+  const own = unquoted(text).split('\n')
+  const start = own.findIndex((l) => l.trim().toLowerCase() === `## ${heading.toLowerCase()}`)
   if (start < 0) return ''
-  const rest = lines.slice(start + 1)
-  const end = rest.findIndex((l) => l.startsWith('## '))
-  return (end < 0 ? rest : rest.slice(0, end)).join('\n').trim()
+  const end = own.findIndex((l, i) => i > start && l.startsWith('## '))
+  return text
+    .split('\n')
+    .slice(start + 1, end < 0 ? undefined : end)
+    .join('\n')
+    .trim()
 }
 
 const bullets = (text: string) =>
-  text
+  unquoted(text)
     .split('\n')
     .map((l) => l.match(/^\s*[-*]\s+(?:\[[ xX]\]\s+)?(.*)$/)?.[1]?.trim())
     .filter((x): x is string => !!x)
 
 export function parseTicket(file: string, text: string): ParsedTicket | undefined {
-  const get = (key: string) => text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'))?.[1]?.trim()
+  const own = unquoted(text)
+  const get = (key: string) => own.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'))?.[1]?.trim()
   const title = get('title')
   if (!title) return undefined
   const num = (s: string) => Number(s.replace(/^#/, ''))
+  const after = csv(get('after')).map(num).filter(Number.isFinite)
   return {
     file,
-    // #st-ticket-shape-number: the digits at the start of the file name. NaN when there are none.
+    // #plan-ticket-shape: the digits at the start of the file name. NaN when there are none.
     num: Number(file.match(/^\d+/)?.[0] ?? NaN),
     title,
     cites: csv(get('cites')).map((id) => id.replace(/^#/, '')),
     blockedBy: csv(get('blocked_by')).map(num).filter(Number.isFinite),
+    ...(after.length ? { after } : {}),
     stories: csv(get('stories')).map(num).filter(Number.isFinite),
     touches: csv(get('touches')),
     whatToBuild: section(text, 'What to build'),
     acceptance: bullets(section(text, 'Acceptance criteria')),
     checks: bullets(section(text, 'Checks')).map((c) => c.replace(/^`(.*)`$/, '$1')),
-    namesFiles: /^files:/m.test(text),
+    namesFiles: /^files:/m.test(own),
   }
 }
 
@@ -123,38 +139,50 @@ export function ticketChecks(t: ParsedTicket): string[] {
   return t.checks.length > 0 ? t.checks : [...DEFAULT_CHECKS]
 }
 
-/** #st-ticket-shape: the header lines and the section headings every ticket holds, in order.
+/** #plan-ticket-shape: the header lines and the section headings every ticket holds, in order.
  *  A header line may be empty; it must be there. */
 export const HEADER_LINES = ['title', 'cites', 'blocked_by', 'stories', 'touches'] as const
 export const SECTIONS = ['What to build', 'Acceptance criteria', 'Checks'] as const
 
 /** Each header line and section heading the text does not hold, as written in the format. */
 export function missingShape(text: string): string[] {
-  const lines = text.split('\n').map((l) => l.trim())
+  const lines = unquoted(text)
+    .split('\n')
+    .map((l) => l.trim())
   return [
     ...HEADER_LINES.filter((key) => !lines.some((l) => l.startsWith(`${key}:`))).map((key) => `${key}:`),
     ...SECTIONS.filter((h) => !lines.some((l) => l.toLowerCase() === `## ${h.toLowerCase()}`)).map((h) => `## ${h}`),
   ]
 }
 
-/** A URL is not a path, so a token with a scheme or a leading www. is skipped. */
-const URL_LIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i
-/** #st-ticket-own-checks: a `/` between two name characters, ending in a dot and 1 to 5
+/** #plan-ticket-checks: a web address is not a file path. It has a scheme, a leading `www.` or
+ *  an encoded byte, or it starts with a host name, or it starts at the root of a server and not
+ *  at a folder of a disk. A `key=` before it does not count. */
+const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/|^www\.|%[0-9a-f]{2}/i
+const HOST_FIRST = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|edu|gov|eu|de|pl|uk|info|test|local|example))(?::\d+)?\//i
+const DISK_ROOT = /^\/(?:Users|Volumes|Applications|Library|home|root|tmp|private|var|etc|opt|usr|mnt|srv|workspaces?)\//
+function isWebAddress(token: string): boolean {
+  const value = token.replace(/^[\w-]+=/, '')
+  return URL_LIKE.test(value) || HOST_FIRST.test(value) || (value.startsWith('/') && !DISK_ROOT.test(value))
+}
+/** #plan-ticket-checks: a `/` between two name characters, ending in a dot and 1 to 5
  *  letters or digits. `*` is a name character, so `src/*.ts` counts. */
 const PATH_LIKE = /[\w*.-]\/[\w*.-]/
 const PATH_END = /\.[A-Za-z0-9]{1,5}$/
 
-/** Every file path the text names, with its 1-based line number. A pattern, so it can be
- *  wrong both ways: `src/gridsys` has no extension and passes. */
+/** Every file path the text names outside quoted output, with its 1-based line number. A
+ *  pattern, so it can be wrong both ways: `src/gridsys` has no extension and passes. */
 export function filePaths(text: string): Array<{ path: string; line: number }> {
   const out: Array<{ path: string; line: number }> = []
-  text.split('\n').forEach((l, i) => {
-    for (const raw of l.split(/[\s`'"()<>[\]{},;]+/)) {
-      const token = raw.replace(/[.:!?]+$/, '')
-      if (!token || URL_LIKE.test(token) || !PATH_LIKE.test(token) || !PATH_END.test(token)) continue
-      out.push({ path: token, line: i + 1 })
-    }
-  })
+  unquoted(text)
+    .split('\n')
+    .forEach((l, i) => {
+      for (const raw of l.split(/[\s`'"()<>[\]{},;]+/)) {
+        const token = raw.replace(/[.:!?]+$/, '')
+        if (!token || !PATH_LIKE.test(token) || !PATH_END.test(token) || isWebAddress(token)) continue
+        out.push({ path: token, line: i + 1 })
+      }
+    })
   return out
 }
 
@@ -162,7 +190,7 @@ export function filePaths(text: string): Array<{ path: string; line: number }> {
  *  the whole-file pattern, because a module name has no reason to hold either. */
 const moduleIsPath = (name: string) => /[/\\]/.test(name) || PATH_END.test(name)
 
-/** #st-build-parallel: two tickets overlap when their module names share one, compared after
+/** #build-parallel: two tickets overlap when their module names share one, compared after
  *  trim and case-folding only. A ticket that names none may touch anything, so it overlaps
  *  every ticket and builds alone. */
 export function touchesOverlap(a: string[], b: string[]): boolean {
@@ -171,14 +199,17 @@ export function touchesOverlap(a: string[], b: string[]): boolean {
   return b.some((x) => names.has(x.trim().toLowerCase()))
 }
 
-/** The checks on one ticket (#st-ticket-own-checks). A ticket that fails one is not put on the
+/** The checks on one ticket (#plan-ticket-checks). A ticket that fails one is not put on the
  *  board. `text` is the whole file: size and file paths read it, not the parse. */
 export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
-  const chars = text.length
+  // The program's own `after:` line does not count: a soft order must never keep a ticket off
+  // the board.
+  const softLine = unquoted(text).match(/^after:.*$/m)?.[0]
+  const chars = text.length - (softLine === undefined ? 0 : softLine.length + 1)
   const missing = missingShape(text)
   const notMake = t.checks.filter((c) => !isMakeCheck(c))
   const pathNames = t.touches.filter(moduleIsPath)
-  const lines = text.split('\n')
+  const lines = unquoted(text).split('\n')
   const filesLine = lines.findIndex((l) => l.startsWith('files:'))
   const paths = [
     ...(filesLine >= 0 ? [`a "files:" line (line ${filesLine + 1})`] : []),
@@ -190,7 +221,7 @@ export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
       file: t.file,
       check: 'shape',
       ok: missing.length === 0,
-      detail: missing.length ? `missing (#st-ticket-shape): ${missing.join(', ')}` : 'every header line and section is there',
+      detail: missing.length ? `missing (#plan-ticket-shape): ${missing.join(', ')}` : 'every header line and section is there',
     },
     { file: t.file, check: 'size', ok: chars <= MAX_TICKET_CHARS, detail: `${chars} chars` },
     { file: t.file, check: 'what-to-build', ok: t.whatToBuild.length > 0, detail: t.whatToBuild ? 'says what to build' : 'no "What to build" section' },
@@ -200,7 +231,7 @@ export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
       file: t.file,
       check: 'make-targets',
       ok: notMake.length === 0,
-      detail: notMake.length ? `not a make target (#lp-checks-scripts): ${notMake.join(', ')}` : 'every check is a make target',
+      detail: notMake.length ? `not a make target (#pipe-check-make): ${notMake.join(', ')}` : 'every check is a make target',
     },
     {
       file: t.file,
@@ -208,7 +239,7 @@ export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
       ok: t.touches.length > 0 && pathNames.length === 0,
       detail:
         t.touches.length === 0
-          ? 'no "touches:" module names (#st-build-parallel)'
+          ? 'no "touches:" module names (#build-parallel)'
           : pathNames.length
             ? `a module name is a file path: ${pathNames.join(', ')}`
             : `touches ${t.touches.join(', ')}`,
@@ -217,7 +248,7 @@ export function checkTicket(t: ParsedTicket, text: string): TicketCheck[] {
 }
 
 /** Parse one ticket file and run its own checks. A file with no title line is not parsed, so
- *  it gets only the title result (#st-ticket-own-checks). */
+ *  it gets only the title result (#plan-ticket-checks). */
 export function checkTicketFile(file: string, text: string): { ticket?: ParsedTicket; checks: TicketCheck[] } {
   const ticket = parseTicket(file, text)
   if (!ticket) return { checks: [{ file, check: 'title', ok: false, detail: 'no title line' }] }
@@ -244,7 +275,7 @@ function onCycle(tickets: ParsedTicket[]): number[] {
   return tickets.filter((t) => reaches(byNum, t.num, t.num)).map((t) => t.num)
 }
 
-/** The checks on the whole set (#st-ticket-set-checks): every card cited, every story
+/** The checks on the whole set (#plan-ticket-set-checks): every card cited, every story
  *  delivered, and blocked_by naming real tickets with no cycle. The order itself is the
  *  planner's, so blocked_by is not compared with depends_on. */
 export function checkTicketSet(tickets: ParsedTicket[], ctx: { cardIds: string[]; stories: number[] }): TicketCheck[] {
@@ -272,8 +303,8 @@ export function checkTicketSet(tickets: ParsedTicket[], ctx: { cardIds: string[]
         : `every one of ${ctx.stories.length} stories is delivered`,
   })
 
-  // Check 3 names tickets, so a failure blocks only those (#st-ticket-partial).
-  // #st-ticket-shape-number-from-file-name: a number two files hold names no ticket, and each
+  // Check 3 names tickets, so a failure blocks only those (#plan-ticket-checks).
+  // #plan-ticket-shape: a number two files hold names no ticket, and each
   // of those files fails here.
   const counts = new Map<number, number>()
   for (const t of tickets) if (Number.isFinite(t.num)) counts.set(t.num, (counts.get(t.num) ?? 0) + 1)
@@ -300,7 +331,7 @@ export function checkTicketSet(tickets: ParsedTicket[], ctx: { cardIds: string[]
 
 /**
  * The checks on a folder's worth of ticket files, with no plan around them: each file's own
- * checks, then the set checks over the files that passed their own (#st-ticket-set-checks).
+ * checks, then the set checks over the files that passed their own (#plan-ticket-set-checks).
  * `werk plan` runs the same two functions, so the two never disagree on a ticket.
  */
 export function checkTicketFiles(

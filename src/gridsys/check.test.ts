@@ -1,5 +1,5 @@
 // The tile grammar. Pure: a rule that wrongly lets a grid through draws a diagram that still
-// looks like a diagram, so it sits under the 90% gate — see #werk-test-scope-src0-pure-scope.
+// looks like a diagram, so it sits under the 90% gate — see #how-test-coverage.
 import { describe, expect, test } from 'bun:test'
 import { check, indexCells } from './check.ts'
 import { parseGrid } from './parse.ts'

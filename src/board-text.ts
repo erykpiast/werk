@@ -1,5 +1,5 @@
 /**
- * A ticket's text, parsed from its file in .werk/tickets/<run>/<NN>.md (#st-ticket). The board
+ * A ticket's text, parsed from its file in .werk/tickets/<run>/<NN>.md (#plan-ticket). The board
  * (board.ts) knows where a ticket is; this module knows what it says. Pure: board-files.ts
  * reads the files and hands their text here.
  *
@@ -8,7 +8,7 @@
  */
 import { parseTicket, ticketChecks } from './ticket.ts'
 
-const HEADER = /^(title|cites|blocked_by|stories|touches|files):/
+const HEADER = /^(title|cites|blocked_by|after|stories|touches|files):/
 
 export type TicketText = {
   title: string
@@ -16,7 +16,7 @@ export type TicketText = {
   /** Ticket numbers, as written. */
   blockedBy: string[]
   stories: string[]
-  /** The module names the scheduler compares (#st-build-parallel). */
+  /** The module names the scheduler compares (#build-parallel). */
   touches: string[]
   /** The slice: the markdown between the header and `## Checks`. */
   body: string
@@ -113,7 +113,7 @@ export function summarizeLogLine(raw: string): string | undefined {
     }
     return parts.length ? parts.join('\n') : undefined
   }
-  // The overseer's acts share the stream (#lp-overseer): a progress check, a frozen call it
+  // The overseer's acts share the stream (#build-overseer): a progress check, a frozen call it
   // cancelled or killed, a permission ask it answered.
   if (e.type === 'werk_overseer') {
     const what =

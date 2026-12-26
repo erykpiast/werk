@@ -27,18 +27,18 @@ const MARK3 = String.fromCharCode(2)
  *
  * Use this on text that is already HTML-escaped.
  */
-/** The open project's address prefix, `/p/<name>` (#vi-routes). The page sets it once. */
+/** The open project's address prefix, `/p/<name>` (#ui-routes). The page sets it once. */
 let cardBase = ''
 export const setCardBase = (base) => {
   cardBase = base
 }
-/** #vi-home-howwhat: the home, the bare map address, which shows the two top cards side by
+/** #ui-home: the home, the bare map address, which shows the two top cards side by
  *  side. It stands where a card id goes. No card can have it as its id: an id never holds `~`. */
 export const HOME = '~home'
 /** The two top cards of every map, the same ids as the server's (src/tops.ts). */
 export const WHAT = 'what'
 export const HOW = 'how'
-/** A card's address on the map (#vi-routes). Every card link uses it, so no link is a hash.
+/** A card's address on the map (#ui-routes). Every card link uses it, so no link is a hash.
  *  An id is letters, digits, `-`, `_` and `:`, all safe in a path as they are. A link stays
  *  in the current project. */
 export const cardHref = (id) => (id === HOME ? `${cardBase}/map` : `${cardBase}/map/${id}`)
@@ -53,11 +53,11 @@ export function cardLinks(html, knows) {
   if (!knows) return html
   // The character before must not be a word character, a slash, or another `#`, so a URL
   // fragment and a colour like #fff are left alone. An id always starts with a letter.
-  // A hyphen, a colon or an ampersand joins the text to the token before it (#werk-reflink-guard).
+  // A hyphen, a colon or an ampersand joins the text to the token before it (#ui-reflink).
   // The text is escaped, so a written `&` arrives as `&amp;`: the lookbehind treats it as one `&`.
   return html.replace(/(^|[^\w&/#:-])(?<!&amp;)(#)?([a-z][\w-]*(?::[\w-]+)?)/gi, (whole, before, hash, id) => {
     if (!hash && !/[-:]/.test(id)) return whole
-    // #werk-reflink-trailing-punct: drop a trailing `-`, `_`, `:` or `.` one at a time until
+    // #ui-reflink: drop a trailing `-`, `_`, `:` or `.` one at a time until
     // the rest names a known id. The dropped characters stay as text after the link.
     let head = id
     while (head && !knows(head) && /[-_:.]$/.test(head)) head = head.slice(0, -1)
@@ -70,7 +70,7 @@ export function cardLinks(html, knows) {
  *  and an image render as their text, for text that sits inside a link already. */
 function inline(s, knows, links = true) {
   // Stash a ==mark== span first, and resolve what's inside it as its own self-contained
-  // unit (a recursive call). Otherwise a lone backtick inserted by a diff (see #al-diff-cli)
+  // unit (a recursive call). Otherwise a lone backtick inserted by a diff (see #map-proposal)
   // pairs with an unrelated backtick elsewhere in the same paragraph — the code-span rule
   // below matches from any backtick to the next one in the whole string, with no idea a
   // mark boundary sits between them, and swallows the == markers as literal text.
@@ -91,12 +91,14 @@ function inline(s, knows, links = true) {
   })
   const tags = []
   const tag = (html) => `${MARK3}${tags.push(html) - 1}${MARK3}`
+  // #proj-address: the browser loads these itself, so an /api address names the project here.
+  const local = (url) => (url.startsWith('/api/') ? cardBase + url : url)
   const marked = stashed
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (whole, alt, src) =>
-      !SAFE_URL.test(src) ? whole : links ? tag(`<img src="${src}" alt="${alt}" loading="lazy">`) : alt,
+      !SAFE_URL.test(src) ? whole : links ? tag(`<img src="${local(src)}" alt="${alt}" loading="lazy">`) : alt,
     )
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, text, href) =>
-      !SAFE_URL.test(href) ? whole : links ? tag(`<a href="${href}"${/^https?:|^mailto:/i.test(href) ? ' target="_blank" rel="noreferrer"' : ''}>${text}</a>`) : text,
+      !SAFE_URL.test(href) ? whole : links ? tag(`<a href="${local(href)}"${/^https?:|^mailto:/i.test(href) ? ' target="_blank" rel="noreferrer"' : ''}>${text}</a>`) : text,
     )
     .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>')
     .replace(/(^|[\s(])\*(?=\S)([^*\n]*?\S)\*/g, '$1<em>$2</em>')
@@ -108,8 +110,8 @@ function inline(s, knows, links = true) {
 }
 
 /**
- * A code span that is nothing but a card reference — `` `#al-diff` `` or `` `al-diff` `` —
- * renders as the same link plain-text `#al-diff` gets, so every way of writing a reference
+ * A code span that is nothing but a card reference — `` `#align-diff` `` or `` `al-diff` `` —
+ * renders as the same link plain-text `#align-diff` gets, so every way of writing a reference
  * looks and behaves the same. Anything else in the span stays literal code.
  */
 function codeSpan(code, knows) {
@@ -285,7 +287,7 @@ function highlight(code, lang) {
  * `knows(id)` is optional: pass it to turn `#card-id` into a link.
  */
 /** One line of inline Markdown for text inside a link, such as the why line of a sub-card
- *  tile: no paragraph, no links, no card references. See #vi-onview-subcards. */
+ *  tile: no paragraph, no links, no card references. See #ui-subcards. */
 export function mdInline(text) {
   return inline(esc(text), null, false)
 }

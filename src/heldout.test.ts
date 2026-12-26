@@ -52,7 +52,7 @@ function runRepo() {
   return makeRepo({ 'app.txt': 'the app\n' })
 }
 
-describe('the step author (#lp-heldout-author)', () => {
+describe('the step author (#val-heldout-steps)', () => {
   test('an answer with no scenario writes no file and reports an error', async () => {
     const repo = makeRepo()
     const fake = use([{ match: 'You are the step author', result: 'I would test that the list works.' }])
@@ -69,7 +69,7 @@ describe('the step author (#lp-heldout-author)', () => {
   })
 })
 
-describe('the binder (#lp-heldout-binder)', () => {
+describe('the binder (#val-heldout-binder)', () => {
   test('a copy of the bound tests is kept for a person, and never reaches the main line', async () => {
     const repo = runRepo()
     const tip = git(repo, 'rev-parse', 'main')
@@ -168,7 +168,7 @@ describe('the binder (#lp-heldout-binder)', () => {
     expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
   })
 
-  test('in a target repository the binder runs on its main line, and the bound copy stays with the map (#st-build-target)', async () => {
+  test('in a target repository the binder runs on its main line, and the bound copy stays with the map (#build-target)', async () => {
     const map = runRepo()
     // The map's own repository has no main line: a bind there would be a binder error.
     git(map, 'branch', '-m', 'main', 'trunk')

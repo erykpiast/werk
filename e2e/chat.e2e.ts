@@ -1,9 +1,9 @@
 // One real chat turn in a real browser: the composer POSTs to `werk serve`, the server spawns
 // the fake `claude` that serve-fixture.ts put first on PATH (src/test/fake-claude.ts, mode ok),
 // and the reply comes back over the SSE stream into the chat pane. This is the loop
-// #werk-test-visual names — server, stream and child process — that map.spec.ts and
-// board.spec.ts cut off by aborting /api/chat. Assertions are on structure only; the PNG is
-// evidence, never a verdict — #werk-test-visual-judge.
+// #how-test-browser names — server, stream and child process — that map.e2e.ts and
+// board.e2e.ts cut off by aborting /api/chat. Assertions are on structure only; the PNG is
+// evidence, never a verdict — #how-test-browser.
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -98,7 +98,7 @@ test('each reply a Next line offers is a button, a click is recorded, and Measur
   await evidence(page, 'chat-next-answers')
 })
 
-test('a turn that ends while the person reads higher up leaves the log where it is (#werk-mc-tab-bottom)', async ({ page }) => {
+test('a turn that ends while the person reads higher up leaves the log where it is (#chat-scroll)', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#sections .home-top h2').first()).toHaveText('Fixture map')
   const log = page.locator('#chat-logs .chat-log:not([hidden])')

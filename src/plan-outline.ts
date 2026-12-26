@@ -15,6 +15,9 @@ export type OutlineEntry = {
   title: string
   cites: string[]
   blockedBy: number[]
+  /** The soft order the program wrote from the review (#plan-tickets-review-order). No outline
+   *  writer gives it. */
+  after?: number[]
   stories: number[]
   touches: string[]
   /** One sentence: what the ticket delivers. Neighbouring body writers read it. */
@@ -70,12 +73,14 @@ export function parseOutline(text: string): OutlineEntry[] | string {
   return out.sort((a, b) => a.num - b.num)
 }
 
-/** The five header lines of a ticket file, from its outline entry. */
+/** The header lines of a ticket file, from its outline entry: five, and `after:` when the entry
+ *  has a soft order. */
 export function outlineHeader(e: OutlineEntry): string {
   return [
     `title: ${e.title}`,
     `cites: ${e.cites.join(', ')}`,
     `blocked_by: ${e.blockedBy.map(nn).join(', ')}`,
+    ...(e.after?.length ? [`after: ${e.after.map(nn).join(', ')}`] : []),
     `stories: ${e.stories.join(', ')}`,
     `touches: ${e.touches.join(', ')}`,
   ].join('\n')
@@ -182,34 +187,52 @@ function waitsOn(byNum: Map<number, number[]>, from: number, target: number): bo
   return false
 }
 
-/** #plan-tickets-review-order: which reported edges the program adds to `tickets`, in report
- *  order, each seeing the ones before it. An edge the order already holds, directly or through
- *  others, is skipped in silence. An edge that would make a cycle, or that would give the plan a
- *  shape problem it does not have yet (#plan-shape), is not added; `refused` says why, one
- *  sentence each, for the plan's end detail. */
-export function orderEdges(tickets: ShapeTicket[], edges: OrderEdge[]): { added: OrderEdge[]; refused: string[] } {
+/** #plan-tickets-review-order: what becomes of each reported edge, in report order, each seeing
+ *  the ones before it. An edge the order already holds, directly or through others, is skipped
+ *  in silence. An edge that would make a cycle is not added; `refused` says why, one sentence
+ *  each, for the plan's end detail. An edge that would give the plan a shape problem it does not
+ *  have yet (#plan-shape) is not added to blocked_by: it is a soft order, in `soft`, which
+ *  delays its ticket and never blocks it. The soft edges are judged after every blocked_by edge
+ *  is in, so none of them says the reverse of the final order, or of an earlier soft edge. */
+export function orderEdges(
+  tickets: Array<ShapeTicket & { after?: number[] }>,
+  edges: OrderEdge[],
+): { added: OrderEdge[]; soft: OrderEdge[]; refused: string[] } {
   const byNum = new Map(tickets.map((t) => [t.num, [...t.blockedBy]]))
   const shape = () => [...byNum].map(([num, blockedBy]) => ({ num, blockedBy }))
   const added: OrderEdge[] = []
+  const overShape: OrderEdge[] = []
   const refused: string[] = []
+  const cycle = (e: OrderEdge, order: 'a blocked_by' | 'a soft order') =>
+    `ticket ${nn(e.ticket)} uses what ticket ${nn(e.needs)} builds (${e.finding}), but ${order} on ${nn(e.needs)} would make a cycle, so it is not added.`
   for (const e of edges) {
     if (!byNum.has(e.ticket) || !byNum.has(e.needs) || waitsOn(byNum, e.ticket, e.needs)) continue
-    const why = `ticket ${nn(e.ticket)} uses what ticket ${nn(e.needs)} builds (${e.finding}), but a blocked_by on ${nn(e.needs)}`
     if (waitsOn(byNum, e.needs, e.ticket)) {
-      refused.push(`${why} would make a cycle, so it is not added.`)
+      refused.push(cycle(e, 'a blocked_by'))
       continue
     }
     const before = new Set(shapeProblems(planShape(shape())))
     byNum.get(e.ticket)!.push(e.needs)
-    const fresh = shapeProblems(planShape(shape())).filter((p) => !before.has(p))
-    if (fresh.length) {
+    if (shapeProblems(planShape(shape())).some((p) => !before.has(p))) {
       byNum.get(e.ticket)!.pop()
-      refused.push(`${why} would fail the plan's shape check, so it is not added: ${fresh.join(' ')}`)
+      overShape.push(e)
       continue
     }
     added.push(e)
   }
-  return { added, refused }
+  const after = new Map(tickets.map((t) => [t.num, [...(t.after ?? [])]]))
+  const soft: OrderEdge[] = []
+  for (const e of overShape) {
+    if (waitsOn(byNum, e.ticket, e.needs) || after.get(e.ticket)!.includes(e.needs)) continue
+    const both = new Map([...byNum].map(([num, blockedBy]) => [num, [...blockedBy, ...after.get(num)!]]))
+    if (waitsOn(both, e.needs, e.ticket)) {
+      refused.push(cycle(e, 'a soft order'))
+      continue
+    }
+    after.get(e.ticket)!.push(e.needs)
+    soft.push(e)
+  }
+  return { added, soft, refused }
 }
 
 /** The tickets a fresh body writer rewrites, each with the findings that name it. Of the

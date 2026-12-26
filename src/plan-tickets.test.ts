@@ -63,7 +63,7 @@ describe('what the planner is shown', () => {
   test('linkedCards takes depends_on targets and #refs one hop out, cards only, none from inside', () => {
     const lg = fold(
       log(
-        node('top', { body: 'Uses #ref, #ref again, #top, #a:opt0, #ghost, #nope, and a colour #fff.' }),
+        node('top', { body: 'Uses #ref again, #top, #a:opt0, #ghost, #nope, and a colour #fff.' }),
         node('kid', { why: 'see #ref2' }),
         node('dep'),
         node('ref'),
@@ -80,7 +80,7 @@ describe('what the planner is shown', () => {
     expect(linkedCards(lg, subtreeCards(lg, 'top')).map((n) => n.id)).toEqual(['ref', 'dep', 'ref2'])
   })
 
-  // The worked example on #st-spec-linked.
+  // The worked example on #plan-scope.
   const mg = fold(
     log(
       node('infra'),

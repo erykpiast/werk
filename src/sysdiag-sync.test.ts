@@ -86,7 +86,7 @@ describe('changesBetween', () => {
   })
 })
 
-describe('the change kind (#vi-sysdiag-declare)', () => {
+describe('the change kind (#ui-diagram-redraw)', () => {
   test('reads the last CHANGE KIND line, in any case and with markdown bold', () => {
     expect(parseKind('Added node.\nCHANGE KIND: local — one title changed')).toEqual({ kind: 'local', reason: 'one title changed' })
     expect(parseKind('change kind: local — x\n**CHANGE KIND:** Restructure: the agent group split')).toEqual({ kind: 'restructure', reason: 'the agent group split' })

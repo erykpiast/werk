@@ -83,12 +83,14 @@
 </div>
 <div class="grip" id="grip"></div>
 <aside class="chat" id="chat">
+  <!-- #chat-assistant-topics: shown while the assistant's chat holds one topic alone. -->
+  <div class="filter-bar" id="filter-bar" hidden></div>
   <div id="chat-logs">
     <!-- #chat-pane-refused: why a message came back to the composer. Floats at the bottom of
          the log, so it covers no control, and fades by itself. -->
     <div class="toast" id="chat-toast" role="status" aria-live="polite" hidden></div>
   </div>
-  <!-- #werk-mc-bgagents: its own line, pinned under the log, so a new turn's state never
+  <!-- #chat-background-agents: its own line, pinned under the log, so a new turn's state never
        replaces it. Shown only while the active tab has a background agent running. -->
   <div class="bg-line" id="bg-line" hidden></div>
   <div class="dead-bar" id="dead-bar" hidden></div>
@@ -113,7 +115,7 @@
     </div>
     <select class="model-select" id="model-select" title="Model for this session">
       <option value="sonnet+advisor">Sonnet + Opus advisor</option>
-      <option value="claude-opus-5-5[1m]">Opus</option>
+      <option value="claude-opus-5-6[1m]">Opus</option>
     </select>
     <select class="model-select" id="effort-select" title="Effort for this session">
       <option value="low">Low</option>
@@ -127,9 +129,12 @@
     <div class="cmd-menu" id="cmd-menu" hidden></div>
     <div class="context" id="context"></div>
     <div class="shots" id="shots"></div>
+    <div class="to-topic" id="to-topic" hidden></div>
     <textarea id="chat-input" rows="3" placeholder="Ask about the open card. Paste a screenshot. Enter sends."></textarea>
   </form>
   <div class="tab-strip" id="tab-strip">
+    <!-- #chat-assistant-tab: the assistant's chip, pinned at the left end, outside the scroll. -->
+    <div class="tab-pinned" id="tab-pinned"></div>
     <div class="tab-scroll" id="tab-scroll">
       <div class="tab-chips" id="tab-chips"></div>
     </div>
@@ -145,7 +150,7 @@
     <input type="search" class="tab-search" id="tab-search" placeholder="Search by card or title" autocomplete="off" spellcheck="false" aria-label="Search conversations">
     <div class="tab-rows" id="tab-rows"></div>
   </div>
-  <!-- #werk-mc-split-plus: a long press on "+" opens this. A plain press forks. -->
+  <!-- #chat-tabs-open: a long press on "+" opens this. A plain press forks. -->
   <div class="tab-parked-menu tab-add-menu" id="tab-add-menu" hidden>
     <div class="tab-parked-row active" data-add="fork"><span><svg class="add-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3" r="1.6"/><circle cx="4" cy="13" r="1.6"/><circle cx="12" cy="5" r="1.6"/><path d="M4 4.6v6.8M12 6.6c0 3-8 2.4-8 4.8"/></svg>Fork current conversation</span></div>
     <div class="tab-parked-row" data-add="empty"><span><svg class="add-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5l3 3v10h-8.5z"/><path d="M9.5 1.5v3h3"/></svg>New empty conversation</span></div>
@@ -153,7 +158,7 @@
 </aside>
 </div>
 <div id="results" class="results" hidden></div>
-<!-- #werk-projects: in place of the map when the address names no project that opens. -->
+<!-- #proj-many: in place of the map when the address names no project that opens. -->
 <div id="project-page" class="project-page" hidden></div>
 <script type="module" src="/app.js"></script>
 </body>

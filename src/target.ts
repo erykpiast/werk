@@ -1,5 +1,5 @@
 /**
- * The project's target repository: where every ticket builds and merges. See #st-build-target.
+ * The project's target repository: where every ticket builds and merges. See #build-target.
  *
  * Werk keeps the map, the board, the specs and the ticket files in its own store, never in the
  * target. `werk target <path>` records the target on the board (`project.target`), and every

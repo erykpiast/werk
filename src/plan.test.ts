@@ -352,6 +352,27 @@ describe('werk plan', () => {
     )
   })
 
+  test('an order edge that the shape check refuses is written as a soft order, and the ticket stays ready (#plan-tickets-review-order)', async () => {
+    const repo = makeRepo()
+    writeLog(repo, [{ id: 'root' }])
+    // A chain of six, and a seventh ticket that uses what the sixth builds.
+    const tickets = Object.fromEntries(
+      nums(7).map((n, i) => [
+        n,
+        ticket({ title: `T${i + 1}`, cites: 'root', stories: i === 0 ? '1, 2' : '1', blocked: i > 0 && i < 6 ? nums(i)[i - 1] : '' }),
+      ]),
+    )
+    const order = JSON.stringify([{ ticket: 7, needs: 6, finding: '07 uses the export of 06' }])
+    const fake = fakeClaude([SPEC_RULE, outlineRule(tickets), bodyRule(tickets), { role: 'ticket-reviewer', result: order }])
+    const out = JSON.parse((await runCli(repo, fake, ['plan', 'root'])).stdout)
+    expect(out.planned).toHaveLength(7)
+    expect(readFileSync(join(repo, DIR, '07.md'), 'utf8')).toStartWith('title: T7\ncites: root\nblocked_by: \nafter: 06\nstories: 1\n')
+    const events = readJsonl(join(repo, '.werk', 'board.jsonl'))
+    const last = foldBoard(readBoard(join(repo, '.werk', 'board.jsonl'))).tickets.get('root/07')!
+    expect(last).toMatchObject({ column: 'ready', blockedBy: [], after: ['root/06'], openBlockers: [] })
+    expect((events.find((e) => e.type === 'plan.ended')!.payload as { detail?: string }).detail).toBeUndefined()
+  })
+
   test('a new ticket starts with no held-out steps, even when an earlier board left some under its number', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
@@ -386,7 +407,7 @@ describe('werk plan', () => {
       { id: 'root/01', run: 'root', file: '.werk/tickets/root/01.md', title: 'List', blockedBy: [] },
       { id: 'root/02', run: 'root', file: '.werk/tickets/root/02.md', title: 'Add', blockedBy: ['root/01'] },
     ])
-    // #vi-board-plan: the plan's start, each step with its agent log, and its end.
+    // #ui-board-plan: the plan's start, each step with its agent log, and its end.
     expect(
       board.filter((e) => e.type.startsWith('plan.')).map((e) => [e.type, e.payload as { step?: string; result?: string; log?: string }]),
     ).toEqual([
@@ -396,7 +417,7 @@ describe('werk plan', () => {
       ['plan.step', { run: 'root', step: 'checks' }],
       ['plan.ended', { run: 'root', result: 'ok', planned: ['root/01', 'root/02'], archived: [] }],
     ])
-    // #st-ticket-watch: each ticket's cited cards, as the plan read them.
+    // #plan-ticket-watch: each ticket's cited cards, as the plan read them.
     const cites = board
       .filter((e) => e.type === 'ticket.cites')
       .map((e) => e.payload as { id: string; cards: Record<string, { deps: string[] }> })
@@ -411,20 +432,20 @@ describe('werk plan', () => {
     expect(specCall.prompt).toContain('<spec-template>')
     expect(ticketCall.prompt).toContain('People lose track.')
     expect(ticketCall.prompt).toContain('delivered by at least one ticket: 1, 2')
-    // #st-build-parallel, #werk-stack-modules: the writer names the modules, small ones, and
+    // #build-parallel, #how-modules: the writer names the modules, small ones, and
     // knows that a shared one keeps two tickets from building at once.
     expect(ticketCall.prompt).toContain('"touches": ["<module name>"]')
     expect(ticketCall.prompt).toContain('Two tickets that share a module never build at the same time')
     expect(ticketCall.prompt).toContain('small, single-purpose modules')
 
-    // #st-spec: an answer no card gives becomes a proposed card under the subtree.
+    // #plan-stage: an answer no card gives becomes a proposed card under the subtree.
     const g = fold(readJsonl(join(repo, '.werk', 'log.jsonl')))
     expect(g.proposed.has('root-store')).toBe(true)
     expect(g.nodes.get('root-store')).toMatchObject({ title: 'Items are kept in one JSON file', who: 'me' })
     expect(g.ghostEdges).toContainEqual({ from: 'root-store', to: 'root', type: 'refines' })
     expect(out.proposed).toEqual([{ id: 'root-store', ok: true, detail: expect.stringContaining('proposed card root-store') }])
 
-    // #st-ticket-own-checks: one record per ticket file, with one named result per check.
+    // #plan-ticket-checks: one record per ticket file, with one named result per check.
     const record = JSON.parse(readFileSync(join(repo, '.werk', 'tickets', 'root', 'checks.json'), 'utf8'))
     expect(record.map((r: { file: string }) => r.file)).toEqual(['01.md', '02.md'])
     expect(record[0].chars).toBeGreaterThan(0)
@@ -440,7 +461,7 @@ describe('werk plan', () => {
     ])
   })
 
-  test('a second plan of the subtree extends the first: open tickets in place, a started one untouched, an unneeded one archived (#st-plan-extend)', async () => {
+  test('a second plan of the subtree extends the first: open tickets in place, a started one untouched, an unneeded one archived (#plan-extend)', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }, { id: 'kid', parent: 'root' }])
     const first = fakeClaude(
@@ -516,7 +537,7 @@ describe('werk plan', () => {
       [11, 'step.ended', 'session', 'ticket-reviewer'],
       [12, 'step.ended', 'plan', undefined],
     ])
-    // #ms-cost, #ms-store-files: each writer session names its own transcript and the spec.
+    // #ms-cost, #ms-store-detail: each writer session names its own transcript and the spec.
     expect(pipeline[7].payload).toMatchObject({
       build: 'root@7',
       ticket: 'root',
@@ -659,7 +680,7 @@ describe('werk plan', () => {
         { id: 'pkid', parent: 'root', dependsOn: ['pmid'], body: 'the postponed body' },
       ],
       [
-        // A stale mark goes one hop (#vi-prop), so the reopen is on the card kid depends on.
+        // A stale mark goes one hop (#map-marks), so the reopen is on the card kid depends on.
         { type: 'reopened', payload: { id: 'mid', reason: 'invalidated' } },
         { type: 'reopened', payload: { id: 'pbase', reason: 'postponed' } },
       ],
@@ -680,7 +701,7 @@ describe('werk plan', () => {
     expect(specCall.prompt).not.toContain('the postponed body')
   })
 
-  test('the spec writer runs under the silence limit (#lp-overseer)', async () => {
+  test('the spec writer runs under the silence limit (#build-overseer)', async () => {
     const repo = makeRepo()
     writeLog(repo, [{ id: 'root' }])
     const fake = fakeClaude([{ match: 'You are the spec writer', hangMs: 5000 }])
@@ -764,7 +785,7 @@ describe('werk plan', () => {
     expect(r.code).toBe(1)
     expect(JSON.parse(r.stdout)).toEqual({ ok: false, reason: 'agent-error', step: 'spec', error: 'spec writer crashed' })
     expect(fake.calls()).toHaveLength(1)
-    // #vi-board-plan: the board shows the plan stopped, with the failed step. No ticket.
+    // #ui-board-plan: the board shows the plan stopped, with the failed step. No ticket.
     const board = readJsonl(join(repo, '.werk', 'board.jsonl'))
     expect(board.filter((e) => !e.type.startsWith('plan.'))).toEqual([])
     expect(board.at(-1)).toMatchObject({
@@ -790,7 +811,7 @@ describe('werk plan', () => {
     expect(board.at(-1)).toMatchObject({ type: 'plan.ended', payload: { result: 'agent-error', step: 'tickets' } })
   })
 
-  // #st-spec-decisions-answers-file: a missing or malformed answers file stops the plan before
+  // #plan-answers: a missing or malformed answers file stops the plan before
   // the next writer starts.
   test('a malformed answers file of the spec writer stops the plan before the ticket writer', async () => {
     const repo = makeRepo()

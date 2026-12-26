@@ -4,7 +4,7 @@
  *
  * The fixture is copied, not served in place, because the server writes next to the log
  * (serve.lock, attachments/). A fake `claude` goes first on PATH, the same one `bun test`
- * uses, so nothing a spec does can reach a real agent — see #werk-test-visual.
+ * uses, so nothing a spec does can reach a real agent — see #how-test-browser.
  */
 import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ const root = join(import.meta.dir, '..')
 const dir = mkdtempSync(join(tmpdir(), 'werk-e2e-'))
 cpSync(join(import.meta.dir, 'fixtures', 'werk'), join(dir, '.werk'), { recursive: true })
 
-// #vi-flow-ms-tests: three recorded unit test runs, dated now so they fall in the default window.
+// #ui-measure-tests: three recorded unit test runs, dated now so they fall in the default window.
 const run = (minutesAgo: number, failed: object[]) =>
   JSON.stringify({ at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), tests: 100, failed })
 const slow = {
@@ -70,13 +70,13 @@ writeFileSync(
 appendFileSync(
   join(dir, '.werk', 'board.jsonl'),
   `${JSON.stringify({
-    seq: 26,
+    seq: 27,
     at: '2026-10-03T10:00:00.000Z',
     actor: 'agent',
     type: 'run.digest',
     payload: {
       run: 'demo',
-      text: '# Run demo\n\n1 merged, 0 parked. Cost $5.31.\n\n## Proposed cards, reviewed\n\n- #demo-card — A proposed rule.\n\n## Decisions the agents made\n\n- demo/01 d1: a builder choice\n\n## Held-out evidence\n\n- red: 01.2 Send is disabled\n\n## Measures\n\n- passes: 3, red 2',
+      text: '# Run demo\n\n1 merged, 0 parked. Cost $5.31.\n\n## Proposed cards, reviewed\n\n- #demo-card — A proposed rule.\n\n## Decisions the agents made\n\n- demo/01 d1: a builder choice\n\n## Merged\n\n- demo/01 Show the five columns — 3 passes, $1.00\n\n## Held-out evidence\n\n- red: 01.2 Send is disabled\n\n## Measures\n\n- passes: 3, red 2',
       merged: 1,
       parked: 0,
       decisions: 1,
@@ -124,7 +124,7 @@ mkdirSync(bin)
 writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec bun ${JSON.stringify(join(root, 'src', 'test', 'fake-claude.ts'))} "$@"\n`)
 chmodSync(join(bin, 'claude'), 0o755)
 
-// #werk-projects-add: a project needs a git repository. The list is the fixture's own.
+// #proj-add: a project needs a git repository. The list is the fixture's own.
 Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
 const server = Bun.spawn(['bun', join(root, 'src', 'cli.ts'), 'serve', '--port', PORT], {
   cwd: dir,

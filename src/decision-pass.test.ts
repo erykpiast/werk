@@ -8,7 +8,7 @@ const review = (...findings: Array<[string, string]>): Failure => ({ kind: 'revi
 const grade = (...cards: string[]): Failure => ({ kind: 'grade', lines: cards.map((card) => ({ card, score: 2, gap: 'x' })) })
 const check: Failure = { kind: 'check', cmd: 'make test', code: 2, tail: 'red' }
 
-describe('raisedBy (#st-build-missing-decision)', () => {
+describe('raisedBy (#build-missing-decision)', () => {
   test('a review raises the areas of its severe findings, or of every finding when none is severe', () => {
     expect(raisedBy(review(['security', 'HIGH'], ['design', 'MEDIUM'], ['security', 'critical']))).toEqual(['security findings'])
     expect(raisedBy(review(['design', 'MEDIUM'], ['tests', 'LOW']))).toEqual(['design findings', 'tests findings'])
@@ -21,13 +21,13 @@ describe('raisedBy (#st-build-missing-decision)', () => {
   })
 })
 
-describe('decisionTrigger (#st-build-missing-decision)', () => {
+describe('decisionTrigger (#build-missing-decision)', () => {
   test('a named spec gap makes the next pass a decision pass, whatever failed', () => {
     expect(decisionTrigger({ last: check, named: { cause: 'spec-gap', why: 'no card says who may call it' } })).toBe('a pass named a spec gap as the cause of a failure: no card says who may call it')
     expect(decisionTrigger({ last: check, named: { cause: 'builder-error', why: 'typo' } })).toBeUndefined()
   })
 
-  test('a grader gap that only a person can settle triggers it at once (#st-build-cap-spec-gap)', () => {
+  test('a grader gap that only a person can settle triggers it at once (#build-retry-cap)', () => {
     const asked: Failure = { kind: 'grade', lines: [{ card: 'criterion-2', score: 2, gap: 'the step asks for what #kid forbids', person: true }, { card: 'a', score: 2, gap: 'x' }] }
     expect(personGaps(asked)).toEqual(['the step asks for what #kid forbids'])
     expect(personGaps(grade('a'))).toEqual([])
@@ -56,7 +56,7 @@ describe('decisionTrigger (#st-build-missing-decision)', () => {
   })
 })
 
-describe('proposalsOf (#st-build-missing-decision)', () => {
+describe('proposalsOf (#build-missing-decision)', () => {
   const log = (...events: Array<[string, Record<string, unknown>]>): Event[] => events.map(([type, payload], i) => ({ seq: i + 1, at: `t${i}`, actor: 'agent', type, payload }) as Event)
 
   test("the cards every build of the ticket proposed, ghost or accepted, and no other ticket's", () => {

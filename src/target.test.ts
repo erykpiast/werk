@@ -10,7 +10,7 @@ import { git, makeRepo } from './testing/fixture.ts'
 const board = (...repos: string[]) =>
   foldBoard(repos.map((repo, i) => ({ seq: i + 1, at: '', actor: 'agent', type: 'project.target', payload: { repo } }) as BoardEvent))
 
-describe('projectTarget (#st-build-target)', () => {
+describe('projectTarget (#build-target)', () => {
   test('nothing set: an error that names werk target, and no default', () => {
     expect(projectTarget(board())).toEqual({ error: 'no target repository is set for this project. Set one with: werk target <path>' })
   })

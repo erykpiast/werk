@@ -3,10 +3,11 @@
 # pure too, but it holds types only — there is no line in it to run.
 #
 # The list is a set: one path per line, the order has no effect, a repeat counts once.
-# A merge keeps every entry from both sides (#werk-test-pure-list-union). .gitattributes
+# A merge keeps every entry from both sides (#how-test-coverage). .gitattributes
 # gives this file the union merge driver, so git does that by itself. A path leaves the
 # list only when its file is deleted or stops being pure, in a change that says so.
 src/fold.ts
+src/serve-guard.ts
 src/permission.ts
 src/log.ts
 src/board.ts
@@ -70,3 +71,27 @@ web/plan-digest.js
 src/final-sort-text.ts
 src/root-copy-guard.ts
 src/replay.ts
+src/topics.ts
+web/topics.js
+web/assistant-view.js
+web/chat-history-state.js
+src/map-requests.ts
+src/map-write-guard.ts
+src/convo-kinds.ts
+src/topic-thread.ts
+src/conflict-prompt.ts
+src/run-monitor.ts
+src/monitor-judge.ts
+src/flaky-ticket.ts
+src/quoted.ts
+src/requests.ts
+web/waiting.js
+src/lineage.ts
+src/flow.ts
+src/review-waste.ts
+src/measures.ts
+src/redraw-rate.ts
+src/decision-pass.ts
+src/diagram-ask.ts
+src/amend.ts
+src/test/ratchet-count.ts

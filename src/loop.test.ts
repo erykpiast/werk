@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ProcessProbe } from './overseer.ts'
 import { fakeClaude, git, makeRepo, readJsonl, runCli } from './testing/fixture.ts'
 
-// #st-build-seam: the loop is tested at its command line, with a scripted fake agent.
+// #how-pipeline-seam: the loop is tested at its command line, with a scripted fake agent.
 describe('werk loop', () => {
   test('runs fresh passes until the checks are green, one commit per pass', async () => {
     const repo = makeRepo()
@@ -75,13 +77,6 @@ describe('runCheck', () => {
     expect(r.infra).toBe('killed after 300ms')
   })
 
-  test('the unit tests get a longer per-test limit while the machine is busy, unless the person sets one (#build-check-load-limit)', async () => {
-    const { runCheck } = await import('./loop.ts')
-    const cwd = makeRepo()
-    expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, quiet)).output?.trim()).toBe('15000')
-    expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, busy)).output?.trim()).toBe('30000')
-  })
-
   test('a check never sees the map or the board of the project that runs it', async () => {
     const { runCheck } = await import('./loop.ts')
     const r = await runCheck(makeRepo(), 'test -z "$WERK_LOG" && test -z "$WERK_BOARD"')
@@ -119,5 +114,80 @@ describe('runCheck', () => {
     const stop = new AbortController()
     setTimeout(() => stop.abort(), 50)
     expect((await runCheck(cwd, 'sleep 5', 10_000, stop.signal)).infra).toBeUndefined()
+  })
+})
+
+describe('runCheck: the hard limits (#build-check-time-hard)', () => {
+  const quiet = () => 0
+  const busy = () => 1
+  /** A repo whose `make test` and `make lint` run `recipe`. */
+  const withMake = (recipe: string) => {
+    const cwd = makeRepo()
+    writeFileSync(join(cwd, 'Makefile'), `test:\n\t@${recipe}\nlint:\n\t@${recipe}\n`)
+    return cwd
+  }
+
+  test('a test check ends at its limit on a busy machine too, and a static check gets more rounds', async () => {
+    const { runCheck } = await import('./loop.ts')
+    const cwd = withMake('sleep 1')
+    const test = await runCheck(cwd, 'make test', 400, undefined, {}, busy)
+    expect([test.ok, test.infra, test.limit]).toEqual([false, 'killed after 400ms', true])
+    // Three rounds of 600 ms hold the 1 s recipe.
+    expect((await runCheck(cwd, 'make lint', 600, undefined, {}, busy)).ok).toBe(true)
+    // A run that judges no builder's work asks for the rounds (the base run).
+    expect((await runCheck(cwd, 'make test', 600, undefined, {}, busy, { extend: true })).ok).toBe(true)
+  })
+
+  test('one unit test has the same limit on a quiet and a busy machine, unless the person sets one', async () => {
+    const { runCheck, testLimitMs } = await import('./loop.ts')
+    const cwd = makeRepo()
+    for (const load of [quiet, () => 9])
+      expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, load)).output?.trim()).toBe('15000')
+    const was = process.env.WERK_TEST_TIMEOUT_MS
+    try {
+      process.env.WERK_TEST_TIMEOUT_MS = '42000'
+      expect(testLimitMs()).toBe(42_000)
+      expect((await runCheck(cwd, 'echo $WERK_TEST_TIMEOUT_MS', 5000, undefined, {}, busy)).output?.trim()).toBe('42000')
+    } finally {
+      if (was === undefined) delete process.env.WERK_TEST_TIMEOUT_MS
+      else process.env.WERK_TEST_TIMEOUT_MS = was
+    }
+  })
+})
+
+describe('runCheck: a check that is silent and idle ends early (#build-check-silent)', () => {
+  const run = async (cmd: string, o: { silenceMs: number; probe?: ProcessProbe }) => {
+    const { runCheck } = await import('./loop.ts')
+    return runCheck(makeRepo(), cmd, 30_000, undefined, {}, () => 0, o)
+  }
+
+  test('no output and no CPU for the silence limit ends the check, long before its time limit', async () => {
+    const r = await run('echo started; sleep 20', { silenceMs: 500 })
+    expect([r.ok, r.infra, r.limit]).toEqual([false, 'killed after 500ms with no output and no processor use', true])
+    expect(r.output).toContain('started')
+    expect(r.ms).toBeLessThan(10_000)
+  })
+
+  test('a silent check that uses the processor is healthy, and runs to its end', async () => {
+    const r = await run(`${process.execPath} -e 'const end = Date.now() + 2500; while (Date.now() < end) {}'`, { silenceMs: 1000 })
+    expect([r.ok, r.infra]).toEqual([true, undefined])
+  })
+
+  test('an idle check that keeps writing is not stopped', async () => {
+    const r = await run('for i in 1 2 3 4 5; do echo $i; sleep 0.4; done', { silenceMs: 1200 })
+    expect([r.ok, r.infra]).toEqual([true, undefined])
+  })
+
+  test('a silence limit of 0 turns the rule off, and a failed read of the processes stops nothing', async () => {
+    expect((await run('sleep 1', { silenceMs: 0 })).ok).toBe(true)
+    let reads = 0
+    const blind: ProcessProbe = {
+      sample: async () => {
+        reads++
+        return { cpuMs: 0, pids: [], error: 'ps is gone' }
+      },
+    }
+    expect((await run('sleep 1', { silenceMs: 300, probe: blind })).ok).toBe(true)
+    expect(reads).toBeGreaterThan(0)
   })
 })

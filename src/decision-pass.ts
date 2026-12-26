@@ -1,9 +1,9 @@
 /**
  * The decision pass: what a builder does when a ticket hits a decision no card makes. See
- * #st-build-missing-decision.
+ * #build-missing-decision.
  *
  * Pure: the trigger reads two failures and a named cause, the proposals are read off the
- * graph's card obligations (#st-build-card), and the follow-up is ticket text.
+ * graph's card obligations (#build-card-obligation), and the follow-up is ticket text.
  */
 import type { Failure, NamedCause } from './build-prompt.ts'
 import type { Graph, GraphNode } from './types.ts'

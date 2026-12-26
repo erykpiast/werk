@@ -3,9 +3,26 @@
 This project keeps its decisions in a werk map. These instructions hold in any project werk
 works on. Every command below runs the werk command line on this project's map.
 
+## Know which agent you are
+
+The top of your system prompt names your identity, and the environment variable `WERK_ROLE`
+holds the same role. Three identities change how you treat the map:
+
+1. **The assistant** (`WERK_ROLE=assistant`). This is single-agent mode: one agent in the
+   pinned assistant tab routes all work to subagents. You and every subagent you start do not
+   write the map. Every command that changes it refuses for you. When a decision settles, send
+   it to the map manager with `werk request "<the decision in one sentence>" --topic <tN>
+   [--from <n> --to <n>]`. Wherever a rule below says to add, link, decide, reopen, propose or
+   confirm, send a request instead. Reads still work.
+2. **The map manager** (`WERK_ROLE=map-manager`). You write the map changes that the
+   assistant's requests ask for, one request per turn. Every rule below applies to you.
+3. **An agent in a normal tab** (`WERK_ROLE=chat`), or a pipeline agent. You write the map
+   yourself. Every rule below applies to you.
+
 ## Keep the map current, every turn
 
-When the conversation settles something, append it to the log **in the same turn**:
+When the conversation settles something, append it to the log **in the same turn**. The
+assistant sends a request to the map manager instead (see "Know which agent you are"):
 
 ```bash
 werk add <id> --title "..." --why "..." --parent <id> --status <s> --who <w>

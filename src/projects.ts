@@ -1,17 +1,18 @@
 /**
- * The project list (#werk-projects-list). It belongs to the person, so it lives in their own
+ * The project list (#proj-list). It belongs to the person, so it lives in their own
  * config folder, outside every project. Remove takes a project off the list and never touches
  * its folder. In dev mode the checkout whose code is running heads the list without being
- * stored (#werk-projects-dev-self).
+ * stored (#proj-dev-self).
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { writeIgnoreFile } from './log.ts'
 
 export type Project = {
   /** The folder name, with its parent's name added when two folders share one
-   *  (#werk-projects-names). The address carries it. */
+   *  (#proj-names). The address carries it. */
   name: string
   root: string
   /** werk's own checkout in dev mode: always listed, never stored, never removed. */
@@ -32,18 +33,28 @@ export const SELF_ROOT = realpathSync(resolve(import.meta.dirname, '..'))
  *  this module keeps it. */
 export const devMode = () => process.env.WERK_DEV === '1'
 
+/** The stored list. Only a list that is not there yet is empty (#proj-list): a file that cannot
+ *  be read or does not parse is an error, so no save writes an empty list over it. */
 function read(): Stored {
+  const unreadable = (why: string) => new Error(`werk cannot read the project list ${listPath()}: ${why}. Fix or move the file; werk does not change it.`)
+  let stored: Partial<Stored> | null
   try {
-    const s = JSON.parse(readFileSync(listPath(), 'utf8'))
-    return { projects: Array.isArray(s.projects) ? s.projects : [], last: typeof s.last === 'string' ? s.last : undefined }
-  } catch {
-    return { projects: [] }
+    stored = JSON.parse(readFileSync(listPath(), 'utf8'))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { projects: [] }
+    throw unreadable((err as Error).message)
   }
+  const { projects, last } = stored ?? {}
+  if (!Array.isArray(projects) || !projects.every((p) => typeof p?.root === 'string')) throw unreadable('it holds no list of project folders')
+  return { projects, last: typeof last === 'string' ? last : undefined }
 }
 
+/** A new file renamed over the old one, so a crash never leaves half a list (#proj-list). */
 function write(s: Stored) {
   mkdirSync(configDir(), { recursive: true })
-  writeFileSync(listPath(), JSON.stringify(s, null, 2) + '\n')
+  const next = `${listPath()}.${process.pid}.tmp`
+  writeFileSync(next, JSON.stringify(s, null, 2) + '\n')
+  renameSync(next, listPath())
 }
 
 export function listProjects(): Project[] {
@@ -68,6 +79,10 @@ const canonical = (path: string) => (existsSync(path) ? realpathSync(path) : res
 
 export const isGitRepo = (root: string) => spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, encoding: 'utf8' }).stdout.trim() === 'true'
 
+/** True when git would take this file into a commit: it is in a repository and no ignore rule
+ *  names it. False outside a repository. */
+export const gitWouldTrack = (path: string) => spawnSync('git', ['check-ignore', '-q', basename(path)], { cwd: dirname(path) }).status === 1
+
 export class AddRefusal extends Error {
   // A plain field, not a parameter property: Node strips types and cannot run one.
   readonly needsGit: boolean
@@ -77,7 +92,7 @@ export class AddRefusal extends Error {
   }
 }
 
-/** Put a folder on the list (#werk-projects-add). A folder with no map gets an empty one. A
+/** Put a folder on the list (#proj-add). A folder with no map gets an empty one. A
  *  folder with no git repository is refused, with `needsGit` set so the page can offer to
  *  initialise one. Adding a listed folder again changes nothing. */
 export function addProject(folder: string): Project {
@@ -88,7 +103,12 @@ export function addProject(folder: string): Project {
   if (!isGitRepo(root)) throw new AddRefusal(`${root} has no git repository. werk needs git to work on a project.`, true)
   const werk = join(root, '.werk')
   mkdirSync(werk, { recursive: true })
-  if (!existsSync(join(werk, 'log.jsonl'))) writeFileSync(join(werk, 'log.jsonl'), '')
+  const log = join(werk, 'log.jsonl')
+  if (!existsSync(log)) {
+    // #map-local-ignore: the ignore file is part of the new map.
+    writeIgnoreFile(log)
+    writeFileSync(log, '')
+  }
   const s = read()
   s.projects.push({ root, added: new Date().toISOString() })
   write(s)

@@ -9,7 +9,7 @@
  * 3. One happy-dom window is registered before any test file loads, so React finds a DOM.
  *    The runtime's network, stream and timer globals are put back after it, so a server
  *    test gets Bun's fetch, not the DOM's. The document is emptied after every test, also
- *    when the test fails. See #werk-test-globals and #werk-test-dom.
+ *    when the test fails. See #how-test-globals.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 import { afterEach } from 'bun:test'
@@ -37,6 +37,8 @@ delete process.env.WERK_DEV
 // The chat agent that runs the tests carries the tag of its conversation (#chat-proposer-told).
 // A test that appends an event is not that conversation.
 delete process.env.WERK_CONVO
+// #pipe-affected-tests: the change set of the run that runs the tests is not a test's own.
+delete process.env.WERK_CHANGED_SINCE
 
 const bin = join(root, 'bin')
 mkdirSync(bin, { recursive: true })

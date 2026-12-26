@@ -101,7 +101,7 @@ describe('rederives', () => {
   })
 })
 
-describe('probeCounts (#lp-overseer-psfail-metric)', () => {
+describe('probeCounts (#build-overseer-inflight)', () => {
   test('reads each session count in a pass stream and skips every other line', () => {
     const stream = [
       JSON.stringify({ type: 'system', subtype: 'init' }),
@@ -119,7 +119,7 @@ describe('probeCounts (#lp-overseer-psfail-metric)', () => {
   })
 })
 
-describe('chatWaits (#ms-outcome-interv-chat-q)', () => {
+describe('chatWaits (#ms-outcome-chat-wait)', () => {
   const line = (o: object) => JSON.stringify(o)
   const next = (t: string) => [/Next: say "([^"]+)"/.exec(t.trim().split('\n').pop() ?? '')?.[1]].filter((x) => x != null)
 

@@ -1,9 +1,9 @@
 /**
  * The grader: one agent reads the diff against the ticket's acceptance criteria (delivery
  * lines) and each decided card of the ticket's depends_on closure — the same set the builder
- * reads (contradiction lines). See #lp-prod-judge.
+ * reads (contradiction lines). See #pipe-grader.
  *
- * It runs beside the checks that run the code, as a gate of the builder loop (#st-build-ticket). Each line is a
+ * It runs beside the checks that run the code, as a gate of the builder loop (#build-ticket). Each line is a
  * score 1-5 and the gap: the unmet criterion or the contradiction. A score under
  * GRADE_PASS fails the pass, and the gaps go into the next builder pass's brief — a score with
  * no reason would give the builder nothing to fix. A card the grader leaves out is a fail too.
@@ -19,7 +19,7 @@ export { criterionId, deferrable, extractJson, gradePrompt, isCriterion, parseGr
 export const MAX_DIFF_CHARS = 60_000
 
 /** Read-only, plus the git commands a judge needs to see the change. The list is the judge's
- *  whole tool set, and a judge cannot ask for more (#lp-prod-judge-read-only). */
+ *  whole tool set, and a judge cannot ask for more (#pipe-judge-read-only). */
 export const JUDGE_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']
 
 /** The diff from the base to the pass's commit, cut to MAX_DIFF_CHARS. */
@@ -33,9 +33,9 @@ export const grader: Gate = async (ctx) => {
   const criteria = ctx.ticket.acceptance
   if (ctx.judged.length === 0 && criteria.length === 0 && !ctx.followed) return { record: { grade: [] } }
   // #build-agent-decisions: the decisions of this run bind the diff like decided cards.
-  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild) + (ctx.decisions ? `\n\n${ctx.decisions}` : '')
+  const prompt = gradePrompt(ctx.judged, criteria, ctx.base, await diffFor(ctx), ctx.stories, ctx.followed, ctx.earlier, ctx.ticket.whatToBuild) + [ctx.order, ctx.decisions].filter(Boolean).map((s) => `\n\n${s}`).join('')
   const out = await ctx.session(`grade-${ctx.pass}`, prompt, JUDGE_TOOLS, { role: 'grader', onlyTools: true })
-  // #st-build-silence-act: a silent grader is cancelled and counts as a failed step.
+  // #build-overseer-silence: a silent grader is cancelled and counts as a failed step.
   if (out.silent) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: `cancelled for silence (${out.error})` } }
   if (out.error) return { record: { grade: null }, failure: { kind: 'step', step: 'grader', detail: out.error } }
   const ids = [...criteria.map((_, i) => criterionId(i)), SCOPE_LINE, ...(ctx.followed ? [UNRECORDED_LINE] : []), ...ctx.judged.map((n) => n.id)]
@@ -52,7 +52,7 @@ export const grader: Gate = async (ctx) => {
     unanswered = missing.filter((id) => !byCard.has(id))
     lines = lines.flatMap((l) => (l.missing ? (byCard.has(l.card) ? [byCard.get(l.card)!] : []) : [l]))
   }
-  // #st-grade-converge-reply-shape: a low score on a line that passed at the earlier grade fails
+  // #pipe-grader-converge: a low score on a line that passed at the earlier grade fails
   // only when the grader flags a regression.
   const passedBefore = new Set((ctx.earlier ?? []).filter((l) => l.score >= GRADE_PASS).map((l) => l.card))
   // #build-unrecorded-advisory: the unrecorded-decision line is advice for the digest. It never

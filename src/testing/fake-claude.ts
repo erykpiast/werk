@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * A fake `claude` for the pipeline tests. See #st-build-seam.
+ * A fake `claude` for the pipeline tests. See #how-pipeline-seam.
  *
  * It takes the place of the real binary on the PATH. It reads a script of rules from
  * $FAKE_CLAUDE_SCRIPT, picks the first rule whose `role` is the launch's role and whose `match`
@@ -9,8 +9,8 @@
  * in the output format it was asked for. Every call is recorded, so a test can read what each
  * agent was told.
  *
- * The role comes from the launch's environment, never from the prompt (#st-build-seam-role-env).
- * It also sets how long the fake lives (#werk-chat-fake-role): a chat agent plays one rule per
+ * The role comes from the launch's environment, never from the prompt (#how-agent-role).
+ * It also sets how long the fake lives (#how-test-fake): a chat agent plays one rule per
  * message and waits for the next, until its input closes; any other agent plays one rule and
  * exits with its code. A permission answer during a rule is part of that rule, not a new turn.
  */
@@ -20,7 +20,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writ
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 export type FakeRule = {
-  /** The role this rule answers: the launch's WERK_ROLE (#st-build-seam-role-env). No role
+  /** The role this rule answers: the launch's WERK_ROLE (#how-agent-role). No role
    *  field answers every role. */
   role?: string
   /** A regular expression tested against the prompt. No match field matches every prompt. */
@@ -33,7 +33,7 @@ export type FakeRule = {
   sh?: string[]
   /** Events printed before the result event, in stream-json mode. */
   events?: object[]
-  /** A pause before the first event: the agent is still starting (#lp-overseer-silence-start). */
+  /** A pause before the first event: the agent is still starting (#build-overseer-silence). */
   startMs?: number
   /** A pause between two printed events. */
   delayMs?: number
@@ -41,6 +41,8 @@ export type FakeRule = {
   hangMs?: number
   /** The final answer text. */
   result?: string
+  /** The cost the result event reports. 0.01 when left out. */
+  costUsd?: number
   exitCode?: number
   stderr?: string
   /** A tool call that runs as a child process: a tool_use event, then `sh -c` this line, then
@@ -123,7 +125,7 @@ async function main() {
     const index = rules.findIndex(
       (r, i) =>
         // A rule for reviewer answers reviewer-<area> too, so a script that names no area still
-        // answers every reviewer (#st-build-seam-role-env-reviewer-area).
+        // answers every reviewer (#how-agent-role).
         (r.role === undefined || r.role === role || role?.startsWith(`${r.role}-`)) &&
         (r.match === undefined || new RegExp(r.match).test(prompt)) &&
         (r.times === undefined || (used[i] ?? 0) < r.times),
@@ -183,7 +185,7 @@ async function main() {
       is_error: exitCode !== 0,
       result,
       session_id: session,
-      total_cost_usd: 0.01,
+      total_cost_usd: rule.costUsd ?? 0.01,
       num_turns: 1,
     }
 
@@ -243,7 +245,7 @@ async function main() {
     return exitCode
   }
 
-  // #werk-chat-fake-role: any agent but a chat agent does one unit of work and exits.
+  // #how-test-fake: any agent but a chat agent does one unit of work and exits.
   if (role !== 'chat' || !stdinMode) process.exit(await play(prompt))
 
   // A chat agent: one rule per message, then wait for the next, until the input closes.

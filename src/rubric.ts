@@ -1,20 +1,20 @@
 /**
- * The production rubric, built into the tool. See #lp-rubric, #lp-rubric-prod.
+ * The production rubric, built into the tool. See #pipe-rubric.
  *
  * Constants, not files in the project being judged and not derived per ticket. Three
- * sections: checks (#lp-prod-checks), judgements (#lp-prod-judge) and the quality review
- * (#lp-prod-review). The held-out set (#lp-prod-heldout) belongs to the merge loop.
+ * sections: checks (#pipe-rubric-checks), judgements (#pipe-grader) and the quality review
+ * (#pipe-review). The held-out set (#val-heldout) belongs to the merge loop.
  */
 
-/** #lp-prod-checks names five roles. #lp-checks-scripts binds each to a make target, so the
+/** #pipe-rubric-checks names five roles. #pipe-check-make binds each to a make target, so the
  *  rubric holds the name and the project's Makefile holds the command. */
 export const CHECK_TARGETS = ['test', 'test-coverage', 'typecheck', 'lint', 'e2e'] as const
 
 /** The checks a ticket gets when its `## Checks` section is empty: the rubric's own check
- *  section, one list (#st-ticket-own-checks, #lp-checks-scripts). */
+ *  section, one list (#plan-ticket-checks, #pipe-check-make). */
 export const DEFAULT_CHECKS: readonly string[] = CHECK_TARGETS.map((t) => `make ${t}`)
 
-/** #lp-checks-scripts: every check line is `make <target>`. */
+/** #pipe-check-make: every check line is `make <target>`. */
 export function isMakeCheck(cmd: string): boolean {
   return /^make [A-Za-z0-9_.:-]+$/.test(cmd.trim())
 }
@@ -23,6 +23,13 @@ export function isMakeCheck(cmd: string): boolean {
  *  first, and the checks that run the code wait for it. Judged by the check's own name. */
 export function isStaticCheck(cmd: string): boolean {
   return /\b(typecheck|lint)\b/.test(cmd)
+}
+
+/** #build-check-time-hard: a check that runs the project's code, which is every check line but
+ *  the static ones. Its time limit is hard: the tests decide how long it takes, and the builder
+ *  writes the tests. */
+export function isTestCheck(cmd: string): boolean {
+  return isMakeCheck(cmd) && !isStaticCheck(cmd)
 }
 
 /** #build-stages: the indexes of a ticket's checks in two stages. Stage one holds the static
@@ -36,10 +43,26 @@ export function stageChecks(checks: readonly string[]): { stat: number[]; run: n
   return { stat, run }
 }
 
-/** #lp-prod-judge: a score is 1-5, and a 3 passes. */
+/** #pipe-affected-tests: the one setting by which werk names the change set to a project's make
+ *  targets: the commit that the work starts from. The project's own tool, behind a target, picks
+ *  the tests (#pipe-check-make): `bun test --changed`, `jest --changedSince`, `turbo run test
+ *  --affected`, or a script. A target that does not read it runs every test. */
+export const CHANGED_SINCE_ENV = 'WERK_CHANGED_SINCE'
+
+export const affectedEnv = (since: string): Record<string, string> => ({ [CHANGED_SINCE_ENV]: since })
+
+/** #build-full-suite-main: the checks that run every test of the project: each test check that a
+ *  ticket lists, once. A coverage run is the unit tests with the threshold (#pipe-rubric-checks),
+ *  so it stands for them too. */
+export function fullSuiteChecks(checks: readonly string[]): string[] {
+  const run = [...new Set(checks.map((c) => c.trim()))].filter((c) => !isStaticCheck(c))
+  return run.includes('make test-coverage') ? run.filter((c) => c !== 'make test') : run
+}
+
+/** #pipe-grader: a score is 1-5, and a 3 passes. */
 export const GRADE_PASS = 3
 
-/** #lp-prod-review: five areas, one fresh reviewer each. Fixed, the same for every project. */
+/** #pipe-review: five areas, one fresh reviewer each. Fixed, the same for every project. */
 export const REVIEW_AREAS = [
   { key: 'design', title: 'Design', ask: 'module boundaries, coupling, error handling, fit with the code around it' },
   {

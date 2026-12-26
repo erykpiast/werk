@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, renderFailure, storyLines } from './build-prompt.ts'
+import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, renderFailure, softOrderSection, storyLines } from './build-prompt.ts'
 import type { Failure } from './build-prompt.ts'
+import { foldBoard } from './board.ts'
 import type { BoardEvent, BoardEventMap } from './board.ts'
 import { fold } from './fold.ts'
 import type { ParsedTicket } from './ticket.ts'
@@ -70,7 +71,7 @@ describe('rejectedOf', () => {
   })
 })
 
-describe('buildPrompt: the map index and the search (#st-build-implement-search)', () => {
+describe('buildPrompt: the map index and the search (#build-missing-decision)', () => {
   test('lists every decided card, and asks for a search before an own decision', () => {
     const p = brief({ index: [{ id: 'vi-routes', title: 'Each view has its own address' }] })
     expect(p).toContain('- #vi-routes — Each view has its own address')
@@ -79,7 +80,7 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
     expect(brief()).toContain('by id and title:\n\n(none)')
   })
 
-  test('a decision pass searches the map, then records its answer on the board (#st-build-missing-decision, #build-agent-decisions)', () => {
+  test('a decision pass searches the map, then records its answer on the board (#build-missing-decision, #build-agent-decisions)', () => {
     const p = brief({ decision: 'the grader failed the same area twice', ticketId: 'r1/01' })
     expect(p).toContain('## This is a decision pass')
     expect(p).toContain('because the grader failed the same area twice')
@@ -89,7 +90,7 @@ describe('buildPrompt: the map index and the search (#st-build-implement-search)
     expect(p).not.toContain('werk add')
   })
 
-  test('the brief offers both ways to close the obligation, and a builder never writes a card (#st-build-card, #build-agent-decisions)', () => {
+  test('the brief offers both ways to close the obligation, and a builder never writes a card (#build-card-obligation, #build-agent-decisions)', () => {
     const p = brief({ ticketId: 'r1/01' })
     expect(p).toContain('A. Each time you make a decision that no card gives')
     expect(p).toContain('werk decide r1/01')
@@ -178,12 +179,12 @@ describe('renderFailure', () => {
         { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red' },
         ["on top of the main line's current tip", 'Command: `make merged` (exit 1)', '```\nred\n```'],
       ],
-      // #st-build-conflict: a conflict says the pass starts fresh, and carries git's output.
+      // #build-conflict: a conflict says the pass starts fresh, and carries git's output.
       [
         { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (add/add)', conflict: true },
         ['git could not merge it', 'starts fresh from that tip', '```\nCONFLICT (add/add)\n```'],
       ],
-      // #st-build-conflict-resolve: a conflict pass keeps the work and names the files to resolve.
+      // #build-conflict: a conflict pass keeps the work and names the files to resolve.
       [
         { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'CONFLICT (content)', conflict: true, resolving: ['src/list.ts'] },
         ['the earlier work is still here', '- src/list.ts', 'Do not run `git merge --abort`', '```\nCONFLICT (content)\n```'],
@@ -191,6 +192,15 @@ describe('renderFailure', () => {
       [
         { kind: 'merge', cmd: 'git merge werk-build/a', code: 1, tail: 'x', conflict: true, resolving: [] },
         ['without a conflict this time'],
+      ],
+      // #build-merge-red: a red check on the merged tree keeps the work too.
+      [
+        { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red', resolving: [] },
+        ['a check failed on the tree', 'the main line did not move', 'the earlier work is still here', 'Command that failed in the merge queue: `make merged` (exit 1)'],
+      ],
+      [
+        { kind: 'merge', cmd: 'make merged', code: 1, tail: 'red', resolving: ['src/list.ts'], resolver: 'two names' },
+        ['a check failed on the tree', '- src/list.ts', 'did not settle it', 'two names'],
       ],
       [
         { kind: 'step', step: 'grader', detail: 'cancelled for silence' },
@@ -401,5 +411,105 @@ describe('renderFailure with several failures (#build-stages)', () => {
 
   test('a single failure has no numbering', () => {
     expect(renderFailure({ kind: 'check', cmd: 'make test', code: 1, tail: 'x' })).not.toContain('out of date')
+  })
+})
+
+describe('what the builder is told about a resolve session (#build-conflict-agent)', () => {
+  const conflict: Failure = { kind: 'merge', cmd: 'git merge main', code: 1, tail: 'CONFLICT', conflict: true, resolving: ['a.ts'] }
+
+  test('a merge the session could not settle says what stopped it', () => {
+    expect(renderFailure({ ...conflict, resolver: 'two names' })).toContain('did not settle it. The merge is as git left it.')
+    expect(renderFailure({ ...conflict, resolver: 'two names' })).toContain('two names')
+    expect(renderFailure(conflict)).not.toContain('resolve session')
+  })
+
+  test('the files a session settled are named, and nothing is said when it settled none', () => {
+    expect(brief({ settled: ['a.ts', 'b.ts'] })).toContain('## Merge conflicts a resolve session settled')
+    expect(brief({ settled: ['a.ts', 'b.ts'] })).toContain('- a.ts\n- b.ts')
+    expect(brief({ settled: [] })).not.toContain('resolve session settled')
+  })
+})
+
+describe('buildPrompt: which tests to run (#pipe-affected-tests, #build-full-suite-main)', () => {
+  test('the builder runs the affected tests, which the tool picks from the named change set', () => {
+    const p = brief()
+    expect(p).toContain('run only the tests that your change affects, not the full suite')
+    expect(p).toContain('`$WERK_CHANGED_SINCE`')
+    expect(p).not.toContain('repairs a red main line')
+  })
+
+  test('a ticket for a red main line is told that its checks run every test', () => {
+    const p = brief({ allTests: true })
+    expect(p).toContain('repairs a red main line, so its checks run every test')
+    expect(p).not.toContain('WERK_CHANGED_SINCE')
+  })
+})
+
+describe('buildPrompt: the time limits (#build-check-time-hard, #build-check-silent)', () => {
+  const limits = { checkMs: 300_000, testMs: 15_000, silenceMs: 120_000 }
+
+  test('the builder reads the limits the checks run under, and is told to keep test time small', () => {
+    const p = brief({ limits })
+    expect(p).toContain('These limits are hard. A busy machine gets no extra time.')
+    expect(p).toContain('is killed after 300 s.')
+    expect(p).toContain('One unit test has 15 s.')
+    expect(p).toContain('`$WERK_TEST_TIMEOUT_MS`')
+    expect(p).toContain('less than 5 s alone')
+    expect(p).toContain('uses no processor time for 120 s is killed')
+    expect(p).toContain('keep test time small')
+    expect(p).not.toContain('last full run')
+  })
+
+  test('the last full run says how much room is left, also when it did not finish', () => {
+    const p = brief({
+      limits: { ...limits, lastFullRun: [{ cmd: 'make test', ms: 133_400 }, { cmd: 'make e2e', ms: 300_000, limit: true }] },
+    })
+    expect(p).toContain('`make test` took 133 s; `make e2e` was killed after 300 s, so it did not finish.')
+  })
+
+  test('a silence rule that is off is not named', () => {
+    expect(brief({ limits: { ...limits, silenceMs: 0 } })).not.toContain('no processor time')
+    expect(brief()).not.toContain('## Time limits')
+  })
+})
+
+describe('softOrderSection (#plan-tickets-review-order)', () => {
+  const at = (seq: number, type: string, payload: Record<string, unknown>) => ({ seq, at: 't', actor: 'agent', type, payload }) as BoardEvent
+  const planned = (seq: number, id: string, title: string, after?: string[]) =>
+    at(seq, 'ticket.planned', { id, run: 'r', file: 'f', title, blockedBy: [], ...(after ? { after } : {}) })
+  const merged = (seq: number, id: string) => [
+    at(seq, 'ticket.moved', { id, to: 'building' }),
+    at(seq + 1, 'ticket.moved', { id, to: 'merging' }),
+    at(seq + 2, 'ticket.moved', { id, to: 'done' }),
+  ]
+  const board = (...more: BoardEvent[]) => foldBoard([planned(1, 'r/11', 'The edit verb'), planned(2, 'r/12', 'Edit flags', ['r/11']), ...more]).tickets
+
+  test('the later ticket, built first, is told to build only what it needs', () => {
+    const text = softOrderSection('r/12', board())
+    expect(text).toContain('## Tickets with a soft order')
+    expect(text).toContain('- Ticket r/11 "The edit verb" builds what this ticket uses, and is not merged. Build only what this ticket needs.')
+    // The ticket it needs has nothing to connect yet.
+    expect(softOrderSection('r/11', board())).toBe('')
+  })
+
+  test('the needed ticket, built after, is told to connect the one that merged without it', () => {
+    const text = softOrderSection('r/11', board(...merged(3, 'r/12')))
+    expect(text).toContain('- Ticket r/12 "Edit flags" uses what this ticket builds, and merged without it. Connect it to what you build.')
+  })
+
+  test('once the needed ticket merged, the later one is told to use it', () => {
+    expect(softOrderSection('r/12', board(...merged(3, 'r/11')))).toContain('and is merged. Use what it built, and keep no stand-in for it.')
+  })
+
+  test('an archived ticket, a ticket with no soft order and an unknown id say nothing', () => {
+    expect(softOrderSection('r/12', board(at(3, 'ticket.archived', { id: 'r/11' })))).toBe('')
+    expect(softOrderSection('r/11', board())).toBe('')
+    expect(softOrderSection('r/99', board())).toBe('')
+  })
+
+  test('the builder prompt holds the section', () => {
+    const order = softOrderSection('r/12', board())
+    expect(brief({ order })).toContain(order)
+    expect(brief()).not.toContain('soft order')
   })
 })

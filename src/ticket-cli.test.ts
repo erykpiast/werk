@@ -148,7 +148,7 @@ describe('archive and restore', () => {
     expect(s.raw()).toBe(before)
   })
 
-  test('archive takes a building ticket too, and it stays in building, archived (#werk-board-control)', () => {
+  test('archive takes a building ticket too, and it stays in building, archived (#ui-board-control)', () => {
     const s = scratch()
     walk(s.board, 'r/01', 'building')
     expect(s.run(['archive', 'r/01'], { reason: 'end the build' })).toEqual(['r/01 archived from building'])
@@ -288,6 +288,21 @@ describe('place', () => {
       return (e as Error).message
     }
   }
+
+  test('a soft order goes to the board and into the list, and a place that changes it replans the ticket (#plan-tickets-review-order)', () => {
+    const s = placing()
+    const two = (after: string) => `title: Two\n${body().replace('blocked_by:', `${after}blocked_by:`)}`
+    s.file('01', `title: One\n${body()}`)
+    s.file('02', two('after: 01\n'))
+    s.place()
+    expect(s.fold().tickets.get('n/02')).toMatchObject({ column: 'ready', blockedBy: [], after: ['n/01'] })
+    const list = () => ticketCommand(['list'], {}, 'agent', { board: s.board, tickets: s.tickets }).join('\n')
+    expect(list()).toContain('[after n/01]')
+    s.file('02', two(''))
+    s.place()
+    expect(s.fold().tickets.get('n/02')!.after).toBeUndefined()
+    expect(list()).not.toContain('after n/01')
+  })
 
   test('a ticket that fails its own checks is out of the set: its stories do not count, and as a blocker it dangles', () => {
     const s = placing()

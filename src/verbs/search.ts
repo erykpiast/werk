@@ -8,7 +8,7 @@ const flagStr = (v: string | true | undefined) => (typeof v === 'string' ? v : u
 
 registerVerb({
   name: 'search',
-  summary: 'search ["term" ...] [--status s] [--under <id>]   the index of decided cards, or the cards that hold every term (#werk-cli-search)',
+  summary: 'search ["term" ...] [--status s] [--under <id>]   the index of decided cards, or the cards that hold every term (#agents-cli-read)',
   run: ({ positional, flags }) => {
     const status = flagStr(flags.status)
     if (status !== undefined && !STATUSES.includes(status as Status)) throw new Error(`--status must be one of ${STATUSES.join(', ')}`)

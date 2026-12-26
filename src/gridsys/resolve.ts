@@ -1,4 +1,4 @@
-// #vi-sysdiag-grid's whole claim, in one file: the grid the author wrote is TOPOLOGICAL.
+// #ui-diagram-grid's whole claim, in one file: the grid the author wrote is TOPOLOGICAL.
 // A cell is "row r, column c" and never a pixel. Nothing in a .wgrid file is a coordinate,
 // a width, or a gap. Every number below is derived here, from measured text, the way CSS
 // auto tracks are derived from their contents.
@@ -46,7 +46,7 @@ export type ResolvedCard = {
   descLines: string[]
   contentH: number
   box: Rect
-  /** Map card ids, carried straight through from the .wgrid line — #vi-sysdiag-backedge. */
+  /** Map card ids, carried straight through from the .wgrid line — #ui-diagram-file. */
   cards: string[]
 }
 
@@ -59,7 +59,7 @@ export type ResolvedGridEdge = {
   label: string
   labelLines: string[]
   labelBox: Rect | null
-  /** Map card ids, carried straight through from the .wgrid line — #vi-sysdiag-backedge. */
+  /** Map card ids, carried straight through from the .wgrid line — #ui-diagram-file. */
   cards: string[]
   /** No decided card says how these two parts talk: drawn dashed with a mark — #ui-diagram-ask. */
   blank: boolean
@@ -257,7 +257,7 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
   groups.reverse()
 
   // A frame is the box around its members, so a card whose middle sits inside it without being a
-  // member reads as a member. The author cannot see it in the grid. #vi-sysdiag-grid-gaps, gap 2.
+  // member reads as a member. The author cannot see it in the grid. #ui-diagram-grid, gap 2.
   const warnings: string[] = []
   const membersOf = (id: string): Set<string> => {
     const g = doc.groups.find((x) => x.id === id)!
@@ -332,7 +332,7 @@ export function resolveGrid(doc: GridDoc, index?: CellIndex): ResolvedGrid {
 
 // A lane sits in the middle of its own cell, so a card that is more than one cell wide and has
 // one edge on a face shows that edge off the card's middle. The author cannot see this from
-// the grid, which is #vi-sysdiag-grid-gaps's gap 1. A face with several edges is a fan and is
+// the grid, which is #ui-diagram-grid's gap 1. A face with several edges is a fan and is
 // off-centre by design, so only a face with exactly one edge is reported.
 const OFF_CENTRE_PX = 3
 const FACE_PX = 1.5

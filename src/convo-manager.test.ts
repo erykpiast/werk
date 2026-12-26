@@ -1,6 +1,6 @@
 // ConvoManager behaviours from #werk-test-behaviours-convo-manager, against the fake claude
 // and the scratch .werk. Behaviour 8 (park) is in convo-manager.reap.test.ts: parking keeps
-// the child, and a sweep kills it after #werk-mc-reap's limit.
+// the child, and a sweep kills it after #chat-tabs-reap's limit.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

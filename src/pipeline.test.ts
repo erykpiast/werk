@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendPipeline, appendPipelineMany, foldPasses, readPipeline } from './pipeline.ts'
+import { appendCorrections, appendPipeline, appendPipelineMany, appendTurnSettings, foldPasses, readPipeline } from './pipeline.ts'
 import type { PipelineEvent } from './pipeline.ts'
 
 const scratch = () => join(mkdtempSync(join(tmpdir(), 'werk-pipeline-')), '.werk', 'pipeline.jsonl')
@@ -19,6 +19,31 @@ describe('the pipeline log', () => {
       [2, 'agent', 'step.ended'],
     ])
     expect(events[0].at).toBe('a1')
+  })
+
+  test('a correction and a rebuilt setting reach the event they name on a read, and the latest wins', () => {
+    const path = scratch()
+    const tokens = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }
+    const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+    appendPipeline(
+      'step.ended',
+      { build: 'B', ticket: 't', step: 'session', name: 'pass-1', ms: 1, costUsd: 1, result: 'ok', file: 'f.jsonl' } as never,
+      { path },
+    )
+    appendPipeline('step.ended', { stage: 'plan', step: 'turn', session: 's', turnId: 'u', card: 'c' } as never, { path })
+    const fix = (costUsd: number) => ({ file: 'f.jsonl', costUsd, tokens, responses: 5, subagents: 1 })
+    expect(appendCorrections([fix(2)], path)).toBe(1)
+    expect(appendCorrections([fix(3)], path)).toBe(1)
+    expect(appendTurnSettings([{ session: 's', turnId: 'u', setting: { model: 'm', advisor: null, effort: 'low' } }], path)).toBe(1)
+    expect([appendCorrections([], path), appendTurnSettings([], path)]).toEqual([0, 0])
+    const events = readPipeline(path)
+    expect(events.map((e) => [e.seq, e.type])).toEqual([
+      [1, 'step.ended'],
+      [2, 'step.ended'],
+    ])
+    expect(events[0].payload).toMatchObject({ costUsd: 3, tokens, responses: 5, subagents: 1 })
+    expect(events[1].payload).toMatchObject({ setting: { model: 'm', effort: 'low' } })
+    expect(events[0].payload).not.toMatchObject({ tokens: none })
   })
 
   test('a broken line names the file and the line', () => {
@@ -62,7 +87,13 @@ describe('the pipeline log', () => {
 
 describe('foldPasses', () => {
   let seq = 0
-  const ev = (type: PipelineEvent['type'], payload: Record<string, unknown>, at = `t${seq}`): PipelineEvent => ({ seq: ++seq, at, actor: 'agent', type, payload: payload as never })
+  const ev = (type: PipelineEvent['type'], payload: Record<string, unknown>, at = `t${seq}`): PipelineEvent => ({
+    seq: ++seq,
+    at,
+    actor: 'agent',
+    type,
+    payload: payload as never,
+  })
 
   test('one pass per pass-ended event, with its start time, the cap of its build, and the cost of its sessions', () => {
     const passes = foldPasses([
@@ -72,17 +103,29 @@ describe('foldPasses', () => {
       ev('step.ended', { build: 'B', ticket: 't', step: 'session', pass: 1, name: 'grade-1', ms: 1, result: 'ok', costUsd: 0.5 }),
       ev('step.ended', { build: 'B', ticket: 't', step: 'session', pass: 1, name: 'review-1', ms: 1, result: 'error' }),
       ev('step.ended', { build: 'B', ticket: 't', step: 'check', pass: 1, name: 'make', ms: 1, result: 'ok' }),
-      ev('step.ended', { build: 'B', ticket: 't', step: 'pass', pass: 1, ms: 9, result: 'red', pass_end: { green: false, failure: 'grade', grade: [1] } }),
+      ev('step.ended', {
+        build: 'B',
+        ticket: 't',
+        step: 'pass',
+        pass: 1,
+        ms: 9,
+        result: 'red',
+        pass_end: { green: false, failure: 'grade', grade: [1] },
+      }),
       // A pass with no pass_end, and a session outside any pass, are not passes.
       ev('step.ended', { build: 'B', ticket: 't', step: 'pass', pass: 2, ms: 1, result: 'stopped' }),
       ev('step.ended', { build: 'B', ticket: 't', step: 'session', name: 'x', ms: 1, result: 'ok', costUsd: 9 }),
       ev('step.ended', { build: 'B', ticket: 't', step: 'build', ms: 20, result: 'stopped' }),
     ])
-    expect(passes).toEqual([{ green: false, failure: 'grade', grade: [1], ticket: 't', loopRun: 'B', pass: 1, at: 'start-1', ms: 9, cap: 4, costUsd: 0.75 }])
+    expect(passes).toEqual([
+      { green: false, failure: 'grade', grade: [1], ticket: 't', loopRun: 'B', pass: 1, at: 'start-1', ms: 9, cap: 4, costUsd: 0.75 },
+    ])
   })
 
   test('a pass with no started event takes the time of its end, and a pass with no session costs nothing', () => {
-    const [p] = foldPasses([ev('step.ended', { build: 'C', ticket: 't', step: 'pass', pass: 1, ms: 2, result: 'green', pass_end: { green: true } }, 'end')])
+    const [p] = foldPasses([
+      ev('step.ended', { build: 'C', ticket: 't', step: 'pass', pass: 1, ms: 2, result: 'green', pass_end: { green: true } }, 'end'),
+    ])
     expect(p).toMatchObject({ at: 'end', costUsd: 0, cap: undefined })
   })
 })

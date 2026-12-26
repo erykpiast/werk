@@ -1,5 +1,5 @@
 // render is pure: resolved geometry in, an SVG string out. A wrong rule draws an SVG that
-// still opens, so it sits under the 90% gate — see #werk-test-scope-src0-pure-scope. The
+// still opens, so it sits under the 90% gate — see #how-test-coverage. The
 // geometry here is written by hand, so each test reads as "this box gives this markup".
 import { describe, expect, test } from 'bun:test'
 import { midpoint, render } from './render.ts'

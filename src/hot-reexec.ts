@@ -1,4 +1,4 @@
-// The serve verb under hot reload (#werk-hmr-swap-serve-reexec). Hot reload is a runtime flag,
+// The serve verb under hot reload (#how-runtime-serve-child). Hot reload is a runtime flag,
 // so a plain serve starts one child that runs with it on. This file decides which role a
 // process plays and what the child's command is. It starts nothing.
 

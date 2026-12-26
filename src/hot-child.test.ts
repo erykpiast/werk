@@ -1,4 +1,4 @@
-// The live halves of #werk-hmr-swap-serve-reexec. I/O: a real child process and a timer.
+// The live halves of #how-runtime-serve-child. I/O: a real child process and a timer.
 import { describe, expect, test } from 'bun:test'
 import { runChild, watchParent } from './hot-child.ts'
 

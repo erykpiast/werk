@@ -12,6 +12,10 @@
  */
 
 /** Who made the choice, and what raised the question. */
+/** The most words a decision's title may have: a card title names the choice, and the rule holds
+ *  the details (#map-wording). */
+export const MAX_DECISION_TITLE_WORDS = 15
+
 export type DecisionBy = 'builder' | 'arbiter'
 export type DecisionSource = 'builder' | 'grader' | 'dispute' | 'review' | 'heldout'
 
@@ -21,8 +25,11 @@ export type AgentDecision = {
   /** Unique inside the ticket: d1, d2, ... */
   decision: string
   question: string
-  /** The answer, as a rule in one sentence: the title of its card. */
+  /** The answer, as a rule in one sentence, with every detail the next builders need. */
   rule: string
+  /** The choice in a few words: the title of its card. Records older than it have none, and
+   *  their card takes the rule as its title (#build-decision-card). */
+  title?: string
   options: Array<{ label: string; why: string }>
   /** The label of the chosen option. */
   chosen: string
@@ -72,10 +79,10 @@ const slug = (s: string) =>
     .slice(0, 4)
     .join('-')
 
-/** The id of the card a decision becomes: its parent card, then words of its rule. A suffix
+/** The id of the card a decision becomes: its parent card, then words of its title. A suffix
  *  makes it unique against `taken`. */
 export function cardIdOf(d: AgentDecision, taken: (id: string) => boolean): string {
-  const base = `${d.cards[0] ?? 'agent'}-${slug(d.rule) || d.decision}`
+  const base = `${d.cards[0] ?? 'agent'}-${slug(d.title ?? d.rule) || d.decision}`
   let id = base
   for (let n = 2; taken(id); n++) id = `${base}-${n}`
   return id
@@ -110,7 +117,10 @@ export function splitOption(text: string): { label: string; why: string } {
 
 /** The options of a new decision with the chosen one marked by its place. A chosen text that
  *  names no option joins them, first. */
-export function markChosen(options: Array<{ label: string; why: string }>, chosen: string): { options: Array<{ label: string; why: string }>; chosen: string; chosenIndex: number } {
+export function markChosen(
+  options: Array<{ label: string; why: string }>,
+  chosen: string,
+): { options: Array<{ label: string; why: string }>; chosen: string; chosenIndex: number } {
   const i = options.findIndex((o) => o.label === chosen)
   const at = i >= 0 ? i : options.findIndex((o) => sameAnswer(o.label, chosen))
   if (at >= 0) return { options, chosen: options[at].label, chosenIndex: at }
@@ -126,24 +136,36 @@ export function chosenIndexOf(d: Pick<AgentDecision, 'options' | 'chosen' | 'cho
   return exact >= 0 ? exact : d.options.findIndex((o) => sameAnswer(o.label, d.chosen))
 }
 
-/** The card a decision becomes (#build-decision-card): the rule as its title, the reason as its
- *  why, and as its body the chosen option's own reasoning when it says more than the why. Each
+/** The card a decision becomes (#build-decision-card): the short title as its title, the reason
+ *  as its why, and as its body the rule, then the chosen option's own reasoning when it says more
+ *  than the why. A record with no short title takes the rule as its title instead. Each
  *  option not chosen becomes a rejected option. A record with an index marks the chosen one by
  *  its place alone. In an older record, an option that names the chosen answer again — it holds
  *  the chosen text twice, once with its reason and once without — is the chosen one too. */
-export function cardTextOf(d: AgentDecision): { title: string; why: string; body: string; review?: string; rejected: Array<{ title: string; whyNot: string }> } {
+export function cardTextOf(d: AgentDecision): {
+  title: string
+  why: string
+  body: string
+  review?: string
+  rejected: Array<{ title: string; whyNot: string }>
+} {
   const at = chosenIndexOf(d)
   const chosenLabel = at >= 0 ? d.options[at].label : d.chosen
   const marked = Number.isInteger(d.chosenIndex) && at === d.chosenIndex
-  const isChosen = (o: { label: string }, i: number) => i === at || (!marked && (o.label === d.chosen || sameAnswer(o.label, chosenLabel) || sameAnswer(o.label, d.chosen)))
+  const isChosen = (o: { label: string }, i: number) =>
+    i === at || (!marked && (o.label === d.chosen || sameAnswer(o.label, chosenLabel) || sameAnswer(o.label, d.chosen)))
   const own = [splitOption(d.chosen).why, ...d.options.filter(isChosen).map((o) => o.why)].find((w) => w && w !== d.reason) ?? ''
   const rejected = d.options.filter((o, i) => !isChosen(o, i)).map((o) => ({ title: o.label, whyNot: o.why || 'not chosen' }))
   const review = d.review?.trim()
-  return { title: d.rule.trim().replace(/\.$/, ''), why: d.reason, body: own, ...(review ? { review } : {}), rejected }
+  const title = d.title?.trim()
+  // The rule opens the body only when the title does not already hold it.
+  const body = title ? [d.rule.trim(), own].filter(Boolean).join('\n\n') : own
+  return { title: (title || d.rule.trim()).replace(/\.$/, ''), why: d.reason, body, ...(review ? { review } : {}), rejected }
 }
 
 /** A decision as a line of a brief or a digest. */
-export const decisionLine = (d: AgentDecision) => `${d.rule} (${d.by === 'arbiter' ? 'the arbiter' : 'the builder'} answered: ${d.question})`
+export const decisionLine = (d: AgentDecision) =>
+  `${d.rule} (${d.by === 'arbiter' ? 'the arbiter' : 'the builder'} answered: ${d.question})`
 
 /** The decisions a builder and its grader hold to, as text: every decision of the ticket's run
  *  so far, so one ticket's choice binds the next ticket too. */

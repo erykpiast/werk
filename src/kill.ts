@@ -1,10 +1,10 @@
-// Kill criteria — #kill. Pure code: no I/O, so cli.ts and the tests share one definition.
+// Kill criteria — #map-kill. Pure code: no I/O, so cli.ts and the tests share one definition.
 import type { KillCriterion, KillForm, KillReason, KillTrigger } from './types.ts'
 
 export const KILL_FORMS: KillForm[] = ['metric', 'manual', 'no-metric', 'revisit']
 export const KILL_REASONS: KillReason[] = ['unclear', 'cheap', 'slow', 'values', 'constraint']
 
-/** What each no-metric reason is revisited by — the table in #kill-shape. */
+/** What each no-metric reason is revisited by — the table in #map-kill. */
 const REASON_TRIGGER: Record<KillReason, KillTrigger> = {
   unclear: 'date',
   cheap: 'none',
@@ -22,7 +22,7 @@ export type KillInput = Partial<Record<
 
 /**
  * One criterion from the flags of `werk kill`. A machine-checkable criterion has a source,
- * a metric, a threshold and a window (#kill-shape). Every other form needs the words that
+ * a metric, a threshold and a window (#map-kill). Every other form needs the words that
  * say why there is no metric. A missing part is an error that names the flag.
  */
 export function buildCriterion(input: KillInput): KillCriterion | { error: string } {
@@ -88,7 +88,7 @@ export function describe(c: KillCriterion): string {
 type Option = { id: string; title: string }
 
 /**
- * The prompt `werk status <id> decided` prints when no criterion is on record (#kill-ask).
+ * The prompt `werk status <id> decided` prints when no criterion is on record (#map-kill).
  * The CLI message is the question, so no skill file has to remember to ask it. The drafts are
  * ready-to-run commands: the good answer is one paste away. A rejected option makes the
  * fallback, so a criterion that fires already points at something.

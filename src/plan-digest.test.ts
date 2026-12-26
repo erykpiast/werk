@@ -19,6 +19,10 @@ const DIGEST = [
   '',
   '- v0/02 d1: a choice',
   '',
+  '## Merged',
+  '',
+  '- v0/02 Coverage — 5 passes, $6.32',
+  '',
   '## Merged, moved or discarded',
   '',
   '- discarded #x: it contradicted y',
@@ -48,11 +52,12 @@ describe('the run digest in the plan drawer (#ui-board-plan-heldout)', () => {
     expect(cards).not.toContain('passes: 164')
   })
 
-  test('what the Decisions and Held-out tabs list in full is shown nowhere else', () => {
+  test('what the Tickets, Decisions and Held-out tabs list in full is shown nowhere else', () => {
     const { run, cards } = splitDigest(DIGEST)
     for (const part of [run, cards]) {
       expect(part).not.toContain('v0/02 d1')
       expect(part).not.toContain('01.4 A second server')
+      expect(part).not.toContain('5 passes, $6.32')
     }
   })
 

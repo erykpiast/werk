@@ -1,6 +1,6 @@
 // resolveGrid is pure: a checked grid in, boxes and points out. A wrong track width or path
 // walk draws a diagram that still looks like a diagram, so it sits under the 90% gate — see
-// #werk-test-scope-src0-pure-scope.
+// #how-test-coverage.
 import { describe, expect, test } from 'bun:test'
 import { check } from './check.ts'
 import { parseGrid } from './parse.ts'

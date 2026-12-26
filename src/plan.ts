@@ -1,9 +1,9 @@
 /**
- * The plan stage: one spec per subtree, then tickets from the spec. See #st-spec, #st-ticket,
+ * The plan stage: one spec per subtree, then tickets from the spec. See #plan-stage, #plan-ticket,
  * #werk-loop-planner.
  *
  * Two inputs, different in kind. The scope is the subtree plus every decided card it rests
- * on, followed down and never up, in two tiers (#st-spec-linked). The scope is read in full
+ * on, followed down and never up, in two tiers (#plan-scope). The scope is read in full
  * and verbatim — every card's title, why, body, rejected options, and sources — because it is
  * the brief. The rest of the map is a reference the planner consults by id and title, never
  * text it is handed.
@@ -16,16 +16,16 @@
  * The spec writer runs first and follows the to-spec template. The ticket step follows the
  * to-tickets rules: an outline, then the bodies in parallel batches, then a review — see
  * src/plan-ticket-step.ts (#plan-tickets-outline). The templates are prompt text, and every step
- * around them is code (#pr-logic). Both skills stop to ask a person. Here an agent answers
+ * around them is code (#prin-logic). Both skills stop to ask a person. Here an agent answers
  * instead, and an answer that no card gives comes back as data, which this file proposes as a
- * card under the subtree with `werk add` — never only in the spec (#st-spec). In the ticket
+ * card under the subtree with `werk add` — never only in the spec (#plan-stage). In the ticket
  * step only the outline writer gives such answers (#plan-tickets-answers).
  *
  * The subtree id is the key of everything a plan writes: the spec, the ticket directory and the
  * ticket ids. There is no run of its own. A second plan of the same subtree extends the first
- * (#st-plan-extend): both writers get what is already there, the open tickets are rewritten in
+ * (#plan-extend): both writers get what is already there, the open tickets are rewritten in
  * place, a ticket that started to build is never touched, and an open ticket the spec no longer
- * needs is archived (#st-plan-archive).
+ * needs is archived (#plan-archive).
  *
  * Both writers read the code the target's main line holds now (#plan-reads-target), so a done
  * ticket counts as cover only where the code delivers it.
@@ -45,6 +45,7 @@ import { placeTickets, priorTickets, type Prior } from './ticket-place.ts'
 import { builtCards } from './ticket-watch.ts'
 import { mainLineTip } from './merge.ts'
 import { runGit, runHeadless, type HeadlessResult } from './prototype.ts'
+import { reap } from './reap.ts'
 import { CODE, DECISIONS, HEADLESS } from './plan-prompts.ts'
 import { writeTickets } from './plan-ticket-step.ts'
 import { specProblem, specStories } from './spec-text.ts'
@@ -72,7 +73,7 @@ export type PlanResult =
       /** Board ids of the tickets that passed their own checks and are on the board as planned
        *  now: new ones, and open ones this plan rewrote. */
       planned: string[]
-      /** Open tickets of an earlier plan that this plan archived (#st-plan-archive). */
+      /** Open tickets of an earlier plan that this plan archived (#plan-archive). */
       archived: string[]
       checks: TicketCheck[]
       /** The review rewrites that gave way to the text they rewrote (#plan-tickets-keep-passing). */
@@ -85,11 +86,11 @@ export type PlanResult =
 
 const SPEC_TOOLS = ['Read', 'Grep', 'Glob', 'Write']
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
-/** #lp-overseer-silence: the same limit the builder gets by default (`werk run --silence`). */
+/** #build-overseer-silence: the same limit the builder gets by default (`werk run --silence`). */
 const DEFAULT_SILENCE_MS = 60 * 1000
 const CLI_PATH = join(import.meta.dirname, 'cli.ts')
 
-/** The to-spec template, inlined. #st-spec: one spec per subtree. */
+/** The to-spec template, inlined. #plan-stage: one spec per subtree. */
 const SPEC_CONTRACT = (
   specPath: string,
   decisionsPath: string,
@@ -150,7 +151,7 @@ An earlier plan wrote this spec to ${specPath}. Update it in place: keep what th
 
 ${spec}`
 
-/** #st-plan-extend: what the outline writer is told about the tickets an earlier plan left. */
+/** #plan-extend: what the outline writer is told about the tickets an earlier plan left. */
 function extendTickets(prior: Prior, read: (num: number) => string, code: boolean, archivePath: string): string {
   const list = (nums: Iterable<number>) =>
     [...nums]
@@ -196,7 +197,7 @@ function readArchive(path: string): Map<number, string | undefined> {
   }
 }
 
-/** #st-spec-decisions-answers-file: a missing file means the writer did not finish its task. An
+/** #plan-answers: a missing file means the writer did not finish its task. An
  *  empty list means no card is missing. Why the file is unusable, or undefined. */
 function answersProblem(path: string): string | undefined {
   if (!existsSync(path)) return `the writer wrote no answers file at ${path}; it must write [] when no card is missing`
@@ -216,7 +217,7 @@ function readProposals(path: string): Proposal[] | string {
 }
 
 /** Propose each decision with the werk CLI itself, against the project's log, so it gets the
- *  same checks and the same ghost status as a card a person's agent proposes (#werk-propose-new). */
+ *  same checks and the same ghost status as a card a person's agent proposes (#map-ghost). */
 function propose(cwd: string, logPath: string, subtreeId: string, path: string): ProposalResult[] {
   const read = readProposals(path)
   if (typeof read === 'string') return [{ id: '(decisions)', ok: false, detail: read }]
@@ -259,6 +260,8 @@ async function checkoutTarget(repo: string | undefined): Promise<{ path: string;
   return {
     path,
     remove: async () => {
+      // #build-folder-reap
+      reap([parent])
       await runGit(repo, ['worktree', 'remove', '--force', path])
       rmSync(parent, { recursive: true, force: true })
       await runGit(repo, ['worktree', 'prune'])
@@ -281,7 +284,7 @@ type PlanRecord = {
   }
 }
 
-/** Plan a subtree, with its start, its steps and its end on the board (#vi-board-plan). */
+/** Plan a subtree, with its start, its steps and its end on the board (#ui-board-plan). */
 export async function plan(cwd: string, g: Graph, subtreeId: string, opts: PlanOpts = {}): Promise<PlanResult> {
   const boardPath = opts.boardPath ?? paths.board
   const run = subtreeId
@@ -418,7 +421,7 @@ async function planSubtree(
   mkdirSync(specDir, { recursive: true })
   mkdirSync(dir, { recursive: true })
 
-  // #st-plan-extend: what an earlier plan of this subtree left. The files of tickets the plan
+  // #plan-extend: what an earlier plan of this subtree left. The files of tickets the plan
   // may not change are kept aside, and put back if a writer touched them.
   const prior = priorTickets(boardPath, run)
   const ticketPath = (num: number) => join(dir, `${nn(num)}.md`)
@@ -428,7 +431,7 @@ async function planSubtree(
   const ids = cite.map((n) => n.id)
   const index = `## Map index (reference only)\n\n${mapIndex(g)}`
 
-  // 1. Spec (#st-spec).
+  // 1. Spec (#plan-stage).
   const specPath = join(specDir, `${run}.md`)
   const specDecisions = join(specDir, `${run}.decisions.json`)
   const ticketDecisions = join(specDir, `${run}.ticket-decisions.json`)
@@ -452,7 +455,7 @@ async function planSubtree(
   // #plan-reads-target: both writers may read the checked-out main line, outside their cwd.
   const codeText = code ? `\n\n${CODE(code)}` : ''
   const readCode = code ? { extraArgs: ['--add-dir', code] } : {}
-  // #ms-store-files: each writer's transcript is a file of this plan, so a later plan of the
+  // #ms-store-detail: each writer's transcript is a file of this plan, so a later plan of the
   // subtree does not overwrite the file its event names.
   const sessionDir = join(cwd, '.werk', 'plans', subtreeId, String(rec.seq))
   mkdirSync(sessionDir, { recursive: true })
@@ -482,7 +485,7 @@ async function planSubtree(
   if (problem) return { ok: false, reason: 'spec-invalid', spec: specPath, error: problem }
   const stories = specStories(specText)
 
-  // 2. Tickets from the spec (#st-ticket): an outline, then the bodies, then a review
+  // 2. Tickets from the spec (#plan-ticket): an outline, then the bodies, then a review
   // (#plan-tickets-outline). Only the outline writer writes an answers file, beside the spec
   // (#plan-tickets-answers).
   const hasPrior = prior.open.size + prior.fixed.size + prior.reserved.size > 0
@@ -519,7 +522,7 @@ async function planSubtree(
   proposed.push(...propose(cwd, logPath, subtreeId, ticketDecisions))
 
   // A ticket that started to build, an archived one and a follow-up are not the plan's to
-  // change (#st-plan-extend): whatever a writer did to their files is undone.
+  // change (#plan-extend): whatever a writer did to their files is undone.
   for (const [num, text] of kept) if (text && readTicketText(num) !== text) writeFileSync(ticketPath(num), text)
 
   // #plan-archive: an open ticket the outline writer listed as dropped, and left out of the

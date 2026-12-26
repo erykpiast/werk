@@ -1,5 +1,5 @@
-// The pure-file coverage gate: what is on the list (#werk-test-pure-list-union), and whose
-// lines count for a file (#werk-reflink-own-test-coverage).
+// The pure-file coverage gate: what is on the list (#how-test-coverage), and whose
+// lines count for a file (#how-test-own-coverage).
 import { describe, expect, test } from 'bun:test'
 import { judge, lcovRecords, ownTestFile, parseLcov, parsePureList } from './coverage-gate.ts'
 

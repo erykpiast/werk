@@ -1,4 +1,4 @@
-// The tile grammar of #vi-sysdiag-grid, plus B1 for a blank edge (#ui-diagram-ask). Six rules, every one an error: a grid that breaks
+// The tile grammar of #ui-diagram-grid, plus B1 for a blank edge (#ui-diagram-ask). Six rules, every one an error: a grid that breaks
 // any of them is not a diagram with a defect, it is a placement the resolver cannot read at
 // all. So the build refuses to write an SVG rather than emitting a plausible-looking wrong
 // one.

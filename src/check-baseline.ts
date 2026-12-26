@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { installDependencies, runCheck } from './loop.ts'
 import { runGit } from './prototype.ts'
+import { reap } from './reap.ts'
 import { recurringTests, redTestsIn } from './failure-record.ts'
 
 /** How long one base result stands for another build on the same commit. */
@@ -44,12 +45,16 @@ async function runOnBase(repo: string, base: string, cmd: string, timeoutMs: num
     const add = await runGit(repo, ['worktree', 'add', '--detach', tree, base])
     if (add.code !== 0) return undefined
     if (await installDependencies(tree, signal)) return undefined
-    const c = await runCheck(tree, cmd, timeoutMs, signal)
+    // #build-check-time-hard: this run judges no work of a builder, so on a busy machine it gets
+    // more rounds: a kill here would mask nothing and fail the ticket for tests red on the base.
+    const c = await runCheck(tree, cmd, timeoutMs, signal, {}, undefined, { extend: true })
     if (c.ok) return []
     if (c.infra) return undefined
     const red = redTestsIn(c.output ?? '')
     return red.length ? red : undefined
   } finally {
+    // #build-folder-reap
+    reap([tree])
     const removed = await runGit(repo, ['worktree', 'remove', '--force', tree])
     if (removed.code !== 0) {
       rmSync(tree, { recursive: true, force: true })

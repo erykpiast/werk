@@ -1,6 +1,6 @@
 /**
  * Reads sessions' transcripts and writes each finished turn into the pipeline log as a
- * plan-turn event: live, one turn as the chat pane receives its result (#ms-store-plan), and
+ * plan-turn event: live, one turn as the chat pane receives its result (#ms-cost-plan-turn), and
  * in a backfill over past sessions (#ms-cost-history). Claude Code deletes old transcripts,
  * so the log, not the transcripts, is what every report reads. Pricing and the counting rule
  * live in cost.ts.
@@ -252,7 +252,7 @@ function partEvent(turn: Turn, recorded: PlanTurnEnded[], homeCard: string | nul
 
 /**
  * Append the plan-turn event of the chat-pane turn that ended at `endedAt`, as the pane
- * receives its result (#ms-store-plan). The turn is the last one the person started before
+ * receives its result (#ms-cost-plan-turn). The turn is the last one the person started before
  * `endedAt`, so a queued message sent right after the result is not mistaken for it. Its
  * subagents count toward it, as in the backfill. A result that a background task woke after
  * the turn's first result adds the turn's next part, with only the responses since then. Both
@@ -295,7 +295,7 @@ function sessionDirs(root = join(homedir(), '.claude', 'projects')): Map<string,
 
 /**
  * Write a correction for every past pipeline session whose logged cost is not the sum of its
- * transcript tree (#ms-cost-history-pipeline): a cost that left out subagents and forks, or
+ * transcript tree (#ms-cost-tree): a cost that left out subagents and forks, or
  * one that was never recorded. A session that has a correction is skipped, and a session
  * whose transcripts are gone keeps its old figure. Run it again at any time.
  */
@@ -347,7 +347,7 @@ function roleOfPrompt(text: string): string | null {
 /**
  * Write a session event for every pipeline session that has transcripts and no event: a
  * held-out binder, or a builder run that crashed before its step ended
- * (#ms-cost-history-pipeline). Pipeline sessions run in temporary worktrees, so they are found
+ * (#ms-cost-tree). Pipeline sessions run in temporary worktrees, so they are found
  * under the transcript directories of those. A session is known by its id, so a rerun adds
  * nothing, and one that wrote to its transcript in the last 15 minutes waits. A session whose
  * first prompt names no role is counted as unclassified and left out.

@@ -16,7 +16,7 @@ export type ReopenReason = 'postponed' | 'invalidated' | 'rejected' | 'amended'
 export type Reopen = { reason: ReopenReason; why?: string; at: string }
 
 /** A change to a card's body, proposed as blocks instead of a flat replacement.
- *  See #al-diff-cli and web/diff.js, which computes and renders these. */
+ *  See #map-proposal and web/diff.js, which computes and renders these. */
 export type BodyOp = { tag: 'elaborated'; old: string; new: string } | { tag: 'new'; new: string } | { tag: 'removed'; old: string }
 
 /** A change awaiting `werk accept`/`werk discard`. Cleared by either. */
@@ -25,14 +25,14 @@ export type Pending = {
   why?: string
   ops?: BodyOp[]
   rejected?: { op: BodyOp; reason: string }[]
-  /** A proposed removal, not an edit. The ✓ runs the removal — #werk-remove. */
+  /** A proposed removal, not an edit. The ✓ runs the removal — #map-remove. */
   remove?: boolean
   reparent?: boolean
-  /** Who decides and the waivers a proposal sets. On a decided card the ✓ is an amend — #werk-contract-amend-who. */
+  /** Who decides and the waivers a proposal sets. On a decided card the ✓ is an amend — #map-frozen. */
   facts?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noBasisWhy' | 'noAlternative' | 'noAlternativeWhy'>>
 }
 
-/** What a kill criterion is made of — #kill-shape. */
+/** What a kill criterion is made of — #map-kill. */
 export type KillForm = 'metric' | 'manual' | 'no-metric' | 'revisit'
 /** What checks it — #kill-trigger. `none`: not tracked, revisited whenever someone chooses. */
 export type KillTrigger = 'metric' | 'event' | 'date' | 'none'
@@ -62,7 +62,7 @@ export type KillCriterion = {
 export type EdgeType =
   | 'refines' // card -> card. The level tree.
   | 'depends_on' // card -> card. Propagates staleness.
-  | 'supported_by' // card -> source | excerpt. Records evidence, carries no flag — #vi-srcnode-doubt.
+  | 'supported_by' // card -> source | excerpt. Records evidence, carries no flag — #map-kinds.
   | 'alternative_to' // option -> card. Kept forever.
 
 export type GraphNode = {
@@ -82,23 +82,23 @@ export type GraphNode = {
   noAlternative?: boolean
   /** The written reason for noAlternative: why no option was weighed (#map-contract). */
   noAlternativeWhy?: string
-  /** Kill criteria, in the order recorded. Missing means none are on record — #kill. */
+  /** Kill criteria, in the order recorded. Missing means none are on record — #map-kill. */
   kill?: KillCriterion[]
   /** A proposed change not yet accepted or discarded. Derived, never stored directly —
    *  see the change.proposed/accepted/discarded cases in fold.ts. */
   pending?: Pending
-  /** The card obligation this card answers, if any. See #st-build-card. */
+  /** The card obligation this card answers, if any. See #build-card-obligation. */
   obligation?: string
   /** The node itself is proposed and not accepted yet — a ghost. It is in the log and in
    *  `nodes`, but out of every derivation: no edge of its own is live, it counts in no
-   *  rollup, and it flags nothing. See #werk-propose-new. */
+   *  rollup, and it flags nothing. See #map-ghost. */
   proposed?: boolean
   // source
   url?: string
   finding?: string
   // option
   why_not?: string
-  // excerpt — the pointer of #werk-excerpt-pointer
+  // excerpt — the pointer of #map-excerpt-pointer
   /** The conversation whose chat log holds the quoted message. */
   conversation?: string
   session?: string
@@ -112,16 +112,16 @@ export type GraphNode = {
 }
 
 /**
- * `why` is what `from` takes from `to`, one sentence — #vi-prop-linkwhy. Required on a new
+ * `why` is what `from` takes from `to`, one sentence — #map-depends. Required on a new
  * depends_on link, absent on the links recorded before that rule, never used on other types.
  */
 export type Edge = { from: string; to: string; type: EdgeType; why?: string }
 
 export type EventType =
   | 'node.added'
-  /** A node staged for acceptance. Same payload as node.added — see #werk-propose-new. */
+  /** A node staged for acceptance. Same payload as node.added — see #map-ghost. */
   | 'node.proposed'
-  /** Out of the map, still in the log. Reversible with node.restored. See #werk-remove. */
+  /** Out of the map, still in the log. Reversible with node.restored. See #map-remove. */
   | 'node.removed'
   | 'node.restored'
   | 'node.retitled'
@@ -136,7 +136,7 @@ export type EventType =
   | 'change.accepted'
   | 'change.discarded'
   | 'level.moved'
-  /** One kill criterion recorded on a card. See #kill. */
+  /** One kill criterion recorded on a card. See #map-kill. */
   | 'kill.added'
   | 'kill.cleared'
   /** A criterion's state changed: monitored, unmonitored, fired. */
@@ -167,7 +167,7 @@ export type Rollup = {
   decided: number
   /** Decided and who: you. The population the unchallenged ratio is out of. */
   yours: number
-  /** who: you, decided, and no option was ever put against it. See #al-two. */
+  /** who: you, decided, and no option was ever put against it. See #align-two. */
   unchallenged: number
   stale: number
   /** Postponed, not invalidated. See #reopen-reason-gap. */
@@ -180,7 +180,7 @@ export type Rollup = {
 }
 
 /**
- * Why one card carries a stale or postponed mark — #vi-prop-bornstale.
+ * Why one card carries a stale or postponed mark — #map-marks.
  *
  * The mark alone says "something upstream was reopened" and stops there. The card carrying
  * it can sit four depends_on hops from the reopen, on a path that appears nowhere in its own
@@ -198,13 +198,13 @@ export type FlagTrace = {
   via: string[]
   /**
    * The reason on each hop of `via`, same order: `whys[0]` is this card's link to `via[0]`.
-   * Null where the link has no reason on record. #vi-prop-linkwhy: without it a reader sees
+   * Null where the link has no reason on record. #map-depends: without it a reader sees
    * that a path exists but not whether the reopen can matter here.
    */
   whys: (string | null)[]
 }
 
-/** A card taken out of the map, kept for `werk removed` and for restoring. #werk-remove. */
+/** A card taken out of the map, kept for `werk removed` and for restoring. #map-remove. */
 export type Removed = { id: string; title: string; kind: NodeKind; at: string; parent?: string }
 
 export type Graph = {
@@ -216,9 +216,9 @@ export type Graph = {
   /** Edges with a ghost at one end or both. They go live when the ghost is accepted, and
    *  vanish with it when it is discarded. The map draws them; nothing derives from them. */
   ghostEdges: Edge[]
-  /** Proposed, not accepted. A subset of `nodes` keys. See #werk-propose-new. */
+  /** Proposed, not accepted. A subset of `nodes` keys. See #map-ghost. */
   proposed: Set<string>
-  /** Removed from the map, newest first. Still in the log, restorable. See #werk-remove. */
+  /** Removed from the map, newest first. Still in the log, restorable. See #map-remove. */
   removed: Removed[]
   /** Per-node conversation, keyed by node id. Derived from note.added events. */
   notes: Map<string, Note[]>
@@ -227,18 +227,18 @@ export type Graph = {
   /** Derived, never stored. Reverse-closure of a reopen with reason postponed. */
   postponed: Set<string>
   /** Derived, never stored. Cards whose own latest reopen is postponed and that are not decided
-   *  again. The origin of a postponement, which `postponed` never holds. See #pr-wf-paused. */
+   *  again. The origin of a postponement, which `postponed` never holds. See #map-reopen. */
   postponedOrigins: Set<string>
   /** Derived, never stored. Why each flagged card is flagged. One entry per reopen it inherits. */
   flagWhy: Map<string, FlagTrace[]>
   /** Derived, never stored. For each stale card, the depends_on links a confirm must list: those
-   *  made before its newest stale mark. See #vi-prop-confirm-names. */
+   *  made before its newest stale mark. See #map-review. */
   unread: Map<string, { to: string; why?: string }[]>
   /** stale ∪ postponed, ordered so a card's flagged depends_on targets come before it. */
   rederiveOrder: string[]
   /** The latest reopen recorded directly on each id that was ever reopened. Not the closure. */
   reopens: Map<string, Reopen>
-  /** `who: you`, decided, and no option was ever put against it. See #al-two. */
+  /** `who: you`, decided, and no option was ever put against it. See #align-two. */
   unchallenged: Set<string>
   /** Derived, never stored. One entry per card. */
   rollup: Map<string, Rollup>

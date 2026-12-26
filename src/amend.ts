@@ -1,6 +1,6 @@
 // The four decide facts as a pure function of the map, and the check on a change to a card
-// that is decided already. The CLI and the server's ✓ both run it — #werk-contract,
-// #werk-contract-amend-scope.
+// that is decided already. The CLI and the server's ✓ both run it — #map-contract,
+// #map-frozen.
 import { killPrompt } from './kill.ts'
 import type { EdgeType, Graph, GraphNode, Pending } from './types.ts'
 
@@ -68,7 +68,7 @@ export function contractProblems(g: Graph, id: string, change: Change = {}, live
 }
 
 /**
- * #werk-contract-amend-scope: a change to a decided card cannot leave it missing a fact.
+ * #map-frozen: a change to a decided card cannot leave it missing a fact.
  * `all`: the words, who, a waiver, a depends_on link or the parent change, so the card must
  * hold every fact after. Otherwise (the removal of an option): refused only for a fact the
  * card held before, so a card decided before a fact became required can still receive the

@@ -2,6 +2,7 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { TOKEN_HEADER, tokenInPage } from '../serve-guard.ts'
 
 export function scratchDir(prefix = 'werk-b-'): string {
   return mkdtempSync(join(tmpdir(), prefix))
@@ -64,7 +65,14 @@ export function alive(pid: number): boolean {
   }
 }
 
-export type Served = { url: string; dir: string; werk: string; log: string; proc: import('bun').Subprocess; out: () => string; stop: () => Promise<void> }
+/** `auth` holds the headers that a change to this server carries (#proj-serve-trust). */
+export type Served = { url: string; dir: string; werk: string; log: string; proc: import('bun').Subprocess; out: () => string; auth: Record<string, string>; stop: () => Promise<void> }
+
+/** The token of a running server, read from its page as a browser does, as a request header. */
+export async function tokenHeaders(url: string): Promise<Record<string, string>> {
+  const token = tokenInPage(await (await fetch(`${url}/`)).text())
+  return token ? { [TOKEN_HEADER]: token } : {}
+}
 
 const CLI = join(import.meta.dir, '..', 'cli.ts')
 
@@ -79,7 +87,7 @@ export async function serveScratch(port: number, opts: { dir?: string; env?: Rec
   const werk = join(dir, '.werk')
   const log = join(dir, 'fake.jsonl')
   let out = ''
-  // #werk-projects-add: werk takes only a folder with a git repository as a project. Each
+  // #proj-add: werk takes only a folder with a git repository as a project. Each
   // server keeps its own project list, so parallel servers never see each other's projects.
   if (!existsSync(join(dir, '.git'))) Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
   const proc = Bun.spawn(['bun', CLI, 'serve', '--port', String(port)], {
@@ -100,12 +108,16 @@ export async function serveScratch(port: number, opts: { dir?: string; env?: Rec
     log,
     proc,
     out: () => out,
+    auth: {},
     stop: async () => {
       proc.kill('SIGTERM')
       await proc.exited
     },
   }
-  if (opts.wait !== false) await waitFor(() => out.includes(`werk map on http://localhost:${port}`) || proc.exitCode !== null, 'the server to listen', 10000)
+  if (opts.wait !== false) {
+    await waitFor(() => out.includes(`werk map on http://localhost:${port}`) || proc.exitCode !== null, 'the server to listen', 10000)
+    if (proc.exitCode === null) served.auth = await tokenHeaders(served.url)
+  }
   return served
 }
 

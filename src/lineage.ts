@@ -1,7 +1,7 @@
 import type { Edge } from './types.ts'
 
 /**
- * #vi-prop-nolineage: a depends_on link never points to an ancestor or a descendant. The
+ * #map-depends: a depends_on link never points to an ancestor or a descendant. The
  * refines tree already says that a card is part of its parent, so such a link repeats it.
  *
  * Every function here takes the edges as a list, so the held edges of a ghost can be passed
@@ -41,7 +41,7 @@ export function lineageRefusal(edges: Edge[], from: string, to: string): string 
 
 /**
  * Why `id` may not take `parent` as its refines parent, or null if it may.
- * #werk-propose-new-real-under-ghost: from every real card the parent links go up through
+ * #map-tree: from every real card the parent links go up through
  * real cards only and never repeat a card. So a real card never sits under a ghost, and a
  * card never sits under itself or under a card below it. `ghost` says which ids are ghosts.
  */

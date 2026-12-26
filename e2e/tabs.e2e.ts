@@ -95,7 +95,7 @@ test('a double click renames a tab, and the menu shows the new title (#chat-titl
   await expect(page.locator(`#tab-rows [data-pick="${name}"] small`)).toHaveText('plan stall')
 })
 
-test('an image pasted in one tab stays with that tab and never goes with another tab (#werk-mc-follow)', async ({ page }) => {
+test('an image pasted in one tab stays with that tab and never goes with another tab (#chat-tabs-follow)', async ({ page }) => {
   await page.goto('/map/what')
   const first = await active(page).getAttribute('data-tab')
   const second = await fork(page)

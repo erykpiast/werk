@@ -3,7 +3,8 @@
  * (#val-heldout-base-env). A kept test that copies from a wrong path can fill the disk: one copy
  * from an empty base path copied the whole root filesystem into `mktemp -d`. The step's `TMPDIR`
  * points into a fresh folder, the run measures that folder while the step runs, and stops the
- * step when it holds more than the limit. The folder goes when the step ends.
+ * step when it holds more than the limit. The folder goes when the step ends, after the processes
+ * still in it are killed (#build-folder-reap).
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runCheck } from './loop.ts'
 import type { CheckResult } from './loop-prompt.ts'
+import { reap } from './reap.ts'
 
 /** The most a held-out step may write into its own temp folder. */
 export const STEP_TMP_LIMIT_BYTES = 5 * 1024 ** 3
@@ -61,6 +63,8 @@ export async function runWatched(
     return overLimit ? { ...r, overLimit } : r
   } finally {
     clearInterval(timer)
+    // #build-folder-reap: only this step uses the folder, so what still runs in it is the step's.
+    reap([scratch])
     rmSync(scratch, { recursive: true, force: true })
   }
 }

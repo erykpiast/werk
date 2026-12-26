@@ -1,5 +1,5 @@
-// The ticket board: a view beside the map, the graph, and the diagram. See #vi-board,
-// #werk-board-columns, #werk-board-control.
+// The ticket board: a view beside the map, the graph, and the diagram. See #ui-board,
+// #ui-board-columns, #ui-board-control.
 //
 // The board only reads and asks. Every column change goes through a POST the server checks
 // against board.ts's rules, and the page redraws from the `board` push that follows — so a
@@ -33,7 +33,7 @@ let data = null // the last /api/board
 let wanted = null
 let byId = new Map()
 let selected = null
-let selectedPlan = null // the subtree whose plan card is open in the drawer (#vi-board-plan)
+let selectedPlan = null // the subtree whose plan card is open in the drawer (#ui-board-plan)
 let plansByRun = new Map()
 let planLogSeq = 0 // the newest plan log fetch; an older answer is dropped
 let mounted = false
@@ -41,7 +41,7 @@ let drag = null // { id, from }
 let logLines = []
 let logFor = null // the ticket id whose log is in logLines
 let logSrc = null // and the session log file they came from
-let logOffset = 0 // the byte of that file the preview holds up to (#vi-board's live preview)
+let logOffset = 0 // the byte of that file the preview holds up to (#ui-board's live preview)
 let logPending = null // `ticket-log` pushes that came while the backfill was in flight
 let msgTimer = null
 // The open ticket's rows (#ui-board-pipeline): what /api/ticket/pipeline sent, which box is open,
@@ -131,7 +131,7 @@ export function redrawDrawer() {
   if (mounted) renderDrawer()
 }
 
-/** Open the plan card of a subtree, from the map's marker (#vi-board-plan). The board may not
+/** Open the plan card of a subtree, from the map's marker (#ui-board-plan). The board may not
  *  be mounted yet: the selection waits for its first draw. */
 export function openPlan(run) {
   selected = null
@@ -213,7 +213,7 @@ if (typeof document !== 'undefined') {
     if (!mounted || !opts) return
     for (const x of opts.drawer.querySelectorAll('[data-since]')) x.textContent = elapsed(x.dataset.since)
   }, 1000)
-  // #vi-board-redraw-signal: a builder that died writes nothing to the board log, so no push
+  // #ui-board: a builder that died writes nothing to the board log, so no push
   // comes for it. A slow read makes its dot stop.
   setInterval(() => {
     if (mounted) refreshBoard()
@@ -222,8 +222,8 @@ if (typeof document !== 'undefined') {
 
 // ---------- the columns ----------
 
-/** The held-out badges of a done ticket (#werk-board-columns): red for a step that ran and
- *  failed, grey for a step the binder could not run (#st-heldout-notrun). Both can show. */
+/** The held-out badges of a done ticket (#ui-board-columns): red for a step that ran and
+ *  failed, grey for a step the binder could not run (#val-heldout-notrun). Both can show. */
 export function heldoutBadges(t) {
   if (t.column !== 'done') return ''
   const notRun = t.heldOutNotRun ?? []
@@ -237,8 +237,15 @@ export function heldoutBadges(t) {
   ].join('')
 }
 
+/** #ui-board-control-trigger-waits: a trigger moves nothing by itself, so the tile says that it
+ *  waits and for what. */
+function triggerTitle(t) {
+  if (t.triggered) return 'Triggered: it waits for a run of its subtree (start one on the plan card)'
+  return t.canTrigger ? 'Build this ticket' : `Cannot build yet: blocked by ${esc(t.openBlockers.join(', '))}`
+}
+
 function cardHTML(t) {
-  // #vi-board: the badge is for a ticket that retried more than once. The first pass is not a
+  // #ui-board: the badge is for a ticket that retried more than once. The first pass is not a
   // retry, so it shows from the third pass on, and counts retries, not passes.
   const retries = Math.max(0, t.passes - 1)
   const badges = [
@@ -247,14 +254,14 @@ function cardHTML(t) {
       ? `<span class="tb tb-block" title="blocked by ${esc(t.openBlockers.join(', '))}">⊘${t.openBlockers.length}</span>`
       : '',
     heldoutBadges(t),
-    // #vi-board-plan: every ticket links to the card of the plan that created it.
+    // #ui-board-plan: every ticket links to the card of the plan that created it.
     plansByRun.has(t.run)
       ? `<button type="button" class="tb tb-plan" data-plan="${esc(t.run)}" title="Planned from #${esc(t.run)} — open the plan">◆</button>`
       : '',
   ].join('')
   const trigger =
     t.column === 'ready'
-      ? `<button type="button" class="tc-trigger" data-trigger="${esc(t.id)}" ${t.canTrigger ? '' : 'disabled'} title="${t.canTrigger ? 'Build this ticket' : `Cannot build yet: blocked by ${esc(t.openBlockers.join(', '))}`}" aria-label="Build this ticket">▶</button>`
+      ? `<button type="button" class="tc-trigger${t.triggered ? ' waits' : ''}" data-trigger="${esc(t.id)}" ${t.canTrigger ? '' : 'disabled'} title="${triggerTitle(t)}" aria-label="${t.triggered ? 'Triggered: waits for a run' : 'Build this ticket'}">${t.triggered ? '…' : '▶'}</button>`
       : ''
   const draggable = t.column === 'ready'
   return `<div class="tcard${t.id === selected ? ' sel' : ''}${t.live ? ' tlive' : ''}" data-ticket="${esc(t.id)}" ${draggable ? 'draggable="true"' : ''}>
@@ -311,7 +318,7 @@ export function planLine(p, tickets, run) {
 }
 
 /**
- * #vi-board-plan-controls: Resume and Restart… for a subtree with unfinished work. A run in
+ * #ui-build-resume: Resume and Restart… for a subtree with unfinished work. A run in
  * progress on the subtree or an ancestor disables both and names that run; the disabled
  * controls stay visible (#ui-build-resume). `small` is the plan card's icon form; the drawer
  * has the labelled form. Pure.
@@ -337,7 +344,7 @@ export function planControlsHTML(p, small = false) {
   }`
 }
 
-/** Resume a subtree's unfinished work (#werk-board-restart). The map card and the plan card
+/** Resume a subtree's unfinished work (#ui-build-resume). The map card and the plan card
  *  both call it. Resolves to the error text, or null. */
 export async function resumeSubtree(id) {
   const r = await fetch('/api/subtree/resume', { method: 'POST', body: JSON.stringify({ id }) })
@@ -355,7 +362,7 @@ export async function restartSubtree(id) {
   return r.ok ? null : (out.error ?? 'restart failed')
 }
 
-/** #vi-board-plan: one card per planned subtree, in a row below the columns. */
+/** #ui-board-plan: one card per planned subtree, in a row below the columns. */
 function plansHTML() {
   const plans = data.plans ?? []
   if (!plans.length) return ''
@@ -383,7 +390,7 @@ function plansHTML() {
  * #ui-board: the last line of a plan card. It holds the gate state of the plan's run, waiting
  * or passed, the note that names a blocking run, and the link to the run digest. The operation
  * that passes the gate is in the plan drawer (planApproveHTML). A run whose current scope has a card no ticket cites shows its failed
- * check in place of the gate (#st-ticket-watch). Empty when the card has nothing to say. Pure.
+ * check in place of the gate (#plan-ticket-watch). Empty when the card has nothing to say. Pure.
  */
 export function planGateHTML(p, run) {
   const parts = []
@@ -399,6 +406,9 @@ export function planGateHTML(p, run) {
         : '<span class="gate-state waiting">G2 waits for you</span>',
     )
   }
+  // #build-run-monitor: the last thing the run monitor told; the digest lists them all.
+  const told = run?.told ?? []
+  if (told.length) text.push(`<span class="gate-state waiting">run monitor (${told.length})</span> ${esc(told.at(-1).replaceAll('`', ''))}`)
   if (p.unfinished && p.blockedBy && p.blockedBy !== p.run)
     text.push(`blocked by the run on <button type="button" class="td-tref" data-plan="${esc(p.blockedBy)}">#${esc(p.blockedBy)}</button>`)
   const title = [g2?.waiting ? (g2.reason ?? '') : '', g2?.waiting ? `tree ${g2.waiting.slice(0, 8)}` : ''].filter(Boolean).join(' · ')
@@ -522,6 +532,14 @@ const ticketRef = (id) => {
   return `<li><button type="button" class="td-tref${done ? ' done' : ''}" data-ticket="${esc(id)}">${esc(id)}</button>${t ? ` <span class="dim">${esc(t.title)} · ${t.column}</span>` : ' <span class="dim">not on the board</span>'}</li>`
 }
 
+/** A ticket in the plan's Tickets tab: its column, and the passes and cost of its builds. */
+const planTicketHTML = (id) => {
+  const t = byId.get(id)
+  if (!t) return ticketRef(id)
+  const spent = t.passes ? ` · ${t.passes} pass${t.passes === 1 ? '' : 'es'}, $${(t.costUsd ?? 0).toFixed(2)}` : ''
+  return `<li><button type="button" class="td-tref${t.column === 'done' ? ' done' : ''}" data-ticket="${esc(id)}">${esc(id)}</button> <span class="dim">${esc(t.title)} · ${t.column}${spent}</span></li>`
+}
+
 function sideSection(title, html) {
   return html ? `<div class="td-sec"><h4>${title}</h4>${html}</div>` : ''
 }
@@ -618,7 +636,7 @@ function renderPlanDrawer(p) {
   const side = [
     sideSection('Subtree', `<p>${subtree}</p>`),
     sideSection('State', `<p>${esc(planLine(p, tickets, data.runs?.[p.run]))}</p>`),
-    // #werk-board-build-subtree: a build the map's Build button started stops here.
+    // #ui-build-button: a build the map's Build button started stops here.
     sideSection(
       'Build',
       (p.building ? `<p><button type="button" class="td-btn" data-stop-build="${esc(p.run)}">■ stop the build</button></p>` : '') +
@@ -666,7 +684,7 @@ function renderPlanDrawer(p) {
       <div class="td-main">${bar}${planApproveHTML(p, data.runs?.[p.run])}${planTabsHTML(p.run, { tickets: p.tickets.length, decisions: allDecisions.length })}
         <div class="ptab-pane" data-pane="log"${planTab === 'log' ? '' : ' hidden'}>${logBoxHTML('data-fresh="1"', '<div class="tl dim">loading…</div>')}</div>
         <div class="ptab-pane" data-pane="spec"${planTab === 'spec' ? '' : ' hidden'}><div class="td-slice body td-spec"></div></div>
-        <div class="ptab-pane" data-pane="tickets"${planTab === 'tickets' ? '' : ' hidden'}>${p.tickets.length ? `<ul class="ptab-tickets">${p.tickets.map(ticketRef).join('')}</ul>` : '<p class="dim">The plan has no tickets yet.</p>'}</div>
+        <div class="ptab-pane" data-pane="tickets"${planTab === 'tickets' ? '' : ' hidden'}>${p.tickets.length ? `<ul class="ptab-tickets">${p.tickets.map(planTicketHTML).join('')}</ul>` : '<p class="dim">The plan has no tickets yet.</p>'}</div>
         <div class="ptab-pane" data-pane="decisions"${planTab === 'decisions' ? '' : ' hidden'}>${digest.cards ? `<div class="td-sec td-g2cards"><h4>Cards for G2</h4><div class="td-slice body">${opts.md(digest.cards, opts.knows)}</div></div>` : ''}${decisions ? `<div class="td-plan-decs">${decisions}</div>` : '<p class="dim">No agent of this run recorded a decision.</p>'}</div>
         <div class="ptab-pane ho" data-pane="heldout"${planTab === 'heldout' ? '' : ' hidden'}></div>
       </div>
@@ -839,7 +857,7 @@ async function loadOutput() {
 
 /** The rest of the rail: sections that only some tickets have. */
 function railExtras(t, text, cardRef) {
-  // #vi-board-ticket-decisions-2: the cards the builds proposed, or that they made none.
+  // #ui-board-drawer: the cards the builds proposed, or that they made none.
   const made = opts.decisionsOf?.(t)
   const decisions = !made
     ? ''
@@ -855,7 +873,7 @@ function railExtras(t, text, cardRef) {
           : ''
       }`
     : ''
-  // #st-heldout-notrun: apart from the red steps, and with no follow-up.
+  // #val-heldout-notrun: apart from the red steps, and with no follow-up.
   const notRun = (t.heldOutNotRun ?? []).length
     ? `<p class="td-notrun">not run — ${t.heldOutNotRun.length} step${t.heldOutNotRun.length === 1 ? '' : 's'} the binder could not run</p><ul class="td-notrun-list">${t.heldOutNotRun.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
     : ''
@@ -974,7 +992,7 @@ function onClick(e) {
     const t = byId.get(arch.dataset.archive)
     const question =
       `Archive "${t?.title ?? arch.dataset.archive}"?\n\n` +
-      // #werk-board-control: archive is the only way to end a build.
+      // #ui-board-control: archive is the only way to end a build.
       (t?.column === 'building' ? 'This ends its build. The build branch stays.\n\n' : '') +
       'It leaves the board, but it is never deleted. An agent can restore it ' +
       `(werk ticket restore ${arch.dataset.archive} --reason "...").\n\n` +
@@ -1099,7 +1117,7 @@ function clearDropMarks() {
   for (const x of opts.root.querySelectorAll('.drop-line')) x.remove()
 }
 
-/** Where a drag may land: the person's moves in #werk-board-control, nothing else. */
+/** Where a drag may land: the person's moves in #ui-board-control, nothing else. */
 function allowed(to) {
   if (!drag) return false
   if (drag.from === 'ready') return to === 'ready' || (to === 'building' && byId.get(drag.id)?.canTrigger)

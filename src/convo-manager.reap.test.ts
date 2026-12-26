@@ -65,7 +65,7 @@ beforeAll(() => {
   expect(scratch.startsWith(tmpdir())).toBe(true)
 })
 
-describe('#werk-cli-serve idle values', () => {
+describe('#agents-cli-serve idle values', () => {
   test('only a positive whole number counts; anything else falls back to the default', () => {
     expect(wholeMs('300')).toBe(300)
     for (const bad of [undefined, '', '0', '-5', '1.5', '10s', 'abc', ' 7']) expect(wholeMs(bad)).toBeUndefined()
@@ -92,7 +92,7 @@ describe('#werk-cli-serve idle values', () => {
   })
 })
 
-describe('#werk-mc-park-unpark', () => {
+describe('#chat-tabs-reap', () => {
   test('an un-park after a sweep starts a child at once, on the stored session', async () => {
     const h = harness(20)
     const { agent } = await idleMain(h)
@@ -129,7 +129,7 @@ describe('#werk-mc-park-unpark', () => {
   })
 })
 
-describe('#werk-mc-reap', () => {
+describe('#chat-tabs-reap', () => {
   test('parking does not kill the child', async () => {
     const h = harness(60_000)
     const { agent, child } = await idleMain(h)

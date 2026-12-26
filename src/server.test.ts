@@ -23,7 +23,7 @@ afterAll(async () => {
 const post = (path: string, body: unknown, type = 'application/json') =>
   fetch(s.url + path, {
     method: 'POST',
-    headers: { 'content-type': type },
+    headers: { 'content-type': type, ...s.auth },
     body: typeof body === 'string' ? body : body instanceof Uint8Array ? new Blob([body as Uint8Array<ArrayBuffer>]) : JSON.stringify(body),
   })
 
@@ -75,14 +75,14 @@ describe('server.ts', () => {
     expect((await fetch(s.url + '/api/graph')).status).toBe(200)
   })
 
-  test('1a. the lock is serve.lock and holds the real port once the server listens (#werk-onelock-take-lockfile)', async () => {
+  test('1a. the lock is serve.lock and holds the real port once the server listens (#proj-locks)', async () => {
     const lock = JSON.parse(readFileSync(join(s.werk, 'serve.lock'), 'utf8'))
     // The CLI re-runs itself in a child, so the lock holds the child's pid.
     expect(lock.pid).toBeGreaterThan(0)
     expect(lock.port).toBe(PORT)
   })
 
-  test('1b. a lock with port 0 and a live holder refuses, and the message says the port is not known (#werk-onelock-take-lockfile, #werk-onelock-take-wait)', async () => {
+  test('1b. a lock with port 0 and a live holder refuses, and the message says the port is not known (#proj-locks)', async () => {
     const dir = scratchDir('werk-lock-')
     mkdirSync(join(dir, '.werk'), { recursive: true })
     writeFileSync(join(dir, '.werk', 'serve.lock'), JSON.stringify({ pid: process.pid, port: 0 }))
@@ -93,7 +93,7 @@ describe('server.ts', () => {
     expect(Date.now() - started).toBeLessThan(4000)
   })
 
-  test('1c. a start waits for a live holder that exits, then takes the lock (#werk-onelock-take-wait)', async () => {
+  test('1c. a start waits for a live holder that exits, then takes the lock (#proj-locks)', async () => {
     const dir = scratchDir('werk-lock-')
     mkdirSync(join(dir, '.werk'), { recursive: true })
     const holder = Bun.spawn(['sleep', '1'])
@@ -122,7 +122,7 @@ describe('server.ts', () => {
     try {
       const res = await fetch(tagged.url + '/api/change/accept', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...tagged.auth },
         body: JSON.stringify({ id: 'g' }),
       })
       expect(res.status).toBe(200)
@@ -156,7 +156,7 @@ describe('server.ts', () => {
       const accept = (id: string) =>
         fetch(served.url + '/api/change/accept', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...served.auth },
           body: JSON.stringify({ id }),
         }).then((r) => r.json())
       const first = await accept('x')
@@ -199,7 +199,7 @@ describe('server.ts', () => {
       const accept = (id: string) =>
         fetch(refusing.url + '/api/change/accept', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...refusing.auth },
           body: JSON.stringify({ id }),
         })
       const refused = await accept('g')
@@ -237,16 +237,19 @@ describe('server.ts', () => {
   test('3. /api/image serves only a file directly under attachments', async () => {
     writeFileSync(join(s.werk, 'attachments', 'pic.png'), 'PNGDATA')
     writeFileSync(join(s.werk, 'secret.png'), 'SECRET')
-    expect(await (await fetch(`${s.url}/api/image?name=pic.png`)).text()).toBe('PNGDATA')
+    const image = `${s.url}/p/${encodeURIComponent(basename(s.dir))}/api/image`
+    expect(await (await fetch(`${image}?name=pic.png`)).text()).toBe('PNGDATA')
     for (const name of ['../secret.png', '..%2Fsecret.png', '/etc/hosts', `${s.werk}/secret.png`, '']) {
-      const r = await fetch(`${s.url}/api/image?name=${name}`)
+      const r = await fetch(`${image}?name=${name}`)
       expect(r.status).toBe(404)
       expect(await r.text()).not.toContain('SECRET')
     }
+    // #proj-address: an <img> with no project in its address would read the last project's files.
+    expect((await fetch(`${s.url}/api/image?name=pic.png`)).status).toBe(404)
   })
 
   test('4. static files stay under web/, whatever the path', async () => {
-    // #vi-routes: an address with no project opens the last project used.
+    // #ui-routes: an address with no project opens the last project used.
     const home = await raw('/')
     expect(home.status).toBe(302)
     expect(home.location).toBe(`/p/${encodeURIComponent(basename(s.dir))}/map`)
@@ -298,17 +301,19 @@ describe('server.ts', () => {
     const before = launches(s.log).length
     const bad = await post('/api/model', { model: 'claude-evil --dangerously-skip-permissions' })
     expect(bad.status).toBe(400)
-    const badAdvisor = await post('/api/model', { model: 'claude-opus-5-5', advisor: 'x' })
+    const badAdvisor = await post('/api/model', { model: 'claude-opus-5-6', advisor: 'x' })
     expect(badAdvisor.status).toBe(400)
-    const bareSonnet = await post('/api/model', { model: 'claude-sonnet-5-5[1m]', advisor: null })
+    const oldModel = await post('/api/model', { model: 'claude-opus-5-5[1m]', advisor: null })
+    expect(oldModel.status).toBe(400)
+    const bareSonnet = await post('/api/model', { model: 'claude-sonnet-5-6[1m]', advisor: null })
     expect(bareSonnet.status).toBe(400)
-    const badEffort = await post('/api/model', { model: 'claude-opus-5-5[1m]', advisor: null, effort: 'turbo' })
+    const badEffort = await post('/api/model', { model: 'claude-opus-5-6[1m]', advisor: null, effort: 'turbo' })
     expect(badEffort.status).toBe(400)
     await Bun.sleep(300)
     const after = launches(s.log).slice(before)
     expect(after.flat().join(' ')).not.toContain('claude-evil')
     expect(after.flat()).not.toContain('x')
-    const good = await post('/api/model', { model: 'claude-opus-5-5[1m]', advisor: null, convo: 'card-x' })
+    const good = await post('/api/model', { model: 'claude-opus-5-6[1m]', advisor: null, convo: 'card-x' })
     expect(good.status).toBe(200)
   })
 

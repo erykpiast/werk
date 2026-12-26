@@ -1,11 +1,11 @@
 /**
  * The pure half of the build loop: what each pass is told, and which decided cards it is
  * given. Split from loop.ts so the 90% line gate can hold it without holding the git and
- * child-process half — see #werk-test-scope-src0-pure-scope.
+ * child-process half — see #how-test-coverage.
  */
 import type { Graph, GraphNode } from './types.ts'
 
-/** `output` is the whole output, for a file beside the pipeline log (#ms-store-files). */
+/** `output` is the whole output, for a file beside the pipeline log (#ms-store-detail). */
 export type CheckResult = {
   cmd: string
   ok: boolean
@@ -16,6 +16,12 @@ export type CheckResult = {
   /** Set when the check could not judge the code: it did not start, timed out, or its
    *  command was missing. The words say which (#ms-fail-cause). */
   infra?: string
+  /** werk killed it at its time limit or for its silence (#build-check-silent). */
+  limit?: true
+  /** The kill was for silence, not for the time limit. */
+  silent?: true
+  /** How many processes the check left behind when it ended. werk stopped them. */
+  left?: number
 }
 
 /** The last failure the next pass sees is cut to this many characters. */

@@ -82,7 +82,7 @@ describe('a proposed node', () => {
   })
 })
 
-describe('a card added under a parent (#pr-log-one-event)', () => {
+describe('a card added under a parent (#map-log)', () => {
   test('one event places it: the refines edge is held, then goes live on accept', () => {
     const held = log(card('root'), ghost('kid', { parent: 'root' }))
     const g = fold(held)
@@ -104,7 +104,7 @@ describe('a card added under a parent (#pr-log-one-event)', () => {
     expect(g.edges).toEqual([{ from: 'kid', to: 'root', type: 'refines' }])
   })
 
-  test('an excerpt whose span is not as long as its words is set aside (#werk-excerpt-event-span)', () => {
+  test('an excerpt whose span is not as long as its words is set aside (#map-excerpt-frozen)', () => {
     const ex = (span: unknown, msgIndex: unknown = 0) =>
       ['node.proposed', { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'seats', msgIndex, span, citedBy: 'c' }] as [EventType, Record<string, unknown>]
     expect(fold(log(card('c'), ex([0, 5]))).nodes.has('c:ex0')).toBe(true)
@@ -114,7 +114,7 @@ describe('a card added under a parent (#pr-log-one-event)', () => {
     expect(fold(log(card('c'), ex([0, 4]))).ghostEdges).toEqual([])
   })
 
-  test('a quote that marks its pointer whole is set aside when a part is missing (#werk-excerpt-event-shape)', () => {
+  test('a quote that marks its pointer whole is set aside when a part is missing (#map-excerpt-frozen)', () => {
     const base = { id: 'c:ex0', kind: 'excerpt', title: 'w', text: 'seats', msgIndex: 0, span: [0, 5], citedBy: 'c' }
     const whole = { ...base, pointerWhole: true, conversation: 'main', session: 's', speaker: 'you', saidAt: 't' }
     const ev = (p: Record<string, unknown>) => ['node.proposed', p] as [EventType, Record<string, unknown>]
@@ -238,7 +238,7 @@ describe('what one click takes with it', () => {
     expect(discardClosure(chain(), 'mid').sort()).toEqual(['leaf', 'leaf:opt0', 'mid'])
   })
 
-  // C and D both cite source S. Only C cites source T and excerpt C:ex0. #werk-propose-new-carry.
+  // C and D both cite source S. Only C cites source T and excerpt C:ex0. #map-ghost-carry.
   const evidence = () =>
     fold(
       log(
@@ -567,7 +567,7 @@ describe('staleness', () => {
     expect(g.nodes.get('b')!.status).toBe('decided')
   })
 
-  // #vi-prop: a reopen marks its direct children, through refines, as well as its dependents.
+  // #map-marks: a reopen marks its direct children, through refines, as well as its dependents.
   describe('the refines tree', () => {
     const tree = [card('p'), card('k'), card('gk'), edge('k', 'p', 'refines'), edge('gk', 'k', 'refines')]
 
@@ -593,7 +593,7 @@ describe('staleness', () => {
     })
   })
 
-  // #vi-prop-bornstale: a link newer than a change carries no mark from it.
+  // #map-marks: a link newer than a change carries no mark from it.
   test('a card made and linked after the reopen gets no mark', () => {
     const g = fold(log(card('a'), ev('reopened', { id: 'a' }), card('late'), edge('late', 'a', 'depends_on')))
     expect(g.stale.has('late')).toBe(false)
@@ -638,7 +638,7 @@ describe('rollup and unchallenged', () => {
   test('counts the subtree by status, postponed slice, yours and unchallenged', () => {
     const g = fold(
       log(
-        // Only the stored --unchallenged statement flags a card — #werk-contract-guess. d has
+        // Only the stored --unchallenged statement flags a card — #map-contract. d has
         // the statement and an option, so the option answers it. m is who:me and still flags.
         card('root', { status: 'decided', who: 'you', noAlternative: true }),
         card('o'),

@@ -1,4 +1,4 @@
-// #werk-projects-switcher: the project switcher at the left of the sticky header, and the page
+// #ui-switcher: the project switcher at the left of the sticky header, and the page
 // that stands in for the map when the address names no project that opens.
 
 import { PROJECT } from './project.js'
@@ -11,7 +11,9 @@ let list = { projects: [], home: '' }
 
 async function fetchList() {
   try {
-    list = await (await fetch('/api/projects')).json()
+    const answer = await (await fetch('/api/projects')).json()
+    // #proj-list: a list the server cannot read comes back as an error, not as an empty list.
+    list = answer.projects ? answer : { ...list, error: answer.error }
   } catch {
     // The server is restarting. The live stream reconnects and asks again.
   }
@@ -41,7 +43,7 @@ async function post(path, body) {
   return { status: r.status, body: await r.json() }
 }
 
-/** #werk-projects-add: the folder dialog, then the add. A folder with no git repository is
+/** #proj-add: the folder dialog, then the add. A folder with no git repository is
  *  refused; the person may let werk initialise one. */
 async function addProject() {
   const picked = await post('/api/projects/pick', {})
@@ -56,7 +58,7 @@ async function addProject() {
   go(r.body.project.name)
 }
 
-/** #werk-projects-list: remove takes the project off the list. Running turns are named and
+/** #proj-list: remove takes the project off the list. Running turns are named and
  *  stopped only after a confirmation. */
 async function removeProject(name) {
   let r = await post('/api/projects/remove', { name })
@@ -73,8 +75,9 @@ async function removeProject(name) {
 function renderPage(p) {
   const known = list.projects.filter((x) => !x.missing && x.name !== PROJECT)
   const others = known.length ? `<p>Open one of: ${known.map((x) => `<a href="/p/${encodeURIComponent(x.name)}">${esc(x.name)}</a>`).join(', ')}</p>` : ''
-  const text =
-    PROJECT === null
+  const text = list.error
+    ? `<h1>werk cannot read the project list</h1><p>${esc(list.error)}</p>`
+    : PROJECT === null
       ? '<h1>werk has no project yet</h1><p>A project is a folder with a git repository. werk keeps its map in that folder.</p>'
       : p
         ? `<h1>The folder of ${esc(p.name)} is missing</h1><p>${esc(p.root)} was moved or deleted. Remove the project from the list, or put the folder back.</p>${p.self ? '' : `<button type="button" class="pj-page-btn" data-remove="${esc(p.name)}">Remove ${esc(p.name)} from the list</button>`}`

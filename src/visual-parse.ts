@@ -1,7 +1,7 @@
 /**
  * The pure half of the visual judge (#pipe-visual-review): which screenshots it reads, which
  * card images may be targets, and its prompt. Split from visual.ts so the 90% line gate can
- * hold it — see #werk-test-scope-src0-pure-scope.
+ * hold it — see #how-test-coverage.
  */
 import { BLOCKING, SEVERITIES } from './rubric.ts'
 import type { ParsedTicket } from './ticket.ts'

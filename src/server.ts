@@ -11,14 +11,20 @@ import { foldLog, foldTimes } from './fold-time.ts'
 import { cardFlows, chatWaits, probeCounts, rederives, type ChatWait, type ProbeCount, type Rederive } from './flow.ts'
 import { nextOffers } from '../web/next-offers.js'
 import { nextAnswers, type NextOffer } from './next-answers.ts'
-import { append, appendMany, readEvents } from './log.ts'
-import { EFFORTS, readSession } from './agent.ts'
+import { append, appendMany, readEvents, writeIgnoreFile } from './log.ts'
+import { EFFORTS, keepSentTopic, readChatLog, readSession } from './agent.ts'
 import { ConvoManager, wholeMs } from './convo-manager.ts'
+import { MapManagerFeed } from './map-manager-feed.ts'
+import { ASSISTANT, kindOf } from './convo-kinds.ts'
+import { dirFor } from './convo-names.ts'
+import { topicThread } from './topic-thread.ts'
+import { chatReaderRoutes } from './chat-reader.ts'
 import { inProject, paths, projectRoot } from './project.ts'
 import {
   AddRefusal,
   addProject,
   findProject,
+  gitWouldTrack,
   initGit,
   lastProject,
   listProjects,
@@ -47,6 +53,7 @@ import { diagramRuns, redrawGauge } from './redraw-rate.ts'
 import { readReviewRecord, reviewingCards, startReviewAfterAccept } from './mark-review.ts'
 import { runClaudeAgent, runGridBuild, startSysdiagSync } from './sysdiag-sync.ts'
 import type { Ask, Decision } from './permission.ts'
+import { LISTEN_HOST, newToken, PAGE_POLICY, pageWithToken, projectFileHeaders, REFUSED_HEADER, refusal } from './serve-guard.ts'
 
 const lockPath = () => join(paths.werk, 'serve.lock')
 
@@ -58,9 +65,9 @@ const lockPath = () => join(paths.werk, 'serve.lock')
  * losing its memory at random. Refusing to open the project is far cheaper than debugging
  * that. Runs inside the project's context, and throws when another server holds it.
  */
-async function takeLock() {
+async function takeLock(token: string | undefined) {
   // The create fails when the file exists, so of two starts in the same moment only one
-  // wins. A check followed by a write would let both find no lock. See #werk-onelock-take.
+  // wins. A check followed by a write would let both find no lock. See #proj-locks.
   //
   // A stopped-and-restarted server can start before the old process has finished dying.
   // Waiting a few seconds turns that race into a pause. A server that is really running is
@@ -68,15 +75,19 @@ async function takeLock() {
   // time for the same project — see the guard at the top of serve().
   const LOCK_PATH = lockPath()
   mkdirSync(dirname(LOCK_PATH), { recursive: true })
-  // #werk-onelock-take-lockfile: the lock names port 0 until the server listens.
-  const lock = JSON.stringify({ pid: process.pid, port: 0, at: new Date().toISOString() })
-  // #werk-onelock-take-wait: read the lock every tenth of a second, refuse after the wait.
+  // #map-local-ignore: the lock holds the token. A map folder that has no ignore file gets one
+  // here, before the token reaches the disk, unless the project's own rules name the lock.
+  if (gitWouldTrack(LOCK_PATH)) writeIgnoreFile(paths.log)
+  // #proj-locks: the lock names port 0 until the server listens.
+  // #proj-serve-trust: the lock also holds the token, for the command line on this machine.
+  const lock = JSON.stringify({ pid: process.pid, port: 0, at: new Date().toISOString(), token })
+  // #proj-locks: read the lock every tenth of a second, refuse after the wait.
   // WERK_LOCK_WAIT_MS changes the wait; a value that is not a whole number of ms is ignored.
   const waitMs = wholeMs(process.env.WERK_LOCK_WAIT_MS) ?? 5000
   const started = Date.now()
   for (let wait = 0; ; wait++) {
     try {
-      writeFileSync(LOCK_PATH, lock, { flag: 'wx' })
+      writeFileSync(LOCK_PATH, lock, { flag: 'wx', mode: 0o600 })
       return
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
@@ -102,7 +113,7 @@ async function takeLock() {
   }
 }
 
-/** #werk-onelock-take-lockfile: once the server listens, the lock gets its real port. */
+/** #proj-locks: once the server listens, the lock gets its real port. */
 function fillLockPort(LOCK_PATH: string, port: number) {
   const held = readLock(LOCK_PATH)
   if (held === 'gone' || held === 'unreadable' || held.pid !== process.pid) return
@@ -145,7 +156,7 @@ function releaseLock(LOCK_PATH: string) {
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', 'web')
 
-/** #ms-outcome-interv-chat: the hanging questions of every conversation, from the chat files,
+/** #ms-outcome-chat-wait: the hanging questions of every conversation, from the chat files,
  *  the ask history and the asks still open. A file is read again only when its size or time
  *  changes. */
 const textMemo = new Map<string, { stamp: string; text: string }>()
@@ -164,7 +175,7 @@ function readText(path: string): string {
   }
 }
 /** #vi-flow-ms: the pipeline measures, folded again only when the pipeline log changes. A
- *  ticket's size is the count of stories in its file (#lp-trend-size). One memo per project. */
+ *  ticket's size is the count of stories in its file (#ms-trend-size). One memo per project. */
 const measuresMemo = new Map<string, { text: string; m: Measures }>()
 function readMeasures(): Measures {
   const board = readBoard()
@@ -182,7 +193,7 @@ function readMeasures(): Measures {
   return m
 }
 
-/** #vi-flow-ms-stage-unit: the tokens of a session event written before sessions recorded them,
+/** #ui-measure-units: the tokens of a session event written before sessions recorded them,
  *  from the result event at the end of its transcript. A finished transcript does not change,
  *  so each is read once. */
 const sessionTokensMemo = new Map<string, Tokens | undefined>()
@@ -217,7 +228,7 @@ function readNextAnswers(chats: { convo: string; text: string }[]): NextOffer[] 
   return nextAnswers(chats, nextOffers)
 }
 
-/** #lp-overseer-psfail-metric: the probe counts of every pass stream under the runs folder.
+/** #build-overseer-inflight: the probe counts of every pass stream under the runs folder.
  *  A stream is read again only when its size or time changes. */
 const probeMemo = new Map<string, { stamp: string; counts: ProbeCount[] }>()
 function readProbeCounts(runsDir: string): ProbeCount[] {
@@ -310,7 +321,7 @@ const readBody = (req: IncomingMessage) =>
   })
 
 /** One project open in the server: its conversations, board, watchers and page streams
- *  (#werk-projects-one-process). Everything in it runs in the project's own context. */
+ *  (#proj-many). Everything in it runs in the project's own context. */
 type Opened = {
   project: Project
   /** The long-lived things a hot reload keeps. Each reload builds a new `handle` over them. */
@@ -334,22 +345,42 @@ type ProjectLive = {
   board: ReturnType<typeof boardRoutes>
   push: (event: string, data: unknown) => void
   diagramSync: ReturnType<typeof startSysdiagSync> | null
+  /** #map-manager: hands the queued map requests to the map manager, one at a time. */
+  mapFeed: MapManagerFeed
+  /** Set once `resume` ran. */
+  resumed?: boolean
+}
+
+/**
+ * What a project starts by itself runs agents: the queued map requests, and the builds that
+ * died (#build-died). So it waits until werk opens the project at its own start, or until a
+ * request carries the server's token. A GET carries none, and starts nothing (#proj-serve-trust).
+ */
+function resume(live: ProjectLive) {
+  if (live.resumed) return
+  live.resumed = true
+  live.mapFeed?.start()
+  try {
+    live.board.reap()
+  } catch (err) {
+    console.error(`werk: could not look for dead builds: ${(err as Error).message}`)
+  }
 }
 
 type Route = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>
 
 /** The server that outlives a hot reload: its port, its open projects, and the route that the
  *  listener calls. A reload replaces the route and each project's handler. */
-type Kept = { port: number; route: Route; opening: Map<string, Promise<Opened>>; live: Map<string, Opened> }
+type Kept = { port: number; route: Route; opening: Map<string, Promise<Opened>>; live: Map<string, Opened>; token?: string }
 
-type OpenOptions = { port: number; allow?: string[]; fresh: boolean; onBusy: () => void; listening: Promise<void> }
+type OpenOptions = { port: number; token?: string; allow?: string[]; fresh: boolean; onBusy: () => void; listening: Promise<void> }
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   if (!res.headersSent) res.writeHead(status, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
 }
 
-/** #werk-projects-add: the macOS folder dialog, on the machine the server runs on. Resolves
+/** #proj-add: the macOS folder dialog, on the machine the server runs on. Resolves
  *  to the chosen folder, or null when the person cancels. */
 function pickFolder(): Promise<string | null> {
   return new Promise((resolve, reject) => {
@@ -372,14 +403,17 @@ function pickFolder(): Promise<string | null> {
 export async function serve(port = 4000, allow?: string[], fresh = false, start?: string) {
   // bun --hot reloads this module's top level on every edit under src/. Without this guard
   // it would construct a second Agent and a second listener each time, orphaning whatever
-  // the first one was doing. Pinned to globalThis so it survives the reload. See #werk-hmr.
+  // the first one was doing. Pinned to globalThis so it survives the reload. See #how-runtime.
   // #how-runtime-swap: a reload keeps the listener and the open projects, and puts this
   // module's route and project handlers in place of the old ones.
   const g = globalThis as unknown as { __werkServe?: Kept }
   const kept = g.__werkServe?.port === port ? g.__werkServe : undefined
+  // #proj-serve-trust: one token for each start. A reload keeps it, so open pages still hold
+  // it. A server that started without one gets none until a restart.
+  const token = kept ? kept.token : newToken()
 
   /** Every project opened since the server started, by root. A project opens on its first
-   *  request and stays open, so its agents keep running out of view (#werk-projects-background). */
+   *  request and stays open, so its agents keep running out of view (#proj-many). */
   let listenDone!: () => void
   const listening = kept ? Promise.resolve() : new Promise<void>((r) => (listenDone = r))
   const opening = kept?.opening ?? new Map<string, Promise<Opened>>()
@@ -397,7 +431,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   const open = (p: Project, first = false): Promise<Opened> => {
     let o = opening.get(p.root)
     if (!o) {
-      o = inProject(p.root, () => openProject(p, { port, allow, fresh: first && fresh, onBusy: projectsChanged, listening }))
+      o = inProject(p.root, () => openProject(p, { port, token, allow, fresh: first && fresh, onBusy: projectsChanged, listening }))
       opening.set(p.root, o)
       o.then(
         (opened) => live.set(p.root, opened),
@@ -417,13 +451,16 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   }
 
   // The project werk started in opens at once, so its conversation resumes as before.
-  const first = start ? projectAt(start) : undefined
-  if (first && !first.missing && !kept) {
+  // A reload reads nothing here, so a project list broken since the start cannot stop it.
+  const first = start && !kept ? projectAt(start) : undefined
+  if (first && !first.missing) {
     // open() has already said why it failed.
-    await open(first, true).catch(() => process.exit(1))
+    const opened = await open(first, true).catch(() => process.exit(1))
+    // The person started werk in this project, so its waiting work starts with no request.
+    inProject(first.root, () => resume(opened.live))
   }
 
-  /** #werk-projects-list, #werk-projects-add: the list and its changes. Outside every project. */
+  /** #proj-list, #proj-add: the list and its changes. Outside every project. */
   async function projectRoutes(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (url.pathname === '/api/projects' && req.method !== 'POST') {
       const projects = listProjects().map((p) => ({ ...p, running: live.get(p.root)?.running() ?? [] }))
@@ -444,7 +481,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
         const p = findProject(String(body.name ?? ''))
         if (!p) throw new Error(`no project named "${body.name}"`)
         const running = live.get(p.root)?.running() ?? []
-        // #werk-projects-list: a running turn is named, and stopped only once confirmed.
+        // #proj-list: a running turn is named, and stopped only once confirmed.
         if (running.length && body.force !== true) return send(res, 409, { ok: false, running })
         removeProject(p.name)
         close(p)
@@ -462,18 +499,26 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   }
 
   const indexHtml = (res: ServerResponse) => {
-    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' })
-    res.end(readFileSync(join(WEB, 'index.html')))
+    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store', 'content-security-policy': PAGE_POLICY })
+    res.end(pageWithToken(readFileSync(join(WEB, 'index.html'), 'utf8'), token))
   }
 
-  // #vi-routes: every address starts with the project, /p/<name>. What follows is the view
+  // #ui-routes: every address starts with the project, /p/<name>. What follows is the view
   // and the card, or the project's /api. An address with no project opens the last one used.
   async function route(req: IncomingMessage, res: ServerResponse) {
+    // #proj-serve-trust: before routing, so a route added later is covered with no check of its own.
+    const refused = refusal({ method: req.method, peer: req.socket.remoteAddress, headers: req.headers }, token)
+    if (refused) {
+      if (refused.token) res.setHeader(REFUSED_HEADER, 'token')
+      return send(res, 403, { ok: false, error: refused.error })
+    }
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (url.pathname === '/api/projects' || url.pathname.startsWith('/api/projects/')) return projectRoutes(req, res, url)
     const m = /^\/p\/([^/]+)(\/.*)?$/.exec(url.pathname)
     const rest = m ? (m[2] ?? '/') : url.pathname
-    const project = m ? findProject(decodeURIComponent(m[1])) : url.pathname.startsWith('/api/') ? lastProject() : undefined
+    // #proj-address: an <img> with no project in its address gets no file of the last one.
+    const unnamed = url.pathname.startsWith('/api/') && url.pathname !== '/api/image'
+    const project = m ? findProject(decodeURIComponent(m[1])) : unnamed ? lastProject() : undefined
     // #ui-board-address: an open ticket adds two segments to the board's address.
     const isView = rest === '/' || /^\/(map|flow|measure|graph|diagram|board)(\/[^/]*)?$/.test(rest) || /^\/board\/[^/]+\/[^/]+$/.test(rest)
 
@@ -481,6 +526,8 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
       if (!project) return send(res, 404, { ok: false, error: 'no such project' })
       if (project.missing) return send(res, 404, { ok: false, error: `the folder ${project.root} is missing` })
       const o = await open(project)
+      // Past `refusal`, a request that is not a read carries the token.
+      if (req.method !== 'GET' && req.method !== 'HEAD') inProject(project.root, () => resume(o.live))
       url.pathname = rest
       if (inProject(project.root, () => o.handle(req, res, url)) === false) send(res, 404, { ok: false, error: 'not found' })
       return
@@ -510,16 +557,17 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     // Each open project gets this module's handler over the things it already holds.
     for (const [root, old] of live) {
       const swapped = await inProject(root, () =>
-        openProject(old.project, { port, allow, fresh: false, onBusy: projectsChanged, listening }, old),
+        openProject(old.project, { port, token, allow, fresh: false, onBusy: projectsChanged, listening }, old),
       )
       live.set(root, swapped)
       opening.set(root, Promise.resolve(swapped))
     }
     kept.route = route
     console.log(`werk: hot-reloaded, the live server on port ${port} now runs the new handlers`)
+    if (!token) console.log(`werk: restart the server on port ${port} to listen on this computer only and to require the token`)
     return
   }
-  const state: Kept = { port, route, opening, live }
+  const state: Kept = { port, route, opening, live, token }
   g.__werkServe = state
 
   const server = createServer((req, res) => {
@@ -544,7 +592,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
   let portTries = 0
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE' && portTries++ < 20) {
-      setTimeout(() => server.listen(port), 250)
+      setTimeout(() => server.listen(port, LISTEN_HOST), 250)
       return
     }
     if (err.code === 'EADDRINUSE') {
@@ -554,10 +602,15 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     throw err
   })
 
-  server.listen(port, () => {
+  server.listen(port, LISTEN_HOST, () => {
     listenDone()
     console.log(`werk map on http://localhost:${port}`)
-    for (const p of listProjects()) console.log(`  ${p.name}${p.missing ? ' (missing)' : ''}  ${p.root}`)
+    try {
+      for (const p of listProjects()) console.log(`  ${p.name}${p.missing ? ' (missing)' : ''}  ${p.root}`)
+    } catch (err) {
+      // The server still listens, and every page and request says the same.
+      console.error(`werk: ${(err as Error).message}`)
+    }
     if (first) {
       const session = fresh ? null : inProject(first.root, () => readSession(paths.werk))
       console.log(session ? `resuming conversation ${session} in ${first.name}` : `starting a new conversation in ${first.name}`)
@@ -580,14 +633,14 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
  *  streams. A hot reload keeps it (#how-runtime-swap). Called inside the project's context. */
 async function startProject(o: OpenOptions): Promise<ProjectLive> {
   const { port, allow, fresh } = o
-  await takeLock()
+  await takeLock(o.token)
   const LOCK_PATH = lockPath()
   void o.listening.then(() => fillLockPort(LOCK_PATH, port))
   const clients = new Set<ServerResponse>()
-  /** #vi-prop's kill metric: one fold per rederive, done once per open project. */
+  /** #map-marks's kill metric: one fold per rederive, done once per open project. */
   const rederiveMemo = new Map<string, Rederive | null>()
-  // #werk-cli-serve: two optional environment values shorten the idle sweep. A value that is
-  // not a positive whole number is ignored, and the defaults of #werk-mc-reap-sweep hold.
+  // #agents-cli-serve: two optional environment values shorten the idle sweep. A value that is
+  // not a positive whole number is ignored, and the defaults of #chat-tabs-reap hold.
   const manager = new ConvoManager(projectRoot(), allow, fresh, {
     reapMs: wholeMs(process.env.WERK_IDLE_MS),
     checkMs: wholeMs(process.env.WERK_IDLE_CHECK_MS),
@@ -602,7 +655,7 @@ async function startProject(o: OpenOptions): Promise<ProjectLive> {
 
   // Wired once per conversation, `main` included, so every tab's messages, deltas, status
   // and context land on the stream tagged with the conversation they belong to — see
-  // #werk-multichat. The pane routes each event to that tab's own log.
+  // #chat-tabs. The pane routes each event to that tab's own log.
   manager.onSpawn((agent) => {
     agent.onMessage((m) => push('chat', { ...m, convo: agent.name }))
     agent.onDelta((d) => push('delta', { ...d, convo: agent.name }))
@@ -613,31 +666,35 @@ async function startProject(o: OpenOptions): Promise<ProjectLive> {
     agent.onContext((c) => push('context', { ...c, convo: agent.name }))
     // #chat-title: a title came or changed; the pages read the list again.
     agent.onTitle(() => push('title', { convo: agent.name }))
-    // #werk-mc-bgagents: its own event, not folded into `status` — a background task
+    // #chat-background-agents: its own event, not folded into `status` — a background task
     // outlives the turn that started it, so it must not wait for the next status change.
     agent.onBackground((tasks) => push('background', { tasks, convo: agent.name }))
   })
   manager.main()
+  // #chat-assistant-tab: one assistant conversation per project, there from the start.
+  manager.assistant()
+  // #map-manager: the queue feeds the manager. WERK_MAP_QUEUE_MS sets how often it is read.
+  const mapFeed = new MapManagerFeed(manager, { pollMs: wholeMs(process.env.WERK_MAP_QUEUE_MS) })
 
-  // #vi-board: the ticket board's routes, its `board` and `ticket-log` pushes, and the
+  // #ui-board: the ticket board's routes, its `board` and `ticket-log` pushes, and the
   // build children a trigger starts.
   const board = boardRoutes({
     push,
-    // #werk-board-build-subtree: the Build button's scope check is the plan's own. A ghost is
+    // #ui-build-button: the Build button's scope check is the plan's own. A ghost is
     // not in the map yet, so it has nothing to build.
     blockers: (id) => {
       const g = foldLog('/api/subtree/build')
       const n = g.nodes.get(id)
       return n && n.kind === 'card' && !n.proposed ? planBlockers(g, id, builtCards(g, foldBoard(readBoard()))) : undefined
     },
-    // #st-run-start-guard: a run in progress on an ancestor refuses every start on the card.
+    // #build-run-guard: a run in progress on an ancestor refuses every start on the card.
     ancestors: (id) => ancestorsOf(foldLog('/api/subtree/build'), id),
   })
 
   const { asks } = manager
   asks.onChange((open) => push('asks', open))
   // A pending question is a stalled turn. The indicator has to say so, or the pane looks
-  // hung — for whichever tab is actually waiting, not only the one in focus. #werk-mc-asks.
+  // hung — for whichever tab is actually waiting, not only the one in focus. #chat-tabs-signal.
   asks.onChange((open) => {
     const waiting = new Map(open.map((a) => [a.convo, a]))
     for (const agent of manager.list()) {
@@ -650,7 +707,7 @@ async function startProject(o: OpenOptions): Promise<ProjectLive> {
       )
     }
   })
-  return { lockPath: LOCK_PATH, clients, rederiveMemo, manager, board, push, diagramSync: null }
+  return { lockPath: LOCK_PATH, clients, rederiveMemo, manager, board, push, diagramSync: null, mapFeed }
 }
 
 /** Open one project: start its long-lived part, then its handler and its watchers.
@@ -671,6 +728,8 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
 
   function handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | undefined {
     if (board.handle(req, res, url)) return
+    // #chat-history: the Flow view's list of chats and the pages of their logs, read only.
+    if (chatReaderRoutes(req, res, url, manager)) return
 
     // A pasted image is written next to the transcript, and the agent reads it by path.
     if (url.pathname === '/api/upload' && req.method === 'POST') {
@@ -680,7 +739,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           const ext = EXT[type]
           if (!ext) throw new Error(`werk takes png, jpeg, gif or webp, not "${type}"`)
           mkdirSync(paths.attachments, { recursive: true })
-          // #werk-chat-image-inline-folder: one pattern that matches every file, itself included.
+          // #chat-images: one pattern that matches every file, itself included.
           const ignore = join(paths.attachments, '.gitignore')
           if (!existsSync(ignore)) writeFileSync(ignore, '*\n')
           const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}${ext}`
@@ -706,30 +765,35 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
         res.writeHead(404).end('not found')
         return
       }
-      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' })
+      // #proj-serve-trust: a mockup here is a page of an agent, and it must not reach the token.
+      res.writeHead(200, projectFileHeaders(MIME[extname(file)] ?? 'application/octet-stream'))
       res.end(readFileSync(file))
       return
     }
 
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       readBody(req)
-        .then(({ text, card, images, convo, turn, via }) => {
+        .then(({ text, card, images, convo, turn, via, topic }) => {
           if (!text?.trim() && !(images ?? []).length) throw new Error('a message needs text or an image')
-          // #werk-chat-card-missing: no card, or an empty one, names the home card. A card
+          // #chat-assistant-topics: a message sent from the view of a topic names it.
+          if (topic != null && (typeof topic !== 'string' || !/^t\d{1,6}$/.test(topic))) throw new Error('a topic is t and a number')
+          // #chat-open-card: no card, or an empty one, names the home card. A card
           // that is not text is a broken request.
           if (card !== undefined && card !== null && typeof card !== 'string') throw new Error('the open card must be text')
           card = card || '~home'
-          // #werk-chat-turn-name-limits: 1 to 100 of letters, digits, dots, dashes and
+          // #chat-turns: 1 to 100 of letters, digits, dots, dashes and
           // underscores, and no leading dot. The name goes into every event and into the page.
           if (turn != null && (typeof turn !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/.test(turn)))
             throw new Error('a turn name holds 1 to 100 letters, digits, dots, dashes or underscores, and does not start with a dot')
-          // A tab you type in is on the strip, so it is no longer a #werk-mc-reap target.
+          // A tab you type in is on the strip, so it is no longer a #chat-tabs-reap target.
           manager.unpark(convo || MAIN)
           // #chat-next-clicks: every message of the person says in the chat log whether a
           // next-action button sent it or the person typed it. #chat-next-map-answer: "map"
           // when a ✓ or ✕ in the map answered the offer.
           if (via != null && via !== 'button' && via !== 'map') throw new Error('via is "button", "map" or absent')
-          manager.ensure(convo || MAIN).send(text?.trim() ?? '', card, images ?? [], turn ?? undefined, via ?? 'typed')
+          manager.ensure(convo || MAIN).send(text?.trim() ?? '', card, images ?? [], turn ?? undefined, via ?? 'typed', topic ?? undefined)
+          // In the same request: the page reads the thread only after this handler ends.
+          if (topic && turn && convo === ASSISTANT) keepSentTopic(join(dirFor(ASSISTANT), 'chat.jsonl'), turn, topic)
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
         })
         .catch((err) => {
@@ -743,9 +807,11 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
     // shared queue for every conversation, so no convo param: the id alone finds it.
     if (url.pathname === '/api/ask/answer' && req.method === 'POST') {
       readBody(req)
-        .then(({ id, decision, message }) => {
+        .then(({ id, decision, message, picks }) => {
           if (!['allow', 'always', 'deny'].includes(decision)) throw new Error('decision must be allow, always or deny')
-          const found = asks.answer(String(id), decision as Decision, typeof message === 'string' ? message : undefined)
+          // The picks of a form, one list of texts for each question (#chat-question-form).
+          const form = Array.isArray(picks) && picks.every((p) => Array.isArray(p) && p.every((v) => typeof v === 'string'))
+          const found = asks.answer(String(id), decision as Decision, typeof message === 'string' ? message : undefined, form ? picks : undefined)
           res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true, found }))
         })
         .catch((err) => {
@@ -757,7 +823,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
     // A reloaded pane must find the open questions again, or the turn stays stuck. Every
     // conversation's, not just one — the bar has to rebuild itself for the whole strip.
     // `always` is keyed by conversation: each child launched with its own --allowedTools,
-    // so an ask is read against the agent that asked it, not `main`'s. #werk-mc-asks.
+    // so an ask is read against the agent that asked it, not `main`'s. #chat-tabs-signal.
     if (url.pathname === '/api/ask/open') {
       const open = asks.open()
       const always: Record<string, string[]> = {}
@@ -789,13 +855,26 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
+    // #chat-assistant-topics: the lines of one topic, from the whole chat log of the
+    // assistant, not only the last lines that the history gives.
+    if (url.pathname === '/api/chat/topic') {
+      const id = url.searchParams.get('topic') ?? ''
+      if (!/^t\d{1,6}$/.test(id)) {
+        res.writeHead(400, { 'content-type': MIME['.json'] }).end(JSON.stringify({ error: 'a topic is t and a number' }))
+        return
+      }
+      res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
+      res.end(JSON.stringify(topicThread(readChatLog(join(dirFor(ASSISTANT), 'chat.jsonl')), id)))
+      return
+    }
+
     // Every open conversation, live or only on disk from a past server run, for the tab
-    // strip and its parked menu. See #werk-mc-tabs and #werk-mc-park.
+    // strip and its parked menu. See #chat-tabs-strip and #chat-tabs-park.
     if (url.pathname === '/api/convos') {
       const live = manager.list()
       const liveNames = new Set(live.map((a) => a.name))
       const disk = listConvos().filter((c) => !liveNames.has(c.name))
-      // #werk-mc-desc: the switcher row's description is the session's own title.
+      // #chat-tabs-park: the switcher row's description is the session's own title.
       const title = (name: string) => {
         const c = describeConvoDisk(name)
         return c ? convoTitle(c) : ''
@@ -806,6 +885,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           convos: [
             ...live.map((a) => ({
               name: a.name,
+              kind: kindOf(a.name),
               home: a.home,
               at: a.at(),
               status: a.status,
@@ -816,6 +896,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
             })),
             ...disk.map((c) => ({
               name: c.name,
+              kind: kindOf(c.name),
               home: c.home,
               at: c.at,
               status: { state: 'idle' },
@@ -830,7 +911,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #werk-mc-fork: fork `from`'s current session into a new conversation at `atCard`,
+    // #chat-tabs-fork: fork `from`'s current session into a new conversation at `atCard`,
     // focused there. Shift+click and the tab strip's "+" both land here.
     if (url.pathname === '/api/convo/fork' && req.method === 'POST') {
       readBody(req)
@@ -892,8 +973,8 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #werk-mc-park / #werk-mc-close: the tab left the strip. Its child keeps running until
-    // #werk-mc-reap's sweep finds it parked and untouched for long enough. /unpark puts it
+    // #chat-tabs-park / #chat-tabs-park: the tab left the strip. Its child keeps running until
+    // #chat-tabs-reap's sweep finds it parked and untouched for long enough. /unpark puts it
     // back. /interrupt is the one route that kills a child on purpose, now.
     for (const [route, act] of [
       ['/api/convo/park', (n: string) => manager.park(n)],
@@ -934,7 +1015,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           return
         }
         agent.clearContext()
-        // #werk-model-select-events: every open page drops its transcript.
+        // #chat-model: every open page drops its transcript.
         push('cleared', { convo: agent.name })
         push('context', { ...agent.context(), convo: agent.name })
         res.writeHead(200, { 'content-type': MIME['.json'] }).end(JSON.stringify({ ok: true }))
@@ -953,10 +1034,10 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
     if (url.pathname === '/api/model' && req.method === 'POST') {
       readBody(req)
         .then(({ model, advisor, effort, convo }) => {
-          if (!['claude-sonnet-5-5[1m]', 'claude-opus-5-5[1m]'].includes(model))
-            throw new Error('model must be claude-sonnet-5-5[1m] or claude-opus-5-5[1m]')
-          if (advisor != null && advisor !== 'claude-opus-5-5') throw new Error('advisor must be claude-opus-5-5 or none')
-          if (model.startsWith('claude-sonnet') && advisor == null) throw new Error('Sonnet runs only with the claude-opus-5-5 advisor')
+          if (!['claude-sonnet-5-6[1m]', 'claude-opus-5-6[1m]'].includes(model))
+            throw new Error('model must be claude-sonnet-5-6[1m] or claude-opus-5-6[1m]')
+          if (advisor != null && advisor !== 'claude-opus-5-6') throw new Error('advisor must be claude-opus-5-6 or none')
+          if (model.startsWith('claude-sonnet') && advisor == null) throw new Error('Sonnet runs only with the claude-opus-5-6 advisor')
           if (effort != null && !EFFORTS.includes(effort)) throw new Error(`effort must be one of ${EFFORTS.join(', ')}`)
           const agent = manager.ensure(convo || MAIN)
           if (agent.busy) {
@@ -979,9 +1060,9 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #al-diff-cli's fast path: a click instead of typing "accept" to the agent. Discard
+    // #map-proposal's fast path: a click instead of typing "accept" to the agent. Discard
     // has no button on purpose — that path goes through the agent, by naming what's wrong.
-    // The same ✓ makes a ghost card real (#werk-propose-new), taking its ghost parents and
+    // The same ✓ makes a ghost card real (#map-ghost), taking its ghost parents and
     // its own options with it — acceptClosure, the same function the CLI runs.
     if (url.pathname === '/api/change/accept' && req.method === 'POST') {
       readBody(req)
@@ -990,7 +1071,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           const node = g.nodes.get(id)
           if (!node) throw new Error(`no node with the id "${id}"`)
           if (!node.pending && !node.proposed) throw new Error(`"${id}" has no pending proposal.`)
-          // A proposed removal: the ✓ runs it — #werk-remove.
+          // A proposed removal: the ✓ runs it — #map-remove.
           if (node.pending?.remove) {
             const { moves, ids } = planRemoval(g, id, node.pending.reparent)
             append('change.accepted', { id }, { actor: 'you' })
@@ -1000,7 +1081,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
             return
           }
           // The ✓ on a change to a decided card is an amend: every fact must hold after it —
-          // #werk-contract-amend-scope.
+          // #map-frozen.
           const ids = node.proposed ? acceptClosure(g, id) : [id]
           // #map-contract-at-accept: a decided ghost is checked again on what is real after.
           const refusal = node.proposed ? acceptRefusal(g, id, ids) : amendRefusal(g, id, pendingChange(node.pending), true)
@@ -1034,7 +1115,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #werk-remove: cleanup happens while reading the map, so the ✕ is on the card. A ghost
+    // #map-remove: cleanup happens while reading the map, so the ✕ is on the card. A ghost
     // has no ✕ — it is discarded instead, which is the same click for a card that was never
     // real. Removal is reversible, so this needs no confirmation step of its own.
     if (url.pathname === '/api/node/remove' && req.method === 'POST') {
@@ -1091,9 +1172,9 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
     }
 
     // #vi-sysdiag-render decided grid over the hand-drawn SVG, the intent+resolver router,
-    // D2+TALA, and libavoid — see #vi-sysdiag-grid-mincell. ?style=X serves .werk/diagram-X.svg.
+    // D2+TALA, and libavoid — see #ui-diagram-grid. ?style=X serves .werk/diagram-X.svg.
     // A convention, not a table, so adding a new grid variant costs a file and a button — no
-    // edit here, and therefore no server restart (#werk-hmr's guard means a route edit inside
+    // edit here, and therefore no server restart (#how-runtime's guard means a route edit inside
     // serve() only takes effect on a restart).
     if (url.pathname === '/api/diagram-sync') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -1108,7 +1189,9 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       const file = !safe ? 'diagram-grid-full-minimal.svg' : `diagram-${safe}.svg`
       const path = join(paths.werk, file)
       const body = existsSync(path) ? readFileSync(path, 'utf8') : ''
-      res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-store' })
+      // #proj-serve-trust: these headers hold for a visit to the address. The page draws the
+      // text inline, where PAGE_POLICY holds instead.
+      res.writeHead(200, { ...projectFileHeaders('image/svg+xml; charset=utf-8'), 'cache-control': 'no-store' })
       res.end(body)
       return
     }
@@ -1120,7 +1203,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       const safe = (url.searchParams.get('style') ?? '').replace(/[^a-zA-Z0-9-]/g, '')
       const path = join(paths.werk, `diagram-${safe}.wgrid`)
       const body = safe && existsSync(path) ? readFileSync(path, 'utf8') : ''
-      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+      res.writeHead(200, { ...projectFileHeaders('text/plain; charset=utf-8'), 'cache-control': 'no-store' })
       res.end(body)
       return
     }
@@ -1152,7 +1235,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #vi-flowtab: the status history of each card. The Flow tab aggregates it.
+    // #ui-flow: the status history of each card. The Flow tab aggregates it.
     if (url.pathname === '/api/flow') {
       const body = JSON.stringify(cardFlows(readEvents()))
       res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
@@ -1160,7 +1243,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #vi-measure: the measures that belong to passes, runs and conversations, not to cards.
+    // #ui-measure: the measures that belong to passes, runs and conversations, not to cards.
     // The tab windows them itself. Fold times are many, so `?days=all` is needed for more
     // than the last 30 days of them.
     if (url.pathname === '/api/measure') {
@@ -1183,6 +1266,13 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       })
       res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' })
       res.end(body)
+      return
+    }
+
+    // The page calls this when it connects. It carries the token, so the route resumes the
+    // project before this handler runs.
+    if (url.pathname === '/api/open' && req.method === 'POST') {
+      send(res, 200, { ok: true })
       return
     }
 
@@ -1222,7 +1312,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
   }, 2000)
   reviewTimer.unref()
 
-  // #vi-sysdiag-quiet: the diagram follows the decided cards from here, never from a chat
+  // #ui-diagram-sync: the diagram follows the decided cards from here, never from a chat
   // turn. Off for a project that has no diagram file.
   live.diagramSync =
     existsSync(join(paths.werk, 'diagram-grid-full-minimal.wgrid')) && !process.env.WERK_NO_DIAGRAM_SYNC
@@ -1232,7 +1322,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
           runAgent: runClaudeAgent(projectRoot()),
           runBuild: runGridBuild(projectRoot(), paths.werk),
           onState: (s) => push('diagram', s),
-          // #vi-sysdiag-declare: a restructure reaches the map as a note on each card that caused it.
+          // #ui-diagram-redraw: a restructure reaches the map as a note on each card that caused it.
           onRestructure: (cards, reason) => {
             for (const node of cards)
               append(
@@ -1275,7 +1365,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
     live.diagramSync?.poke()
   })
   mkdirSync(paths.attachments, { recursive: true })
-  const stopBoard = board.start()
+  const stopBoard = board.start({ reap: false })
 
   return {
     project,
@@ -1288,6 +1378,8 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
         .filter((a) => a.busy)
         .map((a) => a.name),
     close: () => {
+      // A project opened before a hot reload added the feed has none.
+      live.mapFeed?.stop()
       manager.stopAll()
       stopBoard()
       live.diagramSync?.stop()

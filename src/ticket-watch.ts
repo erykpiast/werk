@@ -1,6 +1,6 @@
 /**
  * The watch from the decided cards back to the open tickets that cite them. See
- * #st-ticket-watch.
+ * #plan-ticket-watch.
  *
  * A plan records a print of each card a ticket cites. On each change to the decision log,
  * ticketWatch() compares those prints with the cards as they are now, and returns the board
@@ -34,7 +34,7 @@ export function textPrint(n: Pick<GraphNode, 'title' | 'why' | 'body'>): string 
 }
 
 /** `held`: count the edges a ghost holds until it is accepted. A proposal's print takes them,
- *  so accepting the proposal is not a change to it (#st-build-missing-decision). */
+ *  so accepting the proposal is not a change to it (#build-missing-decision). */
 export function cardPrint(g: Graph, id: string, o: { held?: boolean } = {}): CardPrint {
   const n = g.nodes.get(id)
   if (!n) return { text: '', status: '', deps: [], removed: true }
@@ -93,7 +93,7 @@ export type WatchEvent =
   | { type: 'ticket.moved'; payload: BoardEventMap['ticket.moved'] }
   | { type: 'run.cited'; payload: BoardEventMap['run.cited'] }
   /** A merged ticket was built on a proposal that changed or went: it needs a follow-up. The
-   *  caller files it and records `ticket.decision-changed` (#st-build-missing-decision). */
+   *  caller files it and records `ticket.decision-changed` (#build-missing-decision). */
   | { type: 'decision.changed'; payload: { id: string; reason: string; changes: string[] } }
 
 /** Each counted change between the recorded prints and the cards now, as "#id what". */
@@ -108,12 +108,12 @@ function changesOf(g: Graph, prints: Record<string, CardPrint>, o: { held?: bool
  * The board events the current map calls for. An open ticket with a changed cited card goes
  * to blocked, and its reason names each change. A plan with open tickets gets the
  * cards-cited result over its current scope, so a new card that no ticket cites is reported
- * (#st-ticket-set-checks). Nothing is returned when the board already says the same thing.
+ * (#plan-ticket-set-checks). Nothing is returned when the board already says the same thing.
  */
 export function ticketWatch(g: Graph, board: Board): WatchEvent[] {
   const out: WatchEvent[] = []
   for (const t of board.tickets.values()) {
-    // #st-build-missing-decision: a merged ticket answers to the proposals it was built on.
+    // #build-missing-decision: a merged ticket answers to the proposals it was built on.
     if (t.proposals && !t.archived && t.column === 'done') {
       const changes = changesOf(g, t.proposals, { held: true })
       const reason = `a decision it was built on changed: ${changes.join('; ')}`

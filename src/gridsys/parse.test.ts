@@ -1,6 +1,6 @@
 // parseGrid is pure: a .wgrid text in, cards, groups, edges and typed grid tokens out. A wrong
 // rule reads a grid that still looks like a grid, so it sits under the 90% gate — see
-// #werk-test-scope-src0-pure-scope.
+// #how-test-coverage.
 import { describe, expect, test } from 'bun:test'
 import { parseGrid } from './parse.ts'
 

@@ -1,13 +1,17 @@
 /**
- * The merge queue's one step: try a ticket on the main line. See #st-build-run.
+ * The merge queue's one step: try a ticket on the main line. See #build-merge.
  *
  *   1. A temporary tree: the main line's tip plus the ticket branch.
- *   2. The ticket's checks run on it, one command each, exit code only (#lp-checks).
- *   3. The main line moves to the temporary tree's commit, red checks or not
- *      (#ms-merge-red-follow-up). A conflict moves nothing.
+ *   2. The ticket's checks run on it, one command each, exit code only (#pipe-check-layers). The test
+ *      checks run the tests that the merge changes (#pipe-affected-tests); every test runs on
+ *      the main line after the merge (main-run.ts).
+ *   3. The main line moves to the temporary tree's commit. A conflict moves nothing. A red
+ *      check moves nothing when the temporary tree differs from the branch's own tree, because
+ *      no pass checked it. A red check on the branch's own tree does not stop the merge
+ *      (#build-merge-red).
  *
  * Tickets build from and merge onto the main line, the branch `main`, with no integration
- * branch of their own (#st-plan-main, #werk-base-branch). The temporary tree is a detached
+ * branch of their own (#build-merge, #werk-base-branch). The temporary tree is a detached
  * worktree, removed afterwards whatever happens.
  *
  * The main line moves only from the value it had before the checks, so a main line that
@@ -16,7 +20,7 @@
  * that blocks the fast-forward is not the ticket's fault: nothing moves, and the result says
  * which checkout and why, so the run stops instead of sending the ticket back.
  *
- * `cwd` is the target repository (#st-build-target): the main line, the temporary tree and
+ * `cwd` is the target repository (#build-target): the main line, the temporary tree and
  * the checkout are all its own.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -26,9 +30,10 @@ import { ticketMergeMessage } from './commit-message.ts'
 import { CHECK_TIMEOUT_MS, installDependencies, runCheck, tail } from './loop.ts'
 import type { CheckResult } from './loop.ts'
 import { runGit } from './prototype.ts'
-import { commitIfAddOnly } from './union-merge.ts'
+import { reap } from './reap.ts'
+import { affectedEnv } from './rubric.ts'
 
-/** The branch every build starts from and every merge moves (#st-plan-main, #werk-base-branch). */
+/** The branch every build starts from and every merge moves (#build-merge, #werk-base-branch). */
 export const MAIN_LINE = 'main'
 
 /** The tip of the main line. Throws when the branch does not exist. A git that failed for
@@ -58,12 +63,12 @@ export async function checkoutOf(cwd: string, branch: string): Promise<string | 
 }
 
 export type MergeResult =
-  /** `failed`: the checks that were red. They do not stop the merge, and each becomes part of a
-   *  follow-up ticket (#ms-merge-red-follow-up). */
+  /** `failed`: the checks that were red on the branch's own tree. They do not stop the merge,
+   *  and each becomes part of a follow-up ticket (#build-merge-red). */
   | { green: true; commit: string; checks: CheckResult[]; failed?: CheckResult[] }
-  /** Red on the ticket: a conflict, a red check, or a main line that moved under the checks.
-   *  `conflict`: git could not merge the branch, so no check ran (#st-build-conflict). A red
-   *  check is not one of these: it merges (#ms-merge-red-follow-up). */
+  /** Red on the ticket: a conflict, a red check on a tree that no pass checked, or a main line
+   *  that moved under the checks. `conflict`: git could not merge the branch, so no check ran
+   *  (#build-conflict). */
   | { green: false; cmd: string; code: number; tail: string; checks: CheckResult[]; conflict?: true }
   /** Green on the ticket, but the checkout of the main line refused the fast-forward. */
   | { green: false; checkoutBlocked: true; checkout: string; commit: string; detail: string; checks: CheckResult[] }
@@ -83,8 +88,19 @@ export async function mergeTicket(
     mainLine?: string
     checkTimeoutMs?: number
     signal?: AbortSignal
-    /** Runs one check in place of a bare run, so the caller can record it (#ms-store-files). */
-    check?: (tree: string, cmd: string, i: number, timeoutMs: number, signal?: AbortSignal) => Promise<CheckResult>
+    /** Runs one check in place of a bare run, so the caller can record it (#ms-store-detail).
+     *  `env`: the settings the check gets on top of its own. */
+    check?: (
+      tree: string,
+      cmd: string,
+      i: number,
+      timeoutMs: number,
+      signal?: AbortSignal,
+      env?: Record<string, string>,
+    ) => Promise<CheckResult>
+    /** The checks run every test, not only the affected ones: a ticket that repairs a red main
+     *  line (#build-full-suite-main). */
+    allTests?: boolean
     /** Runs once the checks are green, before the main line moves (#st-heldout-followup-gate). */
     gate?: GateStage
   },
@@ -97,8 +113,9 @@ export async function mergeTicket(
     const add = await runGit(cwd, ['worktree', 'add', '--detach', tree, before])
     if (add.code !== 0) return { green: false, cmd: 'git worktree add', code: add.code, tail: tail(add.stderr), checks }
     const merge = await runGit(tree, ['merge', '--no-edit', '-m', ticketMergeMessage(o.ticket, o.title), o.branch])
-    // #build-conflict-add-only: a clash where both sides only added lines merges in code.
-    if (merge.code !== 0 && !(await commitIfAddOnly(tree)))
+    // #build-conflict-agent: the queue runs no session and no merge rule. A conflict goes back,
+    // and the next pass settles it on the ticket's own branch (#build-conflict).
+    if (merge.code !== 0)
       return {
         green: false,
         cmd: `git merge ${o.branch}`,
@@ -110,16 +127,33 @@ export async function mergeTicket(
     // #build-tree-install: the checks run on the merged tree's own dependencies.
     const install = await installDependencies(tree, o.signal)
     if (install) return { green: false, cmd: 'bun install --frozen-lockfile', code: 1, tail: tail(install), checks }
-    const check = o.check ?? ((tree, cmd, _i, timeoutMs, signal) => runCheck(tree, cmd, timeoutMs, signal))
+    const check = o.check ?? ((tree, cmd, _i, timeoutMs, signal, env) => runCheck(tree, cmd, timeoutMs, signal, env))
+    // #pipe-affected-tests: the change set of this merge is the merged tree against the tip.
+    const env = o.allTests ? {} : affectedEnv(before)
     for (const [i, cmd] of o.checks.entries()) {
-      // #ms-merge-red-follow-up: every check runs once, and a red one does not stop the merge.
-      // A stop of the person does: no verdict of the checks is left to merge on.
-      checks.push(await check(tree, cmd, i, o.checkTimeoutMs ?? CHECK_TIMEOUT_MS, o.signal))
+      // #build-merge-red: every check runs once, and a red one does not end the loop. A stop of
+      // the person does: no verdict of the checks is left to merge on.
+      checks.push(await check(tree, cmd, i, o.checkTimeoutMs ?? CHECK_TIMEOUT_MS, o.signal, env))
       if (o.signal?.aborted) break
     }
     const failed = checks.filter((c) => !c.ok)
     if (o.signal?.aborted) return { green: false, cmd: 'stopped', code: 1, tail: 'the run was stopped during the checks', checks }
     const commit = (await runGit(tree, ['rev-parse', 'HEAD'])).stdout.trim()
+    // #build-merge-red: the pass's checks judged the branch's own tree. A merged tree that
+    // differs from it has no other verdict, so a red check there refuses the merge. A git that
+    // cannot name both trees refuses it too.
+    if (failed.length) {
+      const trees = await runGit(tree, ['rev-parse', 'HEAD^{tree}', `${o.branch}^{tree}`])
+      const [merged, checked] = trees.stdout.trim().split('\n')
+      if (trees.code !== 0 || merged !== checked)
+        return {
+          green: false,
+          cmd: failed[0].cmd,
+          code: failed[0].code,
+          tail: failed.length === 1 ? failed[0].tail : failed.map((c) => `$ ${c.cmd} (exit ${c.code})\n${c.tail}`).join('\n\n'),
+          checks,
+        }
+    }
     const stopped = await o.gate?.(commit)
     if (stopped) return { green: false, ...stopped, checks }
 
@@ -146,6 +180,8 @@ export async function mergeTicket(
     }
     return { green: true, commit, checks, ...(failed.length ? { failed } : {}) }
   } finally {
+    // #build-folder-reap
+    reap([tree])
     const removed = await runGit(cwd, ['worktree', 'remove', '--force', tree])
     if (removed.code !== 0) {
       rmSync(tree, { recursive: true, force: true })

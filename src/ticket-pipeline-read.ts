@@ -1,6 +1,6 @@
 /**
  * The files behind a ticket's pipeline view: the pipeline log's events of one ticket, and the
- * output file of one step beside the log (#ms-store-files). The I/O half of ticket-pipeline.ts.
+ * output file of one step beside the log (#ms-store-detail). The I/O half of ticket-pipeline.ts.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'

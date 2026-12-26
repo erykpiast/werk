@@ -1,10 +1,10 @@
 /**
- * The project a piece of code works on (#werk-projects). One server holds many projects at
- * once (#werk-projects-one-process), so a project is not the process's working directory.
+ * The project a piece of code works on (#proj-many). One server holds many projects at
+ * once (#proj-many), so a project is not the process's working directory.
  * Each project's work runs inside its own context: a request, an agent child and every
  * callback they start see the project they belong to. Outside any context — the command line
  * — the project is the nearest folder at or above the working directory that holds a map
- * (#werk-cli-name).
+ * (#agents-cli-name).
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, statSync } from 'node:fs'

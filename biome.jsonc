@@ -39,7 +39,8 @@
         "noDescendingSpecificity": "off"
       },
       "suspicious": {
-        // 91 findings: parsed log events and JSON payloads are typed `any` at the edge.
+        // Parsed log events and JSON payloads are typed `any` at the edge. The ratchet
+        // (src/test/ratchet.ts) counts them per file, so no file gets a new one (#how-typecheck).
         "noExplicitAny": "off"
       }
     },

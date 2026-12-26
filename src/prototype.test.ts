@@ -4,7 +4,7 @@ import { prototype } from './prototype.ts'
 import { fakeClaude, git, makeRepo } from './testing/fixture.ts'
 import type { FakeRule } from './testing/fake-claude.ts'
 
-// The worktree build of named options. See #al-build-options.
+// The worktree build of named options. See #align-build-options.
 
 const PATH = process.env.PATH
 

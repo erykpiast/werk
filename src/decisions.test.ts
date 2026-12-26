@@ -125,6 +125,8 @@ describe('the arbiter (#build-arbiter)', () => {
     // The review condition is kept, and a chosen text with its reason marks its option by place.
     expect(parseRuling('{"rule": "Sorted.", "options": [{"label": "Insertion"}, {"label": "Sorted"}], "chosen": "Sorted — readable", "review": " A list over 1000 items is slow. "}', 'q')).toMatchObject({ chosen: 'Sorted', chosenIndex: 1, review: 'A list over 1000 items is slow.' })
     expect(parseRuling('{"rule": "x", "chosen": "a", "blocking": true}', 'q')).toMatchObject({ blocking: true })
+    // #build-decision-card: the short title of a ruling becomes the title of its card.
+    expect(parseRuling('{"title": "Items keep their insertion order", "rule": "Insertion order.", "chosen": "a"}', 'q')).toMatchObject({ title: 'Items keep their insertion order' })
     expect(parseRuling('no json', 'q')).toBe('the arbiter did not answer with a JSON object')
     expect(parseRuling('{"rule": ""}', 'q')).toBe('the arbiter gave no rule or no chosen option')
   })

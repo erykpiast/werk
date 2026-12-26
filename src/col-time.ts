@@ -5,7 +5,7 @@
  * A visit runs from the move into a column to the move out of it. The first visit starts when
  * the ticket is planned. Done is not timed. An archive stops the clock, and a restore starts it
  * again in the ticket's column. A visit still running has no end in the log: it carries its
- * start, and the report counts it up to now, the same as an open stop (#vi-flow-ms-waits).
+ * start, and the report counts it up to now, the same as an open stop (#ui-measure-waits).
  */
 import { foldBoard, type BoardEvent, type Column } from './board.ts'
 import { distribution } from './cost.ts'

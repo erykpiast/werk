@@ -1,7 +1,7 @@
 /**
  * The pure half of the planner: what the spec and ticket writers are shown. Split from
  * plan.ts so the 90% line gate can hold it without holding the child process — see
- * #werk-test-scope-src0-pure-scope. Reading tickets back and checking them is src/ticket.ts.
+ * #how-test-coverage. Reading tickets back and checking them is src/ticket.ts.
  */
 import type { Graph, GraphNode } from './types.ts'
 
@@ -35,7 +35,7 @@ export function subtreeCards(g: Graph, rootId: string): GraphNode[] {
  * is the subtree and the cards it links, one hop out: it is gated and must be cited, except a
  * built one. The second tier, `context`, is every other decided card the first tier rests on —
  * see `scopeClosure`. A stale or postponed card is not a decision in force, so it is out of both
- * tiers, the same as the builder's closure leaves it out (#st-ticket-set-checks).
+ * tiers, the same as the builder's closure leaves it out (#plan-ticket-set-checks).
  *
  * `built` holds the ids of the built cards (#plan-scope-built), from the board. A built card
  * outside the subtree is in the scope in full, but the walk does not go below it or past its
@@ -102,7 +102,7 @@ export function scopeClosure(g: Graph, start: GraphNode[], stop: ReadonlySet<str
 }
 
 /** The open and proto cards in the plan's first tier. Any one of them stops a plan before an
- *  agent call, and greys the map's Build button (#plan-scope, #werk-board-build-subtree). A
+ *  agent call, and greys the map's Build button (#plan-scope, #ui-build-button). A
  *  built card is never one (#plan-scope-built). */
 export function planBlockers(g: Graph, subtreeId: string, built: ReadonlySet<string> = new Set()): string[] {
   return planScope(g, subtreeId, built)
@@ -130,7 +130,7 @@ const CARD_REF = /(?:^|[^\w&/#:-])#([a-z][\w-]*(?::[\w-]+)?)/gi
 /**
  * The cards the subtree links to, one hop out: every depends_on target and every `#card-id`
  * written in a title, why, or body. Cards only, in first-seen order, none from the subtree
- * itself. The planner reads these in full beside the subtree — see #st-spec-linked.
+ * itself. The planner reads these in full beside the subtree — see #plan-scope.
  */
 export function linkedCards(g: Graph, subtree: GraphNode[]): GraphNode[] {
   const inside = new Set(subtree.map((n) => n.id))

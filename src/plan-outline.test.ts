@@ -152,20 +152,39 @@ describe('the ticket review (#plan-tickets-review)', () => {
     expect(tickets[3].blockedBy).toEqual([])
   })
 
-  test('an order edge that gives the plan a new shape problem is not added, and one under a problem the plan already has is (#plan-shape)', () => {
+  test('an order edge that gives the plan a new shape problem becomes a soft order, and one under a problem the plan already has is added (#plan-shape)', () => {
     // A chain of six: one more link makes it seven.
     const chain = Array.from({ length: 6 }, (_, i) => ({ num: i + 1, blockedBy: i ? [i] : [] }))
     const out = orderEdges([...chain, { num: 7, blockedBy: [] }], [{ ticket: 7, needs: 6, finding: '07 uses the export of 06' }])
     expect(out.added).toEqual([])
-    expect(out.refused).toHaveLength(1)
-    expect(out.refused[0]).toStartWith(
-      'ticket 07 uses what ticket 06 builds (07 uses the export of 06), but a blocked_by on 06 would fail the plan',
-    )
-    expect(out.refused[0]).toContain('The longest chain of blocked_by holds 7 tickets')
+    expect(out.soft).toEqual([{ ticket: 7, needs: 6, finding: '07 uses the export of 06' }])
+    expect(out.refused).toEqual([])
     // Already seven deep: an edge that does not deepen it adds no new problem.
     const deep = Array.from({ length: 7 }, (_, i) => ({ num: i + 1, blockedBy: i ? [i] : [] }))
     const ok = orderEdges([...deep, { num: 8, blockedBy: [] }], [{ ticket: 8, needs: 1, finding: '08 reads what 01 writes' }])
     expect(ok.added).toHaveLength(1)
+  })
+
+  test('a soft order never says the reverse of the final blocked_by, or of an earlier soft order', () => {
+    const line = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ num: from + i, blockedBy: i ? [from + i - 1] : [] }))
+    const pairs = (edges: Array<{ ticket: number; needs: number }>) => edges.map((e) => [e.ticket, e.needs])
+    // 07 on 06 makes a chain of seven; 06 on 07 does not, so that one is blocked_by and wins.
+    const hard = orderEdges([...line(1, 6), { num: 7, blockedBy: [] }], [
+      { ticket: 7, needs: 6, finding: 'a' },
+      { ticket: 6, needs: 7, finding: 'b' },
+    ])
+    expect(pairs(hard.added)).toEqual([[6, 7]])
+    expect(hard.soft).toEqual([])
+    expect(hard.refused).toEqual(['ticket 07 uses what ticket 06 builds (a), but a soft order on 06 would make a cycle, so it is not added.'])
+    // Two chains of six: either direction between their ends is too deep, so both are soft.
+    const soft = orderEdges([...line(1, 6), ...line(7, 12)], [
+      { ticket: 12, needs: 6, finding: 'c' },
+      { ticket: 6, needs: 12, finding: 'd' },
+      { ticket: 12, needs: 6, finding: 'c again' },
+    ])
+    expect(soft.added).toEqual([])
+    expect(pairs(soft.soft)).toEqual([[12, 6]])
+    expect(soft.refused).toEqual(['ticket 06 uses what ticket 12 builds (d), but a soft order on 12 would make a cycle, so it is not added.'])
   })
 
   test('of the tickets one finding names, the earliest stands; a lone ticket is rewritten', () => {

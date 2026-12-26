@@ -1,4 +1,4 @@
-// The Measure tab's test panel (#vi-flow-ms-tests): the recorded unit test runs, and which
+// The Measure tab's test panel (#ui-measure-tests): the recorded unit test runs, and which
 // failures were a timeout. serve-fixture.ts writes three runs: one clean, one with a timeout,
 // one with a timeout and a plain failure. Assertions are on structure only.
 import { expect, test } from '@playwright/test'

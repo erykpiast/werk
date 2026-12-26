@@ -69,7 +69,7 @@ describe('buildRulesFor', () => {
     }
   })
 
-  // #st-build-howto-titles-sample: only the agents that get the werk agent instructions.
+  // #agents-build-rule-titles: only the agents that get the werk agent instructions.
   test('a judge or a step agent, which get no werk instructions, gets nothing', () => {
     const path = mapFile(events)
     for (const role of ['grader', 'reviewer-security', 'step-author', 'binder'] as const) {

@@ -1,11 +1,11 @@
 /**
- * #werk-cli-stale: every marked card, in the order to fix them, with the reason for each mark.
- * Pure: a function of the fold. The Flow tab reads the same marks (#vi-flowtab-list), so the
+ * #agents-cli-review: every marked card, in the order to fix them, with the reason for each mark.
+ * Pure: a function of the fold. The Flow tab reads the same marks (#ui-flow-list), so the
  * two never disagree.
  *
  * Three kinds of mark:
- * - stale: a change reached the card along a link (#vi-prop).
- * - paused: a postponement reached it. The content still holds (#pr-wf-paused-basis).
+ * - stale: a change reached the card along a link (#map-marks).
+ * - paused: a postponement reached it. The content still holds (#map-contract).
  * - waiting: an undecided card whose basis is open or stale (#map-wait). Derived here,
  *   never written. A paused basis holds, so it makes nothing wait.
  */

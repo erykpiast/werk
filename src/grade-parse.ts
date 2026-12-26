@@ -1,6 +1,6 @@
 /**
  * The pure half of the grader: its prompt, and how its answer is read. Split from grade.ts so
- * the 90% line gate can hold it without holding git — see #werk-test-scope-src0-pure-scope.
+ * the 90% line gate can hold it without holding git — see #how-test-coverage.
  * extractJson is shared by every judge that answers in JSON: the binder, the reviewers, and
  * the overseer's classifiers.
  */
@@ -8,9 +8,9 @@ import { GRADE_PASS } from './rubric.ts'
 import type { GraphNode } from './types.ts'
 
 /** `person`: the gap is a question only a person can settle, which counts as a spec gap
- *  (#st-build-cap-spec-gap). */
+ *  (#build-retry-cap). */
 /** `regression`: the grader says a line that passed at the earlier grade is broken now
- *  (#st-grade-converge-reply-shape). `missing`: the reply had no line for it. */
+ *  (#pipe-grader-converge). `missing`: the reply had no line for it. */
 export type GradeLine = { card: string; score: number; gap: string; person?: true; regression?: true; missing?: true }
 
 /** The JSON value in an agent's answer: a fenced json block, or the outermost array. */
@@ -32,17 +32,17 @@ export function extractJson(text: string): unknown {
 export const criterionId = (i: number) => `criterion-${i + 1}`
 export const isCriterion = (id: string) => /^criterion-\d+$/.test(id)
 
-/** The id of the one scope line per ticket (#lp-prod-judge-scope). No card has this id. */
+/** The id of the one scope line per ticket (#pipe-grader). No card has this id. */
 export const SCOPE_LINE = 'scope-line'
 
-/** The id of the line that checks a "no new decision" record against the diff (#st-build-card).
+/** The id of the line that checks a "no new decision" record against the diff (#build-card-obligation).
  *  It exists only when the build recorded one. No card has this id. */
 export const UNRECORDED_LINE = 'unrecorded-decision'
 
-/** #lp-prod-judge: a delivery line per acceptance criterion, and a contradiction line per
+/** #pipe-grader: a delivery line per acceptance criterion, and a contradiction line per
  *  decided card of the closure. A ticket is one slice, so a card part it does not build passes.
- *  #lp-prod-judge-scope: one scope line, for a diff that builds what the ticket does not ask for.
- *  #st-grade-converge: `earlier` is the last failed grade of this build. The grader then checks
+ *  #pipe-grader: one scope line, for a diff that builds what the ticket does not ask for.
+ *  #pipe-grader-converge: `earlier` is the last failed grade of this build. The grader then checks
  *  those gaps and regressions only, so a ticket is not failed for a new detail on every pass. */
 export function gradePrompt(cards: GraphNode[], criteria: string[], base: string, diff: string, stories: string[] = [], followed?: GraphNode[], earlier?: GradeLine[], whatToBuild?: string): string {
   const record = followed
@@ -94,7 +94,7 @@ ${diff}
 \`\`\``
 }
 
-/** #st-build-card-proposed-recorded: the cards that the "no new decision" record covers. It is the
+/** #build-card-obligation: the cards that the "no new decision" record covers. It is the
  *  decided cards the record names, and every card this build proposed, accepted or not. Undefined
  *  while the build has no record. */
 export function recordedCards(followed: GraphNode[] | undefined, proposed: GraphNode[]): GraphNode[] | undefined {
@@ -103,7 +103,7 @@ export function recordedCards(followed: GraphNode[] | undefined, proposed: Graph
   return [...followed, ...proposed.filter((n) => n.proposed && !seen.has(n.id))]
 }
 
-/** #st-grade-defer: failed lines that may merge on the last pass and go to a follow-up. Each is
+/** #build-grade-defer: failed lines that may merge on the last pass and go to a follow-up. Each is
  *  a card the diff builds with a small gap: one point under a pass, no person needed. An unmet
  *  criterion, the scope line, the record line and a plain contradiction still fail. */
 export function deferrable(failed: GradeLine[]): boolean {
@@ -112,7 +112,7 @@ export function deferrable(failed: GradeLine[]): boolean {
 
 /** The grade lines for `cardIds`, or why the answer is unreadable. A missing card scores 0.
  *  A card line the grader marks `built: false` passes: a diff cannot contradict a card it does
- *  not build, and a low score there would push the builder past its ticket (#lp-prod-judge). */
+ *  not build, and a low score there would push the builder past its ticket (#pipe-grader). */
 export function parseGrade(text: string, cardIds: string[]): GradeLine[] | string {
   const raw = extractJson(text)
   if (!Array.isArray(raw)) return 'the grader did not answer with a JSON array'
