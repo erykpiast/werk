@@ -280,6 +280,16 @@ below. Check every card against them before `add` and `propose`, in the chat and
    "four categories"), unless the title names every member. Do not name another decision
    ("the same check as accept"). That ties two cards that can change on their own.
    The title states one choice. A title that needs "and" is two cards.
+   Keep the title to about 12 words. It names the choice, not how the choice works: the
+   results, formats, file names and steps of a mechanism go in the body. A title near the
+   length of the why or the body holds body content. Cut it back to its subject and verb.
+
+   ```
+   WRONG: The final held-out run records each step as a step of its own kind in the
+          pipeline log, ended green, red or not-run, with the full output of a red step
+          in a detail file
+   RIGHT: The final held-out run records each step's result in the pipeline log
+   ```
 2. **Why: 80% of the understanding in two or three sentences.** Give the reason as plain
    causal steps. No card references, no commands. Do not repeat the body.
 3. **Body: the rule and its limits, not the process.** Start with the rule. The reason stays
