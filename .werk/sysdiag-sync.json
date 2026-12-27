@@ -1,10 +1,8 @@
 {
-  "seq": 11818,
-  "state": "running",
+  "seq": 4317,
+  "state": "idle",
   "last": {
-    "at": "2026-12-26T23:53:20.884Z",
-    "result": "updated",
-    "kind": "local",
-    "reason": "one new node joins the existing MAP VIEW group with two edges to drawn chat parts; no boundary moves and no component splits or merges."
+    "at": "2026-12-27T00:16:23.736Z",
+    "result": "unchanged"
   }
 }

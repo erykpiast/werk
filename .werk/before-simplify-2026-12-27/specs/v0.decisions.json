@@ -1,0 +1,26 @@
+[
+  {
+    "id": "v0-worker-starts-core",
+    "title": "The pipeline worker starts a local core when none runs",
+    "why": "Settles how a run goes on after the server stops: the worker writes only through the core, so without one it would lose its progress or stop.",
+    "body": "The pipeline worker finds the core through the project lock, the same way as the command line. When no core answers, the worker starts a local one and goes on. That core follows the rule of a core that a command started: it stops when it is idle, and it gives way when a person starts a server (see #how-arch-cli-idle). The worker sends a write again until a core confirms it. Each write carries an id of its own, so a write that arrives twice counts once.\n\nThe plausible alternative is a worker that waits until a person starts a server again. It needs no second way to start a core, but an overnight run then stops with the server.\n\nReview when a run loses or doubles an event across a server restart, or when a core that a worker started keeps a person from starting a server."
+  },
+  {
+    "id": "v0-plan-in-worker",
+    "title": "The plan stage runs inside the pipeline worker",
+    "why": "Settles which feature holds the plan stage: the feature cards place the loops, the judges and the held-out set, but not the plan writers.",
+    "body": "The plan writers, their checks and the plan reviewer belong to the pipeline feature and run in its worker program (see #how-arch-board-pipeline-apart). The worker reads the target's code for the plan, and one press on Build then plans and runs in one process (see #ui-build-button). The ticket checks and the place operation stay in the board feature, and the plan calls them through the core interface.\n\nThe plausible alternative is a plan stage inside the board feature, next to the tickets it writes. The board would then start agents and read the target repository, which only the worker does otherwise.\n\nReview when a change to the plan stage keeps needing a change to the build loops, or when a project wants to plan on one machine and build on another."
+  },
+  {
+    "id": "v0-prototypes-in-pipeline",
+    "title": "The option prototypes belong to the pipeline feature",
+    "why": "Settles which feature holds the prototype operation, which no feature card names.",
+    "body": "The operation that builds the options of a fork side by side is part of the pipeline feature. It starts one-shot agents with a time limit, makes throwaway worktrees and collects screenshots, and the pipeline already has each of these parts. It adds no view of its own: its results are proposed sources on the map (see #align-build-options).\n\nThe plausible alternative is a feature of its own that can be removed alone. It would need the pipeline's agent runner and worktree code through a public interface, for one operation.\n\nReview when a project wants prototypes without the build pipeline, or when the operation gets a screen of its own."
+  },
+  {
+    "id": "v0-role-settings-file",
+    "title": "The model and harness of each agent role are set in one local file in the map folder",
+    "why": "Settles where a person changes a role's model or harness, because the cards say that a role names both in the settings and do not say where the settings are.",
+    "body": "One settings file in the map folder maps an agent role to its model and its harness. A role with no entry uses the default that werk ships (see #pipe-model-per-role). The file is local to one machine and stays out of version control, like every other local file of that folder (see #map-local-ignore). A process reads it when it starts an agent, so a change reaches the next agent with no restart. An unknown role, model or harness is refused with its name, before an agent starts. The model and effort that a person picks for one conversation stay with that conversation.\n\nThe plausible alternative is one environment setting for each role. A run that a person starts from the page would then depend on the shell that started the server.\n\nReview when two people on one project need the same role settings, because the file is not shared."
+  }
+]

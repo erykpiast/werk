@@ -1,0 +1,2 @@
+#!/bin/sh
+exec '/Users/eryk.napierala/.bun/bin/bun' '/Users/eryk.napierala/Projects/werk-v0/core/program/src/main.ts' "$@"

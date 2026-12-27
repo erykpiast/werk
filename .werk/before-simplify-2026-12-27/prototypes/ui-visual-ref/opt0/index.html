@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>werk — shadcn/ui neutral</title>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search).get('theme');
+    var dark = p ? p === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.classList.add('dark');
+  })();
+</script>
+<style>
+/* shadcn/ui default theme, base colour: neutral (Tailwind v4, oklch) */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+
+  /* status: Tailwind default palette */
+  --st-open: oklch(0.769 0.188 70.08);     /* amber-500 */
+  --st-decided: oklch(0.696 0.17 162.48);  /* emerald-500 */
+  --st-proto: oklch(0.606 0.25 292.717);   /* violet-500 */
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  color-scheme: light;
+}
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+
+  --st-open: oklch(0.828 0.189 84.429);     /* amber-400 */
+  --st-decided: oklch(0.765 0.177 163.223); /* emerald-400 */
+  --st-proto: oklch(0.702 0.183 293.541);   /* violet-400 */
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; border-color: var(--border); }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.mono, code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { display: flex; height: 100vh; }
+.left { flex: 1; min-width: 0; overflow-y: auto; }
+.right { width: 400px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+
+/* resize handle */
+.resizer { position: relative; width: 1px; flex: none; background: var(--border); cursor: col-resize; }
+.resizer::before { content: ""; position: absolute; inset: 0 -4px; }
+.resizer:hover { background: var(--ring); }
+.resizer .grip {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 12px; height: 16px; border-radius: 3px; border: 1px solid var(--border);
+  background: var(--border); display: grid; place-items: center; z-index: 1;
+}
+.resizer .grip svg { width: 10px; height: 10px; color: var(--muted-foreground); }
+
+/* left pane content */
+.wrap { max-width: none; padding: 16px 24px 48px; }
+.hdr1 { display: flex; align-items: center; gap: 12px; height: 36px; }
+.hdr2 { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 8px; }
+
+/* Breadcrumb */
+.bc { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; color: var(--muted-foreground); font-size: 14px; }
+.bc a { color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; transition: color .15s; }
+.bc a:hover { color: var(--foreground); }
+.bc a.home { flex: none; }
+.bc .sep { flex: none; display: inline-flex; }
+.bc .sep svg { width: 14px; height: 14px; }
+.bc .cur { color: var(--foreground); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.bc a.mid { flex: 0 1 auto; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 16px; border-radius: var(--radius-md);
+  font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap;
+  border: 1px solid transparent; background: transparent; color: var(--foreground); cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); border-color: var(--ring); }
+.btn-sm { height: 32px; padding: 0 12px; gap: 6px; }
+.btn-default { background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-xs); }
+.btn-default:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+.btn-outline { background: var(--background); border-color: var(--border); box-shadow: var(--shadow-xs); }
+.dark .btn-outline { background: color-mix(in oklab, var(--input) 30%, transparent); border-color: var(--input); }
+.btn-outline:hover { background: var(--accent); color: var(--accent-foreground); }
+.btn-ghost:hover { background: var(--accent); color: var(--accent-foreground); }
+.dark .btn-ghost:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+.btn-icon { width: 36px; padding: 0; }
+.btn-icon.btn-sm { width: 32px; }
+.btn-ghost.quiet { color: var(--muted-foreground); }
+
+/* Count strip */
+.counts { display: flex; align-items: center; gap: 14px; color: var(--foreground); font-variant-numeric: tabular-nums; font-weight: 500; }
+.counts .c { display: inline-flex; align-items: center; gap: 6px; cursor: default; }
+.counts .total { color: var(--foreground); font-weight: 600; }
+.counts .vr { width: 1px; height: 16px; background: var(--border); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.open { background: var(--st-open); } .dot.decided { background: var(--st-decided); } .dot.proto { background: var(--st-proto); }
+.ring { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted-foreground); display: inline-block; flex: none; }
+.ring.stale { border-color: var(--destructive); }
+
+/* Input */
+.search { position: relative; width: 300px; flex: none; }
+.input {
+  width: 100%; height: 36px; border-radius: var(--radius-md); border: 1px solid var(--input);
+  background: transparent; color: var(--foreground); font: inherit; font-size: 14px;
+  padding: 4px 12px; box-shadow: var(--shadow-xs); outline: none; transition: box-shadow .15s, border-color .15s;
+}
+.dark .input { background: color-mix(in oklab, var(--input) 30%, transparent); }
+.input::placeholder { color: var(--muted-foreground); }
+.input:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.search .input { padding-left: 34px; padding-right: 44px; }
+.search .si { position: absolute; left: 11px; top: 10px; color: var(--muted-foreground); }
+.kbd {
+  position: absolute; right: 8px; top: 8px; height: 20px; min-width: 20px; padding: 0 4px;
+  display: inline-flex; align-items: center; gap: 1px; border-radius: var(--radius-sm);
+  background: var(--muted); color: var(--muted-foreground); font-size: 12px; font-weight: 500;
+  font-family: inherit; pointer-events: none;
+}
+
+/* Card */
+.card {
+  background: var(--card); color: var(--card-foreground); border: 1px solid var(--border);
+  border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); position: relative; overflow: hidden;
+}
+.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--edge); }
+.card.open { --edge: var(--st-open); } .card.decided { --edge: var(--st-decided); } .card.proto { --edge: var(--st-proto); }
+.card.ghost { border-style: dashed; border-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent); box-shadow: none; }
+.card.stale {
+  background: color-mix(in oklab, var(--destructive) 9%, var(--card));
+  border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+}
+
+.hero { margin-top: 16px; padding: 24px 24px 22px 27px; }
+.hero .tags { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 180px; }
+.hero .actions { position: absolute; top: 20px; right: 20px; display: flex; gap: 4px; }
+.hero h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; margin: 14px 0 0; text-wrap: balance; }
+.hero .why { font-size: 15px; line-height: 24px; margin: 10px 0 0; color: var(--foreground); font-weight: 450; max-width: 78ch; }
+.hero .body { margin: 12px 0 0; color: var(--muted-foreground); line-height: 22px; max-width: 78ch; }
+.hero .body a.ref { color: var(--foreground); }
+
+/* Badge */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--radius-md);
+  border: 1px solid transparent; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;
+}
+.badge-default { background: var(--primary); color: var(--primary-foreground); }
+.badge-secondary { background: var(--secondary); color: var(--secondary-foreground); }
+.badge-outline { border-color: var(--border); color: var(--foreground); }
+.dark .badge-outline { border-color: var(--input); }
+.badge .dot { width: 6px; height: 6px; }
+.chip-id {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; border-radius: var(--radius-sm);
+  background: var(--muted); color: var(--foreground); font-size: 12px; border: 0; cursor: pointer;
+}
+.chip-id svg { width: 12px; height: 12px; color: var(--muted-foreground); }
+.chip-id:hover { background: var(--accent); box-shadow: inset 0 0 0 1px var(--border); }
+.who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+
+code {
+  font-size: 0.86em; background: var(--muted); color: var(--foreground);
+  padding: 1px 5px; border-radius: var(--radius-sm); border: 0;
+}
+
+a.ref { color: var(--foreground); font-weight: 500; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color .15s; }
+a.ref:hover { text-decoration-color: currentColor; }
+
+/* Rollup */
+.rollup { margin-top: 20px; }
+.bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--muted); gap: 2px; }
+.bar span { display: block; height: 100%; }
+.bar .decided { background: var(--st-decided); } .bar .open { background: var(--st-open); } .bar .proto { background: var(--st-proto); }
+.countline { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted-foreground); }
+.countline .lead { color: var(--muted-foreground); }
+.countline .it { display: inline-flex; align-items: center; gap: 6px; }
+.countline b { color: var(--foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
+.countline .sep { width: 1px; height: 12px; background: var(--border); }
+
+/* Separator */
+.separator { height: 1px; background: var(--border); border: 0; margin: 28px 0 0; }
+
+/* Sections */
+.sec { margin-top: 24px; }
+.sec h2 { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.sec h2 .n { color: var(--muted-foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.kill {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px dashed color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+  border-radius: var(--radius-lg); color: var(--muted-foreground);
+}
+.kill .t { flex: 1; }
+
+.nb { display: block; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); text-decoration: none; color: inherit; transition: background .15s; }
+.nb:hover { background: var(--accent); }
+.nb .top { display: flex; align-items: baseline; gap: 10px; }
+.nb .top .id { font-size: 13px; }
+.nb .top .title { font-weight: 500; }
+.nb .reason { color: var(--muted-foreground); margin-top: 4px; font-size: 13px; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+a.tile { display: flex; flex-direction: column; padding: 16px 16px 14px 19px; text-decoration: none; color: inherit; transition: background .15s, box-shadow .15s; }
+a.tile:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
+.tile .tt { font-weight: 600; letter-spacing: -0.01em; line-height: 20px; }
+.tile .tw { color: var(--muted-foreground); margin-top: 6px; font-size: 13px; line-height: 19px; flex: 1; }
+.tile .meta { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--muted-foreground); }
+.tile .meta code { font-size: 11.5px; }
+.tile .meta .s { width: 3px; height: 3px; border-radius: 50%; background: var(--muted-foreground); opacity: .6; }
+.tile .st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); margin-bottom: 8px; }
+.tile .st .dot { width: 6px; height: 6px; }
+.tile .stale-tag { color: var(--destructive); }
+
+/* Chat */
+.log { flex: 1; overflow-y: auto; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 16px; }
+.msg-user {
+  align-self: flex-end; max-width: 88%; background: var(--muted); color: var(--foreground);
+  border-radius: var(--radius-lg); padding: 8px 12px;
+}
+.msg-agent { line-height: 22px; }
+.msg-agent p { margin: 0; }
+.msg-agent p + p, .msg-agent ul + p, .msg-agent p + ul { margin-top: 8px; }
+.msg-agent ul { margin: 0; padding-left: 20px; }
+.msg-agent li { margin: 2px 0; }
+.msg-agent li::marker { color: var(--muted-foreground); }
+.tool {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground);
+  padding: 4px 8px; border-radius: var(--radius-md); border: 1px solid var(--border); background: transparent; cursor: pointer;
+  white-space: nowrap; overflow: hidden; min-width: 0;
+}
+.tool:hover { background: var(--accent); }
+.tool svg { width: 12px; height: 12px; }
+.tool .name { font-weight: 500; color: var(--foreground); }
+.tool .cmd { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; font-size: 11.5px; }
+.tool .n { flex: none; }
+
+.chatbar { border-top: 1px solid var(--border); display: flex; align-items: center; gap: 2px; padding: 8px 10px 6px 16px; height: 46px; }
+.turn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; flex: none; margin-right: auto; padding-right: 6px; }
+.turn .stopper { width: 16px; height: 16px; display: grid; place-items: center; cursor: pointer; border-radius: 4px; flex: none; }
+.turn .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--st-open); animation: pulse 1.6s ease-in-out infinite; }
+.turn .sq { width: 9px; height: 9px; border-radius: 2px; background: var(--foreground); display: none; }
+.turn .stopper:hover { background: var(--accent); }
+.turn .stopper:hover .pulse { display: none; }
+.turn .stopper:hover .sq { display: block; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--st-open) 55%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
+.ctx { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted-foreground); padding: 0 4px; height: 32px; flex: none; cursor: default; font-variant-numeric: tabular-nums; }
+.pie { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(var(--primary) 0 38%, var(--muted) 38% 100%); box-shadow: inset 0 0 0 1px var(--border); }
+.select {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; height: 32px; padding: 0 6px 0 8px;
+  border-radius: var(--radius-md); font: inherit; font-size: 12.5px; color: var(--foreground); background: transparent;
+  border: 1px solid transparent; cursor: pointer; white-space: nowrap; min-width: 0;
+}
+.select:hover { background: var(--accent); }
+.select.outline { border-color: var(--input); box-shadow: var(--shadow-xs); }
+.dark .select.outline { background: color-mix(in oklab, var(--input) 30%, transparent); }
+.select span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.select svg { width: 14px; height: 14px; color: var(--muted-foreground); opacity: .8; }
+.select.model { flex: 0 1 auto; }
+.select.effort { flex: none; }
+
+.composer { padding: 6px 12px 12px; }
+.composer .box { position: relative; }
+.textarea {
+  display: block; width: 100%; min-height: 76px; resize: none; border-radius: var(--radius-md); border: 1px solid var(--input);
+  background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 20px;
+  padding: 8px 48px 8px 12px; box-shadow: var(--shadow-xs); outline: none; transition: box-shadow .15s, border-color .15s;
+}
+.dark .textarea { background: color-mix(in oklab, var(--input) 30%, transparent); }
+.textarea::placeholder { color: var(--muted-foreground); }
+.textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.composer .send { position: absolute; right: 8px; bottom: 8px; }
+
+.theme-toggle .moon { display: none; }
+.dark .theme-toggle .moon { display: block; }
+.dark .theme-toggle .sun { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="left">
+    <div class="wrap">
+      <div class="hdr1">
+        <nav class="bc" aria-label="breadcrumb">
+          <a href="#" class="home">Home</a>
+          <span class="sep"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+          <a href="#" class="mid">The requirements say what the product does</a>
+          <span class="sep"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+          <span class="cur" aria-current="page">A requirement describes one behaviour that a person can observe</span>
+        </nav>
+        <button class="btn btn-ghost btn-icon btn-sm theme-toggle" title="Toggle theme" onclick="document.documentElement.classList.toggle('dark')">
+          <svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="i moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+
+      <div class="hdr2">
+        <div class="counts">
+          <span class="c total" title="6 cards">6</span>
+          <span class="vr"></span>
+          <span class="c" title="3 open"><span class="dot open"></span>3</span>
+          <span class="c" title="1 proto"><span class="dot proto"></span>1</span>
+          <span class="c" title="2 decided"><span class="dot decided"></span>2</span>
+          <span class="vr"></span>
+          <span class="c" title="1 unchallenged: 1 of 2 decided cards had no option weighed"><span class="ring"></span>1</span>
+          <span class="c" title="1 stale"><span class="ring stale"></span>1</span>
+        </div>
+        <label class="search">
+          <svg class="i si" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="input" placeholder="Search by id or words">
+          <kbd class="kbd"><span style="font-size:13px">⌘</span>K</kbd>
+        </label>
+      </div>
+
+      <section class="card hero open ghost">
+        <div class="tags">
+          <button class="chip-id mono" title="Copy id">test-requirement<svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+          <span class="badge badge-outline">card</span>
+          <span class="badge badge-outline"><span class="dot open"></span>open</span>
+          <span class="badge badge-secondary">proposed</span>
+          <span class="who">I decide</span>
+        </div>
+        <div class="actions">
+          <button class="btn btn-default btn-sm">Accept ✓</button>
+          <button class="btn btn-ghost btn-icon btn-sm quiet" title="Remove"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <h1>A requirement describes one behaviour that a person can observe</h1>
+        <p class="why">A behaviour that a person can observe can be checked by hand. A requirement that cannot be observed cannot be checked, so it never shows whether the product is done.</p>
+        <p class="body">Each requirement names one actor, one action and one result that the actor can see. Example: the person presses <code>Save</code>, and the list shows the new item. A requirement with two results is two requirements; see <a class="ref" href="#">#what</a>.</p>
+        <div class="rollup">
+          <div class="bar">
+            <span class="decided" style="width:33.333%"></span>
+            <span class="open" style="width:50%"></span>
+            <span class="proto" style="width:16.667%"></span>
+          </div>
+          <div class="countline">
+            <span class="lead">this card and everything below it</span>
+            <span class="sep"></span>
+            <span class="it"><b>6</b> cards</span>
+            <span class="it"><span class="dot open"></span><b>3</b> open</span>
+            <span class="it"><span class="dot proto"></span><b>1</b> proto</span>
+            <span class="it"><span class="dot decided"></span><b>2</b> decided</span>
+            <span class="it"><span class="ring"></span><b>1</b> unchallenged</span>
+            <span class="it"><span class="ring stale"></span><b>1</b> stale</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>Kill criteria</h2>
+        <div class="kill">
+          <span class="t">What must become true to change this decision? Record the answer as a kill criterion.</span>
+          <span class="badge badge-outline">suggested</span>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>Refines</h2>
+        <a class="nb" href="#">
+          <div class="top"><span class="ref" style="font-weight:500">#what</span><span class="title">The requirements say what the product does</span></div>
+          <div class="reason">This card says what one requirement in that list must look like.</div>
+        </a>
+      </section>
+
+      <hr class="separator">
+
+      <section class="sec">
+        <h2>Sub-cards <span class="n">3</span></h2>
+        <div class="tiles">
+          <a class="card tile decided" href="#">
+            <span class="st"><span class="dot decided"></span>decided</span>
+            <div class="tt">A requirement names the person who observes it</div>
+            <div class="tw">Without a named observer, nobody knows whose screen to check.</div>
+            <div class="meta">
+              <code>req-observer</code><span class="s"></span>
+              <span>1 evidence</span><span class="s"></span>
+              <span class="who">I decide <span class="ring" title="unchallenged: no option was weighed"></span></span>
+            </div>
+          </a>
+          <a class="card tile open" href="#">
+            <span class="st"><span class="dot open"></span>open</span>
+            <div class="tt">A requirement fits in one sentence</div>
+            <div class="tw">A second sentence usually hides a second behaviour.</div>
+            <div class="meta">
+              <code>req-one-sentence</code><span class="s"></span>
+              <span>2 below</span><span class="s"></span>
+              <span>0 evidence</span><span class="s"></span>
+              <span class="who">you decide</span>
+            </div>
+          </a>
+          <a class="card tile proto stale" href="#" title="stale: #what changed after this card was decided">
+            <span class="st"><span class="dot proto"></span>proto<span class="stale-tag">· stale</span></span>
+            <div class="tt">The <code>check</code> step runs every requirement by hand</div>
+            <div class="tw">A step run by hand shows what an automated check would miss.</div>
+            <div class="meta">
+              <code>req-hand-check</code><span class="s"></span>
+              <span>3 evidence</span><span class="s"></span>
+              <span class="who">build it first</span>
+            </div>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="resizer" title="Drag to resize"><span class="grip"><svg viewBox="0 0 10 10"><circle cx="3" cy="2" r="1" fill="currentColor"/><circle cx="7" cy="2" r="1" fill="currentColor"/><circle cx="3" cy="5" r="1" fill="currentColor"/><circle cx="7" cy="5" r="1" fill="currentColor"/><circle cx="3" cy="8" r="1" fill="currentColor"/><circle cx="7" cy="8" r="1" fill="currentColor"/></svg></span></div>
+
+  <aside class="right">
+    <div class="log">
+      <div class="msg-user">What is open under this card?</div>
+      <div class="msg-agent"><p>Two cards are open: <a class="ref" href="#">#test-requirement</a> itself and <a class="ref" href="#">#req-one-sentence</a>. <a class="ref" href="#">#req-hand-check</a> is stale, because <a class="ref" href="#">#what</a> changed after it was decided.</p></div>
+      <div class="msg-user">Add a card that says a requirement names its observer.</div>
+      <button class="tool"><svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5v14l11-7z"/></svg><span class="name">Bash</span><span class="cmd mono">werk add req-observer --title "A requirement names…"</span><span class="n">· 2 calls</span></button>
+      <div class="msg-agent">
+        <p>I added <a class="ref" href="#">#req-observer</a> under <a class="ref" href="#">#test-requirement</a>. It is a proposal, not yet in the map.</p>
+        <ul>
+          <li>Title: "A requirement names the person who observes it".</li>
+          <li>Status: <code>decided</code>, who: <code>me</code>.</li>
+          <li>No option was weighed, so the card shows the unchallenged ring.</li>
+        </ul>
+        <p>Next: accept <a class="ref" href="#">#req-observer</a>, or discard it with <code>werk discard req-observer</code>.</p>
+      </div>
+      <div class="msg-user">Why is the hand-check card stale?</div>
+    </div>
+
+    <div class="chatbar">
+      <span class="turn"><span class="stopper" title="Stop the turn"><span class="pulse"></span><span class="sq"></span></span>running a tool · 3s</span>
+      <span class="ctx" title="context: 38% of 200k tokens"><span class="pie"></span></span>
+      <button class="select model" title="Sonnet + Opus advisor"><span>Sonnet + Opus advisor</span><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="select effort"><span>High</span><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <div class="composer">
+      <div class="box">
+        <textarea class="textarea" rows="3" placeholder="Write to the agent"></textarea>
+        <button class="btn btn-default btn-icon btn-sm send" title="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

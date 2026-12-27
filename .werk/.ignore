@@ -1,0 +1,7 @@
+# Search tools (ripgrep) skip earlier runs. Git does not read this file.
+archive/
+before-simplify-2026-12-27/
+log.jsonl.before-*
+conversations/
+chat.jsonl
+asks.jsonl
