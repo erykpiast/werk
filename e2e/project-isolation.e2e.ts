@@ -48,3 +48,33 @@ test('a pasted image and a draft stay in their own project', async ({ page }) =>
     rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test('the × of the project list asks nothing about a card', async ({ page }) => {
+  await page.route('https://esm.sh/**', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.locator('#sections .home-top h2').first()).toHaveText('Fixture map')
+  const token = await page.locator('meta[name="werk-token"]').getAttribute('content')
+  const folder = mkdtempSync(join(tmpdir(), 'werk-e2e-third-'))
+  const added = await (
+    await page.request.post('/api/projects/add', {
+      headers: { 'x-werk-token': token! },
+      data: JSON.stringify({ root: folder, init: true }),
+    })
+  ).json()
+  expect(added.ok).toBe(true)
+  const dialogs: string[] = []
+  page.on('dialog', (d) => {
+    dialogs.push(d.message())
+    void d.dismiss()
+  })
+  try {
+    await page.locator('#project-btn').click()
+    const row = page.locator(`#project-menu .pj-row[data-name="${added.project.name}"]`)
+    await row.hover()
+    await row.locator('.pj-x').click()
+    await expect(row).toHaveCount(0)
+    expect(dialogs).toEqual([])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})

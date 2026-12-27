@@ -700,16 +700,18 @@ function render() {
   ].join('')
 
   const acceptLabel = n.proposed ? 'Accept this card into the map' : 'Accept this proposed change'
+  const removeLabel = n.proposed ? 'Discard this proposed card' : 'Remove this card from the map'
+  const removeTitle = `${removeLabel} — ${n.proposed ? 'it never entered the map' : 'reversible'}`
   const view = n.pending && !n.pending.remove ? diffViewOf(id, n) : null
   el('hero').innerHTML = `<div class="hero d${depth} ${classOf(id)}${n.pending ? ` pending${removing}` : ''}">
     <div class="locate-btns">
       ${n.pending || n.proposed ? `<button type="button" class="locate-btn accept-btn${removing}" data-accept-change="${esc(id)}" title="${acceptLabel}" aria-label="${acceptLabel}">✓</button>` : ''}
       ${
-        // The ✕ is only for a real card. A proposed card is discarded by a typed correction,
-        // and a pending removal has its ✓ — #ui-remove-btn.
-        isTop(id) || n.proposed || n.pending?.remove
+        // The ✕ removes a real card and discards a proposed one. A pending removal has its
+        // ✓ instead — #ui-remove-btn.
+        isTop(id) || n.pending?.remove
           ? ''
-          : `<button type="button" class="locate-btn remove-btn" data-remove="${esc(id)}" title="Remove this card from the map — reversible" aria-label="Remove this card from the map">✕</button>`
+          : `<button type="button" class="locate-btn remove-btn" data-remove="${esc(id)}" title="${removeTitle}" aria-label="${removeLabel}">✕</button>`
       }
       ${
         n.kind === 'card' && !n.proposed && !isTop(id)
@@ -2784,7 +2786,19 @@ function askRemoval(id, n, kids, up) {
   })
 }
 
+/**
+ * How many proposed cards sit under a proposed card. A discard takes them — #map-ghost-carry.
+ * @param {string} id
+ * @returns {number}
+ */
+function ghostsBelow(id) {
+  let count = 0
+  for (const kid of children(id)) if (isGhost(kid)) count += 1 + ghostsBelow(kid)
+  return count
+}
+
 function runRemoval(btn, id, up, reparent) {
+  const verb = node(id)?.proposed ? 'discard' : 'remove'
   btn.disabled = true
   fetch('/api/node/remove', {
     method: 'POST',
@@ -2800,7 +2814,7 @@ function runRemoval(btn, id, up, reparent) {
     })
     .catch((err) => {
       btn.disabled = false
-      alert(`werk could not remove ${id}: ${err.message}`)
+      alert(`werk could not ${verb} ${id}: ${err.message}`)
     })
 }
 
@@ -2852,12 +2866,14 @@ document.addEventListener('click', (e) => {
   }
   // #map-remove. Nothing leaves the log, so the only question worth asking is how many
   // cards go at once — a subtree removal is the one that can surprise you.
-  const remove = e.target.closest('[data-remove]')
+  // Only the card's own ✕: the × of the project list carries the same attribute.
+  const remove = e.target.closest('#hero [data-remove]')
   if (remove) {
     const id = remove.dataset.remove
     const n = node(id)
     const kids = subtreeSize(id) - 1
-    const up = parent(id) ?? HOME
+    // An option or a source has no refines parent: the page lands on the card that holds it.
+    const up = parent(id) ?? out(id, 'alternative_to')[0] ?? inc(id, 'supported_by')[0] ?? HOME
     // #ui-remove-btn: a card with children gets a third answer, the reparent the
     // server already runs. A plain card and a ghost keep the one confirm.
     if (!n?.proposed && kids > 0) {
@@ -2867,8 +2883,11 @@ document.addEventListener('click', (e) => {
       })
       return
     }
+    const below = n?.proposed ? ghostsBelow(id) : 0
     const question = n?.proposed
-      ? `Discard the proposed card "${titleOf(n)}"? It never entered the map.`
+      ? below
+        ? `Discard the proposed card "${titleOf(n)}" and the ${below} proposed card(s) below it? None of them entered the map.`
+        : `Discard the proposed card "${titleOf(n)}"? It never entered the map.`
       : `Remove "${titleOf(n)}"?\nThe log keeps it. Restore from the root card.`
     if (!confirm(question)) return
     runRemoval(remove, id, up, false)

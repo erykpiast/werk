@@ -117,7 +117,8 @@ export async function initProjects() {
     if (e.key === 'Escape') menu.hidden = true
   })
   document.addEventListener('click', (e) => {
-    const remove = e.target.closest('[data-remove]')
+    // Only the list's own ×: the ✕ of a card carries the same attribute.
+    const remove = e.target.closest('#project-menu [data-remove], #project-page [data-remove]')
     if (remove) return removeProject(remove.dataset.remove)
     if (e.target.closest('[data-add]')) return addProject()
     const row = e.target.closest('#project-menu .pj-row')

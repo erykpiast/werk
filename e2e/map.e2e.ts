@@ -205,6 +205,78 @@ test('the ✕ on a card with children asks whether they go too or move up (#ui-r
   await expect.poll(() => removals).toEqual([{ id: 'sibling', reparent: true }])
 })
 
+test('the ✕ on a proposed card discards it, after one confirmation that names what goes (#ui-remove-btn)', async ({ page }) => {
+  // The server is shared, so the proposed nodes are added to the graph the page reads, and the
+  // discard request is caught before it reaches the log. server.test.ts runs the real discard.
+  const gone = new Set<string>()
+  await page.route('**/api/graph', async (route) => {
+    const res = await route.fetch()
+    const data = await res.json()
+    const ghosts = [
+      { id: 'draft', kind: 'card', title: 'A proposed parent', proposed: true },
+      { id: 'draft-kid', kind: 'card', title: 'A proposed child', proposed: true },
+      { id: 'draft:opt0', kind: 'option', title: 'A proposed option', proposed: true },
+    ].filter((n) => !gone.has(n.id))
+    const links = [
+      { from: 'draft', to: 'sibling', type: 'refines' },
+      { from: 'draft-kid', to: 'draft', type: 'refines' },
+      { from: 'draft:opt0', to: 'draft', type: 'alternative_to' },
+    ].filter((e) => !gone.has(e.from) && !gone.has(e.to))
+    data.nodes.push(...ghosts)
+    data.proposed = [...(data.proposed ?? []), ...ghosts.map((n) => n.id)]
+    data.ghostEdges = [...(data.ghostEdges ?? []), ...links]
+    await route.fulfill({ response: res, json: data })
+  })
+  const removals: unknown[] = []
+  await page.route('**/api/node/remove', async (route) => {
+    const { id } = route.request().postDataJSON()
+    removals.push(route.request().postDataJSON())
+    for (const each of id === 'draft' ? ['draft', 'draft-kid', 'draft:opt0'] : [id]) gone.add(each)
+    await route.fulfill({ json: { ok: true, discarded: true } })
+  })
+  // The project list's × carries the same attribute as the card's ✕. A card never calls it.
+  const projectRemovals: string[] = []
+  page.on('request', (r) => r.url().endsWith('/api/projects/remove') && projectRemovals.push(r.url()))
+  const questions: string[] = []
+  let answer = true
+  page.on('dialog', (d) => {
+    questions.push(d.message())
+    void (answer ? d.accept() : d.dismiss())
+  })
+  const discard = hero(page).getByRole('button', { name: 'Discard this proposed card' })
+  const heading = hero(page).getByRole('heading', { level: 1 })
+
+  // An option has no refines parent: its discard lands on the card it is an option of.
+  await page.goto(`/map/${encodeURIComponent('draft:opt0')}`)
+  await expect(heading).toHaveText('A proposed option')
+  await discard.click()
+  await expect(page).toHaveURL(/\/map\/draft$/)
+  await expect(heading).toHaveText('A proposed parent')
+
+  await expect(hero(page).getByRole('button', { name: 'Accept this card into the map' })).toBeVisible()
+  await expect(hero(page).getByRole('button', { name: 'Remove this card from the map' })).toHaveCount(0)
+  await expect(discard).toHaveAttribute('title', 'Discard this proposed card — it never entered the map')
+  await evidence(page, 'discard-proposed-card')
+
+  answer = false
+  await discard.click()
+  await expect.poll(() => questions.length).toBe(2)
+  expect(questions[1]).toBe(
+    'Discard the proposed card "A proposed parent" and the 1 proposed card(s) below it? None of them entered the map.',
+  )
+  expect(removals).toEqual([{ id: 'draft:opt0', reparent: false }])
+
+  answer = true
+  await discard.click()
+  await expect(page).toHaveURL(/\/map\/sibling$/)
+  await expect(heading).toHaveText('Sibling card')
+  await expect(page.locator('#sections button.card[data-go="draft"]')).toHaveCount(0)
+  expect(removals.at(-1)).toEqual({ id: 'draft', reparent: false })
+  // Three clicks, three questions: nothing else answered them.
+  expect(questions).toHaveLength(3)
+  expect(projectRemovals).toEqual([])
+})
+
 test('an option id is a valid encoded address, and a card not in the map gets a page that says so (#ui-routes)', async ({ page }) => {
   await page.goto(`/map/${encodeURIComponent('upstream:opt0')}`)
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Store a snapshot instead')

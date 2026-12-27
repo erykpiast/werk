@@ -1065,10 +1065,10 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #map-proposal's fast path: a click instead of typing "accept" to the agent. Discard
-    // has no button on purpose — that path goes through the agent, by naming what's wrong.
-    // The same ✓ makes a ghost card real (#map-ghost), taking its ghost parents and
-    // its own options with it — acceptClosure, the same function the CLI runs.
+    // #map-proposal's fast path: a click instead of typing "accept" to the agent. A proposed
+    // change on a real card has no discard button: that path goes through the agent, by naming
+    // what's wrong. The same ✓ makes a ghost card real (#map-ghost), taking its ghost parents
+    // and its own options with it — acceptClosure, the same function the CLI runs.
     if (url.pathname === '/api/change/accept' && req.method === 'POST') {
       readBody(req)
         .then(({ id }) => {
@@ -1120,9 +1120,9 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       return
     }
 
-    // #map-remove: cleanup happens while reading the map, so the ✕ is on the card. A ghost
-    // has no ✕ — it is discarded instead, which is the same click for a card that was never
-    // real. Removal is reversible, so this needs no confirmation step of its own.
+    // #map-remove: cleanup happens while reading the map, so the ✕ is on the card. On a ghost
+    // the same ✕ discards it, with what only that ghost held (#map-ghost-carry): it was never
+    // real, so nothing restores it. The page asks first, so this route has no step of its own.
     if (url.pathname === '/api/node/remove' && req.method === 'POST') {
       readBody(req)
         .then(({ id, reparent }) => {

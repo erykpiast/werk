@@ -213,6 +213,51 @@ describe('server.ts', () => {
     }
   })
 
+  test('1g. the ✕ on a proposed card discards it with its proposed children and options, and keeps every real card (#ui-remove-btn)', async () => {
+    const dir = scratchDir('werk-discard-')
+    mkdirSync(join(dir, '.werk'), { recursive: true })
+    const events: [string, object][] = [
+      ['node.added', { id: 'root', kind: 'card', title: 'Root', status: 'decided', who: 'you' }],
+      ['node.proposed', { id: 'g', kind: 'card', title: 'G' }],
+      ['edge.added', { from: 'g', to: 'root', type: 'refines' }],
+      ['node.proposed', { id: 'kid', kind: 'card', title: 'Kid' }],
+      ['edge.added', { from: 'kid', to: 'g', type: 'refines' }],
+      ['node.proposed', { id: 'g:opt0', kind: 'option', title: 'Another way' }],
+      ['edge.added', { from: 'g:opt0', to: 'g', type: 'alternative_to' }],
+    ]
+    const log = join(dir, '.werk', 'log.jsonl')
+    writeFileSync(
+      log,
+      events
+        .map(([type, payload], i) => JSON.stringify({ seq: i + 1, at: new Date().toISOString(), actor: 'agent', type, payload }))
+        .join('\n') + '\n',
+    )
+    const served = await serveScratch(testPort(5), { dir })
+    try {
+      const res = await fetch(served.url + '/api/node/remove', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...served.auth },
+        body: JSON.stringify({ id: 'g' }),
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, discarded: true })
+      const discarded = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+        .slice(events.length)
+      expect(discarded.map((e) => [e.type, e.actor, e.payload.id])).toEqual([
+        ['change.discarded', 'you', 'g:opt0'],
+        ['change.discarded', 'you', 'kid'],
+        ['change.discarded', 'you', 'g'],
+      ])
+      const graph = (await (await fetch(served.url + '/api/graph')).json()) as { nodes: { id: string }[] }
+      expect(graph.nodes.map((n) => n.id)).toEqual(['root'])
+    } finally {
+      await served.stop()
+    }
+  })
+
   test('2. upload takes png/jpeg/gif/webp only, and nothing over 20 MB', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
     const ok = await post('/api/upload', png, 'image/png')
