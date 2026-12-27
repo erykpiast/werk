@@ -1,0 +1,37 @@
+:root{--chat-w:460px}
+.ph{margin:20px 26px;display:grid;gap:12px}
+.ph div{height:64px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.ph div:nth-child(3n+2),.ph div:nth-child(3n){margin-left:36px}
+.ph .h{height:110px}
+.pane-switch{display:flex;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line)}
+.pane-switch .view-toggle{margin:0;flex:1}
+.pane-switch a{flex:1;text-align:center;text-decoration:none;padding:4px 13px;border-radius:4px;font-size:12px;color:var(--dim)}
+.pane-switch a:hover{color:var(--ink)}
+.pane-switch a.active{background:var(--panel2);color:var(--ink)}
+.unread{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--proto);flex:none}
+a .unread{width:7px;height:7px;margin-left:6px;vertical-align:1px}
+.chat-log.topics{padding:0;gap:0;display:block}
+.sec{border-bottom:1px solid var(--line)}
+.sec>summary{list-style:none;cursor:pointer;padding:9px 16px;background:var(--chat-bg)}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary:hover{background:var(--panel)}
+.sec[open]>summary{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line)}
+.sec .r1{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim);white-space:nowrap}
+.sec .r1::before{content:'▸';color:var(--faint);width:9px}
+.sec[open] .r1::before{content:'▾'}
+.sec .topic-chip{margin:0}
+.sec .run{display:flex;align-items:center;gap:5px;color:var(--proto)}
+.sec .at{margin-left:auto;font-variant-numeric:tabular-nums}
+.sec .r2{margin:3px 0 0 17px;font-size:12.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec.new .r2,.sec.new .at{color:var(--ink);font-weight:600}
+.sec[open] .r2{display:none}
+.sec .reply{display:none;border:1px solid var(--line2);border-radius:6px;padding:2px 10px;font-size:11.5px;color:var(--ink);background:var(--panel2)}
+.sec[open] .reply{display:block}
+.sec .reply.on{border-color:var(--topic-3);color:var(--topic-3)}
+.sec .body{display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px}
+.pin{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--dim)}
+.pin .topic-chip{margin:0}
+.pin button{color:var(--dim);padding:0 4px}
+.note{position:fixed;right:480px;width:210px;background:#fde68a;color:#3b2f05;font-size:11.5px;line-height:1.35;padding:5px 9px;border-radius:4px;z-index:60;transform:translateY(-50%)}
+.note::after{content:'';position:absolute;left:100%;top:50%;width:14px;border-top:1px solid #fde68a}
+.left .view-toggle{margin-left:0}

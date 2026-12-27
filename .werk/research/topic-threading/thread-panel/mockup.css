@@ -1,0 +1,41 @@
+:root{--chat-w:460px}
+.ph{padding:26px 30px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.ph div{height:112px;border-radius:8px;background:#1b2027}
+.ph div.wide{grid-column:1/-1;height:54px}
+.ph-label{color:#59626e;font-size:12px;padding:20px 30px 0}
+.ph-label+.ph{padding-top:12px}
+
+/* pills are buttons now */
+button.topic-chip{cursor:pointer}
+button.topic-chip:hover,button.topic-chip.open{background:color-mix(in srgb,currentColor 20%,transparent)}
+.thread-link{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;font-weight:600}
+.thread-link:hover{text-decoration:underline}
+.thread-link .new{padding:0 6px;border-radius:8px;font-size:10.5px;line-height:15px;background:var(--topic-4)}
+.thread-link .new b{color:#0d1117}
+.thread-link.c1{color:var(--topic-1)}.thread-link.c2{color:var(--topic-2)}.thread-link.c3{color:var(--topic-3)}
+.thread-link.c4{color:var(--topic-4)}.thread-link.c5{color:var(--topic-5)}
+.arrived{box-shadow:-10px 0 0 var(--chat-bg),-12px 0 0 var(--topic-4)}
+.new-line{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:var(--topic-4)}
+.new-line::before,.new-line::after{content:'';flex:1;height:1px;background:currentColor;opacity:.5}
+
+/* the panel */
+.topic-panel{position:fixed;margin:0;right:var(--chat-w);bottom:0;width:440px;z-index:40;display:flex;flex-direction:column;
+  background:var(--chat-bg);border:1px solid var(--line2);border-width:1px 0 0 1px;border-top:2px solid var(--tc);
+  box-shadow:-14px 0 30px rgba(0,0,0,.45)}
+.topic-panel[hidden]{display:none}
+.thread-head{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.thread-head .topic-chip{margin:0;font-size:12px;line-height:19px;padding:0 8px}
+.thread-meta{flex:1;font-size:11.5px;color:var(--dim)}
+.thread-x{width:26px;height:26px;border-radius:6px;text-align:center;font-size:16px;color:var(--dim)}
+.thread-x:hover{background:var(--panel2);color:var(--ink)}
+.topic-panel .at{font-size:10.5px;color:var(--faint);margin-bottom:2px}
+.chat-composer textarea{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:9px 11px;color:var(--ink);font:inherit;font-size:13px;resize:none;outline:0}
+.topic-panel .chat-composer textarea:focus{border-color:var(--tc)}
+
+/* mockup notes, not UI */
+.mock-note{position:fixed;z-index:60;width:190px;padding:5px 8px;border-radius:3px;background:#ffe27a;color:#2b2300;
+  font-size:11.5px;line-height:1.35;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.mock-note::after{content:'';position:absolute;left:100%;top:9px;border:6px solid transparent;border-left-color:#ffe27a}
+.mock-note.inline{position:static;display:inline-block;width:auto;margin-left:8px;padding:1px 7px;font-size:11px}
+.mock-note.inline::after{display:none}

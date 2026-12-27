@@ -1,0 +1,31 @@
+<div class="shell">
+<div class="left" id="left">
+<header id="hdr">
+  <div class="hrow"><div class="project"><button type="button" class="project-btn">werk</button></div><div class="crumbs" id="crumbs"><span class="crumb">werk</span></div></div>
+  <div class="hbar"><div class="counts"></div>
+    <div class="view-toggle" id="view-toggle"><button type="button" data-view="map" class="active">Map</button><button type="button" data-view="graph">Graph</button><button type="button" data-view="diagram">Diagram</button><button type="button" data-view="board">Board</button><button type="button" data-view="flow">Flow</button><button type="button" data-view="measure">Measure</button></div>
+    <input id="jump" type="search" placeholder="jump to a card…" autocomplete="off"><span class="live on">live</span></div>
+</header>
+<main id="main">
+  <div id="map-view">
+    <div class="hero proto"><h1>The person can read the log of each subagent</h1><p class="why">A subagent works out of sight. Its log shows what it does and what it read.</p><div class="meta"><span>#sample-subagent-logs</span> <span>sample card</span></div></div>
+    <h3 style="margin:22px 0 8px;font-size:12px;color:var(--dim)">Evidence</h3>
+    <div class="list"><button class="row" data-doc=".werk/research/subagent-logs.md"><span class="k">source</span><span class="t"><span class="rid">#sample-src</span> Research: where the user reads subagent logs<small>Pills for the active runs, a run list for history</small></span></button></div>
+    <h3 style="margin:22px 0 8px;font-size:12px;color:var(--dim)">Depends on</h3>
+    <div class="list"><button class="row"><span class="k">depends on</span><span class="t"><span class="rid">#chat-assistant</span> The assistant's agent hands every task to a subagent and never makes the person wait</span></button>
+    <button class="row"><span class="k">depends on</span><span class="t"><span class="rid">#chat-tabs</span> Several conversations run at once, each in its own tab</span></button></div>
+  </div>
+</main>
+</div>
+<div class="grip"></div>
+<aside class="chat" id="chat">
+  <div id="chat-logs"><div class="chat-log" id="chat-log"></div></div>
+  <div class="chat-head-row"><div class="chat-state-wrap"><span class="chat-state"><span class="state-text">ready</span></span></div><select class="model-select"><option>Opus</option></select><select class="model-select"><option>High</option></select></div>
+  <form class="chat-composer" id="composer">
+    <div class="context" id="context"><span class="chip">#sample-subagent-logs</span><span class="chip-title">The person can read the log of each subagent</span></div>
+    <div id="quotes"></div>
+    <textarea id="chat-input" rows="3" placeholder="Ask about the open card. Paste a screenshot. Enter sends."></textarea>
+  </form>
+  <div class="tab-strip" id="tab-strip"><div class="tab-pinned"><button type="button" class="tab-chip assistant active" id="tab-assistant"><span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">assistant</span></button></div><div class="tab-scroll" id="tab-scroll"><div class="tab-chips" id="tab-chips"><button type="button" class="tab-chip"><span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">main</span></button><button type="button" class="tab-chip"><span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">#chat-tabs</span></button></div></div><div class="tab-actions"><button type="button" class="tab-add">+</button></div></div>
+</aside>
+</div>

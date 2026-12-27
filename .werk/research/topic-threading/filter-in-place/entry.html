@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filter in place: entry</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mockup.css"></head><body data-page="entry">
+<div class="shell"><div class="left"><header><div class="hrow"><div class="project"><button class="project-btn">werk</button></div></div>
+<div class="hbar"><div class="view-toggle"><button class="active">Map</button><button>Graph</button><button>Diagram</button><button>Board</button><button>Flow</button><button>Measure</button></div></div></header>
+<main><div class="ph w3"></div><div class="ph"></div><div class="ph in"></div><div class="ph in"></div><div class="ph"></div><div class="ph in"></div><div class="ph in2"></div><div class="ph"></div></main></div>
+<div class="grip"></div>
+<aside class="chat" id="chat">
+<div class="filter-bar" id="filter-bar" hidden></div>
+<div id="chat-logs"><div class="chat-log" id="log"></div></div>
+<div class="bg-line"><i class="pulse"></i><span>running in the background: [t4] try merge by a small agent, [t5] topic threading options, [t5] stop subagent output leaking</span></div>
+<div class="chat-head-row"><div class="chat-state-wrap"><span class="chat-state">ready</span></div>
+<select class="model-select"><option>Opus</option></select><select class="model-select"><option>High</option></select></div>
+<form class="chat-composer" onsubmit="return false"><div class="to-topic" id="to-topic" hidden></div>
+<textarea id="chat-input" rows="3" placeholder="Ask about the open card. Paste a screenshot. Enter sends."></textarea></form>
+<div class="tab-strip"><div class="tab-pinned"><button class="tab-chip assistant active"><span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">assistant</span><span class="tab-key">⌘1</span></button></div>
+<div class="tab-scroll" id="tab-scroll"><div class="tab-chips" id="tab-chips"><button class="tab-chip"><span class="tab-status"><i class="tab-dot"></i></span><span class="tab-label">v0-7</span><span class="tab-key">⌘2</span></button></div></div>
+<div class="tab-actions"><button class="tab-add">+</button></div></div>
+</aside></div><script src="mock.js"></script></body></html>
