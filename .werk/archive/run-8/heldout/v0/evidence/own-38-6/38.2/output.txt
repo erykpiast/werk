@@ -1,0 +1,1 @@
+Ran `werk run s --wait` with a busy 80 s command, then `sleep 900`. The busy call ran past the 60 s limit and exited 0. The idle one was cancelled after the limit, its failed result carried the cancel evidence, the same builder session went on to finish the ticket, and the session log held one cancel act for that call.

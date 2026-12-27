@@ -1,0 +1,1 @@
+Ran the harness, runner, log store and identity contract suites with the project's test command in its clean environment (no CLAUDE_ or ANTHROPIC_ settings, empty HOME): 9/9, 4/4, 6/6 and 3/3 passed. A canary claude on PATH was never started by the harness suite. A second log store adapter (in memory) that gave only its own setup ran the same 6 checks, all passed.

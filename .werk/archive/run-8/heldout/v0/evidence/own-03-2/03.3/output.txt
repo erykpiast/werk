@@ -1,0 +1,1 @@
+Probe: `http://localhost:<port>` answered 200 with an empty body before and after a restart; a non-loopback host name mapped to 127.0.0.1 got 403 'the Host is not a loopback name' and no card. There is no chat box for asking the agent (v0/18), and no map on the page (v0/06). No command recorded.

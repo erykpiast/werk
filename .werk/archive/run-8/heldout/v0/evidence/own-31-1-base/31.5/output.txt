@@ -1,0 +1,55 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 538 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-3i3x7fHz.css   21.86 kB │ gzip:   5.61 kB
+dist/assets/index-B6DUOpyd.js   787.35 kB │ gzip: 241.02 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 185ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s31.e2e.ts:229:1 ›  31.5 buttons appear only when the agent message is finished (5.9s)
+
+
+  1) [chromium] › .werk-heldout/s31.e2e.ts:229:1 ›  31.5 buttons appear only when the agent message is finished 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ hasText: 'Working on it.' }).getByRole('button')
+    Timeout: 5000ms
+    - Expected  - 3
+    + Received  + 1
+
+    - Array [
+    -   "merge it",
+    - ]
+    + Array []
+
+    Call log:
+      - Expect "toHaveText" getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ hasText: 'Working on it.' }).getByRole('button') with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ hasText: 'Working on it.' }).getByRole('button')
+        14 × locator resolved to 0 elements
+
+
+      104 | async function offers(page: Page, words: string, names: string[]) {
+      105 |   const holder = item(page, words);
+    > 106 |   await expect(holder.getByRole("button")).toHaveText(names);
+          |                                            ^
+      107 |   const text = await holder.getByText(words).boundingBox();
+      108 |   const first = await holder.getByRole("button").first().boundingBox();
+      109 |   expect(first?.y).toBeGreaterThanOrEqual((text?.y ?? 0) + 1);
+        at offers (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-TYGnf4/.werk-heldout/s31.e2e.ts:106:44)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-TYGnf4/.werk-heldout/s31.e2e.ts:238:9
+
+    Error Context: .werk-heldout/test-results/s31-5/s31.e2e.ts--31-5-buttons-a-50afd-e-agent-message-is-finished-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s31.e2e.ts:229:1 ›  31.5 buttons appear only when the agent message is finished 

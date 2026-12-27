@@ -1,0 +1,1 @@
+'werk inbox everything' exited 2 with 'unexpected argument everything' and listed no note.

@@ -1,0 +1,20 @@
+bun test v1.4.1 (4661e494f)
+
+37.2.test.ts:
+187 |         typeof refused.error === "string" ? refused.error : `the core answered ${response.status}`,
+188 |       );
+189 |     },
+190 |     appendBoard: (events) => write("/api/board/events", events),
+191 |     async readPipeline() {
+192 |       const response = await request(`${options.baseUrl}/api/pipeline`);
+                                   ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}/api/pipeline`)', 'request' is undefined)
+      at readPipeline (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/core/map/client/src/index.ts:192:30)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/37.2.test.ts:23:37)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/37.2.test.ts:33:18)
+(fail) 37.2 a run start records the code version and the fold names a stray event [328.58ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [360.00ms]

@@ -1,0 +1,48 @@
+
+Running 2 tests using 1 worker
+
+  ✘  1 .werk-heldout/45.3.bind.e2e.ts:22:1 › 45.3 a pass closes its obligation by cards, and an unrecorded choice is only advice (11.5s)
+  ✓  2 .werk-heldout/45.3.bind.e2e.ts:99:1 › 45.3 an open ticket whose build recorded nothing shows that nothing was recorded (5.4s)
+
+
+  1) .werk-heldout/45.3.bind.e2e.ts:22:1 › 45.3 a pass closes its obligation by cards, and an unrecorded choice is only advice 
+
+    Error: expect(received).toContain(expected) // indexOf
+
+    Expected substring: "file format"
+    Received string:    "# Run checkout-mxvvx03w on #checkout·
+    G2 waits on the tip 8ce29cd20e05d27013293127c1afbad439158f19.·
+    ## Questions only you can answer·
+    None.·
+    ## Parked tickets·
+    None.·
+    ## Decisions the agents made·
+    None.·
+    ## Merged tickets·
+    - #checkout/01 Show the role in the launch record: 1 pass, $0.00·
+    ## Tickets not built·
+    None.·
+    ## Tests that merged red because the base was red·
+    None.·
+    ## Held-out evidence·
+    0 green, 0 red, 0 not run.·
+    ## Measures·
+    pipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068
+    arbiter: 0 starts (gap 0, dispute 0)
+    main line red: 0 of 1 checks (base 0 of 0, held-out 0 of 1)
+    "
+
+      91 |     expect(column("checkout/01")).toBe("done");
+      92 |     // The run digest lists the unrecorded choice.
+    > 93 |     expect(p.digest()).toContain("file format");
+         |                        ^
+      94 |   } finally {
+      95 |     p.stopCore();
+      96 |   }
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/45.3.bind.e2e.ts:93:24
+
+    Error Context: test-results/playwright/.werk-heldout-45.3.bind.e2-edb98-orded-choice-is-only-advice/error-context.md
+
+  1 failed
+    .werk-heldout/45.3.bind.e2e.ts:22:1 › 45.3 a pass closes its obligation by cards, and an unrecorded choice is only advice 
+  1 passed (17.4s)

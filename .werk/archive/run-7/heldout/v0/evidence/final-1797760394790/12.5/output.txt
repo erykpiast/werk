@@ -1,0 +1,33 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/12.5.e2e.ts:5:1 › 12.5 a reconnecting page shows a card added while the server was down (21.2s)
+
+
+  1) .werk-heldout/12.5.e2e.ts:5:1 › 12.5 a reconnecting page shows a card added while the server was down 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-column="what"]').getByText('Audit log export')
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-column="what"]').getByText('Audit log export') with timeout 20000ms
+      - waiting for locator('[data-column="what"]').getByText('Audit log export')
+
+
+      19 |   });
+      20 |   await werk.start();
+    > 21 |   await expect(page.locator('[data-column="what"]').getByText("Audit log export")).toBeVisible({ timeout: 20_000 });
+         |                                                                                    ^
+      22 |   expect(await kept(page)).toBe(true);
+      23 | });
+      24 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/12.5.e2e.ts:21:84
+
+    Error Context: test-results/playwright/.werk-heldout-12.5.e2e.ts--8b9c8-d-while-the-server-was-down/error-context.md
+
+  1 failed
+    .werk-heldout/12.5.e2e.ts:5:1 › 12.5 a reconnecting page shows a card added while the server was down 

@@ -1,0 +1,12 @@
+ 6 | 
+ 7 | const clone = freshClone();
+ 8 | const env = cleanMachine();
+ 9 | for (const command of ["make install", "make lint", "make typecheck"]) {
+10 |   const run = sh(clone, command, env);
+11 |   if (run.code !== 0) throw new Error(`the start state is not green: ${command}: ${run.output}`);
+                                     ^
+error: the start state is not green: make install: make: *** No rule to make target `install'.  Stop.
+
+      at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-CVSJWC/.werk-heldout/s02-5.ts:11:33
+
+Bun v1.4.1 (macOS arm64)

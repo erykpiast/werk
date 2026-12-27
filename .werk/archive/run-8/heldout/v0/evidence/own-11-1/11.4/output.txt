@@ -1,0 +1,47 @@
+`werk show` printed one warning first, with line 11 and the broken rule, but it listed only 'what', its direct children 'pricing' and 'count', and the other top card 'how'. It did not display 'seats', which is under 'pricing', so the person does not see all the cards. 'seats' appears only in the warning text. The rest held: retitle showed the same warning and made the change, the added line stayed unchanged, and `werk show seats` showed 'seats' still under 'pricing'.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s11.test.ts:
+werk show printed:
+warning: line 11 of the log is set aside: seats refines pricing already; only a move changes a parent: werk move seats --parent count
+card what  [decided]
+What werk-heldout-base-ZCqY0Z does
+
+  <- refines  pricing  We charge per seat
+  <- refines  count  Seats are counted by name
+
+other top card  how  [decided]  How werk-heldout-base-ZCqY0Z is built
+
+185 |   // Checked last, so that a failure here says that all the rest held.
+186 |   // The warning names "seats" itself, so it does not count as a display of the card.
+187 |   const shown = lines(map).filter((line) => line !== warning).join("\n");
+188 |   console.log(`werk show printed:\n${map}`);
+189 |   for (const id of ["what", "how", "pricing", "seats", "count"]) {
+190 |     expect(shown, `werk show does not display the card ${id}:\n${map}`).toMatch(new RegExp(`\\b${id}\\b`));
+                                                                              ^
+error: werk show does not display the card seats:
+warning: line 11 of the log is set aside: seats refines pricing already; only a move changes a parent: werk move seats --parent count
+card what  [decided]
+What werk-heldout-base-ZCqY0Z does
+
+  <- refines  pricing  We charge per seat
+  <- refines  count  Seats are counted by name
+
+other top card  how  [decided]  How werk-heldout-base-ZCqY0Z is built
+
+
+Expected substring or pattern: /\bseats\b/
+Received: "card what  [decided]\nWhat werk-heldout-base-ZCqY0Z does\n\n  <- refines  pricing  We charge per seat\n  <- refines  count  Seats are counted by name\n\nother top card  how  [decided]  How werk-heldout-base-ZCqY0Z is built\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-j4OLhA/.werk-heldout/s11.test.ts:190:73)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-j4OLhA/.werk-heldout/s11.test.ts:48:9)
+(fail) step 11.4: a bad line in the log does not hide the map [762.13ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 28 expect() calls
+Ran 1 test across 1 file. [878.00ms]

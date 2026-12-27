@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/56.2.e2e.ts:22:1 › 56.2 one press of Build plans and runs the subtree (8.7s)
+
+  1 passed (9.0s)

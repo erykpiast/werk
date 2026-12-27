@@ -1,0 +1,1 @@
+Built the map through the command line and ran every search of the step. The decided index, the two-word search, the hit order, --status open and --under all listed and left out the cards the step names.

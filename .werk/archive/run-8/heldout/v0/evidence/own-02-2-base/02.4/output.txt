@@ -1,0 +1,12 @@
+ 6 | 
+ 7 | const base = process.env.WERK_BASE;
+ 8 | if (!base) throw new Error("WERK_BASE is missing");
+ 9 | const clone = freshClone();
+10 | const installed = sh(clone, "make install", cleanMachine());
+11 | if (installed.code !== 0) throw new Error(`make install failed: ${installed.output}`);
+                                         ^
+error: make install failed: make: *** No rule to make target `install'.  Stop.
+
+      at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-2W1n6r/.werk-heldout/s02-4.ts:11:37
+
+Bun v1.4.1 (macOS arm64)

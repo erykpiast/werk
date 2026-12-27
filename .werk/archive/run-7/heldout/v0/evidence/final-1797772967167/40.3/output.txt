@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+40.3.test.ts:
+58 |       env: options.env as Record<string, string>,
+59 |       detailDir: options.detailDir,
+60 |       timing: { tickMs: 50, silenceMs: 1500 },
+61 |     });
+62 |     const outcome = await runBuild({ ...options, runner });
+63 |     expect(outcome).toMatchObject({ kind: "green", passes: 2 });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 2,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/40.3.test.ts:63:21)
+(fail) 40.3 a fresh builder pass starts after a silent one, and its brief says the last pass went silent [183.85ms]
+
+ 1 pass
+ 1 fail
+ 8 expect() calls
+Ran 2 tests across 1 file. [2.66s]

@@ -1,0 +1,1 @@
+With the chat pane at its narrowest and a long-titled card open, the pane holds no textbox to send a message from (element not found). The chat is a placeholder, so the running look, the streaming reply and the card change were not checked. This is a missing feature, not a test error.

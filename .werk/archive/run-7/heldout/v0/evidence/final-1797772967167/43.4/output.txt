@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+43.4.test.ts:
+19 |     ["v0/43"],
+20 |   );
+21 |   try {
+22 |     const ticket = { criteria: ["C1 one.", "C2 two.", "C3 three."] };
+23 |     const first = await runBuild(opts(r, ticket));
+24 |     expect(first).toMatchObject({ kind: "green", passes: 1 });
+                       ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 1,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/43.4.test.ts:24:19)
+(fail) 43.4 a missing verdict is asked for once more, and an unreadable answer costs no pass [196.86ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [234.00ms]

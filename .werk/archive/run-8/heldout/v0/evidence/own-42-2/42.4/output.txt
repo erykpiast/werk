@@ -1,0 +1,1 @@
+The test writer edited app.sh. Both steps were reported not-run, the main line, the ticket's branch and the target checkout did not contain the edit, and no worktree stayed.

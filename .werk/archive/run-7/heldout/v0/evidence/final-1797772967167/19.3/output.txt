@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+19.3.test.ts:
+16 |     expect(await until("the first message block", () => c.messages()[0])).toStartWith("[the map is now at #what — ");
+17 |     await until("the first part of the reply", () => live.events.some((e) => e.turn === "t1" && e.kind === "text" && e.text === "first part"));
+18 | 
+19 |     // The reply to t1 is still streaming. The person sends a second message.
+20 |     expect((await c.post({ conversation: "chat", turn: "t2", text: "second question" })).status).toBe(200);
+21 |     expect(live.events.some((e) => e.turn === "t2")).toBe(false);
+                                                          ^
+error: expect(received).toBe(expected)
+
+Expected: false
+Received: true
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/19.3.test.ts:21:54)
+(fail) 19.3 a message sent during a reply waits and replies do not mix [204.55ms]
+
+ 0 pass
+ 1 fail
+ 4 expect() calls
+Ran 1 test across 1 file. [230.00ms]

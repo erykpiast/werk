@@ -1,0 +1,1 @@
+The person cannot build a ticket: the command line has no build or run command (.werk-heldout/s21-probe.sh), so no build gives a grader the three acceptance criteria. No test of the step was written or run, so the refused edit, the second request and the record of the missing verdict are unverified.

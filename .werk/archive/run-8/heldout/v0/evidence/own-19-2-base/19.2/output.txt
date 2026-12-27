@@ -1,0 +1,24 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+119 | step("step 19.2: a check that cannot run exits 2 and shows no pass line", ({ run, write }) => {
+120 |   write("plan/01.md", ticket("Store accounts"));
+121 |   write("plan/02.md", ticket("Show the form", { blockedBy: "1" }));
+122 | 
+123 |   const noSpec = run("ticket", "check", "plan", "--spec", "absent-spec.md");
+124 |   expect(noSpec.output, "says that the spec cannot be read").toMatch(/cannot (be )?read[^\n]*absent-spec\.md|absent-spec\.md[^\n]*cannot be read/i);
+                                                                   ^
+error: says that the spec cannot be read
+
+Expected substring or pattern: /cannot (be )?read[^\n]*absent-spec\.md|absent-spec\.md[^\n]*cannot be read/i
+Received: "unknown subverb check\nusage:\nwerk ticket archive <id> --reason \"...\"\nwerk ticket list\nwerk ticket move <id> blocked|ready --reason \"...\"\nwerk ticket place <subtree-id>\nwerk ticket restore <id> --reason \"...\"\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-UMXWE5/.werk-heldout/s19.test.ts:124:62)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-UMXWE5/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.2: a check that cannot run exits 2 and shows no pass line [182.36ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [395.00ms]

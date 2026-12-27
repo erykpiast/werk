@@ -1,0 +1,1 @@
+Same probe: the served page has no textbox and no chat pane, so no message can be sent and no reply can stream into the page. Missing feature, not a binder error. No step test or command; the step's checks were not run.

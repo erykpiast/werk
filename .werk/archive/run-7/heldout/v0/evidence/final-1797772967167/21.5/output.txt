@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/21.5.e2e.ts:14:1 › 21.5 a dead agent shows a red line and the next message starts a new agent (451ms)
+
+  1 passed (744ms)

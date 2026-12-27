@@ -1,0 +1,1 @@
+Ran `werk run s --wait` with a stalled pass, a pass repeating `make test`, and a pass streaming a file write for 80 s. The first ended as silent after about 60 s, the second as looping with the classifier's reason in the session log, the third pass's brief held that reason, and it finished the ticket with three builder launches in all.

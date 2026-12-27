@@ -1,0 +1,49 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 462 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-cO6YoOrh.css   17.90 kB │ gzip:   4.77 kB
+dist/assets/index-Chfo4t0F.js   709.26 kB │ gzip: 215.90 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 183ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s20.e2e.ts:134:1 ›  20.1 the board opens from its address and survives reload, Back and Forward (5.9s)
+
+
+  1) [chromium] › .werk-heldout/s20.e2e.ts:134:1 ›  20.1 the board opens from its address and survives reload, Back and Forward 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'blocked', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'blocked', exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'blocked', exact: true })
+
+
+      111 |
+      112 | async function showsBoard(page: Page, placed: [string, string, string][]) {
+    > 113 |   for (const name of columns) await expect(column(page, name)).toBeVisible();
+          |                                                                ^
+      114 |   const at = await boxes(page);
+      115 |   for (let index = 1; index < at.length; index++) {
+      116 |     expect(at[index]?.x, `${columns[index]} stands right of ${columns[index - 1]}`).toBeGreaterThan(
+        at showsBoard (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zZ5jtS/.werk-heldout/s20.e2e.ts:113:64)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zZ5jtS/.werk-heldout/s20.e2e.ts:160:9
+
+    Error Context: .werk-heldout/test-results/s20-1/s20.e2e.ts--20-1-the-board-cebd3-ves-reload-Back-and-Forward-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s20.e2e.ts:134:1 ›  20.1 the board opens from its address and survives reload, Back and Forward 

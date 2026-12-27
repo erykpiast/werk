@@ -1,0 +1,49 @@
+The Refines row has no link reason: it reads only '#shop A shop'. The product cannot store one: `werk link leaf shop --type refines --why ...` exits 1 with 'a refines link holds no reason'. Everything else passed: a click on the why link text opened the sub-card without following the link, one Refines row with id and title, no other sections, and a click on an empty part of the tile after going back opened it again.
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 507 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 203ms[39m
+
+Running 1 test using 1 worker
+
+link leaf refines shop with a reason: exit 1 a refines link holds no reason
+
+  ✘  1 [chromium] › .werk-heldout/s25.e2e.ts:154:1 ›  25.2 open a sub-card from its tile and see only what a leaf has (1.5s)
+
+
+  1) [chromium] › .werk-heldout/s25.e2e.ts:154:1 ›  25.2 open a sub-card from its tile and see only what a leaf has 
+
+    Error: the row has the link reason
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected substring: "The shop needs this part."
+    Received string:    "#shop A shop"
+
+      168 |   await expect(refines.getByRole("listitem")).toContainText("#shop");
+      169 |   await expect(refines.getByRole("listitem")).toContainText("A shop");
+    > 170 |   expect.soft(await refines.getByRole("listitem").innerText(), "the row has the link reason").toContain(reason);
+          |                                                                                               ^
+      171 |   for (const name of [/sub-card/i, "Options", "Evidence", "Depends on", "Depend on this card", "Cited by"]) {
+      172 |     await expect(heading(page, name)).toHaveCount(0);
+      173 |   }
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-mTIHmD/.werk-heldout/s25.e2e.ts:170:95
+
+    Error Context: .werk-heldout/test-results/s25-2/s25.e2e.ts--25-2-open-a-su-c141e-nd-see-only-what-a-leaf-has-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s25.e2e.ts:154:1 ›  25.2 open a sub-card from its tile and see only what a leaf has 

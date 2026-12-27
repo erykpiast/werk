@@ -1,0 +1,1 @@
+With a fake claude: the message showed and was logged in chats/chat.jsonl; the reply streamed in pieces as Markdown; an unclosed fence showed as a code block; the header row pulsed and showed thinking, running a tool, writing, seconds and tokens; the finished turn showed 12s and $0.04; the agent saw the login variable of the server's shell.

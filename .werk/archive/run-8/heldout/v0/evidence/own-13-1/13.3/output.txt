@@ -1,0 +1,1 @@
+After `remove session`, add with the same id, add under it, edit, `status session decided` and link from login were each refused with `werk restore session` named. After restore, session showed its old title and body, with no new child and no depends_on link from login.

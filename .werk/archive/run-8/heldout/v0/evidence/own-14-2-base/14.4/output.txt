@@ -1,0 +1,24 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s14.test.ts:
+196 |   accepted("kept", "A card that stays");
+197 |   accepted("dropped", "A card that goes");
+198 |   ok("remove", "dropped", ...you);
+199 | 
+200 |   const missing = refused("find", "no-such-card");
+201 |   expect(missing).toMatch(/no-such-card[^\n]*not in the map|no card no-such-card in the map/i);
+                        ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /no-such-card[^\n]*not in the map|no card no-such-card in the map/i
+Received: "unknown verb find\nusage:\n  werk accept <id> --actor you\n  werk add <id> --title \"...\" [--kind card|option|source] [--why \"...\"] [--body \"...\"] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not \"...\"] [--url <url>] [--finding \"...\"] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk discard <id>\n  werk edit <id> [--body \"...\"] [--why \"...\"] [--who you|me|prototype] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk inbox [--since <seq>] [-n 20]\n  werk kill <id> --form metric|manual|no-metric|revisit [--source \"...\" --metric \"...\" --threshold \"...\" --window \"...\" --min-sample <n>] [--text \"...\"] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]\n  werk kill-state <id> <n> monitored|unmonitored|fired [--detail \"...\"]\n  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why \"...\"]\n  werk move <id> --parent <id>\n  werk remove <id> [--reparent]\n  werk removed\n  werk restore <id>\n  werk retitle <id> \"new title\"\n  werk say <id> \"...\"\n  werk serve [--port <port>]\n  werk show [<id>]\n  werk status <id> decided|open|proto\n  werk target [<path>]\n  werk ticket archive <id> --reason \"...\"\n  werk ticket list\n  werk ticket move <id> blocked|ready --reason \"...\"\n  werk ticket place <subtree-id>\n  werk ticket restore <id> --reason \"...\"\n  werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to\n  werk help\nEvery verb also takes --actor you|agent.\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-invxfU/.werk-heldout/s14.test.ts:201:19)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-invxfU/.werk-heldout/s14.test.ts:47:9)
+(fail) step 14.4: asking about a card or command that does not exist [2070.11ms]
+
+ 0 pass
+ 3 filtered out
+ 1 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [2.27s]

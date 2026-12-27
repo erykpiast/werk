@@ -1,0 +1,1 @@
+Ran `werk prototype --fork` on a question card with two option cards, with a stand-in builder. Both builds ran at once; two proposed sources were linked supported_by from the question; each card page showed its screenshots in name order, captioned with the file names, and the note; project files were unchanged, no worktree was seen and no option card was added.

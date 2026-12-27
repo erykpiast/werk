@@ -1,0 +1,9 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s05-4.test.ts:
+(pass) 05.4 a mistyped command gets the usage line and changes nothing [669.05ms]
+
+ 1 pass
+ 0 fail
+ 21 expect() calls
+Ran 1 test across 1 file. [707.00ms]

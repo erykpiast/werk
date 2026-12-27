@@ -1,0 +1,1 @@
+After reload and server restart the chat log held both turns in order (words, finished texts, tool call, tool result), each with speaker, time, session and kind, no lines for streamed pieces or status, outside version control. But no line before the person's words named the open card shop.

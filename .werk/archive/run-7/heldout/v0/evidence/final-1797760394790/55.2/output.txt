@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/55.2.e2e.ts:8:1 › 55.2 a plan with agents at the ticket writer step shows creating with a pulse (250ms)
+
+  1 passed (533ms)

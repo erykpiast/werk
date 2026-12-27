@@ -1,0 +1,1 @@
+Probe: of two simultaneous `werk serve` exactly one started; the other and a third were refused with the first server's port and process id; after SIGKILL of the first a new server started and `werk show` gave the same output. Only 'shows the map' failed: the page answers 200 with an empty body. No command recorded.

@@ -1,0 +1,32 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+90 | 
+91 |   const first = run("ticket", "check", "plan", ...cards, "--spec", "spec.md");
+92 |   const seen = `\n${first.output}`;
+93 |   for (const file of ["02.md", "03.md"]) {
+94 |     const own = lines(first.output).filter((line) => line.startsWith(`${file}:`));
+95 |     expect(own.length, `one line for ${file}:${seen}`).toBe(1);
+                                                            ^
+error: one line for 02.md:
+unknown subverb check
+usage:
+werk ticket archive <id> --reason "..."
+werk ticket list
+werk ticket move <id> blocked|ready --reason "..."
+werk ticket place <subtree-id>
+werk ticket restore <id> --reason "..."
+
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-10Xcme/.werk-heldout/s19.test.ts:95:56)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-10Xcme/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.1: the check names each fault, and passes once they are fixed [348.81ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [662.00ms]

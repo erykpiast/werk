@@ -1,0 +1,1 @@
+Dragged the chat pane to its narrowest with a long-titled card open. It failed because the chat pane has no message box, so no turn can be sent.

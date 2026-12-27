@@ -1,0 +1,1 @@
+`werk ticket remove` failed and printed the usage naming list, move, archive, restore and place; login/01 stayed in ready.

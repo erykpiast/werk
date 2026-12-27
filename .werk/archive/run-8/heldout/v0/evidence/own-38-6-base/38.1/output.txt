@@ -1,0 +1,25 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s38.test.ts:
+194 |     await w.ticket();
+195 |     const ran = await w.werk(["run", "s", "--wait"], 90_000);
+196 |     expect(ran.code, ran.all).toBe(0);
+197 |     const answer = (id: string) =>
+198 |       w.records("answers", "builder").find((one: any) => one.answer.request_id === id)?.answer.response;
+199 |     expect(answer("fits")?.behavior).toBe("allow");
+                                           ^
+error: expect(received).toBe(expected)
+
+Expected: "allow"
+Received: "deny"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:199:38)
+      at async world (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:132:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:193:9)
+(fail) 38.1 the overseer answers permission asks while nobody is watching [2568.82ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [2.77s]

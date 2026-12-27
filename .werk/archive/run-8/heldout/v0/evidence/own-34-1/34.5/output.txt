@@ -1,0 +1,1 @@
+Merging and done tickets offered no archive. The blocked and building tickets were archived with their own reasons and restored to blocked and building, also after a reload. The building, merging and done states were set by loop move events written into the board log, since no command makes those moves.

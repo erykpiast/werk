@@ -1,0 +1,1 @@
+'Add export' with an unmerged blocker was tried by drag (and by icon if offered), 'Add billing' was dragged into building, and 'Add search' into blocked, merging and done. Each stayed with no trigger. A board.write trigger sent as the agent got 409, and no ticket showed a trigger after a reload.

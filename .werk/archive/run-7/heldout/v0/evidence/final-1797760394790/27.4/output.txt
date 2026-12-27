@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/27.4.e2e.ts:3:1 › 27.4 only a top card with no sub-cards shows the panel (265ms)
+
+  1 passed (539ms)

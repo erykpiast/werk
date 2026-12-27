@@ -1,0 +1,1 @@
+Moving under a ghost, a looping move, unlinking refines and depending on an ancestor each exited 1 with the stated reason. After the move of 'count' under 'pricing', show had the refines link and no depends_on link.

@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 517 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-BvaEVUpg.css   19.38 kB │ gzip:   5.18 kB
+dist/assets/index-BPbRRjve.js   716.45 kB │ gzip: 218.48 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 193ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s28.e2e.ts:100:1 ›  28.1 a run of tool calls folds into one line (5.6s)
+
+
+  1) [chromium] › .werk-heldout/s28.e2e.ts:100:1 ›  28.1 a run of tool calls folds into one line ───
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).locator('[data-slot="chat-log"]').locator('[data-slot="tool-run"]').getByRole('button')
+    Expected substring: "Read"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByRole('complementary', { name: 'Chat' }).locator('[data-slot="chat-log"]').locator('[data-slot="tool-run"]').getByRole('button') with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).locator('[data-slot="chat-log"]').locator('[data-slot="tool-run"]').getByRole('button')
+
+
+      122 |
+      123 |   const line = runs(page).getByRole("button");
+    > 124 |   await expect(line).toContainText("Read");
+          |                      ^
+      125 |   await expect(line).toContainText(first);
+      126 |   await expect(line).toHaveAttribute("aria-expanded", "false");
+      127 |   release("one");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-N0scUs/.werk-heldout/s28.e2e.ts:124:22
+
+    Error Context: .werk-heldout/test-results/s28-1/s28.e2e.ts--28-1-a-run-of-tool-calls-folds-into-one-line-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s28.e2e.ts:100:1 ›  28.1 a run of tool calls folds into one line ────

@@ -1,0 +1,1 @@
+With `werk target`: no target shown at first, then the master repository, then the unborn main repository after replacing it. Every file in both repositories, .git included, was unchanged.

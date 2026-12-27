@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+(pass) 42.4 a test writer changes a product file [2584.68ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 11 expect() calls
+Ran 1 test across 1 file. [2.75s]

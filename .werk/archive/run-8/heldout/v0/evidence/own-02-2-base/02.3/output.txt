@@ -1,0 +1,19 @@
+bun install v1.4.1 (4661e494f)
+
+Checked 62 installs across 122 packages (no changes) [4.00ms]
+4 | import { join } from "node:path";
+5 | import { chromium } from "@playwright/test";
+6 | import { check, claude, cleanMachine, finish, freshClone, sh } from "./s02-lib";
+7 | 
+8 | const clone = freshClone();
+9 | const readme = readFileSync(join(clone, "README.md"), "utf8");
+                   ^
+ENOENT: no such file or directory, open '/tmp/wh-GhWISD/werk-heldout-clone-za4Ly5/werk/README.md'
+    path: "/tmp/wh-GhWISD/werk-heldout-clone-za4Ly5/werk/README.md",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-2W1n6r/.werk-heldout/s02-3.ts:9:16
+
+Bun v1.4.1 (macOS arm64)

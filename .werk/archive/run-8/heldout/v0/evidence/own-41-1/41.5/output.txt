@@ -1,0 +1,1 @@
+`werk run restart s` exited non-zero and named start and resume. No run or builder session started, the ticket stayed ready, and main did not move.

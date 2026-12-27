@@ -1,0 +1,4096 @@
+[
+  {
+    "file": "01.md",
+    "chars": 3816,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Scaffold: an empty repository serves a new project, with every task and check green"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3816 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches workspace, build tasks, lint config, typecheck config, unit test setup, browser test setup, coverage gate, boundary check, fake agent, core program, wire protocol, event stream, command line client, argument reader, verb registry, log store port, map log, map creation, project lock, runner port, harness port, claude code adapter, identity port"
+      }
+    ]
+  },
+  {
+    "file": "02.md",
+    "chars": 3073,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A clean machine repeats every check after a merge, and an agent can start work from the repository alone"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3073 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches clean machine checks, agent instruction file, claude code settings, end of turn hook"
+      }
+    ]
+  },
+  {
+    "file": "03.md",
+    "chars": 3081,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "One core holds a project: a second server is refused, a dead lock is taken over, and a foreign request is refused"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3081 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches project lock, core start and idle stop, request guard, command line client"
+      }
+    ]
+  },
+  {
+    "file": "04.md",
+    "chars": 3261,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each port has a contract suite, and each agent role names its harness and model in one settings file"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3261 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "7 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches role settings, harness contract suite, runner contract suite, log store contract suite, identity contract suite, harness capabilities"
+      }
+    ]
+  },
+  {
+    "file": "05.md",
+    "chars": 3156,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An agent proposes cards and links as frozen ghosts, and the person accepts them as one unit"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3156 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ghost events, link events, ghost accept, add verb, link verb, accept verb, show verb"
+      }
+    ]
+  },
+  {
+    "file": "06.md",
+    "chars": 3276,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The served page opens with two panes, the home and the system theme"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3276 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches web renderer, page shell, pane layout, theme, component set, view tab registry, route registry, home view, change signal client, screen lint rules"
+      }
+    ]
+  },
+  {
+    "file": "07.md",
+    "chars": 2901,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Card and chat text render as safe Markdown with links to known card ids"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2901 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches markdown renderer, reference linker"
+      }
+    ]
+  },
+  {
+    "file": "08.md",
+    "chars": 3431,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The board log holds tickets, and only the moves that a rule names are allowed"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3431 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "7 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches board log, ticket format, ticket moves, ticket order, ticket archive, place operation, ticket subverb registry"
+      }
+    ]
+  },
+  {
+    "file": "09.md",
+    "chars": 3102,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The project names one target repository, and one pipeline log holds each step with the stamp of its code"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3102 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches target setting, target verb, pipeline log, step details, pipeline stamp"
+      }
+    ]
+  },
+  {
+    "file": "10.md",
+    "chars": 2413,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A discarded ghost comes back under the same id with its notes, and an inbox lists the notes"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2413 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "7 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ghost discard, card notes, discard verb, say verb, inbox verb"
+      }
+    ]
+  },
+  {
+    "file": "11.md",
+    "chars": 2716,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An agent edits, moves and unlinks cards, and a bad log line never hides the map"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2716 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "7 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches card edits, card moves, link removal, tree rules, log line quarantine, edit verbs"
+      }
+    ]
+  },
+  {
+    "file": "12.md",
+    "chars": 2854,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A card becomes decided only when the decide check finds all four facts"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2854 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "6 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches decide check, kill criteria, waivers, ghost accept, status verb, kill verb"
+      }
+    ]
+  },
+  {
+    "file": "13.md",
+    "chars": 2475,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A card is removed with its subtree and restored exactly"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2475 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches removal events, remove verb, restore verb, removed list verb"
+      }
+    ]
+  },
+  {
+    "file": "14.md",
+    "chars": 2462,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An agent searches the decided cards and finds the open cards it can work on"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2462 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches card search, open card finder, rollup, search verb, find verb"
+      }
+    ]
+  },
+  {
+    "file": "15.md",
+    "chars": 2841,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each card opens at its own address on one page with its full text and status"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2841 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches card read, card page, card hero, card panel registry, in-page navigation, card page states"
+      }
+    ]
+  },
+  {
+    "file": "16.md",
+    "chars": 2489,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "One set of measured UI principles and shared state looks governs every screen"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2489 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches state looks, UI principle checks, unreachable banner"
+      }
+    ]
+  },
+  {
+    "file": "17.md",
+    "chars": 2638,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An edit to the source reloads werk with the live process kept"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2638 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches serve child, reload guard, development server"
+      }
+    ]
+  },
+  {
+    "file": "18.md",
+    "chars": 3228,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A person talks to a live agent in the chat pane and reads the reply as it streams"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3228 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches conversation registry, chat agent process, chat log, turn queue, chat channel, chat pane, turn view, composer"
+      }
+    ]
+  },
+  {
+    "file": "19.md",
+    "chars": 3327,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Ticket checks keep a bad ticket off the board alone"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3327 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ticket checks, ticket set checks, plan shape check, place operation, check subverb"
+      }
+    ]
+  },
+  {
+    "file": "20.md",
+    "chars": 2590,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The Board view shows one column for each ticket state"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2590 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches board view, ticket cards, builder liveness"
+      }
+    ]
+  },
+  {
+    "file": "21.md",
+    "chars": 3571,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Every pipeline agent starts through one runner that records its step and cleans up after it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3571 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches pipeline worker, agent runner, agent rights, session environment, agent clean-up, answer reader"
+      }
+    ]
+  },
+  {
+    "file": "22.md",
+    "chars": 2896,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each build gets a worktree of its own with its own dependencies and ports"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2896 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches worktrees, tree install, tree ports, git operations, root copy guard"
+      }
+    ]
+  },
+  {
+    "file": "23.md",
+    "chars": 2619,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The checks of a candidate run as make targets in a clean environment"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2619 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches check runner, rubric, check environment, check load limit"
+      }
+    ]
+  },
+  {
+    "file": "24.md",
+    "chars": 3324,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A reopen marks the next hop with its reason, and a confirm clears a mark link by link"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3324 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches reopen events, mark derivation, mark traces, mark confirm, reopen verb, stale verb, rederive verb"
+      }
+    ]
+  },
+  {
+    "file": "25.md",
+    "chars": 2991,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The card page shows its sub-cards as tiles and its neighbours with their reasons"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2991 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches sub-card tiles, neighbour lists, notes panel"
+      }
+    ]
+  },
+  {
+    "file": "26.md",
+    "chars": 3091,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The header shows breadcrumbs and view tabs, and the browser remembers the last place"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3091 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches header index, breadcrumbs, view tabs, last place memory"
+      }
+    ]
+  },
+  {
+    "file": "27.md",
+    "chars": 2078,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The person accepts a ghost with a button on its page"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2078 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches page writes, accept button"
+      }
+    ]
+  },
+  {
+    "file": "28.md",
+    "chars": 2979,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The pane shows the running tool call, stops a turn and stays honest about background work"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2979 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches turn view, tool activity rows, turn stop, background task line, pane scroll"
+      }
+    ]
+  },
+  {
+    "file": "29.md",
+    "chars": 3390,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A question or a permission ask waits in the pane for the person"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3390 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches chat agent process, ask channel, question form, permission bar, always allow list, ask log, waiting look"
+      }
+    ]
+  },
+  {
+    "file": "30.md",
+    "chars": 3200,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A conversation resumes after a restart, and a crash never loses or repeats work"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3200 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches chat agent process, session resume, crash retry, dead agent line, turn ending, conversation settings"
+      }
+    ]
+  },
+  {
+    "file": "31.md",
+    "chars": 2615,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The replies that the agent suggests appear as buttons"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2615 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches turn view, next line reader, next buttons"
+      }
+    ]
+  },
+  {
+    "file": "32.md",
+    "chars": 2566,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each message tells the agent which card is open, and an empty conversation offers first messages"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2566 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches turn queue, chat pane, open card line, starter messages"
+      }
+    ]
+  },
+  {
+    "file": "33.md",
+    "chars": 3158,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An agent reads another conversation and quotes its exact words on a card"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3158 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches conversation reader, excerpt extraction, convos verb, recall verb, quote verb"
+      }
+    ]
+  },
+  {
+    "file": "34.md",
+    "chars": 2396,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The person orders, triggers and archives tickets on the board"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2396 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches board controls, ticket trigger, archived list"
+      }
+    ]
+  },
+  {
+    "file": "35.md",
+    "chars": 3113,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A ticket opens in a drawer with its brief, blockers, cards and status"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3113 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ticket drawer, ticket brief, ticket status line, ticket tab registry"
+      }
+    ]
+  },
+  {
+    "file": "36.md",
+    "chars": 3214,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Every agent that writes the map gets the instructions, subagents and command of the werk that started it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3214 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches chat agent process, agent runner, agent instructions, build rule titles, shipped subagents, agent launcher"
+      }
+    ]
+  },
+  {
+    "file": "37.md",
+    "chars": 2989,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "One call builds the options of a choice side by side"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2989 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches prototype runner, option screenshots, prototype verb"
+      }
+    ]
+  },
+  {
+    "file": "38.md",
+    "chars": 3394,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An overseer answers permission asks and ends sessions that are silent, frozen or looping"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3394 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches agent runner, overseer, ask classifier, silence limit, loop detector"
+      }
+    ]
+  },
+  {
+    "file": "39.md",
+    "chars": 2534,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Pipeline steps that need the model wait while the provider is unreachable"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2534 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches agent runner, connection probe, outage hold"
+      }
+    ]
+  },
+  {
+    "file": "40.md",
+    "chars": 3247,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A plan turns a decided subtree into a spec with numbered user stories"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3247 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches plan scope, card index for writers, spec writer, plan answers, plan copies, plan verb"
+      }
+    ]
+  },
+  {
+    "file": "41.md",
+    "chars": 3879,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A run builds one ticket with fresh passes and merges it onto the main line"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3879 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, merge queue, builder loop, pass step registry, pass brief, commit rules, run verb"
+      }
+    ]
+  },
+  {
+    "file": "42.md",
+    "chars": 3048,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Held-out steps are written from the brief alone and turned into tests that prove nothing by themselves"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3048 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches step author, test writer, held-out store, held-out runner"
+      }
+    ]
+  },
+  {
+    "file": "43.md",
+    "chars": 3185,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A decided card and the reason on a link change only through a proposal that the person accepts"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3185 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "12 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches card proposals, reason proposals, amend, text diff, propose verb, ghost accept"
+      }
+    ]
+  },
+  {
+    "file": "44.md",
+    "chars": 3341,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The card page explains each mark and lists what would reopen the decision"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3341 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches card hero, sub-card tiles, neighbour lists, kill rows, mark looks, trace panel"
+      }
+    ]
+  },
+  {
+    "file": "45.md",
+    "chars": 3019,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The header finds any card by its id or words and counts what is unfinished"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3019 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "12 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches header search, count strip"
+      }
+    ]
+  },
+  {
+    "file": "46.md",
+    "chars": 2470,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The person removes a card from its page, and a dead address explains itself"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2470 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches remove button, page writes, not-found page"
+      }
+    ]
+  },
+  {
+    "file": "47.md",
+    "chars": 2717,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The person picks the model and effort of a conversation and clears a full context"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2717 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches chat agent process, composer, model choice, effort choice, context pie, context clear, conversation settings"
+      }
+    ]
+  },
+  {
+    "file": "48.md",
+    "chars": 2398,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The composer completes commands and cards and takes screenshots"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2398 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "12 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches composer, composer menus, command list, image upload"
+      }
+    ]
+  },
+  {
+    "file": "49.md",
+    "chars": 2918,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Several conversations run at once, each in a tab with its own agent"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2918 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches tab strip, tab keys, open conversation, conversation registry"
+      }
+    ]
+  },
+  {
+    "file": "50.md",
+    "chars": 3220,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The ticket drawer shows each pass step by step and the live log of its session"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3220 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches pass tabs, step boxes, live session log"
+      }
+    ]
+  },
+  {
+    "file": "51.md",
+    "chars": 3220,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A plan splits its spec into checked tickets and places them on the board"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3220 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches outline writer, body writers, plan feedback round, plan verb"
+      }
+    ]
+  },
+  {
+    "file": "52.md",
+    "chars": 3087,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each planned subtree has one plan card on the board"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3087 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches plan card, plan drawer, plan tab registry"
+      }
+    ]
+  },
+  {
+    "file": "53.md",
+    "chars": 2980,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A grader scores each green candidate against its criteria, its cards and its scope"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2980 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches grader, findings ledger, deferred criteria"
+      }
+    ]
+  },
+  {
+    "file": "54.md",
+    "chars": 2499,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A code review blocks a candidate only for a severe finding"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2499 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches code review, review severity"
+      }
+    ]
+  },
+  {
+    "file": "55.md",
+    "chars": 3605,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A visual judge reads the screenshots of a candidate before it merges"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3605 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches visual judge, candidate screenshots, visual severity"
+      }
+    ]
+  },
+  {
+    "file": "56.md",
+    "chars": 3275,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A failed pass is charged to a ticket only when its own code is at fault"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3275 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches builder loop, failure record, failure classes, baseline checks, pass cap, repeat limit"
+      }
+    ]
+  },
+  {
+    "file": "57.md",
+    "chars": 2463,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A run stops new builds at its budget, and a ticket stops at its cost limit"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2463 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, run budget, ticket cost limit"
+      }
+    ]
+  },
+  {
+    "file": "58.md",
+    "chars": 3885,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each build records the choices it made and leaves a report"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3885 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches builder loop, pass brief, builder decisions, card obligation, decision pass, build report, decide verb, followed verb"
+      }
+    ]
+  },
+  {
+    "file": "59.md",
+    "chars": 2311,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Up to three tickets build at once, and a stuck ticket stops only the tickets that need it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2311 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches build scheduler, ticket parking, merge loop"
+      }
+    ]
+  },
+  {
+    "file": "60.md",
+    "chars": 2988,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A red merge files a follow-up ticket, and a conflict is resolved on the branch of its ticket"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2988 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches follow-up tickets, conflict resolver, merge queue"
+      }
+    ]
+  },
+  {
+    "file": "61.md",
+    "chars": 3337,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A run can be stopped, resumed and restarted, and two runs never overlap"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3337 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "9 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, run guard, run stop, run resume, run restart, restart verb"
+      }
+    ]
+  },
+  {
+    "file": "62.md",
+    "chars": 3101,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A run ends by itself with one digest, and only a person approves it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3101 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, run end, run digest, digest section registry, gate G2, gate verb"
+      }
+    ]
+  },
+  {
+    "file": "63.md",
+    "chars": 3316,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A build runs the held-out steps of its own ticket before it can merge"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3316 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches own held-out step"
+      }
+    ]
+  },
+  {
+    "file": "64.md",
+    "chars": 3413,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The held-out steps of all merged tickets run once on the final tree"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3413 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, final held-out run, step rebind"
+      }
+    ]
+  },
+  {
+    "file": "65.md",
+    "chars": 3195,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An accepted amend starts a reviewer that confirms or proposes and never accepts"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3195 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches stale reviewer, reviewer liveness, under-review tag"
+      }
+    ]
+  },
+  {
+    "file": "66.md",
+    "chars": 2810,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A pending change shows as a diff inside the card, with the full text before and after"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2810 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches diff view, accept button"
+      }
+    ]
+  },
+  {
+    "file": "67.md",
+    "chars": 2717,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An accept or a remove in the map goes on in the conversation that asked for it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2717 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "14 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches map answers to chat, proposer notice, accept refusal relay"
+      }
+    ]
+  },
+  {
+    "file": "68.md",
+    "chars": 2326,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A card forks the focused conversation into a new tab, and the map follows the focused tab"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2326 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "14 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches conversation fork, map follows tab"
+      }
+    ]
+  },
+  {
+    "file": "69.md",
+    "chars": 2922,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An idle tab parks without loss, stops its agent after 30 minutes and returns from a menu"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2922 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "16 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches tab parking, conversation menu, idle agent stop, context clear"
+      }
+    ]
+  },
+  {
+    "file": "70.md",
+    "chars": 2073,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each tab shows whether its agent runs, waits or is dead"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2073 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches tab signals"
+      }
+    ]
+  },
+  {
+    "file": "71.md",
+    "chars": 1702,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Each conversation gets a short title that the person can change"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "1702 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches conversation titles"
+      }
+    ]
+  },
+  {
+    "file": "72.md",
+    "chars": 1678,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A client edit keeps the tabs, drafts, forms and running turns"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "1678 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches pane state restore, composer draft store"
+      }
+    ]
+  },
+  {
+    "file": "73.md",
+    "chars": 3162,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A change to a cited card blocks each open ticket that cites it"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3162 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "13 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ticket watch"
+      }
+    ]
+  },
+  {
+    "file": "74.md",
+    "chars": 2965,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A read-only reviewer finds conflicts and missing order between tickets"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2965 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches plan verb, ticket reviewer, order edges"
+      }
+    ]
+  },
+  {
+    "file": "75.md",
+    "chars": 3278,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A second plan extends the spec and the open tickets in place"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3278 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches plan verb, plan extension, plan archive"
+      }
+    ]
+  },
+  {
+    "file": "76.md",
+    "chars": 3230,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A run restarts a dead build and waits for a healthy machine"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3230 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches merge loop, build watchdog, dead build restart, machine health"
+      }
+    ]
+  },
+  {
+    "file": "77.md",
+    "chars": 3513,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "An arbiter settles a gap or a dispute so that the run goes on"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3513 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "11 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches builder loop, grader, arbiter, builder disputes"
+      }
+    ]
+  },
+  {
+    "file": "78.md",
+    "chars": 3046,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The decisions of a run arrive as complete proposed cards that an agent reviewed first"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3046 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches run end, decision cards, run review"
+      }
+    ]
+  },
+  {
+    "file": "79.md",
+    "chars": 2272,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "A ticket shows its newest build report and the decisions of its builds"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2272 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches report tab, ticket decisions tab"
+      }
+    ]
+  },
+  {
+    "file": "80.md",
+    "chars": 2892,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Red final steps are grouped by cause, and each product defect files one follow-up"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2892 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "8 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches final held-out run, final step sort, final follow-ups"
+      }
+    ]
+  },
+  {
+    "file": "81.md",
+    "chars": 3306,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "One press on a decided card plans and runs its subtree, and the plan card controls the work"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3306 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "10 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches build button, build start, plan card controls, stop confirmation"
+      }
+    ]
+  },
+  {
+    "file": "82.md",
+    "chars": 2873,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "The plan drawer shows the held-out results, the digest and the approval of a run"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2873 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "7 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches plan drawer, held-out tab, plan decisions tab, run section, approve control"
+      }
+    ]
+  },
+  {
+    "file": "83.md",
+    "chars": 3966,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/06"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3966 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches web renderer, page shell, pane layout, theme, component set, view tab registry, route registry, home view, change signal client, screen lint rules"
+      }
+    ]
+  },
+  {
+    "file": "84.md",
+    "chars": 2294,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/22"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2294 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches worktrees, tree install, tree ports, git operations, root copy guard"
+      }
+    ]
+  },
+  {
+    "file": "85.md",
+    "chars": 1811,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/20"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "1811 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches board view, ticket cards, builder liveness"
+      }
+    ]
+  },
+  {
+    "file": "86.md",
+    "chars": 2363,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/29"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "2363 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches chat agent process, ask channel, question form, permission bar, always allow list, ask log, waiting look"
+      }
+    ]
+  },
+  {
+    "file": "87.md",
+    "chars": 3965,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/37"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3965 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": false,
+        "detail": "names file paths: /shown/%2e%2e/secret.png (line 53), /shown/a%2f..%2f..%2fsecret.png (line 54)"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches prototype runner, option screenshots, prototype verb"
+      }
+    ]
+  },
+  {
+    "file": "88.md",
+    "chars": 3655,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/42"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3655 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "1 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": false,
+        "detail": "names file paths: /shown/%2e%2e/secret.png (line 31), /shown/a%2f..%2f..%2fsecret.png (line 32)"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches step author, test writer, held-out store, held-out runner"
+      }
+    ]
+  },
+  {
+    "file": "89.md",
+    "chars": 3866,
+    "checks": [
+      {
+        "check": "title",
+        "ok": true,
+        "detail": "Fix the red checks of v0/35"
+      },
+      {
+        "check": "shape",
+        "ok": true,
+        "detail": "every header line and section is there"
+      },
+      {
+        "check": "size",
+        "ok": true,
+        "detail": "3866 chars"
+      },
+      {
+        "check": "what-to-build",
+        "ok": true,
+        "detail": "says what to build"
+      },
+      {
+        "check": "acceptance",
+        "ok": true,
+        "detail": "4 acceptance criteria"
+      },
+      {
+        "check": "no-file-paths",
+        "ok": true,
+        "detail": "names no file paths"
+      },
+      {
+        "check": "make-targets",
+        "ok": true,
+        "detail": "every check is a make target"
+      },
+      {
+        "check": "touches",
+        "ok": true,
+        "detail": "touches ticket drawer, ticket brief, ticket status line, ticket tab registry"
+      }
+    ]
+  }
+]

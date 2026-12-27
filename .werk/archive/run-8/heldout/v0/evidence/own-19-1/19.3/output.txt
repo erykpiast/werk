@@ -1,0 +1,38 @@
+place names the failures of 02, 03 and 04; list has 01 in ready, 03 and 04 in blocked with the blocked-by check as reason, and no 02. But 05 (good, waits on 01) is in blocked ('[blocked by signin/01]'), not in ready. A temporary run without that check showed that after the fixes 01-04 are in ready with no reason, while 05 is still in blocked.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+154 | 
+155 |   const placed = run("ticket", "place", "signin").output;
+156 |   for (const number of ["02", "03", "04"]) expect(placed, `names ${number}`).toContain(`${number}.md`);
+157 |   const list = ok("ticket", "list");
+158 |   const first = board(list);
+159 |   for (const number of ["01", "05"]) expect(first.get(`signin/${number}`)?.column, list).toBe("ready");
+                                                                                               ^
+error: blocked (3)
+  signin/03  Send the link  [blocked by signin/09]  (failed blocked-by check: 03.md waits for 9, which is no ticket of the set)
+  signin/04  Open a session  [blocked by signin/04]  (failed blocked-by check: 04.md waits for itself)
+  signin/05  Close a session  [blocked by signin/01]
+ready (1)
+  signin/01  Store accounts
+building (0)
+merging (0)
+done (0)
+archived (0)
+
+
+Expected: "ready"
+Received: "blocked"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:159:90)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.3: place keeps a bad ticket off the board and blocks only those that must not start [3483.26ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 14 expect() calls
+Ran 1 test across 1 file. [3.76s]

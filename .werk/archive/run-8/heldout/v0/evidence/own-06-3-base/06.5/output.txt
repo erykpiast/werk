@@ -1,0 +1,41 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html  0.20 kB │ gzip: 0.15 kB
+
+[32m✓ built in 15ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s06.e2e.ts:259:1 › 06.5 the page follows the theme of the system with no reload (5.3s)
+
+
+  1) [chromium] › .werk-heldout/s06.e2e.ts:259:1 › 06.5 the page follows the theme of the system with no reload 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator: getByRole('separator', { name: 'Resize the chat pane' })
+    Expected pattern: /\d/
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAttribute" getByRole('separator', { name: 'Resize the chat pane' }) with timeout 5000ms
+      - waiting for getByRole('separator', { name: 'Resize the chat pane' })
+
+
+      262 |   addReal("pay", "Take a payment", "what");
+      263 |   await page.goto(url);
+    > 264 |   await expect(handle(page)).toHaveAttribute("aria-valuemin", /\d/);
+          |                              ^
+      265 |   const title = heading(column(page, "Requirements"), project.titleOf("what"));
+      266 |   const parts = [viewPane(page), title, chatPane(page)];
+      267 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-fWofnB/.werk-heldout/s06.e2e.ts:264:30
+
+    Error Context: .werk-heldout/test-results/06.5/s06.e2e.ts-06-5-the-page-f-114f9-f-the-system-with-no-reload-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s06.e2e.ts:259:1 › 06.5 the page follows the theme of the system with no reload 

@@ -1,0 +1,1 @@
+Stopped the server, added a card from the command line, restarted on the same port and clicked 'Retry now'. The banner went away and the new card showed with no page reload. It then failed on the card page: there is no accept button (v0/27) and no remove button (v0/46), so accepting was not exercised.

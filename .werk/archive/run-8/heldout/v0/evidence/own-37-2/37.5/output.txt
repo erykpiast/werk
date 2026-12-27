@@ -1,0 +1,1 @@
+`werk prototype --fork-file` with six options kept the cap: no more than five builds started and no more than five sources were proposed (a refusal of the whole call is accepted).

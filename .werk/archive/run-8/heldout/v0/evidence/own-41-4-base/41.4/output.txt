@@ -1,0 +1,40 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 541 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-jwkoOcnJ.css   21.90 kB │ gzip:   5.62 kB
+dist/assets/index-P_uCTFh1.js   790.04 kB │ gzip: 242.18 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 217ms[39m
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s41.test.ts:
+266 |   await within({ check: "true", replies: () => [change, change, change] }, async (w) => {
+267 |     writeFileSync(join(w.target, "notes"), "local\n");
+268 |     const before = await w.git("rev-parse", "main");
+269 |     const stopped = await w.werk("run", "s", "--wait");
+270 |     expect(stopped.code, stopped.out + stopped.err).not.toBe(0);
+271 |     expect(stopped.out + stopped.err).toMatch(/local changes/i);
+                                            ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /local changes/i
+Received: "unknown verb run\nusage:\n  werk accept <id> --actor you\n  werk add <id> --title \"...\" [--kind card|option|source] [--why \"...\"] [--body \"...\"] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not \"...\"] [--url <url>] [--finding \"...\"] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk discard <id>\n  werk edit <id> [--body \"...\"] [--why \"...\"] [--who you|me|prototype] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk find [<id>] [--status open|proto]\n  werk inbox [--since <seq>] [-n 20]\n  werk kill <id> --form metric|manual|no-metric|revisit [--source \"...\" --metric \"...\" --threshold \"...\" --window \"...\" --min-sample <n>] [--text \"...\"] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]\n  werk kill-state <id> <n> monitored|unmonitored|fired [--detail \"...\"]\n  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why \"...\"]\n  werk move <id> --parent <id>\n  werk plan <subtree-id> [--timeout 600] [--silence 60]\n  werk prototype --fork <question-id> | --fork-file <path> [--tier output|worktree] [--timeout 600]\n  werk rederive <id> [--confirm <id>,<id>...] [--status decided]\n  werk remove <id> [--reparent]\n  werk removed\n  werk reopen <id> [--reason invalidated|rejected|postponed] [--why \"...\"]\n  werk restore <id>\n  werk retitle <id> \"new title\"\n  werk say <id> \"...\"\n  werk search [\"term\" ...] [--status decided|open|proto] [--under <id>]\n  werk serve [--port <port>] [--allow <tools>]\n  werk show [<id>]\n  werk stale [<id>] [--kind stale|paused|waiting]\n  werk status <id> decided|open|proto\n  werk target [<path>]\n  werk ticket archive <id> --reason \"...\"\n  werk ticket check <folder> [--cards a,b] [--spec <file>]\n  werk ticket list\n  werk ticket move <id> blocked|ready --reason \"...\"\n  werk ticket place <subtree-id>\n  werk ticket restore <id> --reason \"...\"\n  werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to\n  werk help\nEvery verb also takes --actor you|agent.\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-EaIVnt/.werk-heldout/s41.test.ts:271:39)
+      at async within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-EaIVnt/.werk-heldout/s41.test.ts:149:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-EaIVnt/.werk-heldout/s41.test.ts:266:9)
+(fail) 41.4 a local change in the main checkout stops the run, and a resume completes it [1686.57ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [1.91s]

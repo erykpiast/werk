@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+(pass) 42.5 the dependencies of the candidate do not install [1974.36ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [2.16s]

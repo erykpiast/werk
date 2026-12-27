@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/26.2.e2e.ts:5:1 › 26.2 the slash menu stays closed before any agent has started (231ms)
+
+  1 passed (506ms)

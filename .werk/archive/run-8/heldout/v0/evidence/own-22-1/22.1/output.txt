@@ -1,0 +1,1 @@
+No command, operation or screen starts a build of a ticket (checked 'werk help'), so no check runs either. Evidence only, on treesOf().ticket() directly, passed: with the branch ref locked for 3 s the tree was made on werk/t/1 at the tip of main, with its own installed dependency, and the main checkout's node_modules marker was unchanged.

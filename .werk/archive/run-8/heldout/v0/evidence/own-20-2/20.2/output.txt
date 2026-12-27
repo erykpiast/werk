@@ -1,0 +1,1 @@
+Opened /board/extra: no board column showed, and the page read as not found. What the person sees is the server's plain JSON error ('nothing at GET /board/extra'), not a styled page.

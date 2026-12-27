@@ -1,0 +1,64 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+179 | }
+180 | 
+181 | /** The one line of the output that reports this step. */
+182 | function reported(output: string, id: string): string {
+183 |   const found = output.split("\n").filter((line) => new RegExp(`^\\s*${id.replace(".", "\\.")}\\b`).test(line));
+184 |   expect(found, `the report of step ${id} in:\n${output}`).toHaveLength(1);
+                                                                 ^
+error: the report of step 1.1 in:
+unknown verb heldout
+usage:
+  werk accept <id> --actor you
+  werk add <id> --title "..." [--kind card|option|source] [--why "..."] [--body "..."] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not "..."] [--url <url>] [--finding "..."] [--no-basis "<why>"] [--unchallenged "<why>"]
+  werk discard <id>
+  werk edit <id> [--body "..."] [--why "..."] [--who you|me|prototype] [--no-basis "<why>"] [--unchallenged "<why>"]
+  werk find [<id>] [--status open|proto]
+  werk inbox [--since <seq>] [-n 20]
+  werk kill <id> --form metric|manual|no-metric|revisit [--source "..." --metric "..." --threshold "..." --window "..." --min-sample <n>] [--text "..."] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]
+  werk kill-state <id> <n> monitored|unmonitored|fired [--detail "..."]
+  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why "..."]
+  werk move <id> --parent <id>
+  werk plan <subtree-id> [--timeout 600] [--silence 60]
+  werk prototype --fork <question-id> | --fork-file <path> [--tier output|worktree] [--timeout 600]
+  werk rederive <id> [--confirm <id>,<id>...] [--status decided]
+  werk remove <id> [--reparent]
+  werk removed
+  werk reopen <id> [--reason invalidated|rejected|postponed] [--why "..."]
+  werk restore <id>
+  werk retitle <id> "new title"
+  werk run [start|resume] <subtree> [--wait]
+  werk say <id> "..."
+  werk search ["term" ...] [--status decided|open|proto] [--under <id>]
+  werk serve [--port <port>] [--allow <tools>]
+  werk show [<id>]
+  werk stale [<id>] [--kind stale|paused|waiting]
+  werk status <id> decided|open|proto
+  werk target [<path>]
+  werk ticket archive <id> --reason "..."
+  werk ticket check <folder> [--cards a,b] [--spec <file>]
+  werk ticket list [--run <id>]
+  werk ticket move <id> blocked|ready --reason "..."
+  werk ticket place <subtree-id>
+  werk ticket restore <id> --reason "..."
+  werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to
+  werk help
+Every verb also takes --actor you|agent.
+
+
+Expected length: 1
+Received length: 0
+
+      at reported (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:184:60)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:226:45)
+      at async within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:163:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:224:9)
+(fail) 42.1 a person runs the held-out steps of one ticket two times [1449.52ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [1.67s]

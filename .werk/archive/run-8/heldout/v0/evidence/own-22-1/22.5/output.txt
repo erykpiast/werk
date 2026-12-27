@@ -1,0 +1,1 @@
+No user path puts a ticket into building or starts a builder agent. Evidence only, on sessionIn() with the Claude Code adapter and the fake agent, passed: 'cp -r "$SRC/" out' was refused naming SRC as empty, 'rsync -a / out' was refused, and an ordinary cp in the same session was let through.

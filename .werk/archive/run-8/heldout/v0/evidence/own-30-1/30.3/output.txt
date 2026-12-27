@@ -1,0 +1,1 @@
+A single silent crash was followed by one reply to one message, with no death line, hint or not-delivered line. retries.jsonl held one entry for conversation "chat" with its start time and outcome "reply".

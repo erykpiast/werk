@@ -1,0 +1,1 @@
+The person cannot build a ticket: the command line has no build or run command (.werk-heldout/s21-probe.sh), so no build puts a builder and two reviewers in one tree. No test of the step was written or run, so the clean-up of processes, server and temporary folders is unverified.

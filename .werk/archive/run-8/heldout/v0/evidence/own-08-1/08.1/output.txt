@@ -1,0 +1,1 @@
+Added and accepted card login with the CLI and appended map:decide to the map log (no command decides a card). Placed two tickets, listed them, changed both titles, removed the blocker and placed again. Columns stayed ready and blocked, the new titles showed, and git status offered no board or ticket file.

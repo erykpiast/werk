@@ -1,0 +1,51 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 513 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-DU9hRcVF.css   19.32 kB │ gzip:   5.17 kB
+dist/assets/index-BCTtNpya.js   715.23 kB │ gzip: 218.03 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 355ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s27.e2e.ts:108:1 ›  27.3 a page with no live signal shows its own accept, and a stale press writes nothing (6.5s)
+
+
+  1) [chromium] › .werk-heldout/s27.e2e.ts:108:1 ›  27.3 a page with no live signal shows its own accept, and a stale press writes nothing 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('button').filter({ hasText: '✓' })
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('button').filter({ hasText: '✓' }) with timeout 5000ms
+      - waiting for getByRole('button').filter({ hasText: '✓' })
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      70 |   await expect(heading(page, title)).toBeVisible();
+      71 |   await expect(proposed(page)).toBeVisible();
+    > 72 |   await expect(check(page)).toHaveCount(1);
+         |                             ^
+      73 |   await expect(check(page)).toBeVisible();
+      74 | }
+      75 | async function showsReal(page: Page, title: string) {
+        at showsGhost (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0hfg4y/.werk-heldout/s27.e2e.ts:72:29)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0hfg4y/.werk-heldout/s27.e2e.ts:118:3
+
+    Error Context: .werk-heldout/test-results/s27-3/s27.e2e.ts--27-3-a-page-wi-e6692--stale-press-writes-nothing-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s27.e2e.ts:108:1 ›  27.3 a page with no live signal shows its own accept, and a stale press writes nothing 

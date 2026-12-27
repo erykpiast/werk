@@ -1,0 +1,25 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+248 | }, 150_000);
+249 | 
+250 | test("42.2 a person runs the held-out steps for a ticket that does not exist", async () => {
+251 |   await within({ replies: () => ({}) }, async (w) => {
+252 |     const ran = await w.werk("heldout", "s/09");
+253 |     expect(ran.all).toMatch(/not found|no ticket|no such ticket|does not exist|unknown ticket|there is no/i);
+                          ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /not found|no ticket|no such ticket|does not exist|unknown ticket|there is no/i
+Received: "unknown verb heldout\nusage:\n  werk accept <id> --actor you\n  werk add <id> --title \"...\" [--kind card|option|source] [--why \"...\"] [--body \"...\"] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not \"...\"] [--url <url>] [--finding \"...\"] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk discard <id>\n  werk edit <id> [--body \"...\"] [--why \"...\"] [--who you|me|prototype] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]\n  werk find [<id>] [--status open|proto]\n  werk inbox [--since <seq>] [-n 20]\n  werk kill <id> --form metric|manual|no-metric|revisit [--source \"...\" --metric \"...\" --threshold \"...\" --window \"...\" --min-sample <n>] [--text \"...\"] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]\n  werk kill-state <id> <n> monitored|unmonitored|fired [--detail \"...\"]\n  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why \"...\"]\n  werk move <id> --parent <id>\n  werk plan <subtree-id> [--timeout 600] [--silence 60]\n  werk prototype --fork <question-id> | --fork-file <path> [--tier output|worktree] [--timeout 600]\n  werk rederive <id> [--confirm <id>,<id>...] [--status decided]\n  werk remove <id> [--reparent]\n  werk removed\n  werk reopen <id> [--reason invalidated|rejected|postponed] [--why \"...\"]\n  werk restore <id>\n  werk retitle <id> \"new title\"\n  werk run [start|resume] <subtree> [--wait]\n  werk say <id> \"...\"\n  werk search [\"term\" ...] [--status decided|open|proto] [--under <id>]\n  werk serve [--port <port>] [--allow <tools>]\n  werk show [<id>]\n  werk stale [<id>] [--kind stale|paused|waiting]\n  werk status <id> decided|open|proto\n  werk target [<path>]\n  werk ticket archive <id> --reason \"...\"\n  werk ticket check <folder> [--cards a,b] [--spec <file>]\n  werk ticket list [--run <id>]\n  werk ticket move <id> blocked|ready --reason \"...\"\n  werk ticket place <subtree-id>\n  werk ticket restore <id> --reason \"...\"\n  werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to\n  werk help\nEvery verb also takes --actor you|agent.\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:253:21)
+      at async within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:163:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YrGFbL/.werk-heldout/s42.test.ts:251:9)
+(fail) 42.2 a person runs the held-out steps for a ticket that does not exist [1377.19ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [1.55s]

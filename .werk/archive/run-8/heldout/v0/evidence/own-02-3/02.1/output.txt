@@ -1,0 +1,9 @@
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 0
+PASS

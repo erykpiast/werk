@@ -1,0 +1,1 @@
+Opened the board from the Board tab and ran 'werk ticket move demo/01 blocked'. The card changed column with no page load, showed id and title with no count, dash or zero; the long title was clamped to two lines and its full text is the hover title.

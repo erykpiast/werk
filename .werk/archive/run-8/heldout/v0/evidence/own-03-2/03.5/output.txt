@@ -1,0 +1,1 @@
+`werk serv` exited 2 with 'unknown verb serv' and the usage list; `werk serve` run next on the same copy printed its address with no refusal.

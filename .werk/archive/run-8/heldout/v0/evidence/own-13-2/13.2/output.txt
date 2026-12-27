@@ -1,0 +1,1 @@
+Ran the whole step: --reparent on `how` refused with no change; bad-parent removed with keep-a and keep-b moved under parent-card; early restore of bad-parent refused naming parent-card; restore of keep-a refused; restoring parent-card then bad-parent gave back the tree.

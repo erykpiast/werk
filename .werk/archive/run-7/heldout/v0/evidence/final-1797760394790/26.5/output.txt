@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/26.5.e2e.ts:6:1 › 26.5 a wrong or oversized image is refused and a good image reaches the agent by its path (878ms)
+
+  1 passed (1.2s)

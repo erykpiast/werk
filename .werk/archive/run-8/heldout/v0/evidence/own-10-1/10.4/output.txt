@@ -1,0 +1,1 @@
+Used the top card 'what', which is real and decided from creation, because no command decides another card. 'werk discard what' exited 1 with 'what is not a proposal; a discard drops only a ghost'; the card and its note were still shown. 'werk say nosuchcard' exited 1 with 'no card nosuchcard in the map'; the inbox still held only the original note.

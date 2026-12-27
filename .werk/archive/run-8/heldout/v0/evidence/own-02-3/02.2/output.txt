@@ -1,0 +1,70 @@
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 2
+bun run typecheck
+tools/src/heldout-fault.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+$ tsc --project tsconfig.json
+make: *** [typecheck] Error 2
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 2
+bun run smoke
+$ bun testing/support/src/run.ts bun tools/src/smoke.ts
+werk does not serve its map: serve ended with exit code 1: 
+error: script "smoke" exited with code 1
+make: *** [smoke] Error 1
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 0
+FAIL: no required check blocks the merge: unable to expand placeholder in path: no git remotes found
+1 failure(s)
+
+
+--- the second run on the same candidate ---
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 2
+bun run typecheck
+tools/src/heldout-fault.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+$ tsc --project tsconfig.json
+make: *** [typecheck] Error 2
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 2
+bun run smoke
+$ bun testing/support/src/run.ts bun tools/src/smoke.ts
+werk does not serve its map: serve ended with exit code 1: 
+error: script "smoke" exited with code 1
+make: *** [smoke] Error 1
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 0
+FAIL: no required check blocks the merge: unable to expand placeholder in path: no git remotes found
+1 failure(s)

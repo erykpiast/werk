@@ -1,0 +1,1 @@
+The header row showed running a tool, the card page redrew with the new title without a reload, and message and reply stayed. But the agent received only the words 'Change the title of this card', with nothing naming the open card shop.

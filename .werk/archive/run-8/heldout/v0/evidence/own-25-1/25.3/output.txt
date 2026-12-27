@@ -1,0 +1,75 @@
+The Refines row has no link reason ('#shop A shop'); `werk link --type refines --why` is refused with 'a refines link holds no reason'. The option page's Alternative to row also shows only '#card The middle card'; the why-not text is at the top of that page, not in the row. Everything else passed: options side by side then stacked when narrow, reasons on both dependency lists, evidence row with its text, pending only on the proposed card, and Cited by on the source page.
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 507 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 192ms[39m
+
+Running 1 test using 1 worker
+
+link card refines shop with a reason: exit 1 a refines link holds no reason
+
+option page: Board
+card:one
+option
+Way one
+Why not
+
+Way one costs more.
+
+Alternative to
+#card The middle card
+  ✘  1 [chromium] › .werk-heldout/s25.e2e.ts:183:1 ›  25.3 read every neighbour and its reason without opening another card (4.3s)
+
+
+  1) [chromium] › .werk-heldout/s25.e2e.ts:183:1 ›  25.3 read every neighbour and its reason without opening another card 
+
+    Error: Refines row has the link reason
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected substring: "The shop cannot open without it."
+    Received string:    "#shop A shop"
+
+      222 |     await expect(found).toContainText(`#${id}`);
+      223 |     await expect(found).toContainText(title);
+    > 224 |     if (list === "Refines") expect.soft(await found.innerText(), "Refines row has the link reason").toContain(words);
+          |                                                                                                     ^
+      225 |     else await expect(found).toContainText(words);
+      226 |     if (id === "wish") await expect(found).toContainText("pending");
+      227 |     else await expect(found).not.toContainText("pending");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-mTIHmD/.werk-heldout/s25.e2e.ts:224:101
+
+    Error: the Alternative to row has the reason
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected substring: "Way one costs more."
+    Received string:    "#card The middle card"
+
+      235 |   const alternative = row(section(page, "Alternative to"), "card");
+      236 |   await expect(alternative).toContainText("The middle card");
+    > 237 |   expect.soft(await alternative.innerText(), "the Alternative to row has the reason").toContain("Way one costs more.");
+          |                                                                                       ^
+      238 |   console.log(`option page: ${await view(page).innerText()}`);
+      239 |
+      240 |   await page.goBack();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-mTIHmD/.werk-heldout/s25.e2e.ts:237:87
+
+    Error Context: .werk-heldout/test-results/s25-3/s25.e2e.ts--25-3-read-ever-5370b-ithout-opening-another-card-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s25.e2e.ts:183:1 ›  25.3 read every neighbour and its reason without opening another card 

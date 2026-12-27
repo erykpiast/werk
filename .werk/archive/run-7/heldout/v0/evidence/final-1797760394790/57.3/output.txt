@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/57.3.e2e.ts:8:1 › 57.3 the plan drawer shows the G2 box and the person passes G2 in a terminal (13.0s)
+
+  1 passed (13.3s)

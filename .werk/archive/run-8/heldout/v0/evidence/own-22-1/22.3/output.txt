@@ -1,0 +1,1 @@
+No run exists that builds three tickets together, and nothing runs a ticket's check (building one ticket is v0/41). Evidence only, on treesOf() directly, passed: three live trees got ranges with no overlap, their folders were gone after remove(), and a later tree was made. That checks and agent sessions get the same range was not tested.

@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+41.3.test.ts:
+21 |     const outcome = await runBuild({
+22 |       ...r.optionsFor("v0/41"),
+23 |       ticket: ticketOf("v0/41", { checks: ["make typecheck", "make test", "make lint"] }),
+24 |       maxPasses: 2,
+25 |     });
+26 |     expect(outcome.kind).toBe("stuck");
+                              ^
+error: expect(received).toBe(expected)
+
+Expected: "stuck"
+Received: "broken"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/41.3.test.ts:26:26)
+(fail) 41.3 a red check and leftover files [180.17ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [212.00ms]

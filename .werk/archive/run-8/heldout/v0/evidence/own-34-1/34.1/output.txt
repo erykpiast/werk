@@ -1,0 +1,1 @@
+In Chromium, opened the Board view, dragged 'Add search' above 'Add login' and saw 'Add search', 'Add login', 'Add export' before and after a reload. A board.write reorder sent as the agent got 409, and the order held after another reload.

@@ -1,0 +1,28 @@
+place with an unknown subtree id fails and the board is unchanged, but it prints 'no ticket file in <path>/.werk/tickets/absent-subtree' and does not say that no such card or subtree is found. Product behaviour, not a test error.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+188 |   expect(before.length).toBeGreaterThan(0);
+189 | 
+190 |   const call = run("ticket", "place", "absent-subtree");
+191 |   expect(call.code, call.output).not.toBe(0);
+192 |   expect(columns(ok("ticket", "list"))).toEqual(before);
+193 |   expect(call.output, "says that no such card or subtree is found").toMatch(
+                                                                          ^
+error: says that no such card or subtree is found
+
+Expected substring or pattern: /\bno (such )?(card|subtree)\b|\b(card|subtree)\b[^\n]*(not (be )?found|unknown|does not exist)|unknown (card|subtree)/i
+Received: "no ticket file in /private/tmp/wh-hrcQZj/tmp.vSQJTRQ4Ck/project/.werk/tickets/absent-subtree\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:193:69)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.4: placing a subtree that does not exist changes nothing [3850.38ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 15 expect() calls
+Ran 1 test across 1 file. [4.10s]

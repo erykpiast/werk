@@ -1,0 +1,21 @@
+bun test v1.4.1 (4661e494f)
+
+41.5.test.ts:
+14 | export const COMMIT = (ticket: string) =>
+15 |   `git -c user.name=b -c user.email=b@x commit -q -a -m "feat: change\n\nWerk-Ticket: ${ticket}"`;
+16 | 
+17 | export function git(cwd: string, args: string[]): string {
+18 |   const p = Bun.spawnSync(["git", ...args], { cwd });
+19 |   if (p.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${p.stderr.toString()}`);
+                                       ^
+error: git rev-list --count main..werk-build/v0-91: fatal: ambiguous argument 'main..werk-build/v0-91': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+
+      at git (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/41.helper.ts:19:35)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/41.5.test.ts:31:12)
+(fail) 41.5 a person archives a building ticket [33536.89ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [33.57s]

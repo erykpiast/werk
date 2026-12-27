@@ -1,0 +1,27 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/04.3.test.ts:
+30 |   refused(werk(dir, "unlink", "y", "x", "--type", "refines"), /move/i);
+31 |   expect(parentOf("y")).toBe("x");
+32 |   expect(mapOf(dir).state.links.length).toBe(0);
+33 | 
+34 |   ok(dir, "link", "y", "b", "--type", "depends_on", "--why", "Y takes the build rule from B");
+35 |   expect(mapOf(dir).state.links).toEqual([
+                                      ^
+error: expect(received).toEqual(expected)
+
+@@ -3,2 +3,3 @@
+      "from": "y",
++     "seq": 10,
+      "to": "b",
+
+- Expected  - 0
++ Received  + 1
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/04.3.test.ts:35:34)
+(fail) 04.3 werk refuses a bad parent, a loop, a bad depends_on and an unlink of refines [994.60ms]
+
+ 0 pass
+ 1 fail
+ 17 expect() calls
+Ran 1 test across 1 file. [1027.00ms]

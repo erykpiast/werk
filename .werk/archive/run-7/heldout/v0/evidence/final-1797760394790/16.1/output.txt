@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/16.1.e2e.ts:18:1 › 16.1 a stale card keeps its status icon and prints its trace (352ms)
+
+  1 passed (637ms)

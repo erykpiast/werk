@@ -1,0 +1,1 @@
+No command or event makes a card postponed (that takes a reopen). A partial test without the postponed child passed: 4 cards, open 1, decided 3, unchallenged 1, no proto or stale count, a rollup on each accepted child row and none on the proposed one; after the removal 3 cards, open 1, decided 2, no unchallenged count. No command recorded.

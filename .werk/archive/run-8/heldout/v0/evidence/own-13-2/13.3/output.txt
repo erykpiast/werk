@@ -1,0 +1,1 @@
+`werk status session decided` answers `unknown verb status`: there is no command that decides a card. The rest of the step passed: add of the same id, add under it, edit and link were each refused naming `werk restore session`, and the restore showed the old words with no new child or link. The `status` syntax is assumed from the step 12 tests, so no command is recorded.

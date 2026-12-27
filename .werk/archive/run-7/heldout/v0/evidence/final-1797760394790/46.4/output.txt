@@ -1,0 +1,40 @@
+bun test v1.4.1 (4661e494f)
+
+46.4.test.ts:
+19 |       const r = p.werk(...args);
+20 |       if (r.code === 0 || !/run is in progress/.test(r.text) || !/process \d+/.test(r.text)) {
+21 |         problems.push(`${args.join(" ")}: ${r.code} ${r.text}`);
+22 |       }
+23 |     }
+24 |     expect(problems).toEqual([]);
+                          ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   
++ "run payments: 1 werk: a run of payments is refused: a run is in progress on its ancestor checkout (process 73697); see its plan card, or list its tickets with the run of checkout
++ "
++ ,
++   
++ "run what: 1 werk: no ticket of what is on the board; plan it, or place its tickets, first. If what was meant as a run subverb, the run subverbs are start, resume, stop
++ "
++ ,
++   
++ "plan what: 2 plan plan-what stopped: the spec writer's process ended with code 1: fake agent: the script has no role spec-writer
++ fake agent: the script has no role spec-writer
++ fake agent: the script has no role spec-writer
++ "
++ ,
++ ]
+
+- Expected  - 1
++ Received  + 16
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/46.4.test.ts:24:22)
+(fail) 46.4 a second run is refused, and a run below the first starts [10780.42ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [10.80s]

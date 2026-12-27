@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/16.2.e2e.ts:23:1 › 16.2 a postponed card and a card it pauses show stripes and a tag (436ms)
+
+  1 passed (707ms)

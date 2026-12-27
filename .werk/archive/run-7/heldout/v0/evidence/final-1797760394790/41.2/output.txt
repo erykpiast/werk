@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+41.2.test.ts:
+12 |     [ID.first, ID.second],
+13 |   );
+14 |   try {
+15 |     const first = (async () => {
+16 |       const outcome = await runBuild({ ...r.optionsFor(ID.first), ticket: ticketOf(ID.first, { checks: ["make a"] }) });
+17 |       expect(outcome.kind).toBe("green");
+                                ^
+error: expect(received).toBe(expected)
+
+Expected: "green"
+Received: "broken"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/41.2.test.ts:17:28)
+(fail) 41.2 the main line moves during a build [172.49ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [205.00ms]

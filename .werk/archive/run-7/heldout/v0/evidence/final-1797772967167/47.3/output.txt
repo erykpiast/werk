@@ -1,0 +1,23 @@
+bun test v1.4.1 (4661e494f)
+
+47.3.bind.test.ts:
+ 99 |     await until(
+100 |       () => p.pipeline().some((e) => e.step === `${fresh}/pass-1` || (e.type === "pipeline.ended" && e.step === fresh)),
+101 |       "the fresh pass or the end of the fresh build",
+102 |     );
+103 |     const freshEnd = p.pipeline().find((e) => e.type === "pipeline.ended" && e.step === fresh);
+104 |     expect(p.pipeline().some((e) => e.type === "pipeline.started" && e.step === `${fresh}/pass-1`), `the fresh build ended: ${freshEnd?.cause}`).toBe(true);
+                                                                                                                                                       ^
+error: the fresh build ended: git worktree add /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/heldout-bind2-1T1N57/orchard/.werk/trees/reports-01 werk-build/reports-01 failed: Preparing worktree (checking out 'werk-build/reports-01')
+fatal: '/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/heldout-bind2-1T1N57/orchard/.werk/trees/reports-01' already exists
+
+Expected: true
+Received: false
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/47.3.bind.test.ts:104:146)
+(fail) 47.3 the server restarts a dead build and leaves a live build alone [5268.82ms]
+
+ 0 pass
+ 1 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [5.29s]

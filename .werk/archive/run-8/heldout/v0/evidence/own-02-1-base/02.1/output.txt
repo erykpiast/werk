@@ -1,0 +1,17 @@
+71 |   on: { push?: { branches?: string[] }; pull_request?: unknown };
+72 |   jobs: Record<string, { "runs-on": string; "continue-on-error"?: boolean; steps: Step[] }>;
+73 | }
+74 | 
+75 | export const workflow = (root: string): Workflow =>
+76 |   Bun.YAML.parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")) as Workflow;
+                      ^
+ENOENT: no such file or directory, open '/tmp/wh-QiVZVl/werk-heldout-clone-3kXONw/werk/.github/workflows/ci.yml'
+    path: "/tmp/wh-QiVZVl/werk-heldout-clone-3kXONw/werk/.github/workflows/ci.yml",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at workflow (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-CVSJWC/.werk-heldout/s02-lib.ts:76:18)
+      at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-CVSJWC/.werk-heldout/s02-1.ts:8:14
+
+Bun v1.4.1 (macOS arm64)

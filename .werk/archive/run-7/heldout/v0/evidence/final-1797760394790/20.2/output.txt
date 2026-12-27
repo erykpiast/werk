@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/20.2.e2e.ts:17:1 › 20.2 a second message waits below the reply to the first (2.2s)
+
+  1 passed (2.4s)

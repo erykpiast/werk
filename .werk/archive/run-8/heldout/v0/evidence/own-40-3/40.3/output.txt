@@ -1,0 +1,1 @@
+With mail open: exit 2 naming mail, no agent started. After deciding mail: the plan ran, stored the spec, and the start event did not list bounce, which stayed open. The Given state was built by linking to a proposed card, deciding the source, then accepting the target.

@@ -1,0 +1,26 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/32.4.bind.e2e.ts:21:1 › 32.4 Clear in a tab parks the old conversation and opens an empty one on the same card (4.0s)
+
+
+  1) .werk-heldout/32.4.bind.e2e.ts:21:1 › 32.4 Clear in a tab parks the old conversation and opens an empty one on the same card 
+
+    Error: expect(received).toContain(expected) // indexOf
+
+    Expected substring: "a new question"
+    Received string:    "[]"
+
+      82 |   const lastStart = launches(werk).map((e) => e.kind).lastIndexOf("launch");
+      83 |   const heard = JSON.stringify(launches(werk).slice(lastStart).filter((e) => e.kind === "message"));
+    > 84 |   expect(heard).toContain("a new question");
+         |                 ^
+      85 |   expect(heard).not.toContain("first question");
+      86 |   expect(heard).not.toContain("First answer.");
+      87 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/32.4.bind.e2e.ts:84:17
+
+    Error Context: test-results/playwright/.werk-heldout-32.4.bind.e2-06ca0--empty-one-on-the-same-card/error-context.md
+
+  1 failed
+    .werk-heldout/32.4.bind.e2e.ts:21:1 › 32.4 Clear in a tab parks the old conversation and opens an empty one on the same card 

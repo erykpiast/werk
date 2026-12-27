@@ -1,0 +1,1 @@
+Ran ticket check with --cards and --spec on the five-ticket folder: one line each for 02.md and 03.md, set lines for the 04/05 cycle, mail-provider uncited and story 2 undelivered, a count line, exit 1. After the fixes, with no spec: a pass line saying the stories check was skipped, exit 0.

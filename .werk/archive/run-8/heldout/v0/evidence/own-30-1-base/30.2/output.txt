@@ -1,0 +1,21 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 521 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-D7dtIjBk.css   19.88 kB │ gzip:   5.28 kB
+dist/assets/index-B2uhooFO.js   721.92 kB │ gzip: 220.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 181ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s30.e2e.ts:119:1 ›  30.2 a lost session gets a new one and the message arrives once (1.2s)
+
+  1 passed (1.5s)

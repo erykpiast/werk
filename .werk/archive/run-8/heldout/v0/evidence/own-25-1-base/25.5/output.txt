@@ -1,0 +1,22 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 506 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CtXOoQk7.css   18.35 kB │ gzip:   4.89 kB
+dist/assets/index-CyDnYPRN.js   710.47 kB │ gzip: 216.37 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 189ms[39m
+
+Running 1 test using 1 worker
+
+25.5: 404 {"error":"nothing at GET /map/shop/extra"}
+  ✓  1 [chromium] › .werk-heldout/s25.e2e.ts:266:1 ›  25.5 a card address with an extra path part shows not found (1.2s)
+
+  1 passed (1.5s)

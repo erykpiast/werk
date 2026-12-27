@@ -1,0 +1,9 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s01-3.test.ts:
+(pass) 01.3 only serve creates a map, and only a correct call is accepted [522.94ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [554.00ms]

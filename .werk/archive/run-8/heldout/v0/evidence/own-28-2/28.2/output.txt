@@ -1,0 +1,1 @@
+Hovering the idle dot changed nothing; a call with no main input showed the tool name alone with a rising timer; hover turned the dot into the stop icon; click, and separately keyboard focus plus Enter, ended the turn, the state read idle and the timer stopped.

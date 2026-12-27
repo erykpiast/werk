@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+34.5.test.ts:
+19 |     try {
+20 |       await person.appendBoard([{ type: "board.triggered", id: "werk/02" }]);
+21 |     } catch (error) {
+22 |       refusal = (error as Error).message;
+23 |     }
+24 |     expect(refusal).toContain("werk/01");
+                         ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "werk/01"
+Received: "request is not a function. (In 'request(`${options.baseUrl}${path}`, {\n      method: \"POST\",\n      headers: { ...headers, \"content-type\": \"application/json\" },\n      body: JSON.stringify({ events })\n    })', 'request' is undefined)"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/34.5.test.ts:24:21)
+(fail) 34.5 a person triggers a ready ticket, and a trigger with an open blocker is refused [363.98ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [390.00ms]

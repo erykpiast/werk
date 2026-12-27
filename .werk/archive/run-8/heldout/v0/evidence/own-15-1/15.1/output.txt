@@ -1,0 +1,16 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 170 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-Cd9BJZcL.css   15.77 kB │ gzip:   4.33 kB
+dist/assets/index-DRhiMzJb.js   464.08 kB │ gzip: 143.83 kB
+
+[32m✓ built in 259ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s15-1.e2e.ts:61:1 › 15.1 a shared address shows the full detail of a card and survives a reload (4.7s)
+
+  1 passed (5.3s)

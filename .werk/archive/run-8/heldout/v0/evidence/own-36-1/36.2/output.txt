@@ -1,0 +1,1 @@
+The project held a byte-equal copy of core/program/prompts/agent.md, imported by its CLAUDE.md. The agent's arguments held none of the text's section headings and no --agents, and the appended prompt still listed 'Tests run against a real database'. The stand-in does not expand the import itself; the test checks that werk adds no second copy.

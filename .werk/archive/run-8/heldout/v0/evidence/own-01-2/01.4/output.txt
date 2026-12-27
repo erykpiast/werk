@@ -1,0 +1,1 @@
+In a fresh clone, plain `make` listed the tasks with descriptions. `make all` exited 0, then help, lint, typecheck, test, test-coverage, e2e, fix and build each exited 0, and `make dev` showed its address and answered there.

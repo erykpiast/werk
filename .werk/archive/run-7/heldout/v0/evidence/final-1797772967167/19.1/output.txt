@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+19.1.test.ts:
+20 |     const first = await c.post({ conversation: "chat", turn: "t1", text: "Make it three tries", card: "checkout-retries" });
+21 |     expect(first.status).toBe(200);
+22 |     await until("the first turn to end", () => live.events.some((e) => e.turn === "t1" && e.kind === "turn_end"));
+23 | 
+24 |     const mine = live.events.filter((e) => e.conversation === "chat");
+25 |     expect(mine.every((e) => e.turn === "t1")).toBe(true);
+                                                    ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/19.1.test.ts:25:48)
+(fail) 19.1 the first message starts the agent and each turn names the open card [206.26ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [232.00ms]

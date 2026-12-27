@@ -1,0 +1,1 @@
+After the agent process exited, the next message reached a new process with the whole card block; earlier messages stayed and no starters showed. The message after that began with '[still on ...]'.

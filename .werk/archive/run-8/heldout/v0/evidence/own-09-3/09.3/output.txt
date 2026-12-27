@@ -1,0 +1,1 @@
+`werk target <second> more` exited nonzero with a usage line, and `werk target` still printed the old target.

@@ -1,0 +1,1 @@
+Browser test ran `werk serve` in an empty git folder 'orchard' and opened the shown address. It answered 404 {"error":"nothing at GET /"}: there is no served page, so no cards to see or reload. The version control part holds: only .werk/.gitignore and .werk/log.jsonl are offered as new. No command recorded, so the step is bound again against the real page.

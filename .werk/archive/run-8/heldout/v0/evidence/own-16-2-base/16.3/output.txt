@@ -1,0 +1,16 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 170 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-Cd9BJZcL.css   15.77 kB │ gzip:   4.33 kB
+dist/assets/index-DRhiMzJb.js   464.08 kB │ gzip: 143.83 kB
+
+[32m✓ built in 98ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s16.e2e.ts:221:1 ›  16.3 long texts stay usable with each pane at its narrowest in the dark theme (1.7s)
+
+  1 passed (2.0s)

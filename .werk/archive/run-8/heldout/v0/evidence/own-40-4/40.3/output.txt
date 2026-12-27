@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s40.e2e.ts:269:1 › step 40.3 stops at an open linked card (11.6s)
+
+  1 passed (11.9s)

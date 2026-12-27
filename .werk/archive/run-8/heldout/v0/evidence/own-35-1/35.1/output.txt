@@ -1,0 +1,1 @@
+Opened /board/billing/03: id, state chip, Trigger, Archive and Close on the first header line, full title below, rail parts filled, empty blocker slot left of the ticket. Reload kept the ticket; close, open from the board, then Back gave /board with no drawer.

@@ -1,0 +1,1 @@
+Started werk with an extra WERK_ setting; the green test check's output listed the environment without it. The server that the check left running did not answer after the check, and its process was dead.

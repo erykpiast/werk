@@ -1,0 +1,1 @@
+A conversation was answered, the server restarted and the page reopened. The thread showed the message and reply with no death line or hint. The second message was answered in the same session with the first exchange known, and no new-session notice appeared.

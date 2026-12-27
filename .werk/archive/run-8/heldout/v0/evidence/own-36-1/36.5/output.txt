@@ -1,0 +1,1 @@
+In a fresh clone 'make lint' passed. For test-scope and for prototyper, each of a plain copy, a removed entry and a link to AGENTS.md made 'make lint' fail with that subagent's file named.

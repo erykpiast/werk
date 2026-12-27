@@ -1,0 +1,1 @@
+Two open pages and a third opened later showed the ask. Deny in the second removed it from all three, later Meta+Enter and Escape sent nothing, the agent got one deny and the ask log one line.

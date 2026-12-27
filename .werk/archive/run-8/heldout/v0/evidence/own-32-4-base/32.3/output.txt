@@ -1,0 +1,42 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 525 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CAAQ7NDL.css   20.61 kB │ gzip:   5.37 kB
+dist/assets/index-BBtgQApE.js   726.60 kB │ gzip: 221.80 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 167ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s32.e2e.ts:173:1 ›  32.3 a new agent hears the whole card again (2.3s)
+
+
+  1) [chromium] › .werk-heldout/s32.e2e.ts:173:1 ›  32.3 a new agent hears the whole card again ────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "[the map is now at #take-payment — Take a payment]"
+    Received: "Third question"
+
+      115 |
+      116 | function expectWholeCard(text: string, words: string) {
+    > 117 |   expect(firstLine(text)).toBe(fullHead(full));
+          |                           ^
+      118 |   expect(text).toMatch(/^kind\b.*\bcard\b/m);
+      119 |   expect(text).toMatch(/^status\b.*\bopen\b/m);
+      120 |   expect(text).toMatch(/^who decides\b.*\byou\b/m);
+        at expectWholeCard (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-Fjs7Dn/.werk-heldout/s32.e2e.ts:117:27)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-Fjs7Dn/.werk-heldout/s32.e2e.ts:196:3
+
+    Error Context: .werk-heldout/test-results/s32-3/s32.e2e.ts--32-3-a-new-agent-hears-the-whole-card-again-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s32.e2e.ts:173:1 ›  32.3 a new agent hears the whole card again ─────

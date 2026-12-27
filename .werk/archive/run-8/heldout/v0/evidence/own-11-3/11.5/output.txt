@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s11.test.ts:
+(pass) step 11.5: a command that names a card that does not exist changes nothing [1262.06ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 12 expect() calls
+Ran 1 test across 1 file. [1416.00ms]

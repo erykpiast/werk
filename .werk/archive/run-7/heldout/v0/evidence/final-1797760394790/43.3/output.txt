@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+43.3.test.ts:
+29 |     ["v0/43"],
+30 |   );
+31 |   try {
+32 |     const ticket = { criteria: ["It works."], cards: [card("a")] };
+33 |     const first = await runBuild(opts(r, ticket, { maxPasses: 1 }));
+34 |     expect(first.kind).toBe("stuck");
+                            ^
+error: expect(received).toBe(expected)
+
+Expected: "stuck"
+Received: "broken"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/43.3.test.ts:34:24)
+(fail) 43.3 the first grade of a rebuild starts from the ticket's last grade [178.07ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [211.00ms]

@@ -1,0 +1,56 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s24.test.ts:
+ 9 |   const folder = process.env.HELDOUT_PROJECT;
+10 |   if (!folder) throw new Error("run this test with sh .werk-heldout/s24.sh <step>");
+11 | 
+12 |   const ok = (...args: string[]) => {
+13 |     const call = werk(folder, ...args);
+14 |     expect(call.code, `werk ${args.join(" ")}: ${call.output}`).toBe(0);
+                                                                     ^
+error: werk reopen card-b --reason rejected: unknown verb reopen
+usage:
+  werk accept <id> --actor you
+  werk add <id> --title "..." [--kind card|option|source] [--why "..."] [--body "..."] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not "..."] [--url <url>] [--finding "..."] [--no-basis "<why>"] [--unchallenged "<why>"]
+  werk discard <id>
+  werk edit <id> [--body "..."] [--why "..."] [--who you|me|prototype] [--no-basis "<why>"] [--unchallenged "<why>"]
+  werk find [<id>] [--status open|proto]
+  werk inbox [--since <seq>] [-n 20]
+  werk kill <id> --form metric|manual|no-metric|revisit [--source "..." --metric "..." --threshold "..." --window "..." --min-sample <n>] [--text "..."] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]
+  werk kill-state <id> <n> monitored|unmonitored|fired [--detail "..."]
+  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why "..."]
+  werk move <id> --parent <id>
+  werk remove <id> [--reparent]
+  werk removed
+  werk restore <id>
+  werk retitle <id> "new title"
+  werk say <id> "..."
+  werk search ["term" ...] [--status decided|open|proto] [--under <id>]
+  werk serve [--port <port>] [--allow <tools>]
+  werk show [<id>]
+  werk status <id> decided|open|proto
+  werk target [<path>]
+  werk ticket archive <id> --reason "..."
+  werk ticket check <folder> [--cards a,b] [--spec <file>]
+  werk ticket list
+  werk ticket move <id> blocked|ready --reason "..."
+  werk ticket place <subtree-id>
+  werk ticket restore <id> --reason "..."
+  werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to
+  werk help
+Every verb also takes --actor you|agent.
+
+
+Expected: 0
+Received: 2
+
+      at ok (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-XYNo5J/.werk-heldout/s24.test.ts:14:65)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-XYNo5J/.werk-heldout/s24.test.ts:127:5)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-XYNo5J/.werk-heldout/s24.test.ts:51:9)
+(fail) 24.2 a mark clears only after every link is named [4128.92ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 24 expect() calls
+Ran 1 test across 1 file. [4.29s]

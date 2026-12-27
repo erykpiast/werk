@@ -1,0 +1,1 @@
+Four options from a question card, run with `--timeout 8` and also `--tier worktree`, because option cards cannot be marked as changing tracked files. The good source showed its screenshot and note; the others showed the build error, the time limit and the missing screenshot; no worktree remained.

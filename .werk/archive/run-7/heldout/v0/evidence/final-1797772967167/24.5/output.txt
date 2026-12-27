@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/24.5.e2e.ts:5:1 › 24.5 a refusal that the chat refuses shows a warning with the refusal text (307ms)
+
+  1 passed (593ms)

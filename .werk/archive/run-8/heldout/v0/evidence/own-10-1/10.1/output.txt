@@ -1,0 +1,1 @@
+Added, noted, discarded and proposed the card again under the same id. The Thread section showed old note, 'proposed again' marker, new note. The inbox listed both oldest first with log number, card id, author and text, labelled only the old one as about earlier words, and showed no marker. --since the old number listed only the new note; --since the new number listed neither.

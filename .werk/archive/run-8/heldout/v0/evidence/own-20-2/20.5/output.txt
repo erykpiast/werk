@@ -1,0 +1,1 @@
+A ticket cannot be made to have retried: no command or board log event records a retry, and board.list never returns a retries field, although the card can draw one. The other half was run and passed: blocked count 1 on the right of the first row, no retry count, and the count left without a reload when the blocker reached done.

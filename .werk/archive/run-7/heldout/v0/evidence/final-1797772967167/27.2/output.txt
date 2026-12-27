@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/27.2.e2e.ts:3:1 › 27.2 a top card with no sub-cards, opened by its address, offers one first move (313ms)
+
+  1 passed (604ms)

@@ -1,0 +1,10 @@
+werk serv ended with 2:
+unknown verb serv
+usage:
+  werk serve [--port <port>]
+  werk show [<id>]
+  werk help
+Every verb also takes --actor you|agent.
+
+werk serves /private/tmp/wh-Q7bJqB/werk-heldout-03-FJs1uT/project at http://127.0.0.1:41804
+

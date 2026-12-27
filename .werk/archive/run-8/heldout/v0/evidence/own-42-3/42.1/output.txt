@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+(pass) 42.1 a person runs the held-out steps of one ticket two times [4340.83ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 29 expect() calls
+Ran 1 test across 1 file. [4.53s]

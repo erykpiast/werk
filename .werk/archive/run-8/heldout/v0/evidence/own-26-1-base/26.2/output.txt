@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 510 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 245ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s26.e2e.ts:190:1 ›  26.2 view tabs switch the view, Back returns and the Map tab finds the last card (5.7s)
+
+
+  1) [chromium] › .werk-heldout/s26.e2e.ts:190:1 ›  26.2 view tabs switch the view, Back returns and the Map tab finds the last card 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('navigation', { name: 'Breadcrumbs' }).getByText('What werk-heldout-base-EtaDPP does', { exact: true }).visible()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'Breadcrumbs' }).getByText('What werk-heldout-base-EtaDPP does', { exact: true }).visible() with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Breadcrumbs' }).getByText('What werk-heldout-base-EtaDPP does', { exact: true }).visible()
+
+
+      192 |   await page.goto(`${url}/map/what`);
+      193 |   const title = await view(page).getByRole("heading").first().innerText();
+    > 194 |   await expect(seen(page, title)).toBeVisible();
+          |                                   ^
+      195 |
+      196 |   // Two segments: hovering opens nothing.
+      197 |   await seen(page, title).hover();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-GZYW1p/.werk-heldout/s26.e2e.ts:194:35
+
+    Error Context: .werk-heldout/test-results/s26-2/s26.e2e.ts--26-2-view-tabs-25a4c-Map-tab-finds-the-last-card-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s26.e2e.ts:190:1 ›  26.2 view tabs switch the view, Back returns and the Map tab finds the last card 

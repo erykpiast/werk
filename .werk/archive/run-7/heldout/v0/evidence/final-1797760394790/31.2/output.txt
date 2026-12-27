@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/31.2.e2e.ts:13:1 › 31.2 with no idle tab the strip runs over the cap (1.2s)
+
+  1 passed (1.5s)

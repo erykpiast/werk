@@ -1,0 +1,1 @@
+A metric criterion without a minimum sample was refused, naming min-sample. Five criteria were listed in the order added, with the fallback on the metric one. kill-state 2 fired changed only the second, and the card stayed decided.

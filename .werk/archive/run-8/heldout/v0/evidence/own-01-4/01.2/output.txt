@@ -1,0 +1,1 @@
+Opening the address plus /nowhere answered 404 with {"error":"nothing at GET /nowhere"} and showed neither card title, as the step says. Opening the correct address then answered 404 with {"error":"nothing at GET /"}: no page is served, so the two cards are not visible. The served page with the home is the job of v0/06.

@@ -1,0 +1,82 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 539 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-3i3x7fHz.css   21.86 kB │ gzip:   5.61 kB
+dist/assets/index-NrLOPGUa.js   789.97 kB │ gzip: 242.16 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 212ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s37.e2e.ts:5:1 ›  37.1 a fork from a question card gives two results side by side (2.4s)
+
+
+  1) [chromium] › .werk-heldout/s37.e2e.ts:5:1 ›  37.1 a fork from a question card gives two results side by side 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  2
+    + Received  + 36
+
+      Array [
+    -   0,
+    -   "",
+    +   2,
+    +   "unknown verb prototype
+    + usage:
+    +   werk accept <id> --actor you
+    +   werk add <id> --title \"...\" [--kind card|option|source] [--why \"...\"] [--body \"...\"] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not \"...\"] [--url <url>] [--finding \"...\"] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]
+    +   werk discard <id>
+    +   werk edit <id> [--body \"...\"] [--why \"...\"] [--who you|me|prototype] [--no-basis \"<why>\"] [--unchallenged \"<why>\"]
+    +   werk find [<id>] [--status open|proto]
+    +   werk inbox [--since <seq>] [-n 20]
+    +   werk kill <id> --form metric|manual|no-metric|revisit [--source \"...\" --metric \"...\" --threshold \"...\" --window \"...\" --min-sample <n>] [--text \"...\"] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]
+    +   werk kill-state <id> <n> monitored|unmonitored|fired [--detail \"...\"]
+    +   werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why \"...\"]
+    +   werk move <id> --parent <id>
+    +   werk rederive <id> [--confirm <id>,<id>...] [--status decided]
+    +   werk remove <id> [--reparent]
+    +   werk removed
+    +   werk reopen <id> [--reason invalidated|rejected|postponed] [--why \"...\"]
+    +   werk restore <id>
+    +   werk retitle <id> \"new title\"
+    +   werk say <id> \"...\"
+    +   werk search [\"term\" ...] [--status decided|open|proto] [--under <id>]
+    +   werk serve [--port <port>] [--allow <tools>]
+    +   werk show [<id>]
+    +   werk stale [<id>] [--kind stale|paused|waiting]
+    +   werk status <id> decided|open|proto
+    +   werk target [<path>]
+    +   werk ticket archive <id> --reason \"...\"
+    +   werk ticket check <folder> [--cards a,b] [--spec <file>]
+    +   werk ticket list
+    +   werk ticket move <id> blocked|ready --reason \"...\"
+    +   werk ticket place <subtree-id>
+    +   werk ticket restore <id> --reason \"...\"
+    +   werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to
+    +   werk help
+    + Every verb also takes --actor you|agent.
+    + ",
+      ]
+
+      13 |
+      14 |     const call = project.werk("prototype", "--fork", question);
+    > 15 |     expect([call.code, call.err], call.out).toEqual([0, ""]);
+         |                                             ^
+      16 |     // Each build waits for the other one, so both end well only when they ran at the same time.
+      17 |     const built = results(call.out);
+      18 |     expect(built["A grid of tiles"]?.outcome, call.out).toBe("built");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-nc0goi/.werk-heldout/s37.e2e.ts:15:45
+
+    Error Context: .werk-heldout/test-results/s37-1/s37.e2e.ts--37-1-a-fork-fr-4029f-es-two-results-side-by-side-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s37.e2e.ts:5:1 ›  37.1 a fork from a question card gives two results side by side 

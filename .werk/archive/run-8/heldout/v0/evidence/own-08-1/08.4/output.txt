@@ -1,0 +1,1 @@
+Appended an unreadable line and a ready-to-done move to the board log. The list reported both line numbers as set aside and kept login/01 in ready and login/02 in blocked.

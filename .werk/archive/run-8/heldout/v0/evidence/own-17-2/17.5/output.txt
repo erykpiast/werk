@@ -1,0 +1,1 @@
+After SIGKILL of the command's own process and 2 s, the address did not answer, and a new serve started with no holder message.

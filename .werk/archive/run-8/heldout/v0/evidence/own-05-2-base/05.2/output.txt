@@ -1,0 +1,29 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s05-2.test.ts:
+ 8 | 
+ 9 |   const run = (...args: string[]) => werk(folder, ...args);
+10 |   /** Runs a command that has to succeed and gives its output. */
+11 |   const ok = (...args: string[]) => {
+12 |     const call = run(...args);
+13 |     expect(call.code, `werk ${args.join(" ")}: ${call.output}`).toBe(0);
+                                                                     ^
+error: werk add seats --title We charge per seat --why Buyers count seats --body One price for each seat.: unknown verb add
+usage:
+  werk serve [--port <port>]
+  werk show [<id>]
+  werk help
+Every verb also takes --actor you|agent.
+
+
+Expected: 0
+Received: 2
+
+      at ok (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-tYvpyf/.werk-heldout/s05-lib.ts:13:65)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-tYvpyf/.werk-heldout/s05-2.test.ts:7:5)
+(fail) 05.2 a proposed card keeps its first words, and no agent adds a decided card [46.19ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [80.00ms]

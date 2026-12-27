@@ -1,0 +1,24 @@
+27 |     "bun",
+28 |     ["tools/src/unit.ts", file, "--reporter=junit", `--reporter-outfile=${report}`],
+29 |     { cwd: checkout, env, encoding: "utf8", timeout: 300_000 },
+30 |   );
+31 |   const output = `${call.stdout}${call.stderr}`;
+32 |   assert.equal(call.status, 0, `the ${name} suite did not pass:\n${output}`);
+              ^
+AssertionError: the harness suite did not pass:
+bun test v1.4.1 (4661e494f) 4x PARALLEL
+Test filter "./adapters/harness-claude-code/src/contract.test.ts" had no matches
+
+
+1 !== 0
+
+ generatedMessage: false,
+     actual: 1,
+   expected: 0,
+   operator: "strictEqual",
+       diff: "simple",
+       code: "ERR_ASSERTION"
+
+      at suite (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-dwBoTc/.werk-heldout/s04-4.ts:32:10)
+
+Bun v1.4.1 (macOS arm64)

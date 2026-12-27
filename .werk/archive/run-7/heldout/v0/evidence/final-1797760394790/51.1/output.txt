@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+51.1.test.ts:
+ 8 |   try {
+ 9 |     const target = p.target();
+10 |     basic(p);
+11 |     const headBefore = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: target }).stdout.toString();
+12 |     const r = p.werk("plan", "app");
+13 |     expect(r.text).toContain("plan plan-app ok");
+                        ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "plan plan-app ok"
+Received: "plan plan-app stopped: the outline writer failed: the session's process ended with code 1: fake agent: the script has no role outline-writer\nfake agent: the script has no role outline-writer\nfake agent: the script has no role outline-writer\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/51.1.test.ts:13:20)
+(fail) 51.1 a plan writes a spec, proposes the resend question as a card, and a second plan keeps the plan id [5763.79ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [5.79s]

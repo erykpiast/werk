@@ -1,0 +1,57 @@
+bun test v1.4.1 (4661e494f)
+
+43.5.test.ts:
+19 | }
+20 | 
+21 | test("43.5 small gaps alone count as green on the last counted pass and file a follow-up", async () => {
+22 |   const { r, dir, outcome } = await build("a is wrong in core/pipeline/src/x.ts:3");
+23 |   try {
+24 |     expect(outcome).toMatchObject({ kind: "green", passes: 1, followup: { filed: true } });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "followup": {
+-     "filed": true,
+-   },
+-   "kind": "green",
+-   "passes": 1,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 5
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/43.5.test.ts:24:21)
+(fail) 43.5 small gaps alone count as green on the last counted pass and file a follow-up [177.29ms]
+41 | }, 120_000);
+42 | 
+43 | test("43.5 a small gap whose quote still fails the ticket checks files no follow-up", async () => {
+44 |   const { r, dir, outcome } = await build("a is wrong in core/pipeline/src/x.ts");
+45 |   try {
+46 |     expect(outcome).toMatchObject({ kind: "green", followup: { filed: false } });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "followup": {
+-     "filed": false,
+-   },
+-   "kind": "green",
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 4
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/43.5.test.ts:46:21)
+(fail) 43.5 a small gap whose quote still fails the ticket checks files no follow-up [177.97ms]
+
+ 0 pass
+ 2 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [389.00ms]

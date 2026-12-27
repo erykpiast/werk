@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/23.4.e2e.ts:10:1 › 23.4 the next message from the person removes the buttons (336ms)
+
+  1 passed (615ms)

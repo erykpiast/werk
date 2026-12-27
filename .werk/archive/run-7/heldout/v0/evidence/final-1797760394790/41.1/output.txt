@@ -1,0 +1,19 @@
+bun test v1.4.1 (4661e494f)
+
+41.1.test.ts:
+140 |       if (!response.ok) throw new Error(`the core answered ${response.status} to a read`);
+141 |       return ((await response.json()) as { events: LoggedEvent[] }).events;
+142 |     },
+143 |     append: (events) => write("/api/events", events),
+144 |     async readBoard() {
+145 |       const response = await request(`${options.baseUrl}/api/board`);
+                                   ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)
+      at readBoard (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/core/map/client/src/index.ts:145:30)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/41.helper.ts:117:54)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/41.1.test.ts:27:21)
+(fail) 41.1 a green build of one ticket [173.99ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [207.00ms]

@@ -1,0 +1,1 @@
+depends_on without a reason, to itself, to its parent and to its child was refused with a message. The link with a reason showed as held, stayed held after accepting labels (layout became real, grid stayed proposed), and lost the mark after accepting grid.

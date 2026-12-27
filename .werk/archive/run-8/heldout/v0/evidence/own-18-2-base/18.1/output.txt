@@ -1,0 +1,44 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 175 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-B2ErMQwv.css   16.40 kB │ gzip:   4.47 kB
+dist/assets/index-D1wdbwNY.js   466.18 kB │ gzip: 144.68 kB
+
+[32m✓ built in 155ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s18.e2e.ts:133:1 › 18.1 the first message streams a reply (6.0s)
+
+
+  1) [chromium] › .werk-heldout/s18.e2e.ts:133:1 › 18.1 the first message streams a reply ──────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('textbox', { name: 'Message' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('complementary', { name: 'Chat' }).getByRole('textbox', { name: 'Message' }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('textbox', { name: 'Message' })
+
+
+      117 |   await page.goto(address);
+      118 |   await expect(pane(page).getByRole("status", { name: "Reading the chat" })).toHaveCount(0);
+    > 119 |   await expect(composer(page)).toBeVisible();
+          |                                ^
+      120 | }
+      121 |
+      122 | async function send(page: Page, text: string) {
+        at open (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-cvGW3W/.werk-heldout/s18.e2e.ts:119:32)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-cvGW3W/.werk-heldout/s18.e2e.ts:155:3
+
+    Error Context: .werk-heldout/test-results/s18-1/s18.e2e.ts-18-1-the-first-message-streams-a-reply-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s18.e2e.ts:133:1 › 18.1 the first message streams a reply ───────────

@@ -1,0 +1,1 @@
+Reopened card-a through the CLI, then added card-n depending on it. werk stale showed card-b, card-e and card-k as stale with title, origin, reason invalidated, date and why text, card-b before card-e, card-c unlisted, card-n after them as waiting for card-a and unmarked. werk show card-e printed the same trace lines with the link and its reason.

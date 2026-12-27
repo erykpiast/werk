@@ -1,0 +1,25 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 542 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-jwkoOcnJ.css   21.90 kB │ gzip:   5.62 kB
+dist/assets/index-D9_HtXNQ.js   790.16 kB │ gzip: 242.23 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 210ms[39m
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s41.test.ts:
+(pass) 41.4 a local change in the main checkout stops the run, and a resume completes it [5658.68ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 12 expect() calls
+Ran 1 test across 1 file. [5.86s]

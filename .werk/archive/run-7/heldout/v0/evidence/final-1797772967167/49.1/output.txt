@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+49.1.test.ts:
+12 |       binder: { replies: [binds({ s1: "test -f a.txt", s2: "test -f a.txt" }, [bound("s1"), bound("s2")])] },
+13 |     },
+14 |   );
+15 |   try {
+16 |     const outcome = await r.build();
+17 |     expect(outcome.kind).toBe("green");
+                              ^
+error: expect(received).toBe(expected)
+
+Expected: "green"
+Received: "broken"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/49.1.test.ts:17:26)
+(fail) 49.1 a build starts a step author and its steps stay out of the builder's reach [192.71ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [230.00ms]

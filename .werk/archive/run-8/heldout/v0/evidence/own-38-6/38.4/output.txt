@@ -1,0 +1,30 @@
+Ran `werk prototype --fork-file fork.json --timeout 3600` with 6 options, the only way to ask for more than 5 agents (the command has no agent-count flag). It exited 1 with 'a fork holds 2 to 5 options, and this one holds 6', so no run started. The step says the run starts and finishes with at most 5 agents at once.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s38.test.ts:
+330 |   try {
+331 |     await world({ prototyper: Array.from({ length: 6 }, () => work) }, async (w) => {
+332 |       // Six options ask for six agents at once, and the time limit asks for an hour.
+333 |       await prototypeProject(w, 6);
+334 |       const ran = await w.werk(["prototype", "--fork-file", "fork.json", "--timeout", "3600"], 90_000);
+335 |       expect(ran.code, ran.all).toBe(0);
+                                      ^
+error: a fork holds 2 to 5 options, and this one holds 6
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-fro7Vk/.werk-heldout/s38.test.ts:335:33)
+      at async world (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-fro7Vk/.werk-heldout/s38.test.ts:132:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-fro7Vk/.werk-heldout/s38.test.ts:331:11)
+(fail) 38.4 the prototype command holds oversized caps to the shared limits [756.12ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [943.00ms]

@@ -1,0 +1,1 @@
+The stand-in's sessions were removed while the server was stopped. The next message got one reply from a new session with no second send and no death line, and a later message was answered in that new session.

@@ -1,0 +1,1 @@
+With a 4 s limit passed to the check run and the machine load stood in at 0.3 and then 0.9 per processor, the stuck check was killed after one and then three limits, each recorded as check-infrastructure with its run time, and no process was left.

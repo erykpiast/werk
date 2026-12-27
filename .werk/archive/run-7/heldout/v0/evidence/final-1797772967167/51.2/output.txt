@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+51.2.test.ts:
+11 |     p.decided("mail-retry", "mail", ["queue"]);
+12 |     p.open("mail-bounce", "mail");
+13 |     p.decided("app", "what");
+14 |     p.decided("app-login", "app", ["mail"]);
+15 |     const r = p.werk("plan", "app");
+16 |     expect(r.text).toContain("plan plan-app ok");
+                        ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "plan plan-app ok"
+Received: "plan plan-app stopped: the outline writer failed: the session's process ended with code 1: fake agent: the script has no role outline-writer\nfake agent: the script has no role outline-writer\nfake agent: the script has no role outline-writer\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/51.2.test.ts:16:20)
+(fail) 51.2 the plan scope has two tiers and follows the walk rules [6933.31ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [6.96s]

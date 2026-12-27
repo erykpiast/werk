@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/25.1.e2e.ts:5:1 › 25.1 a new conversation starts with the default model and effort, and a switch resets effort (333ms)
+
+  1 passed (629ms)

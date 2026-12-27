@@ -1,0 +1,1 @@
+Ran the checks twice on the candidate tree of a ticket with no checks of its own. Both runs were green, ran the same five targets in the same order, and the pipeline log held exit 0, a run time and an output file with the target's stdout and stderr for each.

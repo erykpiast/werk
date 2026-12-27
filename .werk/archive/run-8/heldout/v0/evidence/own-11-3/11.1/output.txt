@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s11.test.ts:
+(pass) step 11.1: an agent changes an open card directly from the shell [2438.17ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 26 expect() calls
+Ran 1 test across 1 file. [2.69s]

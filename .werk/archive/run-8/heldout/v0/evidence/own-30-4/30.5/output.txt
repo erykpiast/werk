@@ -1,0 +1,122 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 528 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.24 kB
+dist/assets/index-GFveKcoE.css   20.71 kB │ gzip:   5.38 kB
+dist/assets/index-BkliyaTx.js   728.10 kB │ gzip: 222.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 242ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing (5.8s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) })
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 3
+
+    - Half of the answer
+    + Long jobReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    + kind: card
+    + status: decidedLong job. Known before: nothing.1s · $0.01
+
+    Call log:
+      - Expect "toContainText" getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) })
+        2 × locator resolved to <li data-turn="m-9peww9h6" class="flex flex-col gap-2">…</li>
+          - unexpected value "Long job"
+        12 × locator resolved to <li data-turn="m-9peww9h6" class="flex flex-col gap-2">…</li>
+           - unexpected value "Long jobReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    kind: card
+    status: decidedLong job. Known before: nothing.1s · $0.01"
+
+
+      196 |   await open(page);
+      197 |   await send(page, "Long job");
+    > 198 |   await expect(turn(page, "Long job")).toContainText("Half of the answer");
+          |                                        ^
+      199 |   await send(page, "Second wish");
+      200 |   await expect(message(page, "Second wish")).toBeVisible();
+      201 |   const session = received()[0].session;
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-JJNvVY/.werk-heldout/s30.e2e.ts:198:40
+
+    Error Context: .werk-heldout/test-results/s30-5/s30.e2e.ts--30-5-a-crash-a-83299-en-turn-and-repeats-nothing-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 
+
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 528 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.24 kB
+dist/assets/index-GFveKcoE.css   20.71 kB │ gzip:   5.38 kB
+dist/assets/index-BkliyaTx.js   728.10 kB │ gzip: 222.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 213ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing (5.8s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) })
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 3
+
+    - Half of the answer
+    + Long jobReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    + kind: card
+    + status: decidedLong job. Known before: nothing.1s · $0.01
+
+    Call log:
+      - Expect "toContainText" getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Long job', { exact: true }) })
+        2 × locator resolved to <li data-turn="m-2pkmu5m6" class="flex flex-col gap-2">…</li>
+          - unexpected value "Long job"
+        12 × locator resolved to <li data-turn="m-2pkmu5m6" class="flex flex-col gap-2">…</li>
+           - unexpected value "Long jobReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    kind: card
+    status: decidedLong job. Known before: nothing.1s · $0.01"
+
+
+      196 |   await open(page);
+      197 |   await send(page, "Long job");
+    > 198 |   await expect(turn(page, "Long job")).toContainText("Half of the answer");
+          |                                        ^
+      199 |   await send(page, "Second wish");
+      200 |   await expect(message(page, "Second wish")).toBeVisible();
+      201 |   const session = received()[0].session;
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-JJNvVY/.werk-heldout/s30.e2e.ts:198:40
+
+    Error Context: .werk-heldout/test-results/s30-5/s30.e2e.ts--30-5-a-crash-a-83299-en-turn-and-repeats-nothing-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 

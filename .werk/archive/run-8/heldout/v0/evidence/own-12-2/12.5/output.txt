@@ -1,0 +1,1 @@
+kill-states was refused as an unknown verb, --form metrics was refused naming the four forms, and kill-state 7 was refused as no such criterion. The single criterion was unchanged.

@@ -1,0 +1,1 @@
+No user path starts a build. Evidence only, on treesOf().ticket() directly, passed: after main moved, the second tree started at the new tip and another branch still held the earlier commit.

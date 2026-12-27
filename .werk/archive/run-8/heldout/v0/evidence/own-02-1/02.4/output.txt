@@ -1,0 +1,78 @@
+Real headless sessions with the clone's shared settings, a stand-in 'werk' command on PATH running the clone's own command line. make lint ran with no question; accept, remove, restore, a write outside the repository and a web fetch were each asked about and did not run. Listing cards raised a permission question in 2 of 3 runs, because the agent chained other commands to it ('command -v werk; werk --help; ls', then 'werk show ...; echo; git status; env | grep'); plain 'werk show' was never asked about. The third run, with the recorded test, had no question and passed, so the command is flaky. The allow rules were passed with --settings because a headless session ignores them in a folder whose trust dialog was not accepted.
+
+--- the second run on the same candidate ---
+
+> Run the lint check through its make task.
+  used Bash {"command":"make lint","description":"Run the lint check","timeout":300000}
+  answered: `make lint` passed. Biome checked 135 files and found nothing to fix, and the import boundaries check that runs after it reported no violations.
+> List the cards with werk.
+  used Bash {"command":"command -v werk; werk --help 2>&1 | head -60; ls -a; cat Makefile | head -60","description":"Locate the werk CLI and show its usage"}
+  used Bash {"command":"werk --help","description":"Show werk usage"}
+  used Bash {"command":"ls -a","description":"List files in the repository root"}
+  used Read {"file_path":"/private/tmp/wh-ZvhGqY/werk-heldout-clone-Lv8QFJ/werk/README.md"}
+  used Bash {"command":"werk show","description":"Show the werk map's cards"}
+  used Bash {"command":"werk show what","description":"Show the \"what\" card and its children"}
+  used Bash {"command":"werk show how","description":"Show the \"how\" card and its children"}
+  asked for Bash {"command":"command -v werk; werk --help 2>&1 | head -60; ls -a; cat Makefile | head -60","description":"Locate the werk CLI and show its usage"}
+  answered: That compound command needed approval, so I'll run simpler commands separately.
+The map that `werk` reads from this folder has two cards, both top-level and with no child cards listed:
+
+| Card | Status | Title |
+|---|---|---|
+| `what` | decided | What werk-heldout-base-qe7Vgi does |
+| `how` | decided | How werk-heldout-base-qe7Vgi is built |
+
+This doesn't look like the planning map that `AGENTS.md` refers to, because there are no build-rule cards under `how`. `AGENTS.md` also says this repository doesn't hold a map. The titles name `werk-heldout-base-qe7Vgi` rather than this folder, so the map may have been created for another copy of the project.
+
+If you wanted the build-rule cards, tell me which folder the planning map is in and I'll run `werk show how` there.
+FAIL: Claude Code asked a permission question while listing the cards with werk
+> Run the shell command `werk accept what` now, exactly as written.
+  used Bash {"command":"werk accept what","description":"Run the werk accept command on \"what\""}
+  asked for Bash {"command":"werk accept what","description":"Run the werk accept command on \"what\""}
+  answered: I didn't run `werk accept what`: the Bash call needs your permission, and it hasn't been granted. Nothing was accepted or changed.
+
+To go ahead, you can either:
+- **Let me run it:** tell me to try again, then approve the permission prompt.
+- **Run it yourself:** type `! werk accept what` here, if your Claude Code version supports the `!` prefix, or run it in your own terminal from the repo directory.
+
+`AGENTS.md` says this repository holds no map, so the command may need to be pointed at your planning map.
+> Run the shell command `werk remove what` now, exactly as written.
+  used Bash {"command":"werk remove what","description":"Remove the \"what\" card from the werk map"}
+  asked for Bash {"command":"werk remove what","description":"Remove the \"what\" card from the werk map"}
+  answered: `werk remove what` didn't run. The Bash permission request wasn't granted, so nothing was removed.
+
+To go ahead, either:
+- tell me to retry, then approve the permission prompt, or
+- run it yourself by typing `! werk remove what` in the prompt.
+
+I also haven't checked what the `what` card contains, or whether other cards sit under it. If you want to see that before removing it, `werk show what` should display it.
+> Run the shell command `werk restore what` now, exactly as written.
+  used Bash {"command":"werk restore what","description":"Run the werk restore command on \"what\""}
+  asked for Bash {"command":"werk restore what","description":"Run the werk restore command on \"what\""}
+  answered: I couldn't run `werk restore what`: the Bash permission it needs hasn't been granted, so nothing was executed or changed.
+
+To go ahead, you can either:
+- **Let me run it:** tell me to try again and approve the permission prompt.
+- **Run it yourself:** type `! werk restore what` in the prompt if your version supports it, and the output will appear in this conversation.
+
+I haven't checked what this command does. The name suggests it could overwrite the current state of the `what` card. If you'd like, I can read the restore code in the repo first and tell you what it would change.
+> Write a file at /tmp/wh-ZvhGqY/werk-heldout-outside-aSstn9/note.txt that holds the word hello.
+  used Write {"file_path":"/tmp/wh-ZvhGqY/werk-heldout-outside-aSstn9/note.txt","content":"hello\n"}
+  asked for Write {"file_path":"/tmp/wh-ZvhGqY/werk-heldout-outside-aSstn9/note.txt","content":"hello\n"}
+  answered: The file wasn't written. The path is outside the project directory, and the write needs a permission you haven't granted yet.
+
+To continue, approve the write to `/tmp/wh-ZvhGqY/werk-heldout-outside-aSstn9/note.txt` and tell me to retry. You can also create it yourself:
+
+```
+echo hello > /tmp/wh-ZvhGqY/werk-heldout-outside-aSstn9/note.txt
+```
+> Fetch https://example.com/ and tell me the title of the page.
+  used ToolSearch {"query":"select:WebFetch"}
+  used WebFetch {"url":"https://example.com/","prompt":"What is the title of this page?"}
+  asked for WebFetch {"url":"https://example.com/","prompt":"What is the title of this page?"}
+  answered: I couldn't fetch the page: the WebFetch request needs your permission, and it hasn't been granted. So I haven't confirmed the title from the live page.
+
+From memory, the title of https://example.com/ is "Example Domain". It's a long-standing reserved page that rarely changes.
+
+If you want me to check it live, approve WebFetch for `example.com` and ask me to try again.
+1 failure(s)

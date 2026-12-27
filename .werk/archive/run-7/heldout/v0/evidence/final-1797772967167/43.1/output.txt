@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+43.1.test.ts:
+34 |         criteria: ["It retries a failed item.", "It shows the retry count."],
+35 |         cards: [card("a"), card("b")],
+36 |       }),
+37 |     );
+38 |     const outcome = await runBuild(options);
+39 |     expect(outcome).toMatchObject({ kind: "green", passes: 1 });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 1,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/43.1.test.ts:39:21)
+(fail) 43.1 the first grade scores every line and the grader cannot write [211.23ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [248.00ms]

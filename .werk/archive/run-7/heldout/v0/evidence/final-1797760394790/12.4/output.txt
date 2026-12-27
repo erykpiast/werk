@@ -1,0 +1,33 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/12.4.e2e.ts:4:1 › 12.4 an open page redraws when a card is added from the command line (10.3s)
+
+
+  1) .werk-heldout/12.4.e2e.ts:4:1 › 12.4 an open page redraws when a card is added from the command line 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-column="what"]').getByText('Retry failed payments')
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-column="what"]').getByText('Retry failed payments') with timeout 10000ms
+      - waiting for locator('[data-column="what"]').getByText('Retry failed payments')
+
+
+       9 |   const added = await werk.cli(["add", "retry", "--title", "Retry failed payments", "--parent", "what"]);
+      10 |   expect(added.code, added.text).toBe(0);
+    > 11 |   await expect(what.getByText("Retry failed payments")).toBeVisible();
+         |                                                         ^
+      12 |   expect(await kept(page)).toBe(true);
+      13 | });
+      14 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/12.4.e2e.ts:11:57
+
+    Error Context: test-results/playwright/.werk-heldout-12.4.e2e.ts--e162c-added-from-the-command-line/error-context.md
+
+  1 failed
+    .werk-heldout/12.4.e2e.ts:4:1 › 12.4 an open page redraws when a card is added from the command line 

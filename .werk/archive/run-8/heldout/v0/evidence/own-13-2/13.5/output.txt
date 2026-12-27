@@ -1,0 +1,1 @@
+remove logn, restore login, remove what and remove draft-idea were each refused with the matching message; `show` and `removed` output stayed the same as before.

@@ -1,0 +1,23 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/35.4.test.ts:
+ 98 |   if (options.actor) headers["x-werk-actor"] = options.actor;
+ 99 |   if (options.role) headers["x-werk-role"] = options.role;
+100 |   if (options.session) headers["x-werk-session"] = options.session;
+101 |   if (options.conversation) headers["x-werk-conversation"] = options.conversation;
+102 |   async function write(path: string, events: { type: string; [field: string]: unknown }[]) {
+103 |     const response = await request(`${options.baseUrl}${path}`, {
+                                 ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}${path}`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ events })
+    })', 'request' is undefined)
+      at write (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/core/map/client/src/index.ts:103:28)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/35.4.test.ts:9:16)
+(fail) 35.4 a run on the subtree pins its tickets until the run ends [461.22ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [495.00ms]

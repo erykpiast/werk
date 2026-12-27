@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/56.4.e2e.ts:25:1 › 56.4 a run on an ancestor disables every start action on a child (3.7s)
+
+  1 passed (4.1s)

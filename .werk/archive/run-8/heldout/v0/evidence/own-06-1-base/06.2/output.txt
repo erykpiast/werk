@@ -1,0 +1,41 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html  0.20 kB │ gzip: 0.15 kB
+
+[32m✓ built in 16ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s06.e2e.ts:160:1 › 06.2 the map address shows the home and follows the log (5.3s)
+
+
+  1) [chromium] › .werk-heldout/s06.e2e.ts:160:1 › 06.2 the map address shows the home and follows the log 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'Requirements', exact: true }).getByRole('heading', { name: 'What werk-heldout-base-1hmmUR does', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'Requirements', exact: true }).getByRole('heading', { name: 'What werk-heldout-base-1hmmUR does', exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'Requirements', exact: true }).getByRole('heading', { name: 'What werk-heldout-base-1hmmUR does', exact: true })
+
+
+      168 |
+      169 |   await page.goto(`${url}/map`);
+    > 170 |   await expect(heading(left, project.titleOf("what"))).toBeVisible();
+          |                                                        ^
+      171 |   await expect(tile(left, "Take a payment")).toBeVisible();
+      172 |   await expect(right.locator('[data-slot="card"]'), "only the empty card").toHaveCount(1);
+      173 |   await expect(right.getByRole("listitem")).toHaveCount(0);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-vpgylC/.werk-heldout/s06.e2e.ts:170:56
+
+    Error Context: .werk-heldout/test-results/06.2/s06.e2e.ts-06-2-the-map-ad-65e74-he-home-and-follows-the-log-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s06.e2e.ts:160:1 › 06.2 the map address shows the home and follows the log 

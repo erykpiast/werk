@@ -1,0 +1,1 @@
+The check failed on pass 1. A second agent was launched with the check output and one outcome line for pass 1 in its prompt. The ticket ended done with the fix on main, and pipeline.jsonl held a start and end for both passes (red, then green) with time and cost.

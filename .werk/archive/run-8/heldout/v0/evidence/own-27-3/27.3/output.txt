@@ -1,0 +1,1 @@
+Two tabs with the live channel left unanswered. ✓ in the first showed the card real with no reload; ✓ in the second was refused and the log did not change; after a reload the second showed the card real with no ✓.

@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s38.test.ts:
+(pass) 38.3 silent and looping passes end and the build recovers on a fresh pass [446233.83ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 8 expect() calls
+Ran 1 test across 1 file. [446.44s]

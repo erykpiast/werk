@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/54.2.bind.e2e.ts:75:1 › 54.2 overlapping steps share a column, and a stopped build shows no red (330ms)
+
+  1 passed (645ms)

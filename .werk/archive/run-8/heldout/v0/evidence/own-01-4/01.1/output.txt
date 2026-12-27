@@ -1,0 +1,1 @@
+Ran werk serve in an empty git folder named orchard. Version control offered only .werk/.gitignore and .werk/log.jsonl, as the step says. Opening the shown address answered 404 with {"error":"nothing at GET /"}: no page is served, so neither top card is visible. The reload check was not reached. The served page with the home is the job of v0/06.

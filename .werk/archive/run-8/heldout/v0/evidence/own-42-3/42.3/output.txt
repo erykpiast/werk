@@ -1,0 +1,10 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s42.test.ts:
+(pass) 42.3 a broken behaviour is red and a behaviour of another ticket is not run [3398.52ms]
+
+ 1 pass
+ 4 filtered out
+ 0 fail
+ 14 expect() calls
+Ran 1 test across 1 file. [3.56s]

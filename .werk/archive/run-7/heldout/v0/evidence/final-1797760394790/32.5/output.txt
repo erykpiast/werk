@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/32.5.bind.e2e.ts:45:1 › 32.5 a page reload restores the strip, each position, each draft and each half-filled form (3.5s)
+
+  1 passed (3.8s)

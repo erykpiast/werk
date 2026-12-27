@@ -1,0 +1,32 @@
+bun test v1.4.1 (4661e494f)
+
+47.5.bind.test.ts:
+58 |     // The build of the ticket ends with the reason money ceiling when its total reaches 40 dollars.
+59 |     const steps = p.pipeline();
+60 |     const build = steps.find((e) => e.type === "pipeline.ended" && /^build:[^:]+:checkout\/01:1$/.test(e.step));
+61 |     if (build?.cause !== "money ceiling") missing.push(`the build ended with the cause ${build?.cause}, not money ceiling`);
+62 |     if (!/^stuck: money ceiling/.test(columns(p).get("checkout/01")?.reason ?? "")) missing.push("the ticket is not parked for the money ceiling");
+63 |     expect(missing, ended.text).toEqual([]);
+                                     ^
+error: checkout/01 is stuck: money ceiling: the builds of checkout/01 cost $40.00, and the stop line is $40.00
+G2 waits on the tip f8ab0ee6e925 of the main line; the digest is digests/checkout-mxvohd7n.md
+checkout/01 is stuck (stuck: money ceiling: the builds of checkout/01 cost $40.00, and the stop line is $40.00); nothing waits on it
+run checkout-mxvohd7n ok: nothing more can build or merge: 0 merged
+fake agent: the script has no role step-author
+
+
+- []
++ [
++   "the ticket was flagged at a total of 40 dollars, not when its total reached 12",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/47.5.bind.test.ts:63:33)
+(fail) 47.5 five green tickets with a median of 4 dollars move the flag to 12 and the ceiling to 40 [5578.57ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [5.60s]

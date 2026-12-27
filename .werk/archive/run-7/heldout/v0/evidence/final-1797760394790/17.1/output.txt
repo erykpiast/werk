@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/17.1.e2e.ts:10:1 › 17.1 a ✓ on a ghost makes it a real card with its option, without a reload (362ms)
+
+  1 passed (638ms)

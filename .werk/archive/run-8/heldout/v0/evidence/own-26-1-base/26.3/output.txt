@@ -1,0 +1,43 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 510 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 257ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s26.e2e.ts:241:1 ›  26.3 the bare address opens the last real card after the home and a missing card (1.0m)
+
+
+  1) [chromium] › .werk-heldout/s26.e2e.ts:241:1 ›  26.3 the bare address opens the last real card after the home and a missing card 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: locator.hover: Test timeout of 60000ms exceeded.
+    Call log:
+      - waiting for getByRole('navigation', { name: 'Breadcrumbs' }).getByText('…', { exact: true }).visible()
+
+
+      243 |   await openShop(page);
+      244 |   // Home is the first of three segments, which the line leaves out in this pane, or shows from 700 pixels.
+    > 245 |   if ((await seen(page, "Home").count()) === 0) await seen(page, "…").hover();
+          |                                                                       ^
+      246 |   await crumbLink(page, "Home").filter({ visible: true }).click();
+      247 |   await expect(page).toHaveURL(/\/(map)?$/);
+      248 |   await expect(heading(page, "A real shop card")).toHaveCount(0);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-GZYW1p/.werk-heldout/s26.e2e.ts:245:71
+
+    Error Context: .werk-heldout/test-results/s26-3/s26.e2e.ts--26-3-the-bare--74426-the-home-and-a-missing-card-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s26.e2e.ts:241:1 ›  26.3 the bare address opens the last real card after the home and a missing card 

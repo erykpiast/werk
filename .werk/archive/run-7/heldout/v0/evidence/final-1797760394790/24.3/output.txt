@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/24.3.bind.e2e.ts:12:1 › 24.3 an accept tells the conversation that proposed the card, not the tab in focus (1.7s)
+
+  1 passed (2.0s)

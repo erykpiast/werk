@@ -1,0 +1,32 @@
+`werk show`, the only command that reads the map, shows one card. Both while serve runs and after it stopped, the output had 'What orchard does' but not 'How orchard is built'. The other checks passed: no map is reported with a failing exit and the folder stays empty; `werk serv` and `werk serve --no-such-flag` show usage with exit 2 and leave the folder empty; `show` exits 0 in both cases.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s01-3.test.ts:
+44 |     readsBoth("after the server stopped");
+45 |   } finally {
+46 |     stopSpawnedCore(folder);
+47 |   }
+48 | 
+49 |   expect(problems).toEqual([]);
+                        ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   "while serve runs: show did not show "How orchard is built"",
++   "after the server stopped: show did not show "How orchard is built"",
++ ]
+
+- Expected  - 1
++ Received  + 4
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-Jufks5/.werk-heldout/s01-3.test.ts:49:20)
+(fail) 01.3 only serve creates a map, and only a correct call is accepted [530.60ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [561.00ms]

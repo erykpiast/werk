@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/36.2.e2e.ts:3:1 › 36.2 addresses of views that are not built and near misses are not found (198ms)
+
+  1 passed (466ms)

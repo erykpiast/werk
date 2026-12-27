@@ -1,0 +1,1 @@
+A stand-in that asks only when no allow rule of its start covers the call added a card and edited a file. The card showed on the map, the file changed, no ask showed, the header never read 'waits for you' and the ask log got no line. The stand-in ran this checkout's command line in place of the 'werk' command.

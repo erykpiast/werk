@@ -1,0 +1,1 @@
+CLI test: the direct retitle is refused and names werk propose; show prints the card once with the diff; other reads keep the old words; accept without --actor you is refused; after the accept the card is decided and clean, child and dependent are stale 'amended' with the new why, the further card is unmarked.

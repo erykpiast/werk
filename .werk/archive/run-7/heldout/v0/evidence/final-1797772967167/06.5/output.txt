@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+06.5.test.ts:
+16 |   ok(dir, "add", "c:opt0", "--kind", "option", "--title", "Other", "--why_not", "Worse");
+17 |   ok(dir, "link", "c:opt0", "c", "--type", "alternative_to");
+18 |   ok(dir, "kill", "c", "--form", "revisit");
+19 |   ok(dir, "accept", "c:opt0", "--actor", "you");
+20 |   const decided = werk(dir, "status", "c", "decided");
+21 |   expect(decided.code).toBe(0);
+                            ^
+error: expect(received).toBe(expected)
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/06.5.test.ts:21:24)
+(fail) 06.5 a card on a postponed, reopened-as-postponed basis can be decided [1167.01ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [1193.00ms]

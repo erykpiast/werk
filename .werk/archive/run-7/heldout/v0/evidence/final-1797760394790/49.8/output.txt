@@ -1,0 +1,19 @@
+bun test v1.4.1 (4661e494f)
+
+49.8.test.ts:
+187 |         typeof refused.error === "string" ? refused.error : `the core answered ${response.status}`,
+188 |       );
+189 |     },
+190 |     appendBoard: (events) => write("/api/board/events", events),
+191 |     async readPipeline() {
+192 |       const response = await request(`${options.baseUrl}/api/pipeline`);
+                                   ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}/api/pipeline`)', 'request' is undefined)
+      at readPipeline (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/core/map/client/src/index.ts:192:30)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/41.helper.ts:118:57)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/49.8.test.ts:39:32)
+(fail) 49.8 a failed install of the target's dependencies makes every step a binder error with the install output [212.71ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [246.00ms]

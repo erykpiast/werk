@@ -1,0 +1,1 @@
+Test in .werk-heldout/pages.e2e.ts ran `werk serve` in an empty git folder. The address with an extra path part answered 404 {"error":"nothing at GET /nowhere"} and showed no cards, as the step says. The correct address then also answered 404 {"error":"nothing at GET /"}, so the two cards could not be seen. Missing capability: the served page and its home.

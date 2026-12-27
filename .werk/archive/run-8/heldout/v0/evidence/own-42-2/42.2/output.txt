@@ -1,0 +1,1 @@
+Ran `werk heldout s/09` in a project with planned tickets s/01 and s/02. A not-found message was printed, neither the step author nor the test writer started, and no worktree stayed.

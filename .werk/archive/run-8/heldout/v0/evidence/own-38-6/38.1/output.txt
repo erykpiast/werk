@@ -1,0 +1,1 @@
+Ran `werk run s --wait` with three asks. The first was allowed, the second denied with the classifier's reason in the session log, the third denied as too long to judge with no classifier prompt holding it, and the ticket reached done.

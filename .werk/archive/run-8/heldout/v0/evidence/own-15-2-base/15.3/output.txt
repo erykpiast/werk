@@ -1,0 +1,45 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:  0.25 kB
+dist/assets/index-BEUOZQAa.css   13.89 kB │ gzip:  3.86 kB
+dist/assets/index-By_R0-7p.js   250.51 kB │ gzip: 78.58 kB
+
+[32m✓ built in 67ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s15.e2e.ts:164:1 › 15.3 an address with an extra path part or an unknown card is not found (5.6s)
+
+
+  1) [chromium] › .werk-heldout/s15.e2e.ts:164:1 › 15.3 an address with an extra path part or an unknown card is not found 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('body')
+    Expected pattern: /not[ -]found|no card/i
+    Received string:  "{\"error\":\"nothing at GET /map/no-such-card\"}"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" locator('body') with timeout 5000ms
+      - waiting for locator('body')
+        14 × locator resolved to <body>…</body>
+           - unexpected value "{"error":"nothing at GET /map/no-such-card"}"
+
+
+      169 |
+      170 |   await page.goto(`${url}/map/no-such-card`);
+    > 171 |   await expect(page.locator("body")).toContainText(/not[ -]found|no card/i);
+          |                                      ^
+      172 | });
+      173 |
+      174 | test("15.4 card links move inside the page, and Back and Forward follow them", async ({ page, context }) => {
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-d7voYb/.werk-heldout/s15.e2e.ts:171:38
+
+    Error Context: .werk-heldout/test-results/s15/s15.e2e.ts-15-3-an-address-fc6f8-n-unknown-card-is-not-found-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s15.e2e.ts:164:1 › 15.3 an address with an extra path part or an unknown card is not found 

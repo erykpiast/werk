@@ -1,0 +1,1 @@
+CLI test: werk proposal gives an unknown-command message; propose, accept and discard with a longer id each say there is no such card or node; the pending change is unchanged.

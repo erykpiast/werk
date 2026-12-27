@@ -1,0 +1,1 @@
+A clone of the checkout with an uncommitted edit and a new file in the pipeline code recorded a run start: accepted, stamped with commit and patch hash, patch kept in .werk/patches. Applied to a clean clone at that commit, features/pipeline matched the code that ran.

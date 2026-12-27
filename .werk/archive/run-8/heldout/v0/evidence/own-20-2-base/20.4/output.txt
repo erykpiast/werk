@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 462 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-cO6YoOrh.css   17.90 kB │ gzip:   4.77 kB
+dist/assets/index-Chfo4t0F.js   709.26 kB │ gzip: 215.90 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 235ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s20.e2e.ts:239:1 ›  20.4 a building ticket pulses only while its build is alive (5.9s)
+
+
+  1) [chromium] › .werk-heldout/s20.e2e.ts:239:1 ›  20.4 a building ticket pulses only while its build is alive 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'building', exact: true }).getByText('demo/01', { exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'building', exact: true }).getByText('demo/01', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'building', exact: true }).getByText('demo/01', { exact: true })
+
+
+      247 |
+      248 |   await page.goto(`${url}/board`);
+    > 249 |   await expect(inBuilding("demo/01")).toBeVisible();
+          |                                       ^
+      250 |   await mark(page);
+      251 |
+      252 |   // The person starts two builds, each with its own loop process.
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zZ5jtS/.werk-heldout/s20.e2e.ts:249:39
+
+    Error Context: .werk-heldout/test-results/s20-4/s20.e2e.ts--20-4-a-buildin-46b7b-ly-while-its-build-is-alive-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s20.e2e.ts:239:1 ›  20.4 a building ticket pulses only while its build is alive 

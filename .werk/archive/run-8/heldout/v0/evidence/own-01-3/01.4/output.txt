@@ -1,0 +1,10 @@
+make all: exit 0
+make help: exit 0
+make dev: serves at http://127.0.0.1:41300
+make lint: exit 0
+make typecheck: exit 0
+make test: exit 0
+make test-coverage: exit 0
+make e2e: exit 0
+make fix: exit 0
+make build: exit 0

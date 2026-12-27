@@ -1,0 +1,37 @@
+The test runs the CI workflow's run steps locally in a fresh clone (not on a hosted runner). Passed: pull_request has no filters and no step can be skipped or ignored; a planted type error turns the run red at make typecheck ("Type check"); a planted change that passes lint, type check, unit, coverage and browser tests but stops werk in the smoke start turns it red at make smoke ("Start werk once and see that it serves its map"); the fixed branch is green. Failed: 'the pull request cannot merge'. The checkout has no git remote, so there is no hosted repository, pull request or required check to read (gh: 'no git remotes found'), and the only file under .github/workflows is ci.yml. I judge this a missing setup, not a test mistake: it needs a hosted repository whose main branch requires the job 'check'.
+
+--- the second run on the same candidate ---
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 2
+bun run typecheck
+tools/src/heldout-fault.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+$ tsc --project tsconfig.json
+make: *** [typecheck] Error 2
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 2
+bun run smoke
+$ bun testing/support/src/run.ts bun tools/src/smoke.ts
+werk does not serve its map: serve ended with exit code 1: 
+error: script "smoke" exited with code 1
+make: *** [smoke] Error 1
+
+step "Install the locked packages" (make install) ended with 0
+step "Install the system libraries of the test browser" (bunx --no-install playwright install-deps chromium) ended with 0
+step "Lint and boundaries" (make lint) ended with 0
+step "Type check" (make typecheck) ended with 0
+step "Unit tests" (make test) ended with 0
+step "Coverage" (make test-coverage) ended with 0
+step "Browser tests" (make e2e) ended with 0
+step "Start werk once and see that it serves its map" (make smoke) ended with 0
+FAIL: no required check blocks the merge: unable to expand placeholder in path: no git remotes found
+1 failure(s)

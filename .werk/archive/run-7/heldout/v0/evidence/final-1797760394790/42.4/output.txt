@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+42.4.test.ts:
+ 8 |     { builder: { replies: [writes("mine", "same\n"), ...Array.from({ length: 5 }, () => idle("same"))] } },
+ 9 |     ["v0/42"],
+10 |   );
+11 |   try {
+12 |     const outcome = await runBuild(checkOpts(r, ["make test"]));
+13 |     expect(outcome).toMatchObject({ kind: "stuck", passes: 3 });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "stuck",
+-   "passes": 3,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/42.4.test.ts:13:21)
+(fail) 42.4 a pass that repeats an earlier failure gets one fresh try and then stops the build [176.97ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [211.00ms]

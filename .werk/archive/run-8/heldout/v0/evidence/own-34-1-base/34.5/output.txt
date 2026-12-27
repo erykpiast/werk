@@ -1,0 +1,44 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 527 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CAAQ7NDL.css   20.61 kB │ gzip:   5.37 kB
+dist/assets/index-B-DvJE1M.js   727.02 kB │ gzip: 221.95 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 741ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s34.e2e.ts:269:1 ›  34.5 the column of a ticket decides whether a person can archive it (1.0m)
+
+
+  1) [chromium] › .werk-heldout/s34.e2e.ts:269:1 ›  34.5 the column of a ticket decides whether a person can archive it 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: locator.click: Test timeout of 60000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: 'blocked', exact: true, includeHidden: true }).locator('[data-ticket]').filter({ has: getByTitle('Wait for the parser', { exact: true }) }).getByRole('button', { name: /^Archive\b/ })
+
+
+      290 |
+      291 |   const archive = async (from: Locator, title: string, why: string) => {
+    > 292 |     await archiveIcon(from).click();
+          |                             ^
+      293 |     await dialog(page).getByRole("textbox", { name: /reason/i }).fill(why);
+      294 |     await dialog(page).getByRole("button", { name: "Archive", exact: true }).click();
+      295 |     await expect(from).toHaveCount(0);
+        at archive (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-s5lVye/.werk-heldout/s34.e2e.ts:292:29)
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-s5lVye/.werk-heldout/s34.e2e.ts:298:9
+
+    Error Context: .werk-heldout/test-results/s34-5/s34.e2e.ts--34-5-the-colum-7e182-her-a-person-can-archive-it-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s34.e2e.ts:269:1 ›  34.5 the column of a ticket decides whether a person can archive it 

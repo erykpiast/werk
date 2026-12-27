@@ -1,0 +1,9 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s05-1.test.ts:
+(pass) 05.1 an accept makes the proposed parent, options and sources real [662.29ms]
+
+ 1 pass
+ 0 fail
+ 44 expect() calls
+Ran 1 test across 1 file. [694.00ms]

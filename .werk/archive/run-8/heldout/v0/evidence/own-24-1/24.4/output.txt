@@ -1,0 +1,1 @@
+Nothing marked at first. Reopening an open card was refused ('is open, so there is nothing to reopen'), and a status move to open was refused naming werk reopen. A confirm with --status decided was refused naming the kill criterion and a werk kill command; after recording it, the same confirm decided card-r and cleared its mark.

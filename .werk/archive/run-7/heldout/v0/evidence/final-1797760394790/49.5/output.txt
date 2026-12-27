@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+49.5.test.ts:
+17 |         ],
+18 |       },
+19 |     },
+20 |   );
+21 |   try {
+22 |     expect(await r.build()).toMatchObject({ kind: "green", passes: 1 });
+                                 ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 1,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/49.5.test.ts:22:29)
+(fail) 49.5 a binder that changes a file outside its test folder leaves all steps not run [176.27ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [211.00ms]

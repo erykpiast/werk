@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+47.6.bind.test.ts:
+34 |     const digest = p.digest();
+35 |     const section = digest.slice(digest.indexOf("## Tickets not built"), digest.indexOf("## Tests that merged red"));
+36 |     for (const id of unbuilt) {
+37 |       const line = section.split("\n").find((l) => l.includes(`#${id} `));
+38 |       expect(line, `the digest lists ${id}:\n${section}`).toBeDefined();
+39 |       expect(line).toMatch(/budget/i);
+                        ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /budget/i
+Received: "- #checkout/03 Ticket three: still in ready"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/47.6.bind.test.ts:39:20)
+(fail) 47.6 a run past its budget starts no new build and names the budget [6685.05ms]
+
+ 0 pass
+ 1 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [6.71s]

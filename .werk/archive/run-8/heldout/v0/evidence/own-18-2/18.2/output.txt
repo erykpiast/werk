@@ -1,0 +1,1 @@
+The second message showed below the first reply with the waiting mark; later parts of the first reply landed above it; the mark went when the first turn ended and the second reply streamed below; one agent process got both messages (the fake agent has no memory, so this stands for recalling the fact).

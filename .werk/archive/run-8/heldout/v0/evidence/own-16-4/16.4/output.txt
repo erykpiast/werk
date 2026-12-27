@@ -1,0 +1,1 @@
+The home columns and the #what and #how card pages each say what is missing and what to do next; there are no other view tabs yet. The chat pane says 'No conversation yet. The chat is not built yet. To change the map, ask an agent in your terminal.' It does not say how to start a conversation, because no conversation can be started in the pane yet.

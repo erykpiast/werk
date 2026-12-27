@@ -1,0 +1,1 @@
+Retitle and edit on the ghost 'draft' exited 1 and said to discard it and propose it again. Retitle and edit on 'what' exited 1 and named `werk propose what`. The old words stayed on both. The test checks only that the message names the proposal, not that `werk propose` runs.

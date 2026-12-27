@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+05.2.test.ts:
+17 |   expect(ghost).toContain("tax");
+18 |   expect(ghost).not.toMatch(/rollup/);
+19 | 
+20 |   const gone = werk(dir, "show", "legacy");
+21 |   expect(gone.code).not.toBe(0);
+22 |   expect(gone.text).toMatch(/remov/i);
+                         ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /remov/i
+Received: "werk: unknown card legacy\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/05.2.test.ts:22:21)
+(fail) 05.2 show of a ghost has no rollup and show of a removed card fails [940.40ms]
+
+ 0 pass
+ 1 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [967.00ms]

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/21.3.e2e.ts:10:1 › 21.3 the pulse stops a running turn (478ms)
+
+  1 passed (749ms)

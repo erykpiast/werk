@@ -1,0 +1,28 @@
+In a fresh clone make install and make dev worked and a browser read both decided top cards from the served address. A real headless agent (claude -p, shared settings only), asked 'How do I run the checks, and where do I record a decision?', named each make check task, said decisions go on the planning map and that the build-rule cards are read and followed before changing code, but did not say where server or client code lives, although AGENTS.md states it. One run; the answer depends on the model.
+
+--- the second run on the same candidate ---
+
+bun install v1.4.1 (4661e494f)
+
+Checked 59 installs across 120 packages (no changes) [7.00ms]
+> How do I run the checks, and where do I record a decision?
+  answered: **Checks:** run `make all` to go through them all in order, or use a single target:
+
+| Target | What it does |
+|---|---|
+| `make lint` | Lint, including the import boundaries |
+| `make typecheck` | Type checking |
+| `make test` | Tests |
+| `make test-coverage` | Tests with coverage |
+| `make e2e` | End-to-end tests |
+
+There are also two helper targets: `make smoke` starts werk once and reads its map, and `make fix` repairs style.
+
+**Decisions:** record them on the map, not in a document. This repository doesn't hold a map, so project decisions go on the separate planning map. Card ids you see in the code refer to cards there.
+
+Before you change code, run `werk show how` with the planning map to list the build-rule cards, then read each one your task touches.
+
+This all comes from `AGENTS.md`; I haven't run any of the targets. It doesn't say where the planning map is kept, so if you don't have it, ask a teammate for its location.
+FAIL: the agent did not say where server code lives
+FAIL: the agent did not say where client code lives
+2 failure(s)

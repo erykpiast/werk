@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/42.3.bind.e2e.ts:6:1 › 42.3 free passes do not spend the cap and the sixth free pass parks the ticket (12.7s)
+
+  1 passed (13.0s)

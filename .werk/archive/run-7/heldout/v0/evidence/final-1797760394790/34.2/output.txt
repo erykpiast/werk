@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+34.2.test.ts:
+ 98 |   if (options.actor) headers["x-werk-actor"] = options.actor;
+ 99 |   if (options.role) headers["x-werk-role"] = options.role;
+100 |   if (options.session) headers["x-werk-session"] = options.session;
+101 |   if (options.conversation) headers["x-werk-conversation"] = options.conversation;
+102 |   async function write(path: string, events: { type: string; [field: string]: unknown }[]) {
+103 |     const response = await request(`${options.baseUrl}${path}`, {
+                                 ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}${path}`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ events })
+    })', 'request' is undefined)
+      at write (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/core/map/client/src/index.ts:103:28)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/34.2.test.ts:15:16)
+(fail) 34.2 a move that the move table does not allow is refused and changes nothing [240.51ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [265.00ms]

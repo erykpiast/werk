@@ -1,0 +1,26 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/15.6.e2e.ts:5:1 › 15.6 an address for a card the map does not have shows not found (303ms)
+
+
+  1) .werk-heldout/15.6.e2e.ts:5:1 › 15.6 an address for a card the map does not have shows not found 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "/map"
+    Received: "/map/no-such-card"
+
+      15 |   await page.goto(`${werk.url}/map`);
+      16 |   await expect(page.locator('[data-view="home"]')).toBeVisible();
+    > 17 |   expect(await pathname(page)).toBe("/map");
+         |                                ^
+      18 |
+      19 |   // A card really opens, then a missing one, then the bare address: the card that opened.
+      20 |   await page.goto(`${werk.url}/map/leaf`);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/15.6.e2e.ts:17:32
+
+    Error Context: test-results/playwright/.werk-heldout-15.6.e2e.ts--bd7c6-es-not-have-shows-not-found/error-context.md
+
+  1 failed
+    .werk-heldout/15.6.e2e.ts:5:1 › 15.6 an address for a card the map does not have shows not found 

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/16.4.e2e.ts:15:1 › 16.4 the card page and the header strip count the subtree with dots and rings (345ms)
+
+  1 passed (648ms)

@@ -1,0 +1,54 @@
+The message says "The agent exited before the reply ended." although no reply ever started; the step expects that the agent exited before this message got an answer. The item read: "Hello there / The agent exited before the reply ended. / Not logged in · Please run /login / Your message was not delivered. Send it again." All other checks passed (red line with first line only, placeholder, no retry and no record, Copy error, new agent after sign-in). Likely cause: exited() in features/chat/server/src/conversation.ts gives the running turn the cut-short line even when the agent wrote nothing.
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 522 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CBBVUi26.css   20.02 kB │ gzip:   5.29 kB
+dist/assets/index-BEm45w9l.js   723.00 kB │ gzip: 220.58 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 209ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:164:1 ›  30.4 a login error is not retried and marks the conversation dead (6.0s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:164:1 ›  30.4 a login error is not retried and marks the conversation dead 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Hello there', { exact: true }) })
+    Expected pattern: /exited before this message got an answer/i
+    Received string:  "Hello thereThe agent exited before the reply ended.Not logged in · Please run /loginYour message was not delivered. Send it again."
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "soft toContainText" getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Hello there', { exact: true }) }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('listitem').filter({ has: getByText('Hello there', { exact: true }) })
+        14 × locator resolved to <li data-turn="m-akysxuqu" class="flex flex-col gap-2">…</li>
+           - unexpected value "Hello thereThe agent exited before the reply ended.Not logged in · Please run /loginYour message was not delivered. Send it again."
+
+
+      183 |
+      184 |   // Soft, so that a wrong wording of the message does not hide the rest of the path.
+    > 185 |   await expect.soft(turn(page, "Hello there")).toContainText(/exited before this message got an answer/i);
+          |                                                ^
+      186 |
+      187 |   rmSync(join(state, "signed-out.json"));
+      188 |   await send(page, "Signed in now");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-68EHko/.werk-heldout/s30.e2e.ts:185:48
+
+    Error Context: .werk-heldout/test-results/s30-4/s30.e2e.ts--30-4-a-login-e-6351c-marks-the-conversation-dead-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:164:1 ›  30.4 a login error is not retried and marks the conversation dead 

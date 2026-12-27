@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/14.1.e2e.ts:19:1 › 14.1 the address /map/invoice shows the whole card on one page (337ms)
+
+  1 passed (626ms)

@@ -1,0 +1,1 @@
+The second message on the same card began with '[still on #id — title]' and had no block. Opening a card with no children or depends_on sent nothing; its first message carried its own block with no children or depends_on line.

@@ -1,0 +1,45 @@
+bun test v1.4.1 (4661e494f)
+
+49.2.test.ts:
+15 |     },
+16 |   );
+17 |   try {
+18 |     await r.build();
+19 |     const texts = r.stored().map((s) => s.text);
+20 |     expect(texts).toContain(REFUSES);
+                       ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Given a project with no card\nWhen the user opens card nope\nThen the command refuses with the message that the card does not exist"
+Received: []
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/49.2.test.ts:20:19)
+(fail) 49.2 a step that says a capability is missing is rewritten or rejected, and a refusal stays [177.39ms]
+41 |       binder: { replies: [binds({ s1: "test -f a.txt" }, [bound("s1")])] },
+42 |     },
+43 |   );
+44 |   try {
+45 |     await r.build();
+46 |     expect(r.stored().map((s) => s.text)).toEqual([REFUSES]);
+                                               ^
+error: expect(received).toEqual(expected)
+
+- [
+-   
+- "Given a project with no card
+- When the user opens card nope
+- Then the command refuses with the message that the card does not exist"
+- ,
+- ]
++ []
+
+- Expected  - 7
++ Received  + 1
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/49.2.test.ts:46:43)
+(fail) 49.2 a step that is rejected twice is dropped from the stored steps [173.73ms]
+
+ 0 pass
+ 2 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [383.00ms]

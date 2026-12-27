@@ -1,0 +1,1 @@
+The home columns and the #what and #how card pages each say nothing is there yet and what to do next, and the chat pane says 'No conversation yet.'. It failed because the chat pane has no message box and says 'The chat is not built yet', so it cannot say how to start a conversation.

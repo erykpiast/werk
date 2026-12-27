@@ -1,0 +1,1 @@
+With a real run holding billing/01 in building and billing/02 in ready, billing/03 showed an amber status line naming both with their states and a duration, and both in the graph. The folded rail stayed folded over a reload; unfolding and clicking the cited card opened it on the map.

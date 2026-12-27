@@ -1,0 +1,59 @@
+bun test v1.4.1 (4661e494f)
+
+49.6.bind.test.ts:
+18 |     const held = p.pipeline().filter((e) => e.type === "pipeline.ended" && /\/heldout-s1-\d+$/.test(e.step));
+19 |     expect(held.map((e) => e.result), ended.text).toEqual(["left"]);
+20 |     expect(held[0]?.cause).toContain("base commit");
+21 |     // The digest lists it.
+22 |     const digest = p.digest();
+23 |     expect(digest, digest).toMatch(/left the gate|base commit/i);
+                                ^
+error: # Run checkout-mxvw2kux on #checkout
+
+G2 waits on the tip 03270d5079013aad98c30e13f26ed20e3677a781.
+
+## Questions only you can answer
+
+None.
+
+## Parked tickets
+
+None.
+
+## Decisions the agents made
+
+None.
+
+## Merged tickets
+
+- #checkout/01 Cards: 1 pass, $0.00
+
+## Tickets not built
+
+None.
+
+## Tests that merged red because the base was red
+
+None.
+
+## Held-out evidence
+
+1 green, 0 red, 0 not run.
+
+## Measures
+
+pipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068
+arbiter: 0 starts (gap 0, dispute 0)
+main line red: 0 of 1 checks (base 0 of 0, held-out 0 of 1)
+
+
+Expected substring or pattern: /left the gate|base commit/i
+Received: "# Run checkout-mxvw2kux on #checkout\n\nG2 waits on the tip 03270d5079013aad98c30e13f26ed20e3677a781.\n\n## Questions only you can answer\n\nNone.\n\n## Parked tickets\n\nNone.\n\n## Decisions the agents made\n\nNone.\n\n## Merged tickets\n\n- #checkout/01 Cards: 1 pass, $0.00\n\n## Tickets not built\n\nNone.\n\n## Tests that merged red because the base was red\n\nNone.\n\n## Held-out evidence\n\n1 green, 0 red, 0 not run.\n\n## Measures\n\npipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068\narbiter: 0 starts (gap 0, dispute 0)\nmain line red: 0 of 1 checks (base 0 of 0, held-out 0 of 1)\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/49.6.bind.test.ts:23:28)
+(fail) 49.6 a kept test that is also green on the base commit leaves the gate and the digest lists it [5969.33ms]
+
+ 0 pass
+ 1 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [6.01s]

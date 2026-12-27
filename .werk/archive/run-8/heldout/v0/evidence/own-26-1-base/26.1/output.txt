@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 510 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 198ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s26.e2e.ts:115:1 ›  26.1 a deep card shows its path, and each level is one click away (7.3s)
+
+
+  1) [chromium] › .werk-heldout/s26.e2e.ts:115:1 ›  26.1 a deep card shows its path, and each level is one click away 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('navigation', { name: 'Breadcrumbs' }).getByText('…', { exact: true }).visible()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'Breadcrumbs' }).getByText('…', { exact: true }).visible() with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Breadcrumbs' }).getByText('…', { exact: true }).visible()
+
+
+      129 |
+      130 |   // Narrow: an ellipsis and the last two segments.
+    > 131 |   await expect(seen(page, "…")).toBeVisible();
+          |                                 ^
+      132 |   await expect(seen(page, three)).toBeVisible();
+      133 |   await expect(seen(page, four)).toBeVisible();
+      134 |   for (const hidden of ["Home", top, one, two]) await expect(seen(page, hidden)).toHaveCount(0);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-GZYW1p/.werk-heldout/s26.e2e.ts:131:33
+
+    Error Context: .werk-heldout/test-results/s26-1/s26.e2e.ts--26-1-a-deep-ca-b9d6f-ach-level-is-one-click-away-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s26.e2e.ts:115:1 ›  26.1 a deep card shows its path, and each level is one click away 

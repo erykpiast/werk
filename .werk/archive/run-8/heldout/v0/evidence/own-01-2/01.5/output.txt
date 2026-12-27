@@ -1,0 +1,1 @@
+With a stand-in bun reporting 1.3.0, plain make and each listed target stopped with a non-zero exit, showed 1.3.0, 1.4.1 and the install line, and ran no work. With Bun 1.4.1, `make lnit` reported no rule for that target and ran no task.

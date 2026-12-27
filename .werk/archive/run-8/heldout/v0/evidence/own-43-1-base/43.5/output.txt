@@ -1,0 +1,9 @@
+the setup script did not build the base project: 14 | export { ticketOperation } from "./operations/ticket";
+              ^
+error: Multiple exports with the same name "ticketOperation"
+    at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-UbczpX/features/board/server/src/index.ts:14:10
+
+12 | export { ticketOperation } from "./operations/ticket";
+              ^
+note: "ticketOperation" was originally exported here
+   at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-UbczpX/features/board/server/src/index.ts:12:10

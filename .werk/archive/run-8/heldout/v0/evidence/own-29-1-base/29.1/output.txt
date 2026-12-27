@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 517 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-BvaEVUpg.css   19.38 kB │ gzip:   5.18 kB
+dist/assets/index-BPbRRjve.js   716.45 kB │ gzip: 218.48 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 259ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s29.e2e.ts:128:1 ›  29.1 two calls wait, and the keyboard answers them (6.3s)
+
+
+  1) [chromium] › .werk-heldout/s29.e2e.ts:128:1 ›  29.1 two calls wait, and the keyboard answers them 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).locator('[data-slot="turn-state"]').locator('[data-slot="dot"]')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('complementary', { name: 'Chat' }).locator('[data-slot="turn-state"]').locator('[data-slot="dot"]') with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).locator('[data-slot="turn-state"]').locator('[data-slot="dot"]')
+
+
+      141 |   await send(page, "Check the releases");
+      142 |   // The agent is at work before it asks.
+    > 143 |   await expect(dot(page)).toBeVisible();
+          |                           ^
+      144 |   release("ask");
+      145 |
+      146 |   const one = askFor(page, "Bash");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-6zCgB4/.werk-heldout/s29.e2e.ts:143:27
+
+    Error Context: .werk-heldout/test-results/s29-1/s29.e2e.ts--29-1-two-calls-90aa0-d-the-keyboard-answers-them-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s29.e2e.ts:128:1 ›  29.1 two calls wait, and the keyboard answers them 

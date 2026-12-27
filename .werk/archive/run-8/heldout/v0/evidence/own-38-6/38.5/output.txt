@@ -1,0 +1,1 @@
+Ran `werk protoype --fork-file fork.json`. It exited non-zero naming the unknown verb, and no agent session launched.

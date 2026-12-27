@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/27.1.e2e.ts:5:1 › 27.1 a new conversation offers starters and the first message removes them (446ms)
+
+  1 passed (728ms)

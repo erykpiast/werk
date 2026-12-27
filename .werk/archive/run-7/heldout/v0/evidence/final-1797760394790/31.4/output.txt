@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/31.4.e2e.ts:5:1 › 31.4 the menu search narrows rows, Enter picks the first row, Escape clears and then closes (1.0s)
+
+  1 passed (1.3s)

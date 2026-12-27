@@ -1,0 +1,62 @@
+bun test v1.4.1 (4661e494f)
+
+49.7.bind.test.ts:
+22 |     expect(held[1]?.cause).toContain("two passes in a row");
+23 |     const passes = steps.filter((e) => e.type === "pipeline.ended" && /\/pass-\d+$/.test(e.step));
+24 |     expect(passes.at(-1)?.result).toBe("green");
+25 |     // The digest lists it as a step that left the gate.
+26 |     const digest = p.digest();
+27 |     expect(digest, digest).toMatch(/left the gate|two passes in a row/i);
+                                ^
+error: # Run checkout-mxvw2pjt on #checkout
+
+G2 waits on the tip 54db1aa7d297af32ed236da3dc028de27bdfb278.
+
+## Questions only you can answer
+
+None.
+
+## Parked tickets
+
+None.
+
+## Decisions the agents made
+
+None.
+
+## Merged tickets
+
+- #checkout/01 Cards: 2 passes, $0.00
+
+## Tickets not built
+
+None.
+
+## Tests that merged red because the base was red
+
+None.
+
+## Held-out evidence
+
+0 green, 1 red, 0 not run.
+- red, checkout/01: Given a project with a card
+When the user opens the card
+Then the card shows its title
+
+## Measures
+
+pipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068
+arbiter: 0 starts (gap 0, dispute 0)
+main line red: 1 of 1 checks (base 0 of 0, held-out 1 of 1)
+
+
+Expected substring or pattern: /left the gate|two passes in a row/i
+Received: "# Run checkout-mxvw2pjt on #checkout\n\nG2 waits on the tip 54db1aa7d297af32ed236da3dc028de27bdfb278.\n\n## Questions only you can answer\n\nNone.\n\n## Parked tickets\n\nNone.\n\n## Decisions the agents made\n\nNone.\n\n## Merged tickets\n\n- #checkout/01 Cards: 2 passes, $0.00\n\n## Tickets not built\n\nNone.\n\n## Tests that merged red because the base was red\n\nNone.\n\n## Held-out evidence\n\n0 green, 1 red, 0 not run.\n- red, checkout/01: Given a project with a card\nWhen the user opens the card\nThen the card shows its title\n\n## Measures\n\npipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068\narbiter: 0 starts (gap 0, dispute 0)\nmain line red: 1 of 1 checks (base 0 of 0, held-out 1 of 1)\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/49.7.bind.test.ts:27:28)
+(fail) 49.7 a step that is red on two passes in a row leaves the gate and the digest lists it [6274.42ms]
+
+ 0 pass
+ 1 fail
+ 6 expect() calls
+Ran 1 test across 1 file. [6.31s]

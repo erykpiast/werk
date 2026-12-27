@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 517 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-BvaEVUpg.css   19.38 kB │ gzip:   5.18 kB
+dist/assets/index-BPbRRjve.js   716.45 kB │ gzip: 218.48 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 295ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s29.e2e.ts:226:1 ›  29.3 a question form is filled in, submitted, and the next one declined (5.9s)
+
+
+  1) [chromium] › .werk-heldout/s29.e2e.ts:226:1 ›  29.3 a question form is filled in, submitted, and the next one declined 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('region', { name: 'A question of the agent' }).getByRole('group', { name: 'Which retry policy?' }).getByRole('radio', { name: 'Three tries' })
+    Expected pattern: /^A\s*Three tries$/
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByRole('complementary', { name: 'Chat' }).getByRole('region', { name: 'A question of the agent' }).getByRole('group', { name: 'Which retry policy?' }).getByRole('radio', { name: 'Three tries' }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('region', { name: 'A question of the agent' }).getByRole('group', { name: 'Which retry policy?' }).getByRole('radio', { name: 'Three tries' })
+
+
+      263 |   const one = form(page).getByRole("group", { name: retry });
+      264 |   const two = form(page).getByRole("group", { name: logs });
+    > 265 |   await expect(one.getByRole("radio", { name: "Three tries" })).toHaveText(/^A\s*Three tries$/);
+          |                                                                 ^
+      266 |   await expect(one.getByRole("radio", { name: "Until it works" })).toHaveText(/^B\s*Until it works$/);
+      267 |   await expect(two.getByRole("checkbox", { name: "Errors" })).toHaveText(/^A\s*Errors$/);
+      268 |   await expect(two.getByRole("checkbox", { name: "Each try" })).toHaveText(/^B\s*Each try$/);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-6zCgB4/.werk-heldout/s29.e2e.ts:265:65
+
+    Error Context: .werk-heldout/test-results/s29-3/s29.e2e.ts--29-3-a-questio-9aaba-d-and-the-next-one-declined-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s29.e2e.ts:226:1 ›  29.3 a question form is filled in, submitted, and the next one declined 

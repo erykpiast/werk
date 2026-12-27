@@ -1,0 +1,1 @@
+The trigger icon on 'Add login' and a drag of 'Add export' into building each marked the ticket triggered. Both stayed in ready, building did not show 'Add export', and both marks held after a reload.

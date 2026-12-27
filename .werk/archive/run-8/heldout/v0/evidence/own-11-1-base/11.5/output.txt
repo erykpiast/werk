@@ -1,0 +1,42 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s11.test.ts:
+24 |     expect(call.code, `werk ${args.join(" ")}: ${call.output}`).toBe(0);
+25 |     return call.output;
+26 |   };
+27 |   const refused = (...args: string[]) => {
+28 |     const call = run(...args);
+29 |     expect(call.code, `werk ${args.join(" ")}: ${call.output}`).toBe(1);
+                                                                     ^
+error: werk retitle pricin A different title: unknown verb retitle
+usage:
+  werk accept <id> --actor you
+  werk add <id> --title "..." [--kind card|option|source] [--why "..."] [--body "..."] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not "..."] [--url <url>] [--finding "..."]
+  werk discard <id>
+  werk inbox [--since <seq>] [-n 20]
+  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why "..."]
+  werk say <id> "..."
+  werk serve [--port <port>]
+  werk show [<id>]
+  werk ticket archive <id> --reason "..."
+  werk ticket list
+  werk ticket move <id> blocked|ready --reason "..."
+  werk ticket place <subtree-id>
+  werk ticket restore <id> --reason "..."
+  werk help
+Every verb also takes --actor you|agent.
+
+
+Expected: 1
+Received: 2
+
+      at refused (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-AGqcz4/.werk-heldout/s11.test.ts:29:65)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-AGqcz4/.werk-heldout/s11.test.ts:202:18)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-AGqcz4/.werk-heldout/s11.test.ts:48:9)
+(fail) step 11.5: a command that names a card that does not exist changes nothing [238.64ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 3 expect() calls
+Ran 1 test across 1 file. [354.00ms]

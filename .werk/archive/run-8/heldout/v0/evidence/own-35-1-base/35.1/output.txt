@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 542 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-jwkoOcnJ.css   21.90 kB │ gzip:   5.62 kB
+dist/assets/index-D9_HtXNQ.js   790.16 kB │ gzip: 242.23 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 191ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s35.e2e.ts:183:1 ›  35.1 a ticket address opens the drawer, survives a reload, and Back returns to the board (7.1s)
+
+
+  1) [chromium] › .werk-heldout/s35.e2e.ts:183:1 ›  35.1 a ticket address opens the drawer, survives a reload, and Back returns to the board 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'Ticket billing/03', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'Ticket billing/03', exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'Ticket billing/03', exact: true })
+
+
+      194 |   await page.goto(`${url}/board/billing/03`);
+      195 |   const open = drawer(page, id);
+    > 196 |   await expect(open).toBeVisible();
+          |                      ^
+      197 |
+      198 |   const idText = open.getByText(id, { exact: true }).first();
+      199 |   const chip = open.getByText(/^ready ·/);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-mF0RD0/.werk-heldout/s35.e2e.ts:196:22
+
+    Error Context: .werk-heldout/test-results/s35-1/s35.e2e.ts--35-1-a-ticket--3b71a-d-Back-returns-to-the-board-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s35.e2e.ts:183:1 ›  35.1 a ticket address opens the drawer, survives a reload, and Back returns to the board 

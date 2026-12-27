@@ -1,0 +1,1 @@
+No test written. The step plans a decided subtree and builds its tickets, but the command line registers only serve and show, and the core only a card operation. Nothing a person can use plans (v0/40) or builds (v0/41), and nothing calls agentStarter outside its own tests, so no launch can happen. Missing feature, not a binder error.

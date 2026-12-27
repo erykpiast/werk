@@ -1,0 +1,1 @@
+With no typecheck target, the tree was red on typecheck and its output file held make's 'No rule to make target'.

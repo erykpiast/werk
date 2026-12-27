@@ -1,0 +1,49 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 510 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-SaSycHq9.css   18.52 kB │ gzip:   4.95 kB
+dist/assets/index-CjeGVLJT.js   710.71 kB │ gzip: 216.44 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 270ms[39m
+
+Running 1 test using 1 worker
+
+26.4: 404 {"error":"nothing at GET /no-such-part"}
+  ✘  1 [chromium] › .werk-heldout/s26.e2e.ts:275:1 ›  26.4 an address with an extra path part is not found (6.1s)
+
+
+  1) [chromium] › .werk-heldout/s26.e2e.ts:275:1 ›  26.4 an address with an extra path part is not found 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected: "http://127.0.0.1:41100/map/shop"
+    Received: "http://127.0.0.1:41100/"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en">…</html>
+           - unexpected value "http://127.0.0.1:41100/"
+
+
+      285 |
+      286 |   await page.goto(`${url}/`);
+    > 287 |   await expect(page).toHaveURL(`${url}/map/shop`);
+          |                      ^
+      288 |   await expect(heading(page, "A real shop card")).toBeVisible();
+      289 | });
+      290 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-GZYW1p/.werk-heldout/s26.e2e.ts:287:22
+
+    Error Context: .werk-heldout/test-results/s26-4/s26.e2e.ts--26-4-an-addres-bfbd4-xtra-path-part-is-not-found-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s26.e2e.ts:275:1 ›  26.4 an address with an extra path part is not found 

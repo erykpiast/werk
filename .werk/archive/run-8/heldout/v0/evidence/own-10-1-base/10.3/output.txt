@@ -1,0 +1,39 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s10.test.ts:
+ 8 | 
+ 9 |   const run = (...args: string[]) => werk(folder, ...args);
+10 |   /** Runs a command that has to succeed and gives its output. */
+11 |   const ok = (...args: string[]) => {
+12 |     const call = run(...args);
+13 |     expect(call.code, `werk ${args.join(" ")}: ${call.output}`).toBe(0);
+                                                                     ^
+error: werk say pricing First note on price.: unknown verb say
+usage:
+  werk accept <id> --actor you
+  werk add <id> --title "..." [--kind card|option|source] [--why "..."] [--body "..."] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not "..."] [--url <url>] [--finding "..."]
+  werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why "..."]
+  werk serve [--port <port>]
+  werk show [<id>]
+  werk ticket archive <id> --reason "..."
+  werk ticket list
+  werk ticket move <id> blocked|ready --reason "..."
+  werk ticket place <subtree-id>
+  werk ticket restore <id> --reason "..."
+  werk help
+Every verb also takes --actor you|agent.
+
+
+Expected: 0
+Received: 2
+
+      at ok (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zDWXic/.werk-heldout/s05-lib.ts:13:65)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zDWXic/.werk-heldout/s10.test.ts:117:5)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-zDWXic/.werk-heldout/s10.test.ts:10:7)
+(fail) step 10.3: the inbox shows the most recent notes up to the count asked [325.65ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 4 expect() calls
+Ran 1 test across 1 file. [433.00ms]

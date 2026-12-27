@@ -1,0 +1,28 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/50.3.test.ts:
+26 |     expect(ended.text).toContain("held-out steps on the final tree: 0 green, 0 red, 1 not run");
+27 |     const steps = finalSteps(p);
+28 |     expect(steps.map((s) => s.result)).toEqual(["not-run"]);
+29 |     expect(steps[0]?.result).not.toBe("red");
+30 |     // No ticket and no follow-up.
+31 |     expect(filed(p, before)).toEqual([]);
+                                  ^
+error: expect(received).toEqual(expected)
+
+- []
++ [
++   "board.digest-written",
++   "board.gate-opened",
++ ]
+
+- Expected  - 1
++ Received  + 4
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/50.3.test.ts:31:30)
+(fail) 50.3 a step that the author cannot rewrite is not run, and ends as not run [5525.12ms]
+
+ 0 pass
+ 1 fail
+ 8 expect() calls
+Ran 1 test across 1 file. [5.55s]

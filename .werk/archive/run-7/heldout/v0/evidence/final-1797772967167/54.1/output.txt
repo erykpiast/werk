@@ -1,0 +1,28 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/54.1.bind.e2e.ts:62:1 › 54.1 a person types the address of a failed ticket and learns why it failed (652ms)
+
+
+  1) .werk-heldout/54.1.bind.e2e.ts:62:1 › 54.1 a person types the address of a failed ticket and learns why it failed 
+
+    Error: the state chip says failed
+
+    expect(received).toMatch(expected)
+
+    Expected pattern: /failed/i
+    Received string:  "blocked · 2 h ago"
+
+      71 |   await expect(drawer.locator("header")).toContainText("billing/18");
+      72 |   await expect(drawer.locator("[data-drawer-title]")).toHaveText("A saved filter keeps its order after a reload");
+    > 73 |   expect.soft(await drawer.locator("[data-state-chip]").innerText(), "the state chip says failed").toMatch(/failed/i);
+         |                                                                                                    ^
+      74 |
+      75 |   // The left rail: the brief, the blocker graph with a done chip for ticket 12, the cited cards, the modules and the checks.
+      76 |   const rail = drawer.locator("[data-rail]");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/54.1.bind.e2e.ts:73:100
+
+    Error Context: test-results/playwright/.werk-heldout-54.1.bind.e2-3ea07-et-and-learns-why-it-failed/error-context.md
+
+  1 failed
+    .werk-heldout/54.1.bind.e2e.ts:62:1 › 54.1 a person types the address of a failed ticket and learns why it failed 

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/36.5.e2e.ts:3:1 › 36.5 a building ticket pulses only while its session runs (3.6s)
+
+  1 passed (3.8s)

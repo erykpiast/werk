@@ -1,0 +1,32 @@
+The proposal that leaves the fenced block out is refused and prints it, as expected. The next proposal (first block kept, second elaborated, third quoted wrongly in an elaborated op, one new block) exits 1 with 'the ops leave blocks of the body of doc out' and prints the fenced block, so no block-by-block diff is shown. The product counts a wrongly quoted block as not covered (core/map/logic/src/blocks.ts; blocks.test.ts 'covers no block'), which looks deliberate and conflicts with the step text. The later checks of the step (discard, propose again, accept) were not reached.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s43.test.ts:
+22 | 
+23 | function driver(folder: string) {
+24 |   const run = (...args: string[]) => werk(folder, ...args);
+25 |   const must = (...args: string[]) => {
+26 |     const ran = run(...args);
+27 |     if (ran.code !== 0) throw new Error(`werk ${args.join(" ")} ended with ${ran.code}: ${ran.output}`);
+                                       ^
+error: werk propose doc --ops [{"tag":"kept","old":"The first block stays."},{"tag":"elaborated","old":"The second block grows.","new":"The second block grows, with much more said."},{"tag":"elaborated","old":"```\nconst a = 9;\n```","new":"```\nconst a = 3;\n```"},{"tag":"new","new":"A new last block."}] ended with 1: the ops leave blocks of the body of doc out; quote each one as the old of an op:
+
+```
+const a = 1;
+
+const b = 2;
+```
+
+      at must (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-igOOuz/.werk-heldout/s43.test.ts:27:35)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-igOOuz/.werk-heldout/s43.test.ts:201:5)
+      at within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-igOOuz/.werk-heldout/s43.test.ts:16:5)
+(fail) 43.3 a body change [4415.57ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [4.94s]

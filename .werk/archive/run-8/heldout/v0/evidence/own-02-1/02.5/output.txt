@@ -1,0 +1,1 @@
+Real headless sessions in a green clone. After a question the Stop hook ran and no fix, lint or typecheck was called. After the agent wrote a badly formatted file with a type error, the file was formatted, the type error went back once, the agent went on and stopped at the second end of the turn with the error still there, and no test task ran.

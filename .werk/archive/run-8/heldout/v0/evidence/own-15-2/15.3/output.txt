@@ -1,0 +1,16 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 170 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-Cd9BJZcL.css   15.77 kB │ gzip:   4.33 kB
+dist/assets/index-BHjw-v3R.js   464.03 kB │ gzip: 143.81 kB
+
+[32m✓ built in 105ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s15.e2e.ts:164:1 › 15.3 an address with an extra path part or an unknown card is not found (628ms)
+
+  1 passed (921ms)

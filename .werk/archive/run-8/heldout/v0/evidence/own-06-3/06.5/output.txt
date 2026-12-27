@@ -1,0 +1,1 @@
+Emulated system theme light, dark, light: both panes went light with dark text, dark with light text, and back with the same view text, with no reload and no theme control.

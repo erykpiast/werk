@@ -1,0 +1,35 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/13.4.bind.e2e.ts:13:1 › 13.4 a banner and disabled write controls show when the server stops (5.2s)
+
+
+  1) .werk-heldout/13.4.bind.e2e.ts:13:1 › 13.4 a banner and disabled write controls show when the server stops 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator:  locator('[data-chat][data-active]').getByRole('button', { name: 'Send' })
+    Expected: disabled
+    Received: enabled
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeDisabled" locator('[data-chat][data-active]').getByRole('button', { name: 'Send' }) with timeout 5000ms
+      - waiting for locator('[data-chat][data-active]').getByRole('button', { name: 'Send' })
+        14 × locator resolved to <button type="submit" class="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-7 px-2.5">Send</button>
+           - unexpected value "enabled"
+
+
+      31 |   // Every control that writes is disabled, including the chat send control.
+      32 |   await expect(accept).toBeDisabled();
+    > 33 |   await expect(send).toBeDisabled({ timeout: 5_000 });
+         |                      ^
+      34 |   // The banner covers no control.
+      35 |   expect(await cutControls(page)).toEqual([]);
+      36 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/13.4.bind.e2e.ts:33:22
+
+    Error Context: test-results/playwright/.werk-heldout-13.4.bind.e2-4b6fc--show-when-the-server-stops/error-context.md
+
+  1 failed
+    .werk-heldout/13.4.bind.e2e.ts:13:1 › 13.4 a banner and disabled write controls show when the server stops 

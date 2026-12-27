@@ -1,0 +1,1 @@
+Browser test with the fake agent: three calls arrived one at a time, one closed line named each newer call, ended on Bash with the first line of the command cut short and '3 calls', and opening it showed each call's input, output and time.

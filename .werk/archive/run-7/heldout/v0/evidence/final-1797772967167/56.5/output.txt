@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/56.5.e2e.ts:15:1 › 56.5 Stop asks for a confirmation and then ends the whole build (6.3s)
+
+  1 passed (6.6s)

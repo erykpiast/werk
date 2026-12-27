@@ -1,0 +1,1 @@
+Dark theme, very long id, title and body. Dragged the view pane and then the chat pane to their narrowest. The page is dark, nothing spills, no control is cut off or covered, and the copy-id button and a card link work at both widths. The chat pane has no controls yet.

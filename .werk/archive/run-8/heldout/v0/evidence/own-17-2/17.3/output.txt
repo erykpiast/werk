@@ -1,0 +1,1 @@
+make dev in a fresh clone: an edit to the browser-side 'Copied' text showed at the same address and port, the server pid in the lock stayed the same, and a later retitle appeared on the open page without a reload.

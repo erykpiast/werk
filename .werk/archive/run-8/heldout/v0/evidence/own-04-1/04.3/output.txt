@@ -1,0 +1,1 @@
+No test written. The step starts a build and reads the refusal, and there is no way to start a build (v0/41). Read in code only, not tested: the settings check refuses an unknown role, model or harness by name. Missing feature.

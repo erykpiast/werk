@@ -1,0 +1,1 @@
+From the home view the agent received '[the map is now at #what — title]' and the person's words, with no open-card line for #how.

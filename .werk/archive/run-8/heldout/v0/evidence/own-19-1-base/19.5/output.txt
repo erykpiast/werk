@@ -1,0 +1,26 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+202 |   ok("add", "session-length", "--title", "Session length", "--parent", "signin");
+203 |   write(file("01"), placeable("Store accounts", { cites: "signin", stories: "1" }));
+204 | 
+205 |   const placed = run("ticket", "place", "signin").output;
+206 |   const set = setLines(placed);
+207 |   expect(set.some((line) => /\bcites?\b/i.test(line) && /\blogin-link\b/.test(line)), `uncited:\n${placed}`).toBe(true);
+                                                                                                                   ^
+error: uncited:
+signin/01 is in ready
+
+
+Expected: true
+Received: false
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-10Xcme/.werk-heldout/s19.test.ts:207:110)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-10Xcme/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.5: a coverage gap is reported on place and blocks no ticket [2642.29ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 10 expect() calls
+Ran 1 test across 1 file. [2.91s]

@@ -1,0 +1,1 @@
+The confirm was refused while card-b was open. After deciding it again, a partial confirm was refused naming card-c -> card-d with its reason and the full command; an extra card-g was refused. The printed command cleared the mark, card-f had none, and a repeat exited 0 with the map log unchanged.

@@ -1,0 +1,1 @@
+In the browser, an open card with why, children and a depends_on target showed a heading and the three starters. Clicking 'Explain this card' filled the composer and the stand-in agent received nothing. After Enter the message showed, the starters were gone, and the agent received the 'the map is now at' line, the card block and the words.

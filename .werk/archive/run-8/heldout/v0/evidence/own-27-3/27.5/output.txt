@@ -1,0 +1,1 @@
+/map/<ghost>/extra answered 404 with the text {"error":"nothing at GET /map/idea/extra"} (raw JSON, not a drawn page), no ✓, log unchanged, and the card's own address still showed a ghost.

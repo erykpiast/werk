@@ -1,0 +1,14 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html  0.20 kB │ gzip: 0.15 kB
+
+[32m✓ built in 14ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s06.e2e.ts:195:1 › 06.3 an address that the product does not have answers not found (167ms)
+
+  1 passed (512ms)

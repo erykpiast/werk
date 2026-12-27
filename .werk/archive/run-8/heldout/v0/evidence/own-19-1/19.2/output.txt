@@ -1,0 +1,28 @@
+The missing spec case behaves as stated (cannot read, no pass line, exit 2). For a folder that does not exist, the command exits 2 with no pass line but prints 'ticket check cannot run: no ticket file in <path>/absent-folder'. It never says that the folder cannot be found. Product behaviour, not a test error.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s19.test.ts:
+127 | 
+128 |   const noFolder = run("ticket", "check", "absent-folder");
+129 |   expect(noFolder.output).not.toMatch(passLine);
+130 |   expect(noFolder.code, noFolder.output).toBe(2);
+131 |   expect(noFolder.output, "names the folder").toContain("absent-folder");
+132 |   expect(noFolder.output, "says that the folder cannot be found").toMatch(
+                                                                        ^
+error: says that the folder cannot be found
+
+Expected substring or pattern: /not (be )?found|cannot (be )?f(i|ou)nd|can't find|does not exist|doesn't exist|no such|ENOENT|missing|no folder/i
+Received: "ticket check cannot run: no ticket file in /private/tmp/wh-mr6Q93/tmp.PBlUv9gBqg/project/absent-folder\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:132:67)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-0RJBuN/.werk-heldout/s19.test.ts:39:9)
+(fail) step 19.2: a check that cannot run exits 2 and shows no pass line [960.64ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 7 expect() calls
+Ran 1 test across 1 file. [1300.00ms]

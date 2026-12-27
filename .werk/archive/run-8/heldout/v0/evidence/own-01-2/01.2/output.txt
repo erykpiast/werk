@@ -1,0 +1,1 @@
+Browser test opened <address>/nowhere and saw {"error":"nothing at GET /nowhere"} (404) without the cards. The correct address also answers 404 {"error":"nothing at GET /"}, so the two cards are never shown: there is no served page. No command recorded, so the step is bound again against the real page.

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/36.4.e2e.ts:3:1 › 36.4 an open ticket has its own address, and an unknown ticket opens the board with a message (320ms)
+
+  1 passed (613ms)

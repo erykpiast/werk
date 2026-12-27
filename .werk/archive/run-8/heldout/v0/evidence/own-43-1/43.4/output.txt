@@ -1,0 +1,1 @@
+CLI test: the accept is refused listing basis and option, the old decider and the pending change stay, the dependent is not marked; after deciding B again and accepting an option the accept succeeds and marks the dependent 'amended'.

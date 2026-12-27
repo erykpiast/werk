@@ -1,0 +1,1 @@
+No command or event reopens a card, so Archive (postponed), the outside dependency (invalidated) and Search (rejected) cannot be set up; no mark is ever written. A partial test without Export, Reports, Archive and Search passed: find with a branch, a leaf branch, --status proto and no id listed and left out the other named cards. No command recorded.

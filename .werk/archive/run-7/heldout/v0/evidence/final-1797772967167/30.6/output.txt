@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/30.6.e2e.ts:3:1 › 30.6 loading an address that names a card opens it in the focused tab (275ms)
+
+  1 passed (560ms)

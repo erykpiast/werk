@@ -1,0 +1,33 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/15.5.e2e.ts:5:1 › 15.5 the browser remembers the last card (10.6s)
+
+
+  1) .werk-heldout/15.5.e2e.ts:5:1 › 15.5 the browser remembers the last card ──────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-view="home"]')
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('[data-view="home"]') with timeout 10000ms
+      - waiting for locator('[data-view="home"]')
+
+
+      34 |   await expect.poll(() => stored(page)).toBeNull();
+      35 |   await page.goto(`${werk.url}/map`);
+    > 36 |   await expect(page.locator('[data-view="home"]')).toBeVisible();
+         |                                                    ^
+      37 |   await expect(page.locator('[data-view="card-missing"]')).toHaveCount(0);
+      38 |   expect(await pathname(page)).toBe("/map");
+      39 | });
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/15.5.e2e.ts:36:52
+
+    Error Context: test-results/playwright/.werk-heldout-15.5.e2e.ts--bfe18-ser-remembers-the-last-card/error-context.md
+
+  1 failed
+    .werk-heldout/15.5.e2e.ts:5:1 › 15.5 the browser remembers the last card ───────────────────────

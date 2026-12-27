@@ -1,0 +1,28 @@
+bun install v1.4.1 (4661e494f)
+
+Checked 62 installs across 122 packages (no changes) [13.00ms]
+> How do I run the checks, and where do I record a decision?
+  answered: **Running the checks**
+
+`make all` runs all of these in order, or you can run one at a time:
+
+| Target | What it does |
+|---|---|
+| `make lint` | Lint, including the import boundaries |
+| `make typecheck` | Type checking |
+| `make test` | Tests |
+| `make test-coverage` | Tests with coverage |
+| `make e2e` | End-to-end tests |
+
+They cover the server code (`core/`, `ports/`, `adapters/`) and the client code (`client/`, plus each feature's `client` package, such as `core/map/client/`).
+
+Two related targets are `make smoke`, which starts werk once and reads its map, and `make fix`, which repairs style.
+
+**Recording a decision**
+
+Put it on the planning map, not in a document. This repository doesn't hold that map, so you need access to it separately. A card id you see in the code refers to a card on that map.
+
+The map also holds the build rules. Before changing code, run `werk show how` with the planning map, then read and follow each card your task touches.
+
+This comes from `AGENTS.md`; I haven't run any of the targets.
+PASS

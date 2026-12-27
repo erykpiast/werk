@@ -1,0 +1,1 @@
+Browser test with the project's fake agent. Two asks showed with tool, call, reason, Allow once, Deny, an amber left border and no Always allow; the header had a still amber dot and 'waits for you'. Meta+Enter allowed the first only; Escape denied the second; the dot then animated and the ask log held allow, deny.

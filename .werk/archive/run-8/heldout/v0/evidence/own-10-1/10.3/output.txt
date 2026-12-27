@@ -1,0 +1,1 @@
+Three notes on a real and a ghost card. 'werk inbox -n 2' showed only the two latest, older first; 'werk inbox' showed all three oldest first; each line had log number, card id, author and text.

@@ -1,0 +1,68 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s37.test.ts:
+38 |       { label: "First", tracked: true },
+39 |       { label: "Second", tracked: true },
+40 |     ]);
+41 |     const before = project.files();
+42 |     const call = project.werk("prototype", "--fork-file", file);
+43 |     expect([call.code, call.err], call.out).toEqual([0, ""]);
+                                                 ^
+error: expect(received).toEqual(expected)
+
+  [
+-   0,
+-   "",
++   2,
++   
++ "unknown verb prototype
++ usage:
++   werk accept <id> --actor you
++   werk add <id> --title "..." [--kind card|option|source] [--why "..."] [--body "..."] [--parent <id>] [--status open|proto] [--who you|me|prototype] [--why_not "..."] [--url <url>] [--finding "..."] [--no-basis "<why>"] [--unchallenged "<why>"]
++   werk discard <id>
++   werk edit <id> [--body "..."] [--why "..."] [--who you|me|prototype] [--no-basis "<why>"] [--unchallenged "<why>"]
++   werk find [<id>] [--status open|proto]
++   werk inbox [--since <seq>] [-n 20]
++   werk kill <id> --form metric|manual|no-metric|revisit [--source "..." --metric "..." --threshold "..." --window "..." --min-sample <n>] [--text "..."] [--reason unclear|cheap|slow|values|constraint] [--review-date YYYY-MM-DD] [--fallback <opt-id>] [--clear]
++   werk kill-state <id> <n> monitored|unmonitored|fired [--detail "..."]
++   werk link <from> <to> --type refines|depends_on|supported_by|alternative_to [--why "..."]
++   werk move <id> --parent <id>
++   werk rederive <id> [--confirm <id>,<id>...] [--status decided]
++   werk remove <id> [--reparent]
++   werk removed
++   werk reopen <id> [--reason invalidated|rejected|postponed] [--why "..."]
++   werk restore <id>
++   werk retitle <id> "new title"
++   werk say <id> "..."
++   werk search ["term" ...] [--status decided|open|proto] [--under <id>]
++   werk serve [--port <port>] [--allow <tools>]
++   werk show [<id>]
++   werk stale [<id>] [--kind stale|paused|waiting]
++   werk status <id> decided|open|proto
++   werk target [<path>]
++   werk ticket archive <id> --reason "..."
++   werk ticket check <folder> [--cards a,b] [--spec <file>]
++   werk ticket list
++   werk ticket move <id> blocked|ready --reason "..."
++   werk ticket place <subtree-id>
++   werk ticket restore <id> --reason "..."
++   werk unlink <from> <to> --type refines|depends_on|supported_by|alternative_to
++   werk help
++ Every verb also takes --actor you|agent.
++ "
++ ,
+  ]
+
+- Expected  - 2
++ Received  + 38
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-inAf4J/.werk-heldout/s37.test.ts:43:45)
+      at within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-inAf4J/.werk-heldout/s37.test.ts:9:5)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-inAf4J/.werk-heldout/s37.test.ts:36:9)
+(fail) 37.3 a fork file with options that change tracked files leaves only the records [1394.05ms]
+
+ 0 pass
+ 3 filtered out
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [1.77s]

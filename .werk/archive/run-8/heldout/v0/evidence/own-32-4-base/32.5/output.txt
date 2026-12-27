@@ -1,0 +1,41 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 525 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CAAQ7NDL.css   20.61 kB │ gzip:   5.37 kB
+dist/assets/index-BBtgQApE.js   726.60 kB │ gzip: 221.80 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 167ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s32.e2e.ts:217:1 ›  32.5 a message on a card the map does not hold still reaches the agent (625ms)
+
+
+  1) [chromium] › .werk-heldout/s32.e2e.ts:217:1 ›  32.5 a message on a card the map does not hold still reaches the agent 
+
+    Error: expect(received).toContain(expected) // indexOf
+
+    Expected substring: "#no-such-card"
+    Received string:    "Why is this gone?"
+
+      221 |   await expect(message(page, "Why is this gone?")).toBeVisible();
+      222 |   const { text } = received()[0]!;
+    > 223 |   expect(firstLine(text)).toContain("#no-such-card");
+          |                           ^
+      224 |   expect(firstLine(text)).toMatch(/holds no card/i);
+      225 |   expect(text.endsWith("Why is this gone?")).toBe(true);
+      226 | });
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-Fjs7Dn/.werk-heldout/s32.e2e.ts:223:27
+
+    Error Context: .werk-heldout/test-results/s32-5/s32.e2e.ts--32-5-a-message-67b73-old-still-reaches-the-agent-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s32.e2e.ts:217:1 ›  32.5 a message on a card the map does not hold still reaches the agent 

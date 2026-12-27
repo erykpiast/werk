@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 525 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CAAQ7NDL.css   20.61 kB │ gzip:   5.37 kB
+dist/assets/index-BBtgQApE.js   726.60 kB │ gzip: 221.80 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 198ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s32.e2e.ts:134:1 ›  32.1 a starter fills the composer and the first message carries the card (7.0s)
+
+
+  1) [chromium] › .werk-heldout/s32.e2e.ts:134:1 ›  32.1 a starter fills the composer and the first message carries the card 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByRole('heading')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('complementary', { name: 'Chat' }).getByRole('heading') with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByRole('heading')
+
+
+      135 |   buildCards();
+      136 |   await open(page, `/map/${full.id}`);
+    > 137 |   await expect(chat(page).getByRole("heading")).toBeVisible();
+          |                                                 ^
+      138 |   for (const name of starterNames) await expect(starter(page, name)).toBeVisible();
+      139 |
+      140 |   await starter(page, "Explain this card").click();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-Fjs7Dn/.werk-heldout/s32.e2e.ts:137:49
+
+    Error Context: .werk-heldout/test-results/s32-1/s32.e2e.ts--32-1-a-starter-b3b9c-st-message-carries-the-card-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s32.e2e.ts:134:1 ›  32.1 a starter fills the composer and the first message carries the card 

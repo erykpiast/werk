@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/31.5.e2e.ts:10:1 › 31.5 dots blink for waiting and dead tabs, and the menu button blinks for tabs I cannot see (1.0s)
+
+  1 passed (1.3s)

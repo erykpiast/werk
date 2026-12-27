@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/39.3.e2e.ts:15:1 › 39.3 the card page shows the under-review tag only while the reviewer lives and the card is stale (2.8s)
+
+  1 passed (3.1s)

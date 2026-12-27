@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/06.1.test.ts:
+ 8 |   const refused = werk(dir, "status", "seat", "decided");
+ 9 |   expect(refused.code).not.toBe(0);
+10 |   const lines = refused.text.split("\n");
+11 |   const at = (fact: string) => lines.findIndex((l) => l.includes(`${fact} MISSING`));
+12 |   const order = ["who", "basis", "option", "kill"].map(at);
+13 |   expect(order.every((n) => n >= 0)).toBe(true);
+                                          ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/06.1.test.ts:13:38)
+(fail) 06.1 a bare card is refused with every missing fact and decided after the fixes [680.34ms]
+
+ 0 pass
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [706.00ms]

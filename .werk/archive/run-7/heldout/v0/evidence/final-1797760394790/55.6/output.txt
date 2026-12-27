@@ -1,0 +1,7 @@
+
+Running 2 tests using 1 worker
+
+  ✓  1 .werk-heldout/55.6.e2e.ts:29:3 › 55.6 the drawer shows the latest logs and the spec, in the light theme (349ms)
+  ✓  2 .werk-heldout/55.6.e2e.ts:29:3 › 55.6 the drawer shows the latest logs and the spec, in the dark theme (347ms)
+
+  2 passed (983ms)

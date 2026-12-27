@@ -1,0 +1,44 @@
+The run stopped naming local changes, main did not move, the edit stayed, the ticket showed as ready, and after removing the edit `werk run resume s --wait` ended it done on main. But the board does not show the reason: `werk ticket list` printed only "  s/01  Export" (it prints a reason only for blocked tickets), and the /board page did not contain the reason either.
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 542 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-jwkoOcnJ.css   21.90 kB │ gzip:   5.62 kB
+dist/assets/index-DvD3M4Tk.js   790.09 kB │ gzip: 242.21 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 200ms[39m
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s41.test.ts:
+289 | 
+290 |     // Checked last, so that a board with no reason still has its resume tried.
+291 |     expect(
+292 |       /local changes/i.test(shown.line) || /local changes/i.test(html),
+293 |       `neither board shows the reason; werk ticket list has: ${JSON.stringify(shown.line)}`,
+294 |     ).toBe(true);
+            ^
+error: neither board shows the reason; werk ticket list has: "  s/01  Export"
+
+Expected: true
+Received: false
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-gsYeqW/.werk-heldout/s41.test.ts:294:7)
+      at async within (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-gsYeqW/.werk-heldout/s41.test.ts:149:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-gsYeqW/.werk-heldout/s41.test.ts:266:9)
+(fail) 41.4 a local change in the main checkout stops the run, and a resume completes it [4407.49ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 12 expect() calls
+Ran 1 test across 1 file. [4.59s]

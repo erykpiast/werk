@@ -1,0 +1,1 @@
+A fork file with two tracked options gave two sources with screenshots and notes and no links; each patch held only its own changes; both worktrees were gone and the tracked files were unchanged.

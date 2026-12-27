@@ -1,0 +1,1 @@
+The candidate had an unreadable bun.lock. Both steps were reported as test writer error with the output of bun install, the test writer did not start, and no worktree stayed.

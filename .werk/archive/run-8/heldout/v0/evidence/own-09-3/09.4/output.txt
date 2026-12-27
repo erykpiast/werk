@@ -1,0 +1,1 @@
+Recorded and read through the pipeline client, as there is no command for it. Wall time, cost, result, run id, stamp, gate and cause were read back; the correction showed while the original end stayed in the log; a stray end line appended to the log was listed with its line number and a reason; git listed pipeline.jsonl and ignored the detail files.

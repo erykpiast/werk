@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/36.1.e2e.ts:6:1 › 36.1 a person opens the board directly and sees five columns (287ms)
+
+  1 passed (578ms)

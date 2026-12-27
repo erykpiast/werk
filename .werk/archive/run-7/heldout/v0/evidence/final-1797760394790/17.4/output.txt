@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/17.4.e2e.ts:9:1 › 17.4 the address of a removed card shows it struck through with its date (215ms)
+
+  1 passed (481ms)

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/55.4.e2e.ts:12:1 › 55.4 a failed plan shows stopped with its reason, and the four states have four colours (274ms)
+
+  1 passed (576ms)

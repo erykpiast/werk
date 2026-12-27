@@ -1,0 +1,1 @@
+With the card page open, `werk say shop ...` made the note appear below the neighbour lists with no reload.

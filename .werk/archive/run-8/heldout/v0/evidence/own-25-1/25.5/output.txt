@@ -1,0 +1,1 @@
+/map/shop/extra answered 404 with no tiles and no neighbour lists. The not-found message is raw JSON, not a styled page: {"error":"nothing at GET /map/shop/extra"}. Counted as a not-found message because the step quotes no wording or look.

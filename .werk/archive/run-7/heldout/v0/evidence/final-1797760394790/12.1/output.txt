@@ -1,0 +1,25 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/12.1.e2e.ts:4:1 › 12.1 the home opens at /map with both top cards side by side (295ms)
+
+
+  1) .werk-heldout/12.1.e2e.ts:4:1 › 12.1 the home opens at /map with both top cards side by side ──
+
+    Error: expect(received).toBeTruthy()
+
+    Received: false
+
+       8 |   await expect(what).toBeVisible();
+       9 |   const [a, b] = await Promise.all([what.boundingBox(), how.boundingBox()]);
+    > 10 |   expect(a && b && Math.abs(a.y - b.y) < 2 && b.x > a.x + a.width - 1).toBeTruthy();
+         |                                                                        ^
+      11 |   expect(Math.abs((a?.width ?? 0) - (b?.width ?? 0))).toBeLessThan(2);
+      12 |   await expect(what.locator("[data-card-title]")).toHaveText("What orchard does");
+      13 |   await expect(what).toContainText("Shoppers need a simple checkout.");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/12.1.e2e.ts:10:72
+
+    Error Context: test-results/playwright/.werk-heldout-12.1.e2e.ts--2cdb9-both-top-cards-side-by-side/error-context.md
+
+  1 failed
+    .werk-heldout/12.1.e2e.ts:4:1 › 12.1 the home opens at /map with both top cards side by side ───

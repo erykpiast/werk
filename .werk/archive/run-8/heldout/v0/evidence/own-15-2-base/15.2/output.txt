@@ -1,0 +1,43 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:  0.25 kB
+dist/assets/index-BEUOZQAa.css   13.89 kB │ gzip:  3.86 kB
+dist/assets/index-By_R0-7p.js   250.51 kB │ gzip: 78.58 kB
+
+[32m✓ built in 74ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s15.e2e.ts:141:1 › 15.2 an option and a source each open at their own encoded address (6.7s)
+
+
+  1) [chromium] › .werk-heldout/s15.e2e.ts:141:1 › 15.2 an option and a source each open at their own encoded address 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'View', exact: true }).getByText('cash only?', { exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'View', exact: true }).getByText('cash only?', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('region', { name: 'View', exact: true }).getByText('cash only?', { exact: true })
+
+
+      151 |
+      152 |   await page.goto(address(option));
+    > 153 |   await expect(word(page, option)).toBeVisible();
+          |                                    ^
+      154 |   await expect(word(page, "option")).toBeVisible();
+      155 |   await expect(heading(page, "Take cash only")).toBeVisible();
+      156 |   await expect(view(page).getByText("No shop on the web can.")).toBeVisible();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-d7voYb/.werk-heldout/s15.e2e.ts:153:36
+
+    Error Context: .werk-heldout/test-results/s15/s15.e2e.ts-15-2-an-option--d00f2-t-their-own-encoded-address-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s15.e2e.ts:141:1 › 15.2 an option and a source each open at their own encoded address 

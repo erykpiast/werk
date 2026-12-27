@@ -1,0 +1,28 @@
+After archiving login/01, changing the title of its file and running `werk ticket place login`, the list still shows the old title: 'login/01  Store accounts  (from ready, archived by agent: not needed now)'. The step expects it archived with the new title. placeOperation (features/board/server/src/operations/place.ts:42) skips archived tickets. A temporary run without the title check passed all the later actions and checks.
+
+--- the second run on the same candidate ---
+
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s08.test.ts:
+60 | }
+61 | 
+62 | function shows(id: string, column: string, title?: string) {
+63 |   const found = listed().filter((ticket) => ticket.id === id);
+64 |   expect(found.map((ticket) => ticket.column), `the list shows ${id} under`).toEqual([column]);
+65 |   if (title) expect(found[0]?.line).toContain(title);
+                                         ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Keep the accounts"
+Received: "  login/01  Store accounts  (from ready, archived by agent: not needed now)"
+
+      at shows (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-y8TMnP/.werk-heldout/s08.test.ts:65:37)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-y8TMnP/.werk-heldout/s08.test.ts:124:3)
+(fail) step 08.3: an archived ticket stays put until it is restored [790.84ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 20 expect() calls
+Ran 1 test across 1 file. [822.00ms]

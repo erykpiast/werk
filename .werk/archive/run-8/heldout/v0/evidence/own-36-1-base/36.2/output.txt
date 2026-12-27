@@ -1,0 +1,38 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 539 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-3i3x7fHz.css   21.86 kB │ gzip:   5.61 kB
+dist/assets/index-NrLOPGUa.js   789.97 kB │ gzip: 242.16 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 170ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s36.e2e.ts:191:1 ›  36.2 a project with its own exact copy does not get the instructions twice (52ms)
+
+
+  1) [chromium] › .werk-heldout/s36.e2e.ts:191:1 ›  36.2 a project with its own exact copy does not get the instructions twice 
+
+    Error: ENOENT: no such file or directory, lstat '/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-1UfiTC/core/program/prompts/agent.md'
+
+      192 |   const copy = join(folder, instructionsPath);
+      193 |   mkdirSync(dirname(copy), { recursive: true });
+    > 194 |   cpSync(join(checkout, instructionsPath), copy);
+          |   ^
+      195 |   writeFileSync(join(folder, "CLAUDE.md"), `@${instructionsPath}\n`);
+      196 |   decided("real-db", "Tests run against a real database", "how");
+      197 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-1UfiTC/.werk-heldout/s36.e2e.ts:194:3
+
+    Error Context: .werk-heldout/test-results/s36-2/s36.e2e.ts--36-2-a-project-d2173--get-the-instructions-twice-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s36.e2e.ts:191:1 ›  36.2 a project with its own exact copy does not get the instructions twice 

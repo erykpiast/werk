@@ -1,0 +1,1 @@
+With --no-basis set, the decide was refused waiting for per-seat (the id of 'We charge per seat'); the card stayed open with no stale or paused mark. An empty waiver and a mixed words-and-waiver edit were refused. After per-seat was decided, the card was decided with --unchallenged, show printed both reasons, and a second card with who=me was decided with no option or waiver.

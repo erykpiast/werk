@@ -1,0 +1,1 @@
+/map/nothing-here/nor-here, /timeline and /nothing-here each showed a 'nothing at' message, with no home columns and no top card title.

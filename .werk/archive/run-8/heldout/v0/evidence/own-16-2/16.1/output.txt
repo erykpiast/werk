@@ -1,0 +1,1 @@
+Opened a proposed card and stopped the server. The banner, the countdown, 'Retry now', its place across the top and the readable card text all passed. It then failed because the card page has no accept button (v0/27) and no remove button (v0/46). There is also no other view yet (Board is v0/20), so switching views was not exercised.

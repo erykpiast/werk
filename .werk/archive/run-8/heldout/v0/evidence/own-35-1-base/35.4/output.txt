@@ -1,0 +1,44 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 542 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-jwkoOcnJ.css   21.90 kB │ gzip:   5.62 kB
+dist/assets/index-D9_HtXNQ.js   790.16 kB │ gzip: 242.23 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 537ms[39m
+
+Running 1 test using 1 worker
+
+
+  ✘  1 [chromium] › .werk-heldout/s35.e2e.ts:336:1 ›  35.4 a failed ticket is red until a new build starts, and a person's stop is not red (1.0m)
+
+
+  1) [chromium] › .werk-heldout/s35.e2e.ts:336:1 ›  35.4 a failed ticket is red until a new build starts, and a person's stop is not red 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: locator.click: Test timeout of 60000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: 'Store invoice lines', exact: true })
+
+
+      344 |   const id = "billing/01";
+      345 |   await page.goto(`${url}/board`);
+    > 346 |   await onBoard(page, "Store invoice lines").click();
+          |                                              ^
+      347 |   const status = line(page, id);
+      348 |   await expect(status).toContainText("1 - 2");
+      349 |   await expect(status).toContainText("make test");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-mF0RD0/.werk-heldout/s35.e2e.ts:346:46
+
+    Error Context: .werk-heldout/test-results/s35-4/s35.e2e.ts--35-4-a-failed--e9a5f--a-person-s-stop-is-not-red-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s35.e2e.ts:336:1 ›  35.4 a failed ticket is red until a new build starts, and a person's stop is not red 

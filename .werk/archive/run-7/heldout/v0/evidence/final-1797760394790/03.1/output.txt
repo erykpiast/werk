@@ -1,0 +1,36 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/03.1.test.ts:
+24 |   expect(dry.exitCode).toBe(0);
+25 |   expect(dry.stdout.toString()).toContain("bun run dev");
+26 |   // `make dev` runs this script. Run its command in a scratch project, so the checkout stays clean.
+27 |   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+28 |   const dev: string = pkg.scripts.dev;
+29 |   expect(dev).toMatch(/^bun --hot (\S+) serve$/);
+                   ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /^bun --hot (\S+) serve$/
+Received: "WERK_DEV=1 bun --hot core/program/src/main.ts serve"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/03.1.test.ts:29:15)
+(fail) 03.1 make dev starts werk in development [12.93ms]
+55 |   expect(named).toContain("check");
+56 |   expect(named).toContain("fix");
+57 |   // `make check` runs every check. Show that it names each one, then run the fast ones.
+58 |   const dry = Bun.spawnSync(["make", "-n", "check"], { cwd: ROOT }).stdout.toString();
+59 |   for (const t of ["lint", "typecheck", "boundaries", "test", "coverage"]) {
+60 |     expect(dry).toContain(`make --no-print-directory ${t}`);
+                     ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "make --no-print-directory coverage"
+Received: "have=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory lint\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run lint\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory typecheck\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run typecheck\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory boundaries\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run boundaries\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory test\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run test\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory test-coverage\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run coverage\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory smoke\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run smoke\n/Applications/Xcode.app/Contents/Developer/usr/bin/make --no-print-directory e2e\nhave=$(bun --version 2>/dev/null || echo \"not installed\"); \\\n\tif [ \"$have\" != \"1.4.1\" ]; then \\\n\t  echo \"error: this repository pins Bun 1.4.1, and the installed Bun is $have.\"; \\\n\t  echo \"Install the pinned version: curl -fsSL https://bun.sh/install | bash -s \\\"bun-v1.4.1\\\"\"; \\\n\t  exit 1; \\\n\tfi\nbun run e2e\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/03.1.test.ts:60:17)
+(fail) 03.1 each check the README names runs and reports a result [60.73ms]
+
+ 2 pass
+ 2 fail
+ 1421 expect() calls
+Ran 4 tests across 1 file. [107.00ms]

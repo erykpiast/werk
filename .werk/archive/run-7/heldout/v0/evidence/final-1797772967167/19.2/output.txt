@@ -1,0 +1,27 @@
+bun test v1.4.1 (4661e494f)
+
+19.2.test.ts:
+26 |     await Bun.sleep(300);
+27 |     expect(c.launches()).toHaveLength(0);
+28 |     expect(c.chatLog()).toBe("");
+29 |     expect(live.events).toEqual([]);
+30 |     // No file was written outside the chat log folder, and none inside.
+31 |     expect(c.files()).toEqual(before);
+                           ^
+error: expect(received).toEqual(expected)
+
+@@ -3,2 +3,3 @@
+    ".werk/bin/werk",
++   ".werk/connection.json",
+    ".werk/lock",
+
+- Expected  - 0
++ Received  + 1
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/19.2.test.ts:31:23)
+(fail) 19.2 messages that do not meet the rules start no turn [453.46ms]
+
+ 0 pass
+ 1 fail
+ 11 expect() calls
+Ran 1 test across 1 file. [478.00ms]

@@ -1,0 +1,1 @@
+With scripts off, the bare address showed the View and Chat panes side by side, Chat at full height, two equal columns (Requirements left, Build rules right), each with its top card's title and why and two card titles. No command sets a top card's why, so the test wrote it into the create events of its copy's log.

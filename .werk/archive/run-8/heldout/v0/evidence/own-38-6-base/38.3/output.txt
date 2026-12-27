@@ -1,0 +1,5 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s38.test.ts:
+
+[killed after 300000ms]

@@ -1,0 +1,1 @@
+Form showed lettered options, descriptions and a free-text row per question, with 'waits for you'. Picks and text stayed when a second ask arrived; the agent got one 'For "<question>": <labels>' line per question; no error showed; Decline sent a refusal and removed the form; the ask log held answer and deny for the two forms.

@@ -1,0 +1,1 @@
+Opening at the newest message, following at the bottom and staying put after scrolling up all passed. The test then found no way in the pane to open or switch to a second conversation (it shows only 'main'), so the last part could not be done. No command recorded.

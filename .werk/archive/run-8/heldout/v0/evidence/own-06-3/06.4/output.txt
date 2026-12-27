@@ -1,0 +1,1 @@
+In a 1600 px window the View pane stopped at 480 px and the Chat pane at 320 px. A Chat width of 500 px survived a reload, and both columns stayed visible.

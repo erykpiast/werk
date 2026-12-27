@@ -1,0 +1,1 @@
+POST /api/map.accept without the token was refused, the log did not change, and the card's page still showed a ghost with a ✓.

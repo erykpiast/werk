@@ -1,0 +1,1 @@
+`werk run start s` returned while the builder was held. The ticket showed as building and the board log had one session start with the live loop's pid and no end. After release the run ended, that session had its end, and the ticket showed as done.

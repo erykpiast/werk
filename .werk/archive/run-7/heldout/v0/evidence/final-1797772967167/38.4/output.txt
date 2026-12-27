@@ -1,0 +1,20 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/38.4.test.ts:
+111 |     }
+112 |     if (!response.ok) throw new Error(`the core answered ${response.status} to a write`);
+113 |   }
+114 |   return {
+115 |     async readMap() {
+116 |       const response = await request(`${options.baseUrl}/api/map`);
+                                   ^
+TypeError: request is not a function. (In 'request(`${options.baseUrl}/api/map`)', 'request' is undefined)
+      at readMap (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/core/map/client/src/index.ts:116:30)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/core/pipeline/worker/src/agent-setup.ts:17:36)
+      at run (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/core/pipeline/worker/src/agent-runner.ts:173:34)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/38.4.test.ts:36:18)
+(fail) 38.4 a narrow agent gets none of the instructions, and a map-writing agent does [1336.06ms]
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [1371.00ms]

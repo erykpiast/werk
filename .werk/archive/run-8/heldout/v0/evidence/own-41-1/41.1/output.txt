@@ -1,0 +1,1 @@
+Ran `werk run s --wait` with the checkout's fake agent as builder. It exited 0 after the run ended, `werk ticket list` showed s/01 as done, main held the committed and the leftover file, the builder's commit kept its what/why message and ticket trailer, and one chore commit named s/01 and said werk made it.

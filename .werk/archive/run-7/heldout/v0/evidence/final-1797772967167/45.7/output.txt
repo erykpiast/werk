@@ -1,0 +1,103 @@
+bun test v1.4.1 (4661e494f)
+
+45.7.bind.test.ts:
+41 |     }),
+42 |     [TICKET],
+43 |   );
+44 |   try {
+45 |     const first = await runBuild(optionsOf(r, ticket, { maxPasses: 3 }));
+46 |     expect(first).toMatchObject({ kind: "stuck", passes: 3 });
+                       ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "stuck",
+-   "passes": 3,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/45.7.bind.test.ts:46:19)
+(fail) 45.7 a false finding held twice is settled by the arbiter, and a waiver holds in a later build [188.10ms]
+ 97 |     }),
+ 98 |     [TICKET],
+ 99 |   );
+100 |   try {
+101 |     const outcome = await runBuild(optionsOf(r, ticket));
+102 |     expect(outcome).toMatchObject({ kind: "green", passes: 3 });
+                          ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 3,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/45.7.bind.test.ts:102:21)
+(fail) 45.7 an upheld line stays, and the next pass is told that it was upheld [185.20ms]
+141 |   });
+142 |   try {
+143 |     const ended = p.werk("run", "checkout", "--wait");
+144 |     expect(ended.code, ended.text).toBe(0);
+145 |     const digest = p.digest();
+146 |     expect(digest, digest).toMatch(/criterion-1/);
+                                 ^
+error: # Run checkout-mxvvxg4n on #checkout
+
+G2 waits on the tip 3dfbc9dfad974f46f3e9195cf03f668be1492254.
+
+## Questions only you can answer
+
+None.
+
+## Parked tickets
+
+None.
+
+## Decisions the agents made
+
+None.
+
+## Merged tickets
+
+- #checkout/01 Export orders: 3 passes, $0.00
+
+## Tickets not built
+
+None.
+
+## Tests that merged red because the base was red
+
+None.
+
+## Held-out evidence
+
+0 green, 0 red, 0 not run.
+
+## Measures
+
+pipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068
+arbiter: 1 start (gap 0, dispute 1)
+main line red: 0 of 1 checks (base 0 of 0, held-out 0 of 1)
+
+
+Expected substring or pattern: /criterion-1/
+Received: "# Run checkout-mxvvxg4n on #checkout\n\nG2 waits on the tip 3dfbc9dfad974f46f3e9195cf03f668be1492254.\n\n## Questions only you can answer\n\nNone.\n\n## Parked tickets\n\nNone.\n\n## Decisions the agents made\n\nNone.\n\n## Merged tickets\n\n- #checkout/01 Export orders: 3 passes, $0.00\n\n## Tickets not built\n\nNone.\n\n## Tests that merged red because the base was red\n\nNone.\n\n## Held-out evidence\n\n0 green, 0 red, 0 not run.\n\n## Measures\n\npipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068\narbiter: 1 start (gap 0, dispute 1)\nmain line red: 0 of 1 checks (base 0 of 0, held-out 0 of 1)\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/45.7.bind.test.ts:146:28)
+(fail) 45.7 the run digest lists the ruling [6736.77ms]
+
+ 0 pass
+ 3 fail
+ 4 expect() calls
+Ran 3 tests across 1 file. [7.15s]

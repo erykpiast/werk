@@ -1,0 +1,19 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s36-5.test.ts:
+31 | 
+32 | const breaks: [string, (name: string) => void][] = [
+33 |   [
+34 |     "a plain copy",
+35 |     (name) => {
+36 |       rmSync(entry(name));
+           ^
+error: ENOENT: no such file or directory, lstat '/tmp/wh-wPnyU8/werk-heldout-36-5-vDBqpG/werk/.claude/agents/test-scope.md'
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-1UfiTC/.werk-heldout/s36-5.test.ts:36:7)
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-1UfiTC/.werk-heldout/s36-5.test.ts:55:7)
+(fail) 36.5 the lint check rejects a copied or unlinked shipped subagent [1170.06ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [10.09s]

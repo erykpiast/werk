@@ -1,0 +1,14 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s09.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: Cannot find module '../features/pipeline/client/src/index' from '/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-VK6w8p/.werk-heldout/s09.test.ts'
+-------------------------------
+
+
+ 0 pass
+ 1 fail
+ 1 error
+Ran 1 test across 1 file. [103.00ms]

@@ -1,0 +1,33 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html  0.20 kB │ gzip: 0.15 kB
+
+[32m✓ built in 19ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s06.e2e.ts:114:1 › 06.1 the bare address holds the home before any script runs (1.0m)
+
+
+  1) [chromium] › .werk-heldout/s06.e2e.ts:114:1 › 06.1 the bare address holds the home before any script runs 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: browserContext.close: Target page, context or browser has been closed
+
+      154 |     }
+      155 |   } finally {
+    > 156 |     await context.close();
+          |     ^
+      157 |   }
+      158 | });
+      159 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-vpgylC/.werk-heldout/s06.e2e.ts:156:5
+
+    Error Context: .werk-heldout/test-results/06.1/s06.e2e.ts-06-1-the-bare-a-86780-home-before-any-script-runs-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s06.e2e.ts:114:1 › 06.1 the bare address holds the home before any script runs 

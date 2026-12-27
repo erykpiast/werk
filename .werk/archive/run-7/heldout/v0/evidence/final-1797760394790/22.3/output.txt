@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/22.3.e2e.ts:31:1 › 22.3 Always allow shows the suggested rule and keeps it for that conversation only (868ms)
+
+  1 passed (1.2s)

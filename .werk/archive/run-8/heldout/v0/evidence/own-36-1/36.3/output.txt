@@ -1,0 +1,1 @@
+A person has no way to start the build of a ticket and have it reach a judge: the command line has no run or build verb, and the board's trigger only records 'triggered', which nothing found in the code acts on. No test or command recorded. The lower-level pipeline worker was not used in place of the person's action.

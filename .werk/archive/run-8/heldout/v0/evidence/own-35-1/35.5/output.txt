@@ -1,0 +1,1 @@
+A real run built and merged billing/01; opened from the board and after a reload, the drawer showed a green status line with the merge commit's short hash.

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/30.4.e2e.ts:5:1 › 30.4 switching tabs moves the map, restores positions and keeps drafts and turns (4.8s)
+
+  1 passed (5.1s)

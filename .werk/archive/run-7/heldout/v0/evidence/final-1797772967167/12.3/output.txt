@@ -1,0 +1,35 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/12.3.e2e.ts:4:1 › 12.3 the board address is not found (10.2s)
+
+
+  1) .werk-heldout/12.3.e2e.ts:4:1 › 12.3 the board address is not found ───────────────────────────
+
+    Error: /board
+
+    expect(locator).toBeVisible() failed
+
+    Locator: getByText(/not found/i)
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - /board getByText(/not found/i) with timeout 10000ms
+      - waiting for getByText(/not found/i)
+
+
+       5 |   for (const path of ["/board", "/board/anything"]) {
+       6 |     await page.goto(`${werk.url}${path}`);
+    >  7 |     await expect(page.getByText(/not found/i), path).toBeVisible();
+         |                                                      ^
+       8 |   }
+       9 | });
+      10 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/12.3.e2e.ts:7:54
+
+    Error Context: test-results/playwright/.werk-heldout-12.3.e2e.ts--212f4--board-address-is-not-found/error-context.md
+
+  1 failed
+    .werk-heldout/12.3.e2e.ts:4:1 › 12.3 the board address is not found ────────────────────────────

@@ -1,0 +1,1 @@
+The Given needs an excerpt on session-ttl, and no command or event creates one (`add --kind` takes card, option, source). A partial run of the step without the excerpt passed: remove, hidden nodes, source kept, no live link or stale mark on login, listed in `removed`, exact restore with the link and reason. The excerpt itself was not tested, so no command is recorded.

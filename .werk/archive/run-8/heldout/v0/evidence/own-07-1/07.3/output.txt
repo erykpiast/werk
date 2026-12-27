@@ -1,0 +1,1 @@
+Same probe: the served page is empty and there is no card page (404), so the card references cannot be seen as links. Missing feature, not a binder error. No step test or command; the step's checks were not run.

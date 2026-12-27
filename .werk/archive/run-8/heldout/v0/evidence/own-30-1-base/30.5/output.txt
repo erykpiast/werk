@@ -1,0 +1,48 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 521 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-D7dtIjBk.css   19.88 kB │ gzip:   5.28 kB
+dist/assets/index-B2uhooFO.js   721.92 kB │ gzip: 220.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 182ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing (5.6s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('complementary', { name: 'Chat' }).getByText('The agent stopped: API Error: stream broke', { exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('complementary', { name: 'Chat' }).getByText('The agent stopped: API Error: stream broke', { exact: true }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' }).getByText('The agent stopped: API Error: stream broke', { exact: true })
+
+
+      202 |   writeFileSync(join(state, "die"), "");
+      203 |
+    > 204 |   await expect(chat(page).getByText("The agent stopped: API Error: stream broke", { exact: true })).toBeVisible();
+          |                                                                                                     ^
+      205 |   await expect(turn(page, "Long job")).toContainText("Half of the answer");
+      206 |   await expect(turn(page, "Long job")).toContainText(/exited before the reply ended/i);
+      207 |   await expect(turn(page, "Second wish")).toContainText(/exited before this message got an answer/i);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-pNESfm/.werk-heldout/s30.e2e.ts:204:101
+
+    Error Context: .werk-heldout/test-results/s30-5/s30.e2e.ts--30-5-a-crash-a-83299-en-turn-and-repeats-nothing-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:194:1 ›  30.5 a crash after the reply starts ends every open turn and repeats nothing 

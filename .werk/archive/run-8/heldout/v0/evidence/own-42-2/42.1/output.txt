@@ -1,0 +1,1 @@
+Ran `werk heldout s/01` twice with the scripted step author and test writer. Both runs reported 1.1 and 1.2 green, each test saw only its own item, steps and tests were under the project's .werk and not on any branch or checkout of the target, no temporary worktree stayed, and the test writer started once in total.

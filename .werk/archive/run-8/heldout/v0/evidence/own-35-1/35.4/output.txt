@@ -1,0 +1,1 @@
+The earlier build (1 - 2 red at make test, then parked as stuck and released) was written into the logs, since a real build caps at 10 passes. The line was red; a real new run turned it blue with 2 - 1 implement and the running dot, without a reload. No screen or command stops a run, so the test sent SIGINT to the run's process; the line was then not red.

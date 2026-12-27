@@ -1,0 +1,43 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:  0.25 kB
+dist/assets/index-BEUOZQAa.css   13.89 kB │ gzip:  3.86 kB
+dist/assets/index-By_R0-7p.js   250.51 kB │ gzip: 78.58 kB
+
+[32m✓ built in 71ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s15-1.e2e.ts:61:1 › 15.1 a shared address shows the full detail of a card and survives a reload (6.5s)
+
+
+  1) [chromium] › .werk-heldout/s15-1.e2e.ts:61:1 › 15.1 a shared address shows the full detail of a card and survives a reload 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator: getByRole('separator', { name: 'Resize the chat pane' })
+    Expected pattern: /\d/
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAttribute" getByRole('separator', { name: 'Resize the chat pane' }) with timeout 5000ms
+      - waiting for getByRole('separator', { name: 'Resize the chat pane' })
+
+
+      114 |   await page.goto(`${url}/map/pay`);
+      115 |   // A person clicks on a loaded page: the page's script gives the chat pane's handle its range.
+    > 116 |   await expect(page.getByRole("separator", { name: "Resize the chat pane" })).toHaveAttribute("aria-valuemin", /\d/);
+          |                                                                               ^
+      117 |   await shows();
+      118 |   await view(page).locator('[data-slot="tags"]').getByRole("button", { name: "pay", exact: true }).click();
+      119 |   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("pay");
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-d7voYb/.werk-heldout/s15-1.e2e.ts:116:79
+
+    Error Context: .werk-heldout/test-results/s15-1/s15-1.e2e.ts-15-1-a-shared-c64a6--card-and-survives-a-reload-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s15-1.e2e.ts:61:1 › 15.1 a shared address shows the full detail of a card and survives a reload 

@@ -1,0 +1,12 @@
+bun test v1.4.1 (4661e494f)
+
+ 2 pass
+ 0 fail
+ 16 expect() calls
+Ran 2 tests across 1 file. [2.99s]
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/b/49.4.ui.e2e.ts:25:1 › 49.4 the board shows a not-run held-out step as not run, in grey, and not as red (393ms)
+
+  1 passed (805ms)

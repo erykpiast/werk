@@ -1,0 +1,1 @@
+A crash after a partial reply kept that reply with "before the reply ended", marked the waiting message "before this message got an answer", showed the red line, resent nothing and logged no retry. The third message resumed the same session, was the only one answered, and the red line and hint were gone.

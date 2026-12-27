@@ -1,0 +1,1 @@
+An agent's remove left a pending removal and nothing in `removed`; `accept --actor you` removed the card; restore brought it back decided with nothing pending. No command can decide a card yet, so the Given was set by appending map:add and map:decide events to the scratch project's log.

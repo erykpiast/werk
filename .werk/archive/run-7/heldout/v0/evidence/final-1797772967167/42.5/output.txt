@@ -1,0 +1,30 @@
+bun test v1.4.1 (4661e494f)
+
+42.5.test.ts:
+43 |     // The person has set no limit of their own.
+44 |     delete process.env.WERK_TEST_TIMEOUT_MS;
+45 |     const options = checkOpts(r, ["make test"]);
+46 |     delete (options.env as Record<string, string | undefined>).WERK_TEST_TIMEOUT_MS;
+47 |     const outcome = await runBuild(options);
+48 |     expect(outcome).toMatchObject({ kind: "green", passes: 1 });
+                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "kind": "green",
+-   "passes": 1,
++   "kind": "broken",
++   "passes": 0,
++   "reason": "request is not a function. (In 'request(`${options.baseUrl}/api/board`)', 'request' is undefined)",
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/42.5.test.ts:48:21)
+(fail) 42.5 a busy machine gives the unit tests a longer limit for each test [225.60ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [262.00ms]

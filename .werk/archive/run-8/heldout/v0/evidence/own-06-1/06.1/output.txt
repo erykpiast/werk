@@ -1,0 +1,16 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:  0.25 kB
+dist/assets/index-DO0S0hpo.css   13.65 kB │ gzip:  3.81 kB
+dist/assets/index-BiScLQDV.js   250.51 kB │ gzip: 78.58 kB
+
+[32m✓ built in 135ms[39m
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › .werk-heldout/s06.e2e.ts:114:1 › 06.1 the bare address holds the home before any script runs (2.1s)
+
+  1 passed (2.5s)

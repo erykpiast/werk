@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/55.3.e2e.ts:10:1 › 55.3 an ended plan with every ticket merged shows done when the board opens again (241ms)
+
+  1 passed (517ms)

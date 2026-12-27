@@ -1,0 +1,43 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 527 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CAAQ7NDL.css   20.61 kB │ gzip:   5.37 kB
+dist/assets/index-B-DvJE1M.js   727.02 kB │ gzip: 221.95 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 347ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s34.e2e.ts:147:1 ›  34.2 a trigger from the icon or from a drag waits on the ready ticket (1.0m)
+
+
+  1) [chromium] › .werk-heldout/s34.e2e.ts:147:1 ›  34.2 a trigger from the icon or from a drag waits on the ready ticket 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: locator.click: Test timeout of 60000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: 'ready', exact: true, includeHidden: true }).locator('[data-ticket]').filter({ has: getByTitle('Add login', { exact: true }) }).getByRole('button', { name: /^Trigger\b/ })
+
+
+      153 |   await expect(triggered(login)).toHaveCount(0);
+      154 |
+    > 155 |   await triggerIcon(login).click();
+          |                            ^
+      156 |   await expect(triggered(login)).toBeVisible();
+      157 |   await expect(login).toBeVisible();
+      158 |
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-s5lVye/.werk-heldout/s34.e2e.ts:155:28
+
+    Error Context: .werk-heldout/test-results/s34-2/s34.e2e.ts--34-2-a-trigger-657bd-g-waits-on-the-ready-ticket-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s34.e2e.ts:147:1 ›  34.2 a trigger from the icon or from a drag waits on the ready ticket 

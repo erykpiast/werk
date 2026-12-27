@@ -1,0 +1,1 @@
+The allowed moves printed the new column, the repeated move exited 1 with a rule, the empty reason was refused with a message about the reason, and the list showed the expected columns.

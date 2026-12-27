@@ -1,0 +1,1 @@
+CLI test: the direct new reason and the two bad proposals are refused; the three link changes show as diffs while the links stay; the accept applies them and marks the dependent; a ghost's reason is replaced at once.

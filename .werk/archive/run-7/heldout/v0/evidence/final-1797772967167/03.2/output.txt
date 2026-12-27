@@ -1,0 +1,21 @@
+bun test v1.4.1 (4661e494f)
+
+03.2.test.ts:
+11 |   const out = run.stdout.toString();
+12 |   const rows = out.split("\n").filter((l) => l.trim() !== "");
+13 |   const described = new Map<string, string>();
+14 |   for (const row of rows) {
+15 |     const m = /^\s+([a-z-]+)\t(.+)$/.exec(row);
+16 |     expect(m).not.toBeNull(); // every line is a target and its one-line description
+                       ^
+error: expect(received).not.toBeNull()
+
+Received: null
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-3ARzn4/.werk-heldout/03.2.test.ts:16:19)
+(fail) 03.2 the make command with no target prints the task list that AGENTS.md matches [31.70ms]
+
+ 0 pass
+ 1 fail
+ 14 expect() calls
+Ran 1 test across 1 file. [54.00ms]

@@ -1,0 +1,35 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 .werk-heldout/26.4.e2e.ts:5:1 › 26.4 a pasted screenshot shows a chip and a token, and removing the chip renumbers (10.9s)
+
+
+  1) .werk-heldout/26.4.e2e.ts:5:1 › 26.4 a pasted screenshot shows a chip and a token, and removing the chip renumbers 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-chip]')
+    Expected: 2
+    Received: 3
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-chip]') with timeout 10000ms
+      - waiting for locator('[data-chip]')
+        24 × locator resolved to 3 elements
+           - unexpected value "3"
+
+
+      28 |   await paste(page, PNG);
+      29 |   await expect(message(page)).toHaveValue(/\[Image #2\]/);
+    > 30 |   await expect(page.locator("[data-chip]")).toHaveCount(2);
+         |                                             ^
+      31 |
+      32 |   await page.getByLabel("Remove Image #1").click();
+      33 |   await expect(message(page)).not.toHaveValue(/\[Image #2\]/);
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/26.4.e2e.ts:30:45
+
+    Error Context: test-results/playwright/.werk-heldout-26.4.e2e.ts--5fa48-removing-the-chip-renumbers/error-context.md
+
+  1 failed
+    .werk-heldout/26.4.e2e.ts:5:1 › 26.4 a pasted screenshot shows a chip and a token, and removing the chip renumbers 

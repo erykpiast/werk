@@ -1,0 +1,1 @@
+No user path starts a build or shows its output. Evidence only, on treesOf().ticket() directly, passed: a frozen install that cannot succeed threw InstallFailure carrying bun's output, and the main checkout stayed clean with its node_modules marker unchanged. That no check or agent session runs was not tested: no build runs them yet.

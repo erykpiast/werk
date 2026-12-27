@@ -1,0 +1,1 @@
+With the server stopped, the message left the thread, returned to the empty composer, and a toast gave a reason and then went; after a restart and reload, sending the same text streamed a reply.

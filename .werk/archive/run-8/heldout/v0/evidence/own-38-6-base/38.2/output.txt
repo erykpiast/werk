@@ -1,0 +1,25 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s38.test.ts:
+239 |       expect(ran.code, ran.all).toBe(0);
+240 |       const [start, between, end] = readFileSync(times, "utf8").trim().split("\n").map(Number) as number[];
+241 |       const log = w.sessionLog();
+242 |       const [first] = resultsOf(log, "shell-0");
+243 |       const [second] = resultsOf(log, "shell-1");
+244 |       expect((between as number) - (start as number)).toBeGreaterThan(60);
+                                                            ^
+error: expect(received).toBeGreaterThan(expected)
+
+Expected: > 60
+Received: 0
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:244:55)
+      at async world (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:132:11)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-YuSLvr/.werk-heldout/s38.test.ts:236:11)
+(fail) 38.2 a frozen tool call is cancelled and a busy one is left to finish [2679.04ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [2.85s]

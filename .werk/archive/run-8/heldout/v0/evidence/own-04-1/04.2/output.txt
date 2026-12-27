@@ -1,0 +1,1 @@
+No test written. The step builds tickets on a running werk, and there is no verb or operation that builds one (v0/41). Read in code only, not tested: settings are read at each agent start, and the map folder's ignore rules cover settings.json. Missing feature.

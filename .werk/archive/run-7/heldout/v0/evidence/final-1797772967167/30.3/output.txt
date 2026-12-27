@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 .werk-heldout/30.3.e2e.ts:5:1 › 30.3 Shift+click from a tab that never sent a message opens a tab with no parent line (405ms)
+
+  1 passed (695ms)

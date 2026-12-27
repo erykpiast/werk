@@ -1,0 +1,1 @@
+With a failing lint target, the ticket listing test and typecheck was green and ran only those. The ticket with no checks was red on lint; the log held a nonzero exit code and the output file held lint's error.

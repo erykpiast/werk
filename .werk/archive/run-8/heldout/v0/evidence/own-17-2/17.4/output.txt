@@ -1,0 +1,1 @@
+Plain serve with a built client: after an edit to the browser-side 'Copied' text the page did not reload for 5 s, still showed the old text, and the output had no mention of Vite.

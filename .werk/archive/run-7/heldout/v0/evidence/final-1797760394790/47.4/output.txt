@@ -1,0 +1,22 @@
+bun test v1.4.1 (4661e494f)
+
+47.4.bind.test.ts:
+36 |     const held = columns(p).get("checkout/01");
+37 |     expect(held?.column).toBe("blocked");
+38 |     expect(held?.reason).toMatch(/^stuck: money ceiling/);
+39 |     // The run records one ticket over the line, and none of them green.
+40 |     const digest = p.digest();
+41 |     expect(digest).toMatch(/over[ -](?:the )?(?:line|budget)/i);
+                        ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /over[ -](?:the )?(?:line|budget)/i
+Received: "# Run checkout-mxvoh8g5 on #checkout\n\nG2 waits on the tip 4813e25ef58966ab389e0031ac53d2777785d646.\n\n## Questions only you can answer\n\nNone.\n\n## Parked tickets\n\n- #checkout/01 Checkout: stuck: money ceiling: the builds of checkout/01 cost $70.00, and the stop line is $66.67\n  Nothing waits on it.\n\n## Decisions the agents made\n\nNone.\n\n## Merged tickets\n\nNone.\n\n## Tickets not built\n\nNone.\n\n## Tests that merged red because the base was red\n\nNone.\n\n## Held-out evidence\n\nThe final held-out run did not run.\n\n## Measures\n\npipeline: commit 0b6b2974a24723aec113be738b5096f2333bb665, patch 5d1bb2bcc068\narbiter: 0 starts (gap 0, dispute 0)\nmain line red: 0 of 1 checks (base 0 of 1, held-out 0 of 0)\n"
+
+      at <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-sSUfec/.werk-heldout/47.4.bind.test.ts:41:20)
+(fail) 47.4 a costly ticket is flagged once, keeps building, and stops at the money ceiling [5993.30ms]
+
+ 0 pass
+ 1 fail
+ 9 expect() calls
+Ran 1 test across 1 file. [6.02s]

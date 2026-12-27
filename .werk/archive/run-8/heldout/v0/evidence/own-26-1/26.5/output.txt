@@ -1,0 +1,1 @@
+The first part passed: after an agent proposed a card under the open card, the breadcrumbs and the path under them still ended at the open card. The second part could not run: 'werk propose parent --title ...' on a decided parent answers 'unknown verb propose', so there is no proposed new title to accept. 'werk retitle' changes an open card directly and is not a proposal.

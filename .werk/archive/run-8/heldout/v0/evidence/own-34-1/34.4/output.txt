@@ -1,0 +1,1 @@
+The archive confirmation asked for a reason and said an agent can restore. Cancel changed nothing, an empty reason was refused, and 'duplicate' moved the ticket to the Archived list under the columns, with Restore, also after a reload. Restore asked for nothing and put it back in ready.

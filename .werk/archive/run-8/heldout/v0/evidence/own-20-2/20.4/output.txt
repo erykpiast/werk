@@ -1,0 +1,1 @@
+No command starts a build, so the test wrote session-started and session-ended events to the board log, with a real process for each loop. Both tickets pulsed with the dot before the id; the ticket with no session did not. The pulse stopped after the logged end, and after the loop process was killed with the log unchanged, with no reload.

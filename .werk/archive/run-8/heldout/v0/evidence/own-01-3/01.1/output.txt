@@ -1,0 +1,1 @@
+Test in .werk-heldout/pages.e2e.ts ran `werk serve` in an empty git folder 'orchard'. Version control offered only .werk/.gitignore and .werk/log.jsonl, as the step says. Opening the shown address answered 404 {"error":"nothing at GET /"}: no page is served yet, so neither card was visible and the reload part was not reached. Missing capability: the served page and its home.

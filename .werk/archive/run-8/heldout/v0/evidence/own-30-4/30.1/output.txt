@@ -1,0 +1,126 @@
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 528 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.24 kB
+dist/assets/index-GFveKcoE.css   20.71 kB │ gzip:   5.38 kB
+dist/assets/index-BkliyaTx.js   728.10 kB │ gzip: 222.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 184ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session (5.6s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session ─────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' })
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 3
+
+    - Reply to Remember apples. Known before: nothing.
+    + Remember applesReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    + kind: card
+    + status: decidedRemember apples. Known before: nothing.1s · $0.01idle
+
+    Call log:
+      - Expect "toContainText" getByRole('complementary', { name: 'Chat' }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' })
+        - locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+        - unexpected value "Remember applesidle"
+        3 × locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+          - unexpected value "Remember applesthinking0s0 tokens"
+        10 × locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+           - unexpected value "Remember applesReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    kind: card
+    status: decidedRemember apples. Known before: nothing.1s · $0.01idle"
+
+
+      101 |   await open(page);
+      102 |   await send(page, "Remember apples");
+    > 103 |   await expect(chat(page)).toContainText(reply("Remember apples"));
+          |                            ^
+      104 |   const session = received()[0].session;
+      105 |
+      106 |   await stop();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-JJNvVY/.werk-heldout/s30.e2e.ts:103:28
+
+    Error Context: .werk-heldout/test-results/s30-1/s30.e2e.ts--30-1-a-server-restart-keeps-the-session-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session ──────────
+
+
+--- the second run on the same candidate ---
+
+[36mvite v8.4.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 528 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:   0.24 kB
+dist/assets/index-GFveKcoE.css   20.71 kB │ gzip:   5.38 kB
+dist/assets/index-BkliyaTx.js   728.10 kB │ gzip: 222.26 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 170ms[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session (5.5s)
+
+
+  1) [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session ─────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('complementary', { name: 'Chat' })
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 3
+
+    - Reply to Remember apples. Known before: nothing.
+    + Remember applesReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    + kind: card
+    + status: decidedRemember apples. Known before: nothing.1s · $0.01idle
+
+    Call log:
+      - Expect "toContainText" getByRole('complementary', { name: 'Chat' }) with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat' })
+        - locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+        - unexpected value "Remember applesidle"
+        - locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+        - unexpected value "Remember applesthinking0s0 tokens"
+        12 × locator resolved to <aside data-pane="chat" aria-label="Chat" class="flex shrink-0 flex-col">…</aside>
+           - unexpected value "Remember applesReply to [the map is now at #what — What werk-heldout-base-7gKrWn does]
+    kind: card
+    status: decidedRemember apples. Known before: nothing.1s · $0.01idle"
+
+
+      101 |   await open(page);
+      102 |   await send(page, "Remember apples");
+    > 103 |   await expect(chat(page)).toContainText(reply("Remember apples"));
+          |                            ^
+      104 |   const session = received()[0].session;
+      105 |
+      106 |   await stop();
+        at /private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-JJNvVY/.werk-heldout/s30.e2e.ts:103:28
+
+    Error Context: .werk-heldout/test-results/s30-1/s30.e2e.ts--30-1-a-server-restart-keeps-the-session-chromium/error-context.md
+
+  1 failed
+    [chromium] › .werk-heldout/s30.e2e.ts:99:1 ›  30.1 a server restart keeps the session ──────────

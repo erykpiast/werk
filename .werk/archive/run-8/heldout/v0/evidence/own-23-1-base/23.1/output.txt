@@ -1,0 +1,27 @@
+bun test v1.4.1 (4661e494f)
+
+.werk-heldout/s23.test.ts:
+SyntaxError: Export named 'checkTargets' not found in module '/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-2U48M9/features/board/logic/src/index.ts'.
+
+Bun v1.4.1 (macOS arm64)
+92 |     env: settings,
+93 |     stdout: "inherit",
+94 |     stderr: "inherit",
+95 |   });
+96 |   cleanups.push(() => driver.kill());
+97 |   expect(await driver.exited).toBe(0);
+                                   ^
+error: expect(received).toBe(expected)
+
+Expected: 0
+Received: 1
+
+      at werk (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-2U48M9/.werk-heldout/s23.test.ts:97:31)
+      at async <anonymous> (/private/var/folders/xc/_stjh9891jq3t3gsp9j1vy4h0000gn/T/werk-heldout-wt-2U48M9/.werk-heldout/s23.test.ts:121:22)
+(fail) 23.1 a healthy candidate passes all five checks and leaves a full record [666.84ms]
+
+ 0 pass
+ 4 filtered out
+ 1 fail
+ 2 expect() calls
+Ran 1 test across 1 file. [902.00ms]
