@@ -198,3 +198,29 @@
 {"type":"request","id":"r70","at":"2026-12-29T18:58:15.993Z","brief":"The build and merge stage of the pipeline view shows only its main parallel parts, such as the overseer, the tickets and the full test run; the tickets part opens the board, and a ticket opens in a drawer over the compressed board.","convo":"assistant","from":6834,"to":6852,"topic":"t13"}
 {"type":"request","id":"r71","at":"2026-12-29T18:58:16.064Z","brief":"Every drawer can expand, and then the content beside it is only a teaser that closes the drawer on a click.","convo":"assistant","from":6834,"to":6852,"topic":"t13"}
 {"type":"request","id":"r72","at":"2026-12-29T19:27:45.021Z","brief":"The ticket drawer has three tabs, the ticket content, the pipeline and the report, instead of a view split into an upper and a lower part.","convo":"assistant","from":6840,"to":6873,"topic":"t13"}
+{"type":"request","id":"r73","at":"2026-12-29T20:20:06.053Z","brief":"The ticket drawer and the plan drawer on the board close with a ✕ button and with Escape, not only with Back or the Board tab.","convo":"assistant","from":6965,"to":6996,"topic":"t11"}
+{"type":"request","id":"r74","at":"2026-12-29T20:21:18.875Z","brief":"The held-out judge picks an option itself and records it as a reviewable decision when it can rank the options, and asks the person only when it cannot rank them or the choice is hard to undo (data, money, security, anything public).","convo":"assistant","from":6981,"to":7011,"topic":"t11"}
+{"type":"request","id":"r75","at":"2026-12-29T21:37:12.825Z","brief":"The pipeline view shows the results of each full held-out pass of a run, so that progress and regressions of each step between passes are visible.","convo":"assistant","from":7023,"to":7058,"topic":"t13"}
+{"type":"request","id":"r76","at":"2026-12-29T21:56:44.548Z","brief":"The assistant never shows internal request or agent numbers to the person; it names the thing in plain words.","convo":"assistant","from":7052,"to":7072,"topic":"t13"}
+{"type":"request","id":"r77","at":"2026-12-29T21:56:44.612Z","brief":"The chat shows a topic pill once above each continuous block of messages of one topic, on a light tint of the pill's colour, and does not repeat it on each message, also not in a single-topic view.","convo":"assistant","from":7052,"to":7072,"topic":"t13"}
+{"type":"request","id":"r78","at":"2026-12-29T21:56:44.677Z","brief":"A message sent from a single-topic view always belongs to that topic and never to another conversation; a message sent from the main view takes its topic from the assistant's reply.","convo":"assistant","from":7052,"to":7072,"topic":"t13"}
+{"type":"request","id":"r79","at":"2026-12-29T22:01:13.899Z","brief":"The approved pipeline view replaces what some decided board cards say (for example a separate report tab); each card that the built view contradicts, listed in .werk/research/pipeline-view-build.md, needs a proposed change to match.","convo":"assistant","from":7052,"to":7078,"topic":"t13"}
+{"type":"started","id":"r65","at":"2026-12-29T23:06:55.456Z"}
+{"type":"done","id":"r65","at":"2026-12-29T23:07:38.561Z","outcome":"reply"}
+{"type":"started","id":"r66","at":"2026-12-29T23:07:38.561Z"}
+{"type":"done","id":"r66","at":"2026-12-29T23:07:56.680Z","outcome":"reply"}
+{"type":"started","id":"r67","at":"2026-12-29T23:07:56.680Z"}
+{"type":"done","id":"r67","at":"2026-12-29T23:08:36.307Z","outcome":"reply"}
+{"type":"started","id":"r68","at":"2026-12-29T23:08:36.307Z"}
+{"type":"done","id":"r68","at":"2026-12-29T23:09:06.666Z","outcome":"reply"}
+{"type":"started","id":"r69","at":"2026-12-29T23:09:06.666Z"}
+{"type":"done","id":"r69","at":"2026-12-29T23:09:43.563Z","outcome":"reply"}
+{"type":"started","id":"r70","at":"2026-12-29T23:09:43.563Z"}
+{"type":"done","id":"r70","at":"2026-12-29T23:10:03.884Z","outcome":"reply"}
+{"type":"started","id":"r71","at":"2026-12-29T23:10:03.885Z"}
+{"type":"done","id":"r71","at":"2026-12-29T23:10:25.829Z","outcome":"reply"}
+{"type":"started","id":"r72","at":"2026-12-29T23:10:25.829Z"}
+{"type":"done","id":"r72","at":"2026-12-29T23:11:14.748Z","outcome":"reply"}
+{"type":"started","id":"r73","at":"2026-12-29T23:11:14.749Z"}
+{"type":"done","id":"r73","at":"2026-12-29T23:11:39.924Z","outcome":"reply"}
+{"type":"started","id":"r74","at":"2026-12-29T23:11:39.924Z"}
