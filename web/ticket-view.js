@@ -10,7 +10,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&am
 
 const ST_LABEL = { pass: 'passed', fail: 'failed', skip: 'failed, not counted', run: 'running', idle: 'not started', wait: 'waiting' }
 const ST_WORD = { run: 'running', fail: 'failed', skip: 'failed, does not count against the cap', pass: 'passed', idle: 'not started' }
-const GLYPH = { pass: '✓', fail: '✕', skip: '✕', run: '', idle: '', wait: '' }
+const GLYPH = { pass: '✓', fail: '✕', skip: '✕', run: '', idle: '', wait: '', you: '‖' }
 const ico = (st) => `<span class="ico">${GLYPH[st] ?? ''}</span>`
 
 /** "3m 12s", "21s", "0.5s": a step's wall time. Pure. */
@@ -34,11 +34,14 @@ const dollars = (n) => (typeof n === 'number' ? `$${n.toFixed(2)}` : '')
 
 /** The state a ticket column shows as: the colour of its chip and of the status line. */
 const COLUMN_ST = { building: 'run', merging: 'run', done: 'pass', blocked: 'wait', ready: 'idle' }
+
+/** A parked ticket needs a person. A waiting one starts by itself when its blockers are done.
+ * @param {{ column: string, heldBy?: unknown, openBlockers?: unknown[] }} t */
+export const isParked = (t) => t.column === 'blocked' && !!(t.heldBy || !t.openBlockers?.length)
 const FAILED_ENDS = new Set(['cap', 'error', 'silence', 'died', 'red'])
 
-/** Every pass of the ticket in one flat list, oldest first. A row is named "B - P": B counts the
- *  ticket's runs of the agent from 1, P counts the rows inside that run (#ui-board-pipeline). The
- *  words for them never show in the view. */
+/** Every pass of the ticket in one flat list, oldest first. A pass is named "B - P": B counts the
+ *  ticket's runs of the agent from 1, P counts the passes inside that run (#ui-board-pipeline). */
 export function rowsOf(pipe) {
   return (pipe?.attempts ?? []).flatMap((att) =>
     att.passes.map((ps) => ({ b: att.n, p: ps.pass, label: `${att.n} - ${ps.pass}`, att, ps })),
@@ -75,7 +78,8 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
   const out = (st, sent, sub) => ({
     st,
     sent,
-    sub: why && !sub.includes(why) ? `${sub} ${why}` : sub,
+    // A done ticket keeps the reason of an earlier move, which no longer holds.
+    sub: why && t.column !== 'done' && !sub.includes(why) ? `${sub} ${why}` : sub,
     sinceText,
     building: t.column === 'building',
   })
@@ -86,7 +90,7 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
       'pass',
       `Done: ${commit}`,
       rows.length
-        ? `${rows.length} row${rows.length === 1 ? '' : 's'}. The last row is green.`
+        ? `${rows.length} pass${rows.length === 1 ? '' : 'es'}. The last pass is green.`
         : `${t.passes} run${t.passes === 1 ? '' : 's'} of the agent.`,
     )
   }
@@ -100,8 +104,8 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
   }
   if (t.column === 'blocked') {
     return out(
-      'wait',
-      t.heldBy ? `Held by a failed set check: ${esc(t.heldBy)}` : 'Blocked',
+      'you',
+      t.heldBy ? `Parked: held by a failed set check: ${esc(t.heldBy)}` : 'Parked: a person must act',
       t.reason ? esc(t.reason) : 'No open blocker is recorded.',
     )
   }
@@ -116,7 +120,7 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
     if (!row)
       return out(
         t.live ? 'run' : 'wait',
-        t.live ? 'Starting: the first row begins' : 'No session is running',
+        t.live ? 'Starting: the first pass begins' : 'No session is running',
         t.live ? 'The log has no step for this ticket yet.' : 'The board says building, but no agent process is alive.',
       )
     const running = row.ps.boxes.filter((b) => b.state === 'run').map((b) => b.label.toLowerCase())
@@ -127,7 +131,7 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
       `Running ${row.label}: ${first}`,
       prev
         ? `${prev.label} stopped: ${esc(prev.ps.short ?? 'red')}.${running.length > 1 ? ' These steps run together.' : ''}`
-        : 'This is the first row.',
+        : 'This is the first pass.',
     )
   }
   // ready: a ticket that failed its last run, or one that waits to start.
@@ -147,7 +151,7 @@ export function statusOf(t, pipe, { ref = (c) => `#${esc(c)}`, tickets = new Map
     )
   }
   if (t.lastEnd && FAILED_ENDS.has(t.lastEnd)) {
-    return out('fail', `Failed: the last run ended with ${esc(t.lastEnd)}`, 'The log has no row for it.')
+    return out('fail', `Failed: the last run ended with ${esc(t.lastEnd)}`, 'The log has no pass for it.')
   }
   return out('idle', 'Ready to start', t.canTrigger ? 'Press the start button on its card.' : 'Nothing has run yet.')
 }
@@ -159,15 +163,18 @@ function refsIn(text, ref) {
 
 function blockerWhy(t) {
   if (!t) return 'not on the board'
-  if (t.column === 'building') return `building${t.passes ? `, row ${t.passes}` : ''}`
+  if (t.column === 'building') return `building${t.passes ? `, pass ${t.passes}` : ''}`
   if (t.column === 'ready') return 'queued'
+  if (isParked(t)) return 'parked'
   return t.column
 }
 
-export const stateOfTicket = (t, pipe) =>
-  t.column === 'ready' && lastRed(pipe) && FAILED_ENDS.has(lastRed(pipe).att.result) ? 'fail' : (COLUMN_ST[t.column] ?? 'idle')
+export const stateOfTicket = (t, pipe) => {
+  if (isParked(t)) return 'you'
+  return t.column === 'ready' && lastRed(pipe) && FAILED_ENDS.has(lastRed(pipe).att.result) ? 'fail' : (COLUMN_ST[t.column] ?? 'idle')
+}
 
-/** The banner above the rows: one sentence, the detail, and the time in the state. */
+/** The banner above the passes: one sentence, the detail, and the time in the state. */
 export function bannerHTML(t, pipe, ctx = {}) {
   const s = statusOf(t, pipe, ctx)
   const since =
@@ -188,7 +195,11 @@ function sinceClock(at, now = Date.now()) {
 
 // ---------- the dependency graph ----------
 
-const nodeState = (t) => (!t ? 'idle' : t.column === 'done' ? 'pass' : t.column === 'building' ? 'run' : 'wait')
+const nodeState = (t) => {
+  if (!t) return 'idle'
+  if (isParked(t)) return 'you'
+  return t.column === 'done' ? 'pass' : t.column === 'building' ? 'run' : 'wait'
+}
 
 /** The tickets this one blocks: every ticket whose blockers name it. Pure. */
 export const blocksOf = (id, tickets) => [...tickets.values()].filter((x) => !x.archived && x.blockedBy.includes(id)).map((x) => x.id)
@@ -212,16 +223,16 @@ export function miniHTML(t, tickets) {
     <div class="mini"><div class="col">${col(t.blockedBy)}</div><div class="arr"></div><div class="me st-${stateOfTicket(t, null)}">${esc(t.id)}</div><div class="arr"></div><div class="col">${col(blocks)}</div></div>${why}${after}`
 }
 
-// ---------- the rows ----------
+// ---------- the passes ----------
 
-/** The box a row opens with: its red one, else a running one, else the builder. */
+/** The box a pass opens with: its red one, else a running one, else the builder. */
 export function boxDefault(pipe, r) {
   const boxes = rowsOf(pipe)[r]?.ps.boxes ?? []
   const b = boxes.find((x) => x.state === 'fail') ?? boxes.find((x) => x.state === 'run')
   return { p: r, k: b?.key ?? 'impl' }
 }
 
-/** What a view opens with: the running row, else the last row, and in it the box above. */
+/** What a view opens with: the running pass, else the last pass, and in it the box above. */
 export function defaultSel(pipe) {
   const rows = rowsOf(pipe)
   if (!rows.length) return null
@@ -235,8 +246,8 @@ export function keepSel(pipe, sel) {
   return box ? sel : defaultSel(pipe)
 }
 
-/** One flat row of tabs, one per row of the ticket, oldest first. A tab is named "B - P" and
- *  coloured by the state of its row. A gap marks the first tab of a new run. */
+/** One flat row of tabs, one per pass of the ticket, oldest first. A tab is named "B - P" and
+ *  coloured by the state of its pass. A gap marks the first tab of a new run. */
 export function tabsHTML(pipe, sel) {
   const rows = rowsOf(pipe)
   if (!rows.length) return ''
@@ -252,8 +263,8 @@ export function tabsHTML(pipe, sel) {
 const boxTime = (b) =>
   b.state === 'run' && b.startedAt ? `<span data-since="${esc(b.startedAt)}">${esc(sinceClock(b.startedAt))}</span>` : esc(wall(b.ms))
 
-/** The selected row: its stage boxes in columns, with lines between them. The columns come from
- *  the row itself: the server groups the steps that ran together (#ui-board-pipeline). The lines
+/** The selected pass: its stage boxes in columns, with lines between them. The columns come from
+ *  the pass itself: the server groups the steps that ran together (#ui-board-pipeline). The lines
  *  are drawn on the page after it lays out (drawLines in ticket-lines.js). */
 export function pipelineHTML(pipe, sel) {
   const row = sel ? rowsOf(pipe)[sel.p] : null
@@ -279,9 +290,9 @@ export function pipelineHTML(pipe, sel) {
 export function noBuildHTML(t, loaded, failed = false) {
   if (!loaded) return '<div class="tv-empty">Loading…</div>'
   if (failed)
-    return '<div class="tv-empty">The server did not return the rows of this ticket. If werk serve started before this view was added, restart it.</div>'
+    return '<div class="tv-empty">The server did not return the passes of this ticket. If werk serve started before this view was added, restart it.</div>'
   if (t.column === 'blocked' && t.openBlockers?.length)
-    return `<div class="tv-empty">Nothing has run. This ticket waits for ${t.openBlockers.map(esc).join(' and ')}. The rows appear here when it starts.</div>`
+    return `<div class="tv-empty">Nothing has run. This ticket waits for ${t.openBlockers.map(esc).join(' and ')}. The passes appear here when it starts.</div>`
   if (t.passes > 0) return '<div class="tv-empty">The log holds no step for this ticket. Its runs were not recorded.</div>'
   return '<div class="tv-empty">Nothing has run.</div>'
 }
@@ -312,7 +323,7 @@ function implHTML(d) {
     d.causeOfLast
       ? `<p>The builder named the cause of the last failure: <b>${esc(d.causeOfLast.cause)}</b>${d.causeOfLast.why ? ` — ${esc(d.causeOfLast.why)}` : ''}</p>`
       : ''
-  }${d.decision ? `<p>A decision pass: ${esc(d.decision)}</p>` : ''}${NOT_RECORDED('The files this row changed and the builder’s summary')}${d.transcript ? `<p class="dim">Transcript: <code>${esc(d.transcript)}</code></p>` : ''}`
+  }${d.decision ? `<p>A decision pass: ${esc(d.decision)}</p>` : ''}${NOT_RECORDED('The files this pass changed and the builder’s summary')}${d.transcript ? `<p class="dim">Transcript: <code>${esc(d.transcript)}</code></p>` : ''}`
 }
 
 function checkHTML(d, b, outputs) {
@@ -423,16 +434,19 @@ export function decisionsHTML(decisions, { ref = (c) => `#${esc(c)}`, ticketOf =
           ? `${d.amend ? 'in a proposed amend of' : 'proposed as'} ${ref(d.card)}`
           : d.noCard
             ? `no card: ${esc(d.noCard)}`
-            : d.source === 'dispute'
-              ? 'a ruling on a dispute, kept on the board'
-              : d.source === 'heldout' && d.blocking
-                ? 'on a held-out step, kept on the board'
-                : 'not on the map yet',
+            : d.superseded !== undefined
+              ? 'replaced by a later verdict on the step'
+              : d.source === 'dispute'
+                ? 'a ruling on a dispute, kept on the board'
+                : d.source === 'heldout' && d.blocking
+                  ? 'on a held-out step, kept on the board'
+                  : 'not on the map yet',
       ]
         .filter(Boolean)
         .join(' · ')
-      return `<div class="agent-dec${d.blocking ? ' blocking' : ''}">
-        <div class="ad-title">${d.blocking ? '<span class="ad-q">question for you</span> ' : ''}${esc(d.rule)}</div>
+      const asks = d.blocking && d.superseded === undefined
+      return `<div class="agent-dec${asks ? ' blocking' : ''}">
+        <div class="ad-title">${asks ? '<span class="ad-q">question for you</span> ' : ''}${esc(d.rule)}</div>
         ${d.reason ? `<div class="ad-why">${esc(d.reason)}</div>` : ''}
         <div class="ad-question"><span class="dim">It answers:</span> ${esc(d.question)}</div>
         ${opts ? `<ul class="ad-opts">${opts}</ul>` : ''}
@@ -505,7 +519,7 @@ export function reportHTML(id, rep, loaded, { render = (s) => esc(s), base = '' 
   return wrap(`${head}<div class="tv-report-body">${html}</div>${rest.length ? `<div class="tv-artifacts">${rest.join('')}</div>` : ''}`)
 }
 
-/** The whole section: the tabs, the selected row, then the details of the selected box. */
+/** The whole section: the tabs, the selected pass, then the details of the selected box. */
 export function buildHTML(t, pipe, state, ctx = {}) {
   if (!rowsOf(pipe).length) return noBuildHTML(t, !!pipe, !!pipe?.error)
   const rep = reportOf(pipe)

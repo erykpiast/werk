@@ -9,7 +9,9 @@ import { mapOffers, nextOffers } from './next-offers.js'
 import { shortName, shownInAssistant, shownTasks } from './assistant-view.js'
 import { proposerTold } from './proposer-told.js'
 import { createTopicFilter } from './topic-filter.js'
-import { stripTopic, topicChip } from './topics.js'
+import { stripTopic } from './topics.js'
+import { topicOfStream } from './topic-blocks.js'
+import { paintTopicBlocks, setTopic } from './topic-paint.js'
 import { changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks } from './diff.js'
 import {
   initBoard,
@@ -89,7 +91,7 @@ function ticketPath(ticket) {
 const chatCard = () => (routeView() === 'flow' ? flowScope() : mapCard)
 
 function navigate(path, { replace = false } = {}) {
-  if (path === location.pathname) return applyRoute()
+  if (path === location.pathname + location.search) return applyRoute()
   history[replace ? 'replaceState' : 'pushState'](null, '', path)
   applyRoute()
 }
@@ -1287,9 +1289,14 @@ function applyDelta(tab, { id, from, text, turn }) {
   // assistant streams it shows its name only, which comes first.
   if (from === 'tool' && tab.name === ASSISTANT && tab.bubbles.get(id)?.textContent) return
   const was = atBottomOf(tab.logEl)
+  const fresh = !tab.bubbles.has(id)
   const node_ = bubble(tab, id, from, turn)
   const txt = node_.querySelector('.txt')
   txt.textContent += text
+  // #chat-assistant-topics: the prefix of a streaming reply names its topic before it ends.
+  const starts = from === 'agent' && !node_.dataset.topic ? topicOfStream(txt.textContent) : undefined
+  if (starts) setTopic(node_, starts)
+  if (fresh || starts) paintTopics(tab)
   if (from === 'tool') {
     // The first part of a call starts its timer. The finished block restarts it from the
     // server's own time.
@@ -1300,8 +1307,41 @@ function applyDelta(tab, { id, from, text, turn }) {
   keepDown(tab.logEl, was)
 }
 
-/** The finished block. Markdown renders here, replacing whatever streamed. */
+/**
+ * #chat-assistant-topics: one chip above each block of one topic in the assistant's log.
+ * @param {any} tab
+ */
+function paintTopics(tab) {
+  if (tab.name !== ASSISTANT || tab.rebuilding) return
+  const was = atBottomOf(tab.logEl)
+  paintTopicBlocks(tab.logEl)
+  keepDown(tab.logEl, was)
+}
+
+/**
+ * A log built from many lines gets its topic blocks once, after the last one.
+ * @param {any} tab
+ * @param {any[]} messages
+ */
+function addAll(tab, messages) {
+  tab.rebuilding = true
+  for (const m of messages) addChat(tab, m)
+  tab.rebuilding = false
+  paintTopics(tab)
+}
+
+/**
+ * A finished line of a log, and the topic blocks it changes.
+ * @param {any} tab
+ * @param {any} m
+ */
 function addChat(tab, m) {
+  drawChat(tab, m)
+  paintTopics(tab)
+}
+
+/** The finished block. Markdown renders here, replacing whatever streamed. */
+function drawChat(tab, m) {
   // #chat-assistant: a hidden result still ends its call's timer. Nothing else hidden counts.
   const hidden = tab.name === ASSISTANT && !shownInAssistant(m)
   if (hidden && m.from !== 'result') return
@@ -1311,7 +1351,11 @@ function addChat(tab, m) {
   }
   if (m.done && m.turn) endTurn(tab, m.turn)
   if (m.from === 'you') tab.logEl.querySelector(':scope > .chat-empty')?.remove()
-  if (m.from === 'system' && !m.text) return
+  // #chat-assistant-topics: a line with no text files the message of its turn under a topic.
+  if (m.from === 'system' && !m.text) {
+    if (m.topic && m.turn) hostOf(tab, m.turn).dataset.sent = m.topic.id
+    return
+  }
   const was = atBottomOf(tab.logEl)
   // Anything the agent says after a call, or its result, ends the call. A message of the
   // person does not: it can arrive while the call runs.
@@ -1321,6 +1365,7 @@ function addChat(tab, m) {
   if (m.from === 'tool') {
     const node_ = bubble(tab, m.id, 'tool', m.turn)
     node_.innerHTML = bodyHTML(m)
+    setTopic(node_, m.topic)
     node_.dataset.start = String(Date.parse(m.at) || Date.now())
     delete node_.dataset.end
     paintCallTime(node_)
@@ -1364,11 +1409,14 @@ function addChat(tab, m) {
     node_.querySelector('.txt')?.classList.remove('raw')
     // #chat-tabs-fork: a fork's "continued from" link finds this message by its time.
     node_.dataset.at = m.at
+    setTopic(node_, m.topic)
   } else {
     host.insertAdjacentHTML(
       'beforeend',
       `<div class="msg ${esc(m.from)}${m.error ? ' failed' : ''}${m.late ? ' late' : ''}" data-at="${esc(m.at)}">${html}</div>`,
     )
+    setTopic(host.lastElementChild, m.topic)
+    if (m.done) host.lastElementChild.dataset.done = '1'
     if (m.from === 'you' && m.turn && tab.openTurns[0] !== m.turn && tab.openTurns.includes(m.turn)) {
       host.insertAdjacentHTML('beforeend', '<div class="turn-wait">waits for the reply above</div>')
     }
@@ -1422,8 +1470,9 @@ function bodyHTML(m) {
     const next = offers.length
       ? `<div class="next-btns">${offers.map((o) => `<button type="button" class="next-btn" data-say="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
       : ''
-    // #chat-assistant-topics: a block of the assistant shows its topic as a chip, not as text.
-    if (m.topic) return `${card}${topicChip(m.topic)}<div class="txt">${md(stripTopic(m.text), knows)}</div>${next}`
+    // #chat-assistant-topics: a block of the assistant shows no prefix. The log draws its
+    // topic as a chip above the block of lines it stands in.
+    if (m.topic) return `${card}<div class="txt">${md(stripTopic(m.text), knows)}</div>${next}`
     return `${card}<div class="txt">${md(m.text, knows)}</div>${next}`
   }
   if (m.forkOf) {
@@ -1434,7 +1483,7 @@ function bodyHTML(m) {
     return `<div class="txt">Continued from <b>${esc(convo)}</b>.${jump}</div>`
   }
   if (m.from === 'thinking') return `<span class="on">thinking</span><div class="txt">${esc(m.text)}</div>`
-  if (m.from === 'tool') return `${topicChip(m.topic)}<div class="txt">${esc(m.text)}</div>`
+  if (m.from === 'tool') return `<div class="txt">${esc(m.text)}</div>`
   if (m.from === 'result') {
     const lines = m.text.split('\n')
     const head = lines.slice(0, 6).join('\n')
@@ -1444,7 +1493,7 @@ function bodyHTML(m) {
         : ''
     return `<div class="txt"><pre>${esc(head)}</pre>${rest}</div>`
   }
-  return `${card}${topicChip(m.topic)}<div class="txt">${esc(m.text)}</div>`
+  return `${card}<div class="txt">${esc(m.text)}</div>`
 }
 
 // ---------- approval ----------
@@ -2125,7 +2174,7 @@ async function hydrateTab(name) {
   tab.toolGroup = null
   tab.turnEls.clear()
   tab.openTurns = []
-  for (const m of messages) addChat(tab, m)
+  addAll(tab, messages)
   tab.status = status ?? { state: 'idle' }
   if (!turnRunning(tab.status)) {
     endAllTurns(tab)
@@ -2463,7 +2512,7 @@ el('chat-composer').addEventListener('submit', async (e) => {
   paintStatusUI({ state: 'thinking' })
   // #chat-turns: the turn is named here, when the message is sent.
   const reason = await postChat({ text, images, card: chatCard(), convo, turn: turnName(), topic: topicFilter.sendTo() })
-  if (reason === null) return topicFilter.sent()
+  if (reason === null) return
   // #chat-pane-refused: the message never entered the log. Its text and images go back.
   const back = tabs.get(convo)
   if (convo === activeName) {
@@ -2493,13 +2542,19 @@ async function postChat(body) {
   }
 }
 
+/** #chat-assistant-topics: a message that a control sends from the view of a topic belongs to
+ *  that topic too. Only the assistant has topics.
+ * @param {string} convo
+ */
+const topicFor = (convo) => (convo === ASSISTANT ? topicFilter.sendTo() : undefined)
+
 /** #ui-accept-refusal: the server's refusal of an accept, sent to the chat tab in use as a
  *  message from the person. Null when the chat took it, else the reason it did not. */
 async function sendRefusalToChat(id, refusal) {
   const convo = activeName
   const text = `I pressed ✓ on #${id} and werk refused the accept:\n\n${refusal}\n\nHelp me resolve it.`
   paintStatusUI({ state: 'thinking' })
-  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName() })
+  const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), topic: topicFor(convo) })
   if (reason !== null) paintStatusUI(tabs.get(convo)?.status ?? { state: 'idle' })
   return reason
 }
@@ -2511,7 +2566,7 @@ let proposerHeld = {}
 /** One message from the map to a tab, so its agent goes on with no typing. */
 function sendMapMessage(convo, tab, text) {
   if (convo === activeName) paintStatusUI({ state: 'thinking' })
-  postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'map' }).then((reason) => {
+  postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'map', topic: topicFor(convo) }).then((reason) => {
     if (reason === null) return
     if (convo === activeName) paintStatusUI(tab.status ?? { state: 'idle' })
     showToast(`Message not sent: ${reason}`)
@@ -2606,7 +2661,7 @@ document.addEventListener('click', async (e) => {
   const convo = activeName
   const topic = topicFilter.sendTo()
   const reason = await postChat({ text, images: [], card: chatCard(), convo, turn: turnName(), via: 'button', topic })
-  if (reason === null) return topicFilter.sent()
+  if (reason === null) return
   // #chat-pane-refused: the reply never entered the log, so it goes to the composer, and the
   // offer's buttons work again.
   for (const b of btn.parentElement?.querySelectorAll('.next-btn') ?? []) b.disabled = false
@@ -3324,7 +3379,9 @@ initBoard({
   openCard: go,
   // #ui-board-address: opening or closing a ticket is a move between addresses, so Back
   // closes it; an address that names a missing ticket falls back to the bare board.
-  onSelect: (ticket) => navigate(ticketPath(ticket)),
+  // The query holds the rest of what the board has open: the run, the step, the drawer sizes.
+  onSelect: (/** @type {string | null} */ ticket, /** @type {string} */ search, /** @type {{ replace?: boolean }} */ opts) =>
+    navigate(ticketPath(ticket) + search, opts),
   onMissing: () => history.replaceState(null, '', ticketPath(null)),
   // #ui-board-drawer: what the builds of one ticket gave the map, read from its
   // card obligations, which the board holds (#build-card-obligation); the cards that answer them
@@ -3348,6 +3405,7 @@ const chatHistory = createChatHistory({
   draw: {
     tab: (name, logEl) => ({ name, logEl, readOnly: true, bubbles: new Map(), toolGroup: null, turnEls: new Map(), openTurns: [] }),
     add: addChat,
+    addAll,
     delta: applyDelta,
     settle: (tab, at) => {
       endAllTurns(tab)

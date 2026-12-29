@@ -42,7 +42,9 @@ import { readTicketText } from './board-files.ts'
 import { foldTicketPipeline } from './ticket-pipeline.ts'
 import { readStepOutput, readTicketEvents } from './ticket-pipeline-read.ts'
 import { contentType, readReport, reportFile } from './build-report.ts'
-import { evidenceFile, latestEvidence } from './heldout-evidence.ts'
+import { evidenceFile } from './heldout-evidence.ts'
+import { runReader } from './run-view-read.ts'
+import { STEP_IDS, type StepId } from './run-view.ts'
 import { paths, projectRoot } from './project.ts'
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'cli.ts')
@@ -196,6 +198,31 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
   const children = new Map<string, ChildProcess>()
 
   const board = (): Board => foldBoard(readBoard(boardPath))
+  const runView = runReader({ boardPath, pipelinePath, cwd, alive: (pid) => alive(pid) })
+
+  /** The run view's reads: the map of a run, one step's rows, one ticket's sessions, and one
+   *  session with its log. A run the board does not know is refused, so no name from the
+   *  address reaches a path. */
+  function runRoute(url: URL): unknown {
+    const q = (k: string) => url.searchParams.get(k) ?? ''
+    const missing = (what: string): never => {
+      throw Object.assign(new Error(what), { status: 404 })
+    }
+    if (url.pathname === '/api/run/ticket') {
+      const t = lookup(q('id'))
+      return runView.ticketSessions(t.run, t.id)
+    }
+    const run = q('run')
+    if (!runView.runs().includes(run)) return missing(`the board holds no run ${JSON.stringify(run)}`)
+    if (url.pathname === '/api/run/map') return runView.map(run)
+    if (url.pathname === '/api/run/step') {
+      const step = q('step') as StepId
+      return STEP_IDS.includes(step) ? runView.step(run, step) : missing(`no step ${JSON.stringify(step)}`)
+    }
+    if (url.pathname === '/api/run/session')
+      return runView.session(run, Number(q('id'))) ?? missing(`the run has no session ${JSON.stringify(q('id'))}`)
+    return missing('not found')
+  }
   const logPath = (t: Ticket) => (t.log ? (isAbsolute(t.log) ? t.log : join(cwd, t.log)) : undefined)
 
   /** A session runs while the board log says so and its process is alive (#pipe-builder-running). */
@@ -573,6 +600,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       send(res, 200, view())
       return true
     }
+    if (url.pathname.startsWith('/api/run/') && req.method === 'GET') {
+      try {
+        send(res, 200, runRoute(url))
+      } catch (err) {
+        send(res, (err as { status?: number }).status ?? 500, { ok: false, error: (err as Error).message })
+      }
+      return true
+    }
     if (url.pathname === '/api/ticket/log' && req.method === 'GET') {
       try {
         const t = lookup(url.searchParams.get('id'))
@@ -643,7 +678,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     if (url.pathname === '/api/plan/heldout' && req.method === 'GET') {
       try {
         const p = lookupPlan(url.searchParams.get('run'))
-        send(res, 200, { run: p.run, heldout: latestEvidence(cwd, p.run, 'final-') ?? null })
+        send(res, 200, { run: p.run, heldout: runView.heldout(p.run) ?? null })
       } catch (err) {
         send(res, (err as { status?: number }).status ?? 400, { ok: false, error: (err as Error).message })
       }

@@ -40,6 +40,14 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/chat', (route) => route.abort())
   await page.route('https://esm.sh/**', (route) => route.abort())
   await page.addInitScript(() => localStorage.clear())
+  // The page draws a part again only when it changed, so each read brings a new title and note.
+  let read = 0
+  await page.route(/\/api\/run\/map\?/, async (route) => {
+    const res = await route.fetch()
+    const data = await res.json()
+    data.stages[0].note = `read ${++read}`
+    await route.fulfill({ response: res, json: data })
+  })
   await page.route('**/api/board', async (route) => {
     const res = await route.fetch()
     const data = await res.json()
@@ -49,6 +57,7 @@ test.beforeEach(async ({ page }) => {
       data.tickets.push({ ...done, id: `long/${i}`, title: `Ticket ${i}` })
       data.columns.done.push(`long/${i}`)
     }
+    data.tickets.find((t: { id: string }) => t.id === 'long/10').title = `Read ${++read}`
     await route.fulfill({ response: res, json: data })
   })
   await page.route(/\/api\/ticket\/log\?/, (route) =>
@@ -74,6 +83,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/plan\/heldout-file\?/, (route) => route.fulfill({ body: lines(100, 'held-out output').join('\n') }))
   await page.goto('/')
   await page.locator('#view-toggle').getByRole('button', { name: 'Board' }).click()
+  await page.locator('.mbox[data-node="build.tickets"]').click()
   await expect(page.locator('.tcard[data-ticket="long/39"]')).toHaveCount(1)
 })
 
@@ -116,31 +126,24 @@ const placesOf = async (page: Page, boxes: Record<string, 'top' | 'left'>) => {
 }
 
 /** Wait for the board's own periodic read, the redraw, and the reads that redraw starts. */
-async function refresh(page: Page) {
-  await page.locator('#board .bcols').evaluate((el) => (el.dataset.old = '1'))
-  await expect(page.locator('#board .bcols:not([data-old])')).toHaveCount(1, { timeout: 8000 })
+async function refresh(page: Page, part = '#ticket-drawer .bcols') {
+  await page.locator(part).evaluate((el) => (el.dataset.old = '1'))
+  await expect(page.locator(`${part}:not([data-old])`)).toHaveCount(1, { timeout: 8000 })
   await page.waitForTimeout(400)
 }
 
 test('a refresh keeps the scroll of the page, of a column and of the columns sideways', async ({ page }) => {
-  const boxes = { '.left': 'top', '.bcards[data-col="done"]': 'top', '.bcols': 'left' } as const
+  await settled(page)
+  const boxes = { '.left': 'top', '.bcards[data-col="done"]': 'top', '#ticket-drawer .bcols': 'left' } as const
   const before = await scrollAll(page, boxes)
   await refresh(page)
   expect(await placesOf(page, boxes)).toEqual(before)
 })
 
-test('a refresh keeps the scroll of an open building ticket: page, column, log, rows and check output', async ({ page }) => {
+test('a refresh keeps the scroll of an open building ticket: page, column, log, passes and check output', async ({ page }) => {
   await page.locator('.tcard[data-ticket="demo/02"]').click()
   await expect(page.locator('#ticket-drawer .td-pre')).toContainText('output 200')
   await expect(page.locator('#ticket-drawer .td-log')).toContainText('log line 200')
-  await expect
-    .poll(() =>
-      page
-        .locator('#ticket-drawer .tv-artifacts img')
-        .last()
-        .evaluate((el: HTMLImageElement) => el.naturalHeight),
-    )
-    .toBe(900)
   await settled(page)
   const boxes = {
     '.left': 'top',
@@ -152,38 +155,53 @@ test('a refresh keeps the scroll of an open building ticket: page, column, log, 
   const before = await scrollAll(page, boxes)
   await refresh(page)
   expect(await placesOf(page, boxes)).toEqual(before)
-  // Another box of the row is another output: it starts at its top.
+  // Another box of the pass is another output: it starts at its top.
   await page.locator('#ticket-drawer .box[data-k="c2"]').click()
   await expect(page.locator('#ticket-drawer .td-pre')).toContainText('output 200')
   expect(await page.locator('#ticket-drawer .td-pre').evaluate((el) => el.scrollTop)).toBe(0)
+  // The report has its own tab, and a refresh keeps the place in it.
+  await page.locator('#ticket-drawer .dtab[data-dtab="report"]').click()
+  await expect
+    .poll(() =>
+      page
+        .locator('#ticket-drawer .tv-artifacts img')
+        .last()
+        .evaluate((el: HTMLImageElement) => el.naturalHeight),
+    )
+    .toBe(900)
+  await settled(page)
+  const report = await scrollAll(page, { '.left': 'top' })
+  await refresh(page)
+  expect(await placesOf(page, { '.left': 'top' })).toEqual(report)
 })
 
-test('a refresh keeps the scroll of the plan drawer: page, log and held-out boxes', async ({ page }) => {
-  await page.locator('.pcard[data-plan="demo"]').click()
+test('a refresh keeps the scroll of the step drawers: page, planner log, spec and held-out boxes', async ({ page }) => {
   const drawer = page.locator('#ticket-drawer')
+  await page.goto('/board?run=demo&at=plan')
   await expect(drawer.locator('.td-log')).toContainText('plan line 200')
   await settled(page)
   const log = { '.left': 'top', '#ticket-drawer .td-log': 'top' } as const
   let before = await scrollAll(page, log)
-  await refresh(page)
+  await refresh(page, '#ticket-drawer .td-head')
   expect(await placesOf(page, log)).toEqual(before)
 
-  // The log keeps its place while another tab is open across a refresh.
-  await drawer.locator('[data-ptab="spec"]').click()
-  await refresh(page)
-  await drawer.locator('[data-ptab="log"]').click()
-  expect((await placesOf(page, log))['#ticket-drawer .td-log']).toBe(before['#ticket-drawer .td-log'])
-
-  await drawer.locator('[data-ptab="spec"]').click()
-  await expect(drawer.locator('.td-spec')).toContainText('Spec line 60')
+  await page.goto('/board?run=demo&at=plan.spec')
+  await expect(drawer.locator('.dr-spec')).toContainText('Spec line 60')
+  await settled(page)
   before = await scrollAll(page, { '.left': 'top' })
-  await refresh(page)
+  await page.waitForTimeout(6000)
   expect(await placesOf(page, { '.left': 'top' })).toEqual(before)
 
-  await drawer.locator('[data-ptab="heldout"]').click()
-  await expect(drawer.locator('.ho-out')).toContainText('held-out output 100')
-  const heldout = { '.left': 'top', '#ticket-drawer .ho-list': 'top', '#ticket-drawer .ho-out': 'top' } as const
+  await page.goto('/board?run=demo&at=val.run&filter=all&item=h01.1')
+  await expect(drawer.locator('[data-ho-out]')).toContainText('held-out output 100')
+  await settled(page)
+  const heldout = {
+    '.left': 'top',
+    '#ticket-drawer .dr-scroll': 'top',
+    '#ticket-drawer .rbody': 'top',
+    '#ticket-drawer [data-ho-out]': 'top',
+  } as const
   before = await scrollAll(page, heldout)
-  await refresh(page)
+  await page.waitForTimeout(6000)
   expect(await placesOf(page, heldout)).toEqual(before)
 })

@@ -19,8 +19,17 @@ test.beforeEach(async ({ page }) => {
 
 const column = (page: Page, name: string) => page.locator(`.bcol[data-col="${name}"]`)
 const card = (page: Page, id: string) => page.locator(`.tcard[data-ticket="${id}"]`)
+/** The columns are the drawer of the Tickets step (#ui-board). */
+const openTickets = async (page: Page) => {
+  await page.locator('.mbox[data-node="build.tickets"]').click()
+  await expect(page.locator('#ticket-drawer .bcol')).toHaveCount(5)
+}
+const tab = (page: Page, name: string) => page.locator(`#ticket-drawer .dtab[data-dtab="${name}"]`)
 
 test('five columns, each ticket in its own, title only plus its counts', async ({ page }) => {
+  // #ui-board: the gate sits on the plan card, above the run map.
+  await expect(page.locator('.pcard[data-plan="demo"] .pc-gate')).toContainText('G2 waits for you')
+  await openTickets(page)
   await expect(page.locator('.bcol h3')).toHaveText([/^blocked/, /^ready/, /^building/, /^merging/, /^done/])
   await expect(column(page, 'ready').locator('.tcard')).toHaveCount(3)
   await expect(column(page, 'blocked').locator('.tcard')).toHaveCount(1)
@@ -33,56 +42,60 @@ test('five columns, each ticket in its own, title only plus its counts', async (
   await expect(card(page, 'demo/02').locator('.pulse')).toBeVisible()
   await expect(card(page, 'demo/01').locator('.pulse')).toHaveCount(0)
   await expect(column(page, 'ready').locator('.tc-trigger')).toHaveCount(3)
-  // #ui-board: the gate sits on the plan card, and no separate run line sits above the columns.
-  await expect(page.locator('.pcard[data-plan="demo"] .pc-gate')).toContainText('G2 waits for you')
+  // #ui-board: no separate run line sits above the columns.
   await expect(page.locator('.run-strip, .run-row')).toHaveCount(0)
   await evidence(page, 'board-columns')
 })
 
 test('a click opens the drawer: the slice left, the relations right', async ({ page }) => {
+  await openTickets(page)
   await card(page, 'demo/01').click()
   const drawer = page.locator('#ticket-drawer')
   await expect(drawer).toBeVisible()
   await expect(drawer.locator('.td-slice')).toContainText('The board lists every ticket in its column.')
-  await expect(drawer.locator('.td-side')).toContainText('held-out red')
+  await expect(drawer.locator('.tside')).toContainText('held-out red')
   await expect(drawer.locator('.td-log')).toHaveCount(0)
   // The held-out badge links to the follow-up ticket.
-  await drawer.locator('.td-side .td-tref', { hasText: 'demo/06' }).click()
-  await expect(drawer.locator('.td-head h2')).toHaveText('Fix the held-out step')
-  await expect(drawer.locator('.td-side')).toContainText('Follow-up of')
+  await drawer.locator('.tside .td-tref', { hasText: 'demo/06' }).click()
+  await expect(drawer.locator('.tdraw .td-head h2')).toHaveText('Fix the held-out step')
+  await expect(drawer.locator('.tside')).toContainText('Follow-up of')
 })
 
 test('an open ticket has its own address, Back closes it, and a missing ticket says so (#ui-board-address)', async ({ page }) => {
   const drawer = page.locator('#ticket-drawer')
+  await openTickets(page)
   await card(page, 'demo/01').click()
-  await expect(drawer.locator('.td-head h2')).toBeVisible()
-  await expect(page).toHaveURL(/\/board\/demo\/01$/)
+  await expect(drawer.locator('.tdraw .td-head h2')).toBeVisible()
+  await expect(page).toHaveURL(/\/board\/demo\/01\?/)
   await page.reload()
   await expect(drawer.locator('.td-slice')).toContainText('The board lists every ticket in its column.')
   await page.goBack()
-  await expect(page).toHaveURL(/\/board$/)
-  await expect(drawer.locator('.td-head')).toHaveCount(0)
-  await page.goto(page.url() + '/demo/99')
+  await expect(page).toHaveURL(/\/board\?/)
+  await expect(drawer.locator('.tdraw')).toHaveCount(0)
+  await page.goto('/board/demo/99')
   await expect(page.locator('#board-msg')).toContainText('Ticket demo/99 is not on the board.')
   await expect(page).toHaveURL(/\/board$/)
   await evidence(page, 'board-ticket-address')
 })
 
-test('the full view: the rail on the left, the status line and the build on the right', async ({ page }) => {
+test('the ticket drawer has three tabs under one status line (#ui-board-ticket-view)', async ({ page }) => {
+  await openTickets(page)
   await card(page, 'demo/01').click()
-  const drawer = page.locator('#ticket-drawer')
-  await expect(drawer.locator('.tv-rail .mini')).toBeVisible()
+  const drawer = page.locator('#ticket-drawer .tdraw')
+  await expect(drawer.locator('.dtab')).toHaveText(['Ticket', 'Pipeline', 'Report'])
   await expect(drawer.locator('.banner')).toContainText('Done')
-  // The fixture has no pipeline log: the build section says so instead of drawing boxes.
+  await expect(drawer.locator('.tside .mini')).toBeVisible()
+  // The fixture has no pipeline log: the Pipeline tab says so instead of drawing boxes.
+  await tab(page, 'pipeline').click()
   await expect(drawer.locator('.tv-build')).toContainText('not recorded')
-  // The rail folds to a toggle, and the choice outlives a redraw.
-  await drawer.locator('[data-side-toggle]').click()
-  await expect(drawer).toHaveClass(/side-off/)
+  await expect(page).toHaveURL(/tab=pipeline/)
   await evidence(page, 'board-ticket-view')
 })
 
-test('a building ticket shows its live log above the slice', async ({ page }) => {
+test('a building ticket opens on its pipeline, with its live log first', async ({ page }) => {
+  await openTickets(page)
   await card(page, 'demo/02').click()
+  await expect(tab(page, 'pipeline')).toHaveAttribute('aria-selected', 'true')
   const log = page.locator('#ticket-drawer .td-log')
   await expect(log).toContainText('Reading the ticket.')
   await expect(log).toContainText('▸ Bash make test')
@@ -90,14 +103,17 @@ test('a building ticket shows its live log above the slice', async ({ page }) =>
 })
 
 test('a build that refused its ticket sent it back to ready, and the drawer says why', async ({ page }) => {
+  await openTickets(page)
   await expect(column(page, 'ready').locator('.tcard[data-ticket="demo/03"]')).toBeVisible()
   await card(page, 'demo/03').click()
   await expect(page.locator('#ticket-drawer .banner')).toContainText('the build refused: werk: no ticket file at')
 })
 
 test('a cited card opens on the map', async ({ page }) => {
+  await openTickets(page)
   await card(page, 'demo/02').click()
-  await page.locator('#ticket-drawer .td-side a.ref', { hasText: '#upstream' }).click()
+  await tab(page, 'ticket').click()
+  await page.locator('#ticket-drawer .tside a.ref', { hasText: '#upstream' }).click()
   await expect(page.locator('#map-view')).toBeVisible()
   await expect(page.locator('#hero h1')).toHaveText('Upstream decision')
 })
@@ -128,68 +144,57 @@ test('an open ticket shows the cards its builds proposed, or that they proposed 
   })
   await page.reload()
   const decisions = page.locator('#ticket-drawer .td-sec').filter({ has: page.locator('h4', { hasText: 'Decisions' }) })
+  await openTickets(page)
   await card(page, 'demo/01').click()
   await expect(decisions.locator('li')).toHaveText(['#built proposal', '#sibling accepted'])
   await card(page, 'demo/02').click()
+  await tab(page, 'ticket').click()
   await expect(decisions).toContainText('No new card. Followed #upstream.')
   await card(page, 'demo/03').click()
   await expect(decisions.locator('p')).toHaveText('No new card.')
   // No build of demo/04 started: no section. And no card in the map shows an obligation.
   await card(page, 'demo/04').click()
-  await expect(page.locator('#ticket-drawer .td-head h2')).toBeVisible()
+  await expect(page.locator('#ticket-drawer .tdraw .td-head h2')).toBeVisible()
   await expect(decisions).toHaveCount(0)
   await page.goto('/map/sibling')
   await expect(page.locator('#alarms')).not.toContainText('obligation')
   await expect(page.locator('#alarms')).not.toContainText('owes the map')
+  // A read of the board can still be in flight: its route must not fail the next test.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-test('the plan drawer has a Held-out tab: a dot per step, and the open step shows its output and screenshot (#ui-board-plan-heldout)', async ({
-  page,
-}) => {
+test('the plan card opens the Plan stage, and the gate opens the digest with the G2 control', async ({ page }) => {
   await page.locator('.pcard[data-plan="demo"]').click()
   const drawer = page.locator('#ticket-drawer')
-  await expect(drawer.locator('[data-ptab]')).toHaveText(['Log', 'Spec', 'Tickets 6', 'Decisions', /^Held-out/])
-  // The tickets moved from the rail into their tab.
-  await expect(drawer.locator('.td-side')).not.toContainText('demo/03')
-  await drawer.locator('[data-ptab="tickets"]').click()
-  await expect(drawer.locator('.ptab-tickets li')).toHaveCount(6)
-  // Each ticket shows the passes and the cost of its builds, so the digest's Merged list is not repeated.
-  await expect(drawer.locator('.ptab-tickets li', { hasText: 'demo/01' })).toContainText('3 passes, $')
-  await expect(drawer.locator('.td-side')).not.toContainText('3 passes, $1.00')
-  // The digest shows each part once: the run's summary in the rail, the cards for G2 in the
-  // Decisions tab, and not what the Decisions and Held-out tabs list in full.
-  const rail = drawer.locator('.td-side')
-  await expect(rail).toContainText('Cost $5.31')
-  await expect(rail).toContainText('passes: 3, red 2')
-  await expect(rail).not.toContainText('a builder choice')
-  await expect(rail).not.toContainText('Send is disabled')
-  await expect(rail).not.toContainText('A proposed rule')
-  await drawer.locator('[data-ptab="decisions"]').click()
-  await expect(drawer.locator('.td-g2cards')).toContainText('A proposed rule')
-  // The G2 control stays above the tabs, on every tab.
-  await drawer.locator('[data-ptab="heldout"]').click()
+  await expect(page).toHaveURL(/at=plan/)
+  await expect(drawer.locator('.td-head h2')).toHaveText('Plan')
+  await page.goto('/board?run=demo&at=end.g2')
   await expect(drawer.locator('.td-approve')).toBeVisible()
-  const pane = drawer.locator('.ptab-pane.ho')
-  await expect(pane.locator('.ho-head')).toContainText('1 red · 1 passed · 0 not run · 2 of 3 ended · 1 running')
-  await expect(drawer.locator('[data-ptab="heldout"]')).toContainText('1×')
-  await expect(pane.locator('.ho-tile')).toHaveCount(2)
-  await expect(pane.locator('.ho-tile[data-ho-ticket="demo/02"] .ho-dot.running')).toHaveCount(1)
-  // The tile with a red step opens first, on its red step.
-  await expect(pane.locator('.ho-row.on')).toContainText('01.2')
-  await expect(pane.locator('.ho-out')).toContainText('Received: enabled')
-  await expect(pane.locator('.ho-shots img')).toHaveJSProperty('naturalWidth', 1)
-  await evidence(page, 'plan-heldout')
-  await pane.locator('[data-ho-step="01.1"]').click()
-  await expect(pane.locator('.ho-out')).toContainText('1 pass')
-  await pane.locator('[data-ho-ticket="demo/02"]').click()
-  await expect(pane.locator('.ho-out')).toContainText('The test has not ended.')
-  // The tab is remembered: the drawer opens on it again.
-  await card(page, 'demo/01').click()
-  await page.locator('.pcard[data-plan="demo"]').click()
-  await expect(drawer.locator('.ptab.on')).toContainText('Held-out')
+  await expect(drawer.locator('.td-slice')).toContainText('A proposed rule')
+  // The digest shows each part once: what the steps list in full is not repeated here.
+  await expect(drawer).not.toContainText('a builder choice')
+  await expect(drawer).not.toContainText('Send is disabled')
+})
+
+test('the held-out steps: a list beside a matrix by ticket, and each step in a drawer (#ui-board-plan-heldout)', async ({ page }) => {
+  await page.locator('.mbox[data-node="val.run"]').click()
+  const drawer = page.locator('#ticket-drawer')
+  await expect(drawer.locator('.banner').first()).toContainText('2 of 3 steps ran, 1 red')
+  await expect(drawer.locator('.ho-tile')).toHaveCount(2)
+  await expect(drawer.locator('.ho-row')).toHaveCount(2)
+  // A dot of the matrix and a row of the list open the same step.
+  await drawer.locator('.ho-grid .ho-dot[data-item="h01.2"]').click()
+  const step = drawer.locator('.rdraw[data-level="2"]')
+  await expect(step.locator('h2')).toHaveText('Send is disabled while the server is down')
+  await expect(step.locator('[data-ho-out]')).toContainText('Received: enabled')
+  await expect(step.locator('.ho-shots img')).toHaveJSProperty('naturalWidth', 1)
+  await evidence(page, 'run-heldout')
+  await drawer.locator('.ho-row[data-item="h02.1"]').click()
+  await expect(step).toContainText('The test has not ended.')
 })
 
 test('no archive on a done ticket; archive asks for a reason, refuses an empty one, and says nothing is deleted', async ({ page }) => {
+  await openTickets(page)
   await card(page, 'demo/01').click()
   await expect(page.locator('#ticket-drawer [data-archive]')).toHaveCount(0)
   await card(page, 'demo/04').click()
@@ -209,6 +214,7 @@ test('no archive on a done ticket; archive asks for a reason, refuses an empty o
 })
 
 test('dragging a ready ticket to the top reorders ready', async ({ page }) => {
+  await openTickets(page)
   const ready = column(page, 'ready').locator('.tcard')
   await expect(ready).toHaveCount(2)
   const before = await ready.evaluateAll((els) => els.map((e) => e.getAttribute('data-ticket')))
@@ -218,6 +224,7 @@ test('dragging a ready ticket to the top reorders ready', async ({ page }) => {
 })
 
 test('a building ticket does not drag back to ready; archiving it ends the build (#ui-board-control)', async ({ page }) => {
+  await openTickets(page)
   await expect(card(page, 'demo/02').locator('.pulse')).toBeVisible()
   await expect(card(page, 'demo/02')).not.toHaveAttribute('draggable', 'true')
   await card(page, 'demo/02').click()

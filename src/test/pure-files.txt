@@ -79,6 +79,7 @@ src/map-requests.ts
 src/map-write-guard.ts
 src/convo-kinds.ts
 src/topic-thread.ts
+web/topic-blocks.js
 src/conflict-prompt.ts
 src/run-monitor.ts
 src/monitor-judge.ts
@@ -96,3 +97,11 @@ src/diagram-ask.ts
 src/amend.ts
 src/test/ratchet-count.ts
 src/step-judge-text.ts
+src/run-view.ts
+src/run-session.ts
+web/drawer.js
+web/run-format.js
+web/run-map.js
+web/run-session-view.js
+web/run-sections.js
+web/run-heldout.js

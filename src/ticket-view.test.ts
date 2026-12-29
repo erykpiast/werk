@@ -76,7 +76,7 @@ describe('the status line says what the ticket is doing', () => {
     expect(s.sub).toContain('run together')
   })
   test('building with no step yet, or with no session alive', () => {
-    expect(statusOf(T({ column: 'building', live: true }), null).sent).toContain('first row begins')
+    expect(statusOf(T({ column: 'building', live: true }), null).sent).toContain('first pass begins')
     expect(statusOf(T({ column: 'building' }), null).st).toBe('wait')
     expect(statusOf(T({ column: 'building', live: true }), pipe([pass(1, [box('a', 'pass')])])).sent).toContain('between steps')
     expect(statusOf(T({ column: 'building' }), pipe([pass(1, [box('a', 'pass')])])).sent).toContain('no session is running')
@@ -89,11 +89,14 @@ describe('the status line says what the ticket is doing', () => {
     })
     expect(s.st).toBe('wait')
     expect(s.sent).toBe('Blocked by x/02, x/03')
-    expect(s.sub).toContain('x/02 is building, row 2')
+    expect(s.sub).toContain('x/02 is building, pass 2')
     expect(s.sub).toContain('x/03 is queued')
     expect(statusOf(T({ column: 'blocked', openBlockers: ['x/9'] }), null).sub).toContain('not on the board')
     expect(statusOf(T({ column: 'blocked', heldBy: 'set check', reason: 'because' }), null).sent).toContain('set check')
-    expect(statusOf(T({ column: 'blocked' }), null).sent).toBe('Blocked')
+    // Nothing blocks it, so it does not start by itself. A person must act.
+    expect(statusOf(T({ column: 'blocked' }), null)).toMatchObject({ st: 'you', sent: 'Parked: a person must act' })
+    expect(stateOfTicket(T({ column: 'blocked' }), null)).toBe('you')
+    expect(stateOfTicket(T({ column: 'blocked', openBlockers: ['x/02'] }), null)).toBe('wait')
   })
   test('failed: the failed pass, its gate, the cause and the earlier pass', () => {
     const p = pipe(
@@ -159,7 +162,7 @@ describe('the dependency graph', () => {
   test('a soft order is one line under the graph, and no blocker', () => {
     const other = T({ id: 'x/02', column: 'building', passes: 2 })
     const html = miniHTML(T({ after: ['x/02'] }), tickets(other))
-    expect(html).toContain('Builds after, when it can (blocks nothing): x/02: building, row 2')
+    expect(html).toContain('Builds after, when it can (blocks nothing): x/02: building, pass 2')
     expect(html).not.toContain('data-ticket="x/02"')
     expect(miniHTML(T(), tickets(T()))).not.toContain('Builds after')
   })
@@ -321,7 +324,7 @@ describe('tabs, boxes and details', () => {
     expect(html).toContain('$1.23')
     expect(html).toContain('abcdef12')
     expect(html).toContain('builder-error')
-    expect(html).toContain('The files this row changed and the builder’s summary: not recorded')
+    expect(html).toContain('The files this pass changed and the builder’s summary: not recorded')
     expect(html).toContain('a note')
   })
   test('a running or waiting box says so', () => {
@@ -466,6 +469,10 @@ describe('the decisions made by the agent (#build-agent-decisions)', () => {
     expect(html).toContain('x/01 · by the arbiter · pass 2 · proposed as #kid-list')
     expect(html).toContain('agent-dec blocking')
     expect(html).toContain('question for you')
+    const replaced = decisionsHTML([d({ by: 'arbiter', source: 'heldout', blocking: true, superseded: 'a card settles it' })])
+    expect(replaced).toContain('replaced by a later verdict on the step')
+    expect(replaced).not.toContain('question for you')
+    expect(replaced).not.toContain('agent-dec blocking')
     expect(decisionsHTML([])).toBe('')
   })
 })
