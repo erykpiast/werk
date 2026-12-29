@@ -80,7 +80,7 @@ import { redChecksOf, redTestsIn, stepRows } from './failure-record.ts'
 import { evidenceDir } from './heldout-evidence.ts'
 import { stepPrint, TICKETS_PER_WRITER, WRITERS_AT_ONCE } from './heldout-text.ts'
 import { judgeFinal } from './final-sort.ts'
-import { finalFollowUps } from './final-sort-text.ts'
+import { coveredSteps, finalFollowUps } from './final-sort-text.ts'
 import type { FinalRed, RedGroup } from './final-sort.ts'
 import { reportDirs } from './build-report.ts'
 import { commitsSince, reportText, settleStep, type Judge } from './step-judge.ts'
@@ -401,7 +401,6 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     cwd,
     run,
     boardPath,
-    logPath: resolve(opts.logPath ?? paths.log),
     graph,
     brief: (ticket) => {
       const t = mine().all.find((x) => x.id === ticket)
@@ -488,7 +487,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         mainLine,
         repo,
         red: await Promise.all(failed.map((x) => finalRed(x, detailOf.get(x.id) ?? '', on))),
-        covered: coveredSteps(),
+        covered: coveredBy(failed),
         rerun: (again, at) =>
           runHeldout(cwd, {
             ...limits,
@@ -544,12 +543,13 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     )
     return green
   }
-  /** The steps that a follow-up of this run carries. */
-  const coveredSteps = () =>
-    new Set(
+  /** The steps of `red` that a follow-up of this run carries. */
+  const coveredBy = (red: Step[]) =>
+    coveredSteps(
+      red,
       mine()
-        .all.filter((t) => t.followUpOf)
-        .flatMap((t) => t.steps ?? []),
+        .all.filter((t) => t.followUpOf && t.steps?.length)
+        .map((t) => ({ steps: t.steps!, text: readTicketFile(cwd, t)?.whatToBuild, noBuilder: !!t.heldBy && !t.loopRun })),
     )
   /** #val-heldout-final-followup: one follow-up per group of red steps with a product cause,
    *  under the source ticket that owns most of the group's steps, and more than one when the
@@ -558,7 +558,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
    *  of this run already carried files nothing again. Returns the ids filed. */
   const fileFinalFollowUps = (groups: RedGroup[], red: Step[]): string[] => {
     const all = mine().all
-    const covered = coveredSteps()
+    const covered = coveredBy(red)
     const byId = new Map(red.map((s) => [s.id, s]))
     const ids: string[] = []
     for (const f of finalFollowUps(
@@ -735,6 +735,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       const checks = [...new Set([...fullSuiteChecks(doneChecks()), ...merged.failed.filter(isStaticCheck)])]
       const at = due.commit.slice(0, 8)
       console.error(`every test on ${mainLine} at ${at}: ${checks.join(', ')}`)
+      board('run.full-suite.started', { run, ...due })
       const dir = join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-main`)
       const results = await fullRun(repo, due.commit, checks, { dir, timeoutMs: opts.checkTimeoutMs, signal })
       signal.throwIfAborted()

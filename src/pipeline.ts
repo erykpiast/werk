@@ -21,7 +21,8 @@ import type { ReplayAttempt } from './replay.ts'
 export type StepKind = 'build' | 'pass' | 'session' | 'check' | 'merge'
 
 /** Where a step sits: the build it belongs to, and the pass inside it. */
-export type StepRef = { build: string; ticket: string; step: StepKind; pass?: number; name?: string }
+/** `file`: the transcript of a session, on its start and on its end, relative to the project. */
+export type StepRef = { build: string; ticket: string; step: StepKind; pass?: number; name?: string; file?: string }
 
 /** What a pass ended with: the facts the fail report reads (#ms-fail), and each gate's own
  *  record (the grader's scores, the review's findings). */

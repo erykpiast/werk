@@ -142,7 +142,7 @@ describe('werk plan', () => {
     expect(fake.calls().map((c) => c.toolStream)).toEqual(fake.calls().map(() => '1'))
     // The cost panel counts every body writer as one stage.
     const sessions = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
-      .filter((e) => e.payload.step === 'session')
+      .filter((e) => e.type === 'step.ended' && e.payload.step === 'session')
       .map((e) => e.payload.name)
     expect(sessions.sort()).toEqual(['body-writer-1', 'body-writer-2', 'outline-writer', 'spec-writer', 'ticket-reviewer'])
   })
@@ -269,7 +269,7 @@ describe('werk plan', () => {
       "tickets 01 and 02 still conflict after the review's rewrite, and the builder meets it open: 02 still adds by title",
     )
     const sessions = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
-      .filter((e) => e.payload.step === 'session')
+      .filter((e) => e.type === 'step.ended' && e.payload.step === 'session')
       .map((e) => e.payload.name)
     expect(sessions).toContain('ticket-reviewer-2')
   })
@@ -522,27 +522,33 @@ describe('werk plan', () => {
     expect(b.tickets.get('root/04')).toMatchObject({ column: 'blocked', blockedBy: ['root/02'] })
 
     // #ms-store-scope: each plan's start lists the cards it read, with tier and log position.
-    const pipeline = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
-    expect(pipeline.map((e) => [e.seq, e.type, e.payload.step, e.payload.name])).toEqual([
-      [1, 'step.started', 'plan', undefined],
-      [2, 'step.ended', 'session', 'spec-writer'],
-      [3, 'step.ended', 'session', 'outline-writer'],
-      [4, 'step.ended', 'session', 'body-writer-1'],
-      [5, 'step.ended', 'session', 'ticket-reviewer'],
-      [6, 'step.ended', 'plan', undefined],
-      [7, 'step.started', 'plan', undefined],
-      [8, 'step.ended', 'session', 'spec-writer'],
-      [9, 'step.ended', 'session', 'outline-writer'],
-      [10, 'step.ended', 'session', 'body-writer-1'],
-      [11, 'step.ended', 'session', 'ticket-reviewer'],
-      [12, 'step.ended', 'plan', undefined],
+    const all = readJsonl(join(repo, '.werk', 'pipeline.jsonl'))
+    // #ui-board: each writer session also records its start, with the transcript it writes.
+    const starts = all.filter((e) => e.type === 'step.started' && e.payload.step === 'session')
+    const pipeline = all.filter((e) => !starts.includes(e))
+    expect(starts.map((e) => [e.payload.name, e.payload.file])).toEqual(
+      pipeline.filter((e) => e.payload.step === 'session').map((e) => [e.payload.name, e.payload.file]),
+    )
+    expect(pipeline.map((e) => [e.type, e.payload.step, e.payload.name])).toEqual([
+      ['step.started', 'plan', undefined],
+      ['step.ended', 'session', 'spec-writer'],
+      ['step.ended', 'session', 'outline-writer'],
+      ['step.ended', 'session', 'body-writer-1'],
+      ['step.ended', 'session', 'ticket-reviewer'],
+      ['step.ended', 'plan', undefined],
+      ['step.started', 'plan', undefined],
+      ['step.ended', 'session', 'spec-writer'],
+      ['step.ended', 'session', 'outline-writer'],
+      ['step.ended', 'session', 'body-writer-1'],
+      ['step.ended', 'session', 'ticket-reviewer'],
+      ['step.ended', 'plan', undefined],
     ])
     // #ms-cost, #ms-store-detail: each writer session names its own transcript and the spec.
     expect(pipeline[7].payload).toMatchObject({
-      build: 'root@7',
+      build: 'root@11',
       ticket: 'root',
       result: 'ok',
-      file: '.werk/plans/root/7/spec-writer.jsonl',
+      file: '.werk/plans/root/11/spec-writer.jsonl',
     })
     expect(pipeline[6].payload).toMatchObject({
       subtree: 'root',
@@ -554,13 +560,13 @@ describe('werk plan', () => {
     })
     // #ms-store-plancopy: each plan's end names its copy, which holds only what it changed.
     expect(pipeline[5].payload).toMatchObject({ plan: 1, result: 'ok', file: '.werk/plans/root/1' })
-    expect(pipeline[11].payload).toMatchObject({ plan: 7, result: 'ok', file: '.werk/plans/root/7' })
+    expect(pipeline[11].payload).toMatchObject({ plan: 11, result: 'ok', file: '.werk/plans/root/11' })
     const first1 = join(repo, '.werk', 'plans', 'root', '1')
     expect(JSON.parse(readFileSync(join(first1, 'copy.json'), 'utf8'))).toEqual({
       spec: 'new',
       tickets: { '01': 'new', '02': 'new', '03': 'new' },
     })
-    const copy3 = join(repo, '.werk', 'plans', 'root', '7')
+    const copy3 = join(repo, '.werk', 'plans', 'root', '11')
     expect(JSON.parse(readFileSync(join(copy3, 'copy.json'), 'utf8'))).toEqual({
       spec: 'kept',
       tickets: { '02': 'changed', '03': 'archived', '04': 'new' },

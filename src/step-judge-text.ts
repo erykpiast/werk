@@ -9,6 +9,7 @@
  * Pure: the judge's prompt and answer, the check of its quote, the grouping of the judged steps
  * by cause, and the last commit a step was green on.
  */
+import { markChosen } from './decisions.ts'
 import { extractJson } from './grade-parse.ts'
 import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
 import type { GraphNode } from './types.ts'
@@ -16,9 +17,13 @@ import type { GraphNode } from './types.ts'
 /**
  * - `product`: the cards ask for what the step says, and the product does not do it.
  * - `step`: a decided card rules out what the step asks for. It needs a quote of that card.
- * - `question`: two cards disagree, or no card says anything. The person decides.
+ * - `question`: no card settles the step, and the judge cannot rank the answers or the choice is
+ *   hard to undo. The person decides.
  * - `test`: the step agrees with the cards, and its test is wrong.
  * - `environment`: the machine is wrong.
+ *
+ * When no card settles the step and the judge can rank the answers, it picks one itself and
+ * answers `product` or `step` with a `pick`. The person reviews the pick after the run.
  */
 export const VERDICTS = ['product', 'question', 'step', 'test', 'environment'] as const
 export type Verdict = (typeof VERDICTS)[number]
@@ -32,6 +37,16 @@ export type Ruling = {
   /** For `question`: what the person is asked, and the answers to choose from. */
   question?: string
   options?: Array<{ label: string; why: string }>
+  /** For `product` or `step`: the answer the judge picked, where no card settles the step. */
+  pick?: JudgePick
+}
+
+export type JudgePick = {
+  question: string
+  rule: string
+  options: Array<{ label: string; why: string }>
+  chosen: string
+  chosenIndex: number
 }
 
 /** What became of a judged step. `unjudged`: the judge or the step author gave no usable answer. */
@@ -66,6 +81,12 @@ export const SINCE_HEAD = 4_000
 /** A quote shorter than this says nothing about what a card rules out. */
 export const MIN_QUOTE = 20
 
+/** The cards a judge may rest on: decided, and accepted into the map. */
+export const isDecidedCard = (n: GraphNode) => n.kind === 'card' && !n.proposed && n.status === 'decided'
+
+/** One card as a file of the folder the judge reads the map from. */
+export const cardFile = (n: GraphNode) => ({ name: `${n.id}.md`, text: `${renderCards([n])}\n` })
+
 const flat = (s: string) => s.replace(/[`*]/g, '').replace(/\s+/g, ' ').trim()
 
 /** Whether `quote` is in the card's title, why or body, word for word. Line breaks, markdown
@@ -82,12 +103,14 @@ export type JudgeBrief = {
   output: string
   /** The decided cards of the step's ticket. */
   cards: GraphNode[]
-  /** Where the judge reads any other card. */
-  mapLog: string
+  /** The folder that holds every decided card as a file, where the judge reads any other card. */
+  cardsDir: string
   /** The report of the builder that built the ticket. */
   report?: string
   /** For a step that was green before: the commits since then. */
   since?: string
+  /** The rules that agents of this run decided, which no card gives yet. */
+  decisions?: string[]
 }
 
 export function judgePrompt(p: JudgeBrief): string {
@@ -98,9 +121,11 @@ Read the step against the decided cards first, then the output, then the code. T
 
 - "product": the cards ask for what the step says, and the product does not do it. Answer it only when you can say what the product must do that it does not.
 - "step": a decided card rules out what the step asks for. Give the card's id in "card", and in "quote" the words of that card that rule it out, copied word for word, at least ${MIN_QUOTE} characters. A program looks for the quote in the card. A step that no card rules out is not "step".
-- "question": two decided cards disagree about what the step asks, or no card says anything about it. Only the person can decide. Put the question in "question" as one sentence, and two or more answers in "options".
+- "question": no card settles the step, and you cannot rank the answers, or the choice is hard to undo: it touches data, money, security or anything public. Put the question in "question" as one sentence, and two or more answers in "options".
 - "test": the step agrees with the cards, but its test calls the product in a wrong way, checks something else, or checks it in a way no product could pass.
 - "environment": the machine the test ran on is wrong: a missing install, a port, a browser, a limit, a network, or a timeout of the machine.
+
+When no decided card settles what the step asks, or two cards disagree about it, and you can rank the answers, do not ask: decide it yourself. The person reviews your decision after the run. Name "product" when the product must change to fit your decision, or "step" when the step must change, and put the decision in "pick". Such a verdict needs no card and no quote. To follow a rule already decided in this run, give that rule in "pick" word for word. Leave "pick" out when a card settles the step.
 
 Do not copy test code into any field: the builder may read your answer.
 
@@ -121,12 +146,12 @@ ${p.since ? `\n## The step was green before. The commits since then\n\n${p.since
 ## The decided cards of the step's ticket
 
 ${renderCards(p.cards)}
-
-Another decided card may rule on the step too. To find one, search ${p.mapLog} for its words.
+${p.decisions?.length ? `\n## Decided in this run, on no card yet\n\n${p.decisions.map((d) => `- ${d}`).join('\n')}\n` : ''}
+Another decided card may rule on the step too. Each decided card of the map is one file, \`<id>.md\`, in ${p.cardsDir}. To find one, search that folder with Grep for the words of the step. Read cards there only: a copy of the map in the code tree can be old.
 
 Answer with only a JSON object:
 
-{"verdict": "product" | "step" | "question" | "test" | "environment", "why": "<the evidence, in one or two sentences>", "card": "<card id, for step>", "quote": "<the card's words, for step>", "question": "<for question>", "options": [{"label": "<answer>", "why": "<what it gives>"}]}`
+{"verdict": "product" | "step" | "question" | "test" | "environment", "why": "<the evidence, in one or two sentences>", "card": "<card id, for step>", "quote": "<the card's words, for step>", "question": "<for question>", "options": [{"label": "<answer>", "why": "<what it gives>"}], "pick": {"question": "<what was open>", "rule": "<your decision, as a rule in one sentence>", "options": [{"label": "<answer>", "why": "<what it gives, or why it loses>"}], "chosen": "<the label of your answer>"}}`
 }
 
 /** The JSON object in an answer: in a fence, or from its first brace to its last. */
@@ -142,12 +167,34 @@ function jsonObject(text: string): Record<string, unknown> | undefined {
 
 const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
 
+const optionsOf = (x: unknown) =>
+  (Array.isArray(x) ? x : [])
+    .map((o) => ({ label: str((o as { label?: unknown })?.label), why: str((o as { why?: unknown })?.why) }))
+    .filter((o) => o.label)
+
+/** The judge's own decision in an answer; undefined when the answer holds none, or an empty one. */
+function pickOf(x: unknown): JudgePick | { refused: string } | undefined {
+  const raw = (x ?? {}) as Record<string, unknown>
+  const [question, rule, chosen] = [str(raw.question), str(raw.rule), str(raw.chosen)]
+  if (!question && !rule && !chosen) return undefined
+  const options = optionsOf(raw.options)
+  if (!question || !rule || !chosen || options.length < 2)
+    return { refused: '"pick" needs a question, a rule, two options and a chosen one' }
+  return { question, rule, ...markChosen(options, chosen) }
+}
+
 /** The judge's ruling, or why it does not stand. `cardOf` gives a decided card of the map. */
 export function parseRuling(text: string, cardOf: (id: string) => GraphNode | undefined): Ruling | { refused: string; why: string } {
   const raw = jsonObject(text)
   const verdict = raw && (VERDICTS as readonly string[]).includes(str(raw.verdict)) ? (str(raw.verdict) as Verdict) : undefined
   if (!raw || !verdict) return { refused: 'the answer named no verdict', why: '' }
   const why = str(raw.why)
+  const pick = verdict === 'question' ? undefined : pickOf(raw.pick)
+  if (pick) {
+    if ('refused' in pick) return { refused: pick.refused, why }
+    if (verdict !== 'product' && verdict !== 'step') return { refused: '"pick" goes with "product" or "step" only', why }
+    return { verdict, why, pick }
+  }
   if (verdict === 'step') {
     const id = str(raw.card).replace(/^#/, '')
     const card = id ? cardOf(id) : undefined
@@ -159,10 +206,7 @@ export function parseRuling(text: string, cardOf: (id: string) => GraphNode | un
   if (verdict === 'question') {
     const question = str(raw.question)
     if (!question) return { refused: '"question" gives no question', why }
-    const options = (Array.isArray(raw.options) ? raw.options : [])
-      .map((o) => ({ label: str((o as { label?: unknown })?.label), why: str((o as { why?: unknown })?.why) }))
-      .filter((o) => o.label)
-    return { verdict, why, question, options }
+    return { verdict, why, question, options: optionsOf(raw.options) }
   }
   return { verdict, why }
 }

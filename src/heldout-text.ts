@@ -280,25 +280,30 @@ ${p.steps.join('\n\n')}`
 }
 
 /** #val-heldout-own-leaves: the step author again, for one step that the judge found to ask for
- *  what a decided card rules out. The judge's quote is checked, so the author gets it. */
+ *  what a decided card rules out, or for what the judge's own pick (`rule`) rules out. The judge's
+ *  quote is checked, so the author gets it. */
 export function judgedRewritePrompt(p: {
   ticket: ParsedTicket
   stories: string[]
   cards: GraphNode[]
   step: string
-  card: string
-  quote: string
+  card?: string
+  quote?: string
+  rule?: string
   why: string
 }): string {
+  const out = p.rule
+    ? `No decided card settles what it asks, and this was decided for this run: "${p.rule}".`
+    : `The decided card #${p.card} rules it out, in these words: "${p.quote}".`
   return `${authorPrompt(p)}
 
 ## Your earlier scenario
 
-A judge read this scenario after its test was red. The decided card #${p.card} rules it out, in these words: "${p.quote}". ${p.why}
+A judge read this scenario after its test was red. ${out} ${p.why}
 
 ${p.step}
 
-Rewrite it for the same user path, so that it asks for what the cards say. Answer with only that one scenario. The rule of two to five scenarios does not apply here. If the cards leave nothing to check on this path, answer with only ${NO_STEPS}.`
+Rewrite it for the same user path, so that it asks for what ${p.rule ? 'the cards and that decision say' : 'the cards say'}. Answer with only that one scenario. The rule of two to five scenarios does not apply here. If ${p.rule ? 'nothing is left' : 'the cards leave nothing'} to check on this path, answer with only ${NO_STEPS}.`
 }
 
 /** A red step with what the binder saw, for the step author to read against its cards. */

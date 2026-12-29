@@ -107,7 +107,7 @@ export function digestOf(o: {
   const parked = o.tickets.filter((t) => t.column === 'blocked' && t.heldBy === 'stuck')
   const waiting = o.tickets.filter((t) => t.column !== 'done' && !parked.includes(t))
   const all = o.tickets.flatMap((t) => t.decisions)
-  const questions = all.filter((d) => d.blocking)
+  const questions = all.filter((d) => d.blocking && !d.superseded)
   // #val-heldout-own-leaves: a question on a held-out step decides nothing.
   const decisions = all.filter((d) => !isStepQuestion(d))
   const passes = o.passes.filter((p) => ids.has(p.ticket) && p.at >= since)

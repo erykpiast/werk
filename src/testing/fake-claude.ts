@@ -180,7 +180,13 @@ async function main() {
       writeFileSync(abs, content)
     }
     for (const line of rule.sh ?? []) {
-      const r = spawnSync('sh', ['-c', line], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+      // The folders that `--add-dir` gave the session, for a line that reads from them.
+      const added = argv.includes('--add-dir') ? argv[argv.indexOf('--add-dir') + 1] : ''
+      const r = spawnSync('sh', ['-c', line], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: 'utf8',
+        env: { ...process.env, FAKE_ADD_DIR: added },
+      })
       if (r.status !== 0) console.error(`fake claude: "${line}" exited ${r.status}: ${r.stderr}`)
     }
 

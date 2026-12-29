@@ -54,6 +54,9 @@ export type AgentDecision = {
   unchallenged?: string
   /** The arbiter could rank no option: the ticket waits for a person. */
   blocking?: true
+  /** On a question about a held-out step: why a later verdict of the judge on the step replaced
+   *  it. The question waits for no answer. */
+  superseded?: string
   pass?: number
   at?: string
   /** The card that holds the decision, as the review at the end of the run recorded it

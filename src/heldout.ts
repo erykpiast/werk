@@ -131,7 +131,9 @@ export async function sessionStep(
   const ref = { build: basename(o.sessionDir), ticket: o.ticket, step: 'session' as const, name: o.name }
   const path = o.pipelinePath ?? paths.pipeline
   const since = Date.now()
-  appendPipeline('step.started', ref, { path })
+  // The start names the transcript too: a running session has a log, and the name says what a
+  // step author does.
+  appendPipeline('step.started', { ...ref, file: relative(cwd, transcript) }, { path })
   const out = await run()
   const result = out.stopped ? 'stopped' : out.silent ? 'silent' : out.error ? 'error' : 'ok'
   appendPipeline(
@@ -297,8 +299,10 @@ export async function rewriteStep(
     run: string
     step: Step
     brief: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[] }
-    card: string
-    quote: string
+    card?: string
+    quote?: string
+    /** The judge's own pick, where no card settles the step. */
+    rule?: string
     why: string
     timeoutMs: number
     silenceMs: number

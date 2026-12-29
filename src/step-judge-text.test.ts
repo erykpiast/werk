@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { groupPrompt, judgePrompt, lastGreen, OUTPUT_TAIL, parseCauses, parseJudgedStore, parseRuling, quoteIn } from './step-judge-text.ts'
+import {
+  cardFile,
+  groupPrompt,
+  isDecidedCard,
+  judgePrompt,
+  lastGreen,
+  OUTPUT_TAIL,
+  parseCauses,
+  parseJudgedStore,
+  parseRuling,
+  quoteIn,
+} from './step-judge-text.ts'
 import type { GraphNode } from './types.ts'
 
 const card = {
@@ -25,6 +36,17 @@ describe('the quote check (#val-heldout-own-leaves)', () => {
     expect(quoteIn(card, 'The Map tab opens the home screen')).toBe(false)
     expect(quoteIn(card, 'the card')).toBe(false)
     expect(quoteIn({ title: 'A title long enough to quote' }, '')).toBe(false)
+  })
+})
+
+test('a judge reads each decided card from a file named by its id', () => {
+  const decided = { ...card, kind: 'card', status: 'decided' } as GraphNode
+  expect(isDecidedCard(decided)).toBe(true)
+  for (const n of [{ status: 'open' }, { proposed: true }, { kind: 'option' }])
+    expect(isDecidedCard({ ...decided, ...n } as GraphNode)).toBe(false)
+  expect(cardFile(decided)).toEqual({
+    name: 'tabs.md',
+    text: expect.stringContaining('### #tabs — The Map tab opens the last card\nwhy: '),
   })
 })
 
@@ -56,6 +78,37 @@ describe('the ruling', () => {
     expect(parse({ verdict: 'question', why: 'w' })).toEqual({ refused: '"question" gives no question', why: 'w' })
   })
 
+  test('takes a pick of the judge with no card and no quote, for a product or a step', () => {
+    const pick = {
+      question: 'Which?',
+      rule: 'The home opens.',
+      options: [
+        { label: 'home', why: 'x' },
+        { label: 'last', why: 'y' },
+      ],
+      chosen: 'home',
+    }
+    for (const verdict of ['product', 'step'] as const)
+      expect(parse({ verdict, why: 'w', pick })).toEqual({ verdict, why: 'w', pick: { ...pick, chosenIndex: 0 } })
+    for (const verdict of ['test', 'environment'])
+      expect(parse({ verdict, why: 'w', pick })).toEqual({ refused: '"pick" goes with "product" or "step" only', why: 'w' })
+    for (const bad of [
+      { ...pick, rule: '' },
+      { ...pick, chosen: '' },
+      { ...pick, options: [{ label: 'home' }] },
+    ])
+      expect(parse({ verdict: 'step', why: 'w', pick: bad })).toEqual({
+        refused: '"pick" needs a question, a rule, two options and a chosen one',
+        why: 'w',
+      })
+  })
+
+  test('takes an empty pick as none', () => {
+    const empty = { question: '', rule: '', options: [], chosen: '' }
+    expect(parse({ verdict: 'product', why: 'w', pick: empty })).toEqual({ verdict: 'product', why: 'w' })
+    expect(parse({ verdict: 'step', why: 'w', pick: empty })).toEqual({ refused: '"step" names no decided card', why: 'w' })
+  })
+
   test('takes the other verdicts as they are, from a fence or from prose', () => {
     for (const verdict of ['product', 'test', 'environment'] as const) expect(parse({ verdict })).toEqual({ verdict, why: '' })
     expect(parseRuling('Here:\n```json\n{"verdict": "product", "why": "y"}\n```', cardOf)).toEqual({ verdict: 'product', why: 'y' })
@@ -69,11 +122,11 @@ describe('the ruling', () => {
 })
 
 describe('the judge prompt', () => {
-  const brief = { name: '01.1 a', text: 'Given a\nThen b', output: 'OUT', cards: [card], mapLog: '/p/log.jsonl' }
+  const brief = { name: '01.1 a', text: 'Given a\nThen b', output: 'OUT', cards: [card], cardsDir: '/tmp/cards' }
 
   test('holds the step, the output, the cards, the report and where to find other cards', () => {
     const p = judgePrompt({ ...brief, report: 'THE REPORT', since: 'abc123 a commit' })
-    for (const part of ['01.1 a', 'Given a\nThen b', 'OUT', '#tabs', 'THE REPORT', 'abc123 a commit', '/p/log.jsonl'])
+    for (const part of ['01.1 a', 'Given a\nThen b', 'OUT', '#tabs', 'THE REPORT', 'abc123 a commit', '/tmp/cards'])
       expect(p).toContain(part)
     for (const v of ['"product"', '"step"', '"question"', '"test"', '"environment"']) expect(p).toContain(v)
   })
@@ -84,6 +137,10 @@ describe('the judge prompt', () => {
     expect(p).not.toContain('HEAD')
     expect(p).toContain("## The builder's report\n\n(none)")
     expect(p).not.toContain('green before')
+    expect(p).not.toContain('Decided in this run')
+    expect(judgePrompt({ ...brief, decisions: ['The home opens.'] })).toContain(
+      '## Decided in this run, on no card yet\n\n- The home opens.\n',
+    )
     expect(judgePrompt({ ...brief, output: '' })).toContain('(nothing)')
   })
 })

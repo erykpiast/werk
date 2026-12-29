@@ -502,6 +502,46 @@ Then the item is still there after a restart`
     // A whole source build plus a follow-up that uses its cap of two passes.
   })
 
+  test('a parked follow-up that no builder had does not hold its step back: the final run files it again', async () => {
+    const { repo, first } = setupRun()
+    const red = JSON.stringify([
+      { id: '01.1', result: 'pass', detail: 'ok' },
+      { id: '01.2', result: 'fail', detail: 'the list is empty after the restart' },
+    ])
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      { match: 'You are the binder', result: red },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
+      { role: 'arbiter', times: 1, result: '{"verdict": "test", "why": "the test reads the wrong list"}' },
+      { role: 'arbiter', result: '{"verdict": "product", "why": "the list is not saved"}' },
+    ])
+    // A follow-up with the step, refused by the ticket checks before any build.
+    const boardPath = join(repo, '.werk', 'board.jsonl')
+    writeFileSync(join(repo, '.werk', 'tickets', 'r1', '02.md'), `## What to build\n\n${STEPS.split('\n\n')[1]}\n`)
+    appendBoard(
+      'ticket.planned',
+      {
+        id: 'r1/02',
+        run: 'r1',
+        file: '.werk/tickets/r1/02.md',
+        title: 'Parked',
+        blockedBy: [],
+        followUpOf: first,
+        steps: ['01.2'],
+      },
+      { path: boardPath },
+    )
+    appendBoard('ticket.moved', { id: 'r1/02', to: 'blocked', reason: 'stuck: too long', check: 'stuck' }, { path: boardPath })
+    await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
+    const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)
+    expect(followUps.map((t) => [t.id, t.steps])).toEqual([
+      ['r1/02', ['01.2']],
+      ['r1/03', ['01.2']],
+    ])
+    expect(boardEvents(repo).find((e) => e.type === 'ticket.heldout')!.payload).toMatchObject({ followUps: ['r1/03'] })
+  })
+
   const ONE = `Scenario: an item is kept
 Given the app is open
 When the user adds an item
@@ -542,6 +582,8 @@ Then the item is still there after a restart`
     const ev = boardEvents(repo)
     const at = (type: string, id: string) => ev.findIndex((e) => e.type === type && (e.payload as { id: string }).id === id)
     expect(at('ticket.build.started', f.id)).toBeGreaterThan(at('ticket.merge', first))
+    // The judge of a build reads the map from a folder of card files, outside its worktree.
+    expect(fake.calls().find((c) => c.role === 'arbiter')!.argv).toContain('--add-dir')
     // The follow-up's builder gets the step, and not what the judge wrote.
     const builder = fake.calls().find((c) => c.prompt.includes('failed user path'))!.prompt
     expect(builder).toContain('Then the item is still there after a restart')
@@ -593,6 +635,34 @@ Then the item is still there after a restart`
     const text = boardOf(repo).runs.get('r1')!.digest!.text
     expect(text).toContain('## Held-out steps the judge rewrote or dropped')
     expect(text).toContain(`- ${first} step 01.1 an item is kept — rewritten: #kid says "${CARD}" — the card keeps nothing`)
+  })
+
+  test("where no card settles a step, the judge's pick is a decision of the run that the follow-up's builder holds to", async () => {
+    const { repo, first } = setupRun()
+    const pick = {
+      question: 'Is an item kept?',
+      rule: 'An item is kept after a restart.',
+      options: [
+        { label: 'kept', why: 'no loss' },
+        { label: 'not kept', why: 'less code' },
+      ],
+      chosen: 'kept',
+    }
+    const fake = redTwice({ verdict: 'product', why: 'no card says it', pick }, [
+      { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    const [d, ...more] = boardOf(repo)
+      .tickets.get(first)!
+      .decisions.filter((x) => x.source === 'heldout')
+    expect(more).toEqual([])
+    expect(d).toMatchObject({ rule: pick.rule, chosen: 'kept', by: 'arbiter' })
+    expect(d!.blocking).toBeUndefined()
+    expect(fake.calls().find((c) => c.prompt.includes('failed user path'))!.prompt).toContain('An item is kept after a restart')
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain(`- ${first} ${d!.decision}: ${pick.rule}`)
   })
 
   test('cards that disagree become one question for the person, and the ticket merges', async () => {

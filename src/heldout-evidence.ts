@@ -6,7 +6,7 @@
  * whole output and the files the test wrote. The board reads the index while the run works
  * (#ui-board-plan-heldout), so every change is written to it at once.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { heldoutDir, stepName } from './heldout-text.ts'
 import type { Step, StepVerdict } from './heldout-text.ts'
@@ -19,8 +19,14 @@ export type EvidenceStep = {
   text: string
   state: EvidenceState
   ms?: number
+  /** When its test last started and ended. Unset on a step no test ran, and on a run recorded
+   *  before the times were kept. */
+  startedAt?: string
+  endedAt?: string
   /** The step folder's files, relative to it, the output first. */
   files: string[]
+  /** The evidence folder of these files, when it is not the folder of the index. */
+  label?: string
 }
 export type EvidenceIndex = { label: string; startedAt: string; endedAt?: string; steps: EvidenceStep[] }
 
@@ -96,7 +102,14 @@ export function startEvidence(cwd: string, run: string, label: string, steps: St
   save()
   return {
     dirOf,
-    running: (id) => set(id, 'running'),
+    running(id) {
+      const s = byId.get(id)
+      if (s) {
+        s.startedAt = now().toISOString()
+        delete s.endedAt
+      }
+      set(id, 'running')
+    },
     waits: (id) => set(id, 'waiting'),
     answered(v) {
       give(v)
@@ -111,6 +124,7 @@ export function startEvidence(cwd: string, run: string, label: string, steps: St
       for (const src of from) if (existsSync(src)) cpSync(src, join(dir, safeName(src.split(sep).pop() ?? 'files')), { recursive: true })
       s.state = stateOf(v)
       s.ms = ms
+      s.endedAt = now().toISOString()
       s.files = listFiles(id)
       save()
     },
@@ -120,23 +134,6 @@ export function startEvidence(cwd: string, run: string, label: string, steps: St
       save()
     },
   }
-}
-
-/** The index of the newest held-out run of `run` whose label starts with `prefix`, or undefined. */
-export function latestEvidence(cwd: string, run: string, prefix: string): EvidenceIndex | undefined {
-  const dir = evidenceDir(cwd, run)
-  if (!existsSync(dir)) return undefined
-  let best: EvidenceIndex | undefined
-  for (const label of readdirSync(dir)) {
-    if (!label.startsWith(prefix)) continue
-    const file = join(dir, label, INDEX_FILE)
-    if (!existsSync(file)) continue
-    try {
-      const index = JSON.parse(readFileSync(file, 'utf8')) as EvidenceIndex
-      if (!best || index.startedAt > best.startedAt) best = index
-    } catch {}
-  }
-  return best
 }
 
 /** The path of one kept file of a step, or undefined when it is missing or lies outside the

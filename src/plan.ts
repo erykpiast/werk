@@ -309,6 +309,18 @@ export async function plan(cwd: string, g: Graph, subtreeId: string, opts: PlanO
   return result
 }
 
+/** The start of one writer session, with its transcript: the run view shows it as running
+ *  and reads its log. */
+function sessionStarted(cwd: string, subtreeId: string, rec: PlanRecord, name: string, log: string): void {
+  appendPipeline('step.started', {
+    build: `${subtreeId}@${rec.seq}`,
+    ticket: subtreeId,
+    step: 'session',
+    name,
+    file: relative(cwd, log),
+  })
+}
+
 /**
  * One writer session of the plan, in the shape of a build's session event (#ms-cost: spec and
  * ticket cost per spec). The plan's own key stands in for the build, and the subtree for the
@@ -462,6 +474,7 @@ async function planSubtree(
   const specLog = join(sessionDir, 'spec-writer.jsonl')
   step('spec', specLog)
   const since = Date.now()
+  sessionStarted(cwd, subtreeId, rec, 'spec-writer', specLog)
   const spec = await runHeadless(
     cwd,
     `${SPEC_CONTRACT(specPath, specDecisions, subtreeId)}${extendSpec}${codeText}\n\n${subtree}\n\n${index}`,
@@ -510,6 +523,7 @@ async function planSubtree(
     session: async (name, prompt, o) => {
       const log = join(sessionDir, `${name}.jsonl`)
       const since = Date.now()
+      sessionStarted(cwd, subtreeId, rec, name, log)
       const r = await runHeadless(cwd, prompt, { timeoutMs, silenceMs, logPath: log, ...readCode, ...o })
       sessionEnded(cwd, subtreeId, rec, name, log, r, since)
       return r

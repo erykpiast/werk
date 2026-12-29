@@ -46,7 +46,7 @@ export async function judgeFinal(
     judge: Judge
     label: string
     red: FinalRed[]
-    /** The steps that a follow-up of the run carries already: a product fault stays judged. */
+    /** The red steps that have their follow-up already: a product fault stays judged. */
     covered: ReadonlySet<string>
     /** Run rewritten steps on the tree of the final run. */
     rerun: (steps: Step[], label: string) => Promise<{ verdicts: StepVerdict[]; costUsd: number }>
@@ -97,6 +97,8 @@ export async function judgeFinal(
             onlyTools: extra.onlyTools,
             role: extra.role,
             logPath: transcript,
+            // The judge's cards are outside the tree.
+            ...(extra.dirs?.length ? { extraArgs: ['--add-dir', ...extra.dirs] } : {}),
           }),
       )
       costUsd += out.costUsd ?? 0

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
@@ -34,6 +34,15 @@ beforeEach(() => {
   pipelinePath = join(mkdtempSync(join(tmpdir(), 'werk-judge-pipe-')), 'pipeline.jsonl')
 })
 
+const other = {
+  id: 'batches',
+  kind: 'card',
+  status: 'decided',
+  title: 'A batch that fails stops the plan',
+  why: 'A half plan misleads.',
+  body: 'The plan stops at the first batch that fails.',
+} as GraphNode
+
 const card = {
   id: 'tabs',
   kind: 'card',
@@ -57,8 +66,7 @@ function project() {
     cwd: repo,
     run: 'r',
     boardPath,
-    logPath: join(repo, '.werk', 'log.jsonl'),
-    graph: () => ({ nodes: new Map([[card.id, card]]) }) as unknown as Graph,
+    graph: () => ({ nodes: new Map([card, other, { ...other, id: 'open', status: 'open' }].map((n) => [n.id, n])) }) as unknown as Graph,
     brief: () => ({
       ticket: {
         file: '01.md',
@@ -105,6 +113,17 @@ const rules = (name: string, answer: object, times?: number): FakeRule => ({
 
 const WRONG = { verdict: 'step', why: 'the step wants the map home', card: 'tabs', quote: QUOTE }
 
+const PICK = {
+  question: 'Does the map open the home or the last card?',
+  rule: 'The map opens the last card.',
+  options: [
+    { label: 'last', why: 'the person goes back' },
+    { label: 'home', why: 'a fixed place' },
+  ],
+  chosen: 'last',
+}
+const picked = (verdict: string) => ({ verdict, why: 'no card says it', pick: PICK })
+
 describe('the judge of the final run (#val-heldout-final-sort)', () => {
   test('reads every red step in a tree of the main line, then groups the steps by cause', async () => {
     const p = project()
@@ -134,6 +153,29 @@ describe('the judge of the final run (#val-heldout-final-sort)', () => {
       .map((e) => e.payload.name)
       .sort()
     expect(names).toEqual(['judge-final-1-01.1', 'judge-final-1-01.2', 'judge-final-1-causes'])
+  })
+
+  test("can read a card that the step's ticket does not cite, from a folder outside its tree", async () => {
+    const p = project()
+    const seen = mkdtempSync(join(tmpdir(), 'werk-judge-seen-'))
+    const fake = use([
+      {
+        ...rules('the map', { verdict: 'step', why: 'w', card: 'batches', quote: 'The plan stops at the first batch that fails.' }),
+        sh: [`cp "$FAKE_ADD_DIR/batches.md" ${seen}/card.md`, `ls "$FAKE_ADD_DIR" > ${seen}/files`],
+      },
+      { role: 'step-author', result: 'NO STEPS' },
+    ])
+    await judgeFinal(p.repo, { judge: p.judge, label: 'final-1', red: p.red(['01.2']), covered: new Set(), rerun: noRerun })
+    const judge = fake.calls()[0]!
+    // A judge's session reads its tree and the folders it is given, and nothing else.
+    expect(judge.argv).toContain('--restricted')
+    const dir = judge.argv[judge.argv.indexOf('--add-dir') + 1]!
+    expect(judge.prompt).toContain(`in ${dir}.`)
+    expect(judge.prompt).not.toContain(p.repo)
+    expect(readFileSync(join(seen, 'card.md'), 'utf8')).toContain('### #batches — A batch that fails stops the plan')
+    // Decided cards only, and the folder goes with the session.
+    expect(readFileSync(join(seen, 'files'), 'utf8').trim().split('\n')).toEqual(['batches.md', 'tabs.md'])
+    expect(existsSync(dir)).toBe(false)
   })
 
   test('rewrites a step that a quoted card rules out, and a step green after that is not red', async () => {
@@ -225,4 +267,80 @@ describe('the judge of the final run (#val-heldout-final-sort)', () => {
     expect(existsSync(join(p.repo, '.werk', 'heldout', 'r', 'judged.json'))).toBe(false)
     expect(readFileSync(join(p.repo, '.werk', 'heldout', 'r', '01.steps.md'), 'utf8')).toContain('the map')
   })
+})
+
+describe("the judge's own pick, where no card settles a step", () => {
+  const author = (result: string, match = 'Your earlier scenario'): FakeRule => ({ role: 'step-author', match, result })
+  const run = (p: ReturnType<typeof project>, rerunAs: StepVerdict['result'] = 'pass') =>
+    judgeFinal(p.repo, { judge: p.judge, label: 'final-1', red: p.red(['01.2']), covered: new Set(), rerun: rerun(rerunAs) })
+  const decisions = (p: ReturnType<typeof project>) => foldBoard(readBoard(p.boardPath)).tickets.get('r/01')!.decisions
+
+  test('a product fault is recorded once as a decision that blocks nothing', async () => {
+    const p = project()
+    const fake = use([rules('the map', picked('product'))])
+    const r = await run(p)
+    expect(r.groups.map((g) => g.cause)).toEqual(['product'])
+    await run(p)
+    expect(decisions(p)).toEqual([
+      expect.objectContaining({
+        decision: 'd1',
+        question: 'Held-out step 01.2 the map: Does the map open the home or the last card?',
+        rule: 'The map opens the last card.',
+        chosen: 'last',
+        chosenIndex: 0,
+        reason: 'no card says it',
+        by: 'arbiter',
+        source: 'heldout',
+        cards: ['tabs'],
+      }),
+    ])
+    expect(decisions(p)[0]!.blocking).toBeUndefined()
+    expect(fake.calls()[1].prompt).toContain('## Decided in this run, on no card yet\n\n- The map opens the last card.')
+  })
+
+  test('rewrites a step, and drops none: the step stays red', async () => {
+    const p = project()
+    const fake = use([rules('the map', picked('step')), rules('the last card', picked('step')), author(scenario('the last card'))])
+    await run(p, 'fail')
+    const text = p.steps().find((s) => s.id === '01.2')!.text
+    expect(text).toContain('the last card')
+    expect(decisions(p)).toHaveLength(1)
+    expect(Object.values(readJudged(p.repo, 'r')).find((j) => j.why.includes('rewritten once'))).toMatchObject({ action: 'unjudged' })
+    expect(fake.calls().find((c) => c.role === 'step-author')!.prompt).toContain(
+      'this was decided for this run: "The map opens the last card."',
+    )
+  })
+
+  test('keeps a step that its author finds nothing to check in', async () => {
+    const p = project()
+    use([rules('the map', picked('step')), author('NO STEPS')])
+    const r = await run(p)
+    expect(p.steps()).toHaveLength(2)
+    expect(r.red.map((s) => s.id)).toEqual(['01.2'])
+    expect(Object.values(readJudged(p.repo, 'r'))[0]).toMatchObject({ action: 'unjudged' })
+  })
+})
+
+test('a later verdict on a step closes its question, and a question asked again is not filed twice', async () => {
+  const p = project()
+  const ask = (question: string) => ({ verdict: 'question', why: 'two cards disagree', question })
+  /** One final run that judges the step anew, as after its stored verdict was cleared. */
+  const judged = async (answer: object) => {
+    use([rules('the map', answer)])
+    rmSync(join(p.repo, '.werk', 'heldout', 'r', 'judged.json'), { force: true })
+    await judgeFinal(p.repo, { judge: p.judge, label: 'final-1', red: p.red(['01.2']), covered: new Set(), rerun: noRerun })
+    return foldBoard(readBoard(p.boardPath))
+      .tickets.get('r/01')!
+      .decisions.map((d) => [d.rule, d.superseded === undefined])
+  }
+  expect(await judged(ask('Which map?'))).toEqual([['Which map?', true]])
+  expect(await judged(ask('Which map?'))).toEqual([['Which map?', true]])
+  expect(await judged(ask('Which card?'))).toEqual([
+    ['Which map?', false],
+    ['Which card?', true],
+  ])
+  expect(await judged({ verdict: 'product', why: 'no list' })).toEqual([
+    ['Which map?', false],
+    ['Which card?', false],
+  ])
 })

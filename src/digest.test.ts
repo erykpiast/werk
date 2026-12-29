@@ -180,6 +180,29 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).not.toContain('01.1 product')
   })
 
+  test('a question that a later verdict replaced waits for no answer, and is still no decision (#val-heldout-own-leaves)', () => {
+    const own = [
+      ev('ticket.planned', { id: 'w/01', run: 'w', file: 'f', title: 'List', blockedBy: [] }),
+      ev('ticket.decision', {
+        id: 'w/01',
+        decision: 'd1',
+        question: 'Held-out step 01.1 a: which?',
+        rule: 'which?',
+        options: [],
+        chosen: '',
+        reason: 'two cards disagree',
+        by: 'arbiter',
+        source: 'heldout',
+        cards: [],
+        blocking: true,
+      }),
+      ev('ticket.decision.superseded', { id: 'w/01', decision: 'd1', why: 'a card settles it' }),
+    ]
+    const d = digestOf({ run: 'w', tickets: [...foldBoard(own).tickets.values()], events: own, passes: [], behind: () => [] })
+    expect(d).toMatchObject({ decisions: 0, questions: 0 })
+    expect(d.text).not.toContain('Questions only you can answer')
+  })
+
   test('a ruling on a dispute is listed and counted, and marked as kept on the board (#build-dispute)', () => {
     const own = [
       ev('ticket.planned', { id: 'z/01', run: 'z', file: 'f', title: 'List', blockedBy: [] }),

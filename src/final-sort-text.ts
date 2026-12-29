@@ -47,6 +47,25 @@ export function groupJudged(judged: JudgedStep[], causes: Cause[]): RedGroup[] {
   return [...groups.values()]
 }
 
+/** A follow-up of the run: the steps it carries, its text, and whether it is parked with no
+ *  builder ever on it. No `text` when its file cannot be read. */
+export type Carrier = { steps: string[]; text?: string; noBuilder: boolean }
+
+/** #val-heldout-followup-once: the red steps that have their follow-up, so that no other is
+ *  filed. A follow-up carries a step only with the text the step has now: a rewritten step asks
+ *  for something else. A parked follow-up that no builder ever had does not count, or nobody gets
+ *  the step; a second follow-up is the last one all the same. */
+export function coveredSteps(red: { id: string; text: string }[], followUps: Carrier[]): Set<string> {
+  return new Set(
+    red
+      .filter((s) => {
+        const has = followUps.filter((f) => f.steps.includes(s.id) && (f.text?.includes(s.text) ?? true))
+        return has.some((f) => !f.noBuilder) || has.length > 1
+      })
+      .map((s) => s.id),
+  )
+}
+
 /** #val-heldout-final-followup: the follow-ups the final run files. Each group with a product
  *  cause files one, under the source ticket that owns most of its steps (the first step's
  *  ticket on a tie). A step already carried by a follow-up of this run files nothing again, so

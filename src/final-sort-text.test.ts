@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CAUSE_LABEL, finalFollowUps, groupJudged, groupLines, sortedGroups } from './final-sort-text.ts'
+import { CAUSE_LABEL, coveredSteps, finalFollowUps, groupJudged, groupLines, sortedGroups } from './final-sort-text.ts'
 import type { RedGroup } from './final-sort-text.ts'
 
 describe('the groups of judged steps (#val-heldout-final-sort)', () => {
@@ -73,6 +73,27 @@ describe('the digest lines', () => {
 
   test('are none with no group', () => {
     expect(groupLines([])).toEqual([])
+  })
+})
+
+describe('the steps that have their follow-up (#val-heldout-followup-once)', () => {
+  const red = [{ id: '01.1', text: 'Scenario: rename' }]
+  const carrier = (o: object = {}) => ({ steps: ['01.1'], text: 'Path:\nScenario: rename\n', noBuilder: false, ...o })
+  const covered = (...followUps: ReturnType<typeof carrier>[]) => [...coveredSteps(red, followUps)]
+
+  test('are those a follow-up with a builder carries, or one whose file cannot be read', () => {
+    expect(covered(carrier())).toEqual(['01.1'])
+    expect(covered(carrier({ text: undefined }))).toEqual(['01.1'])
+    expect(covered(carrier({ steps: ['02.1'] }))).toEqual([])
+  })
+
+  test('are not those of a parked follow-up that no builder had, until a second one carries the step', () => {
+    expect(covered(carrier({ noBuilder: true }))).toEqual([])
+    expect(covered(carrier({ noBuilder: true }), carrier({ noBuilder: true }))).toEqual(['01.1'])
+  })
+
+  test('are not those whose step was rewritten since the follow-up was written', () => {
+    expect(covered(carrier({ text: 'Scenario: the old words' }))).toEqual([])
   })
 })
 

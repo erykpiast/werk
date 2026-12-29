@@ -384,12 +384,15 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   const board = <T extends Parameters<typeof appendBoard>[0]>(type: T, payload: Parameters<typeof appendBoard<T>>[1]) =>
     appendBoard(type, payload, { path: boardPath })
   /** #ms-store: every step writes a started and an ended event. */
-  const started = (step: StepKind, o: { pass?: number; name?: string; cap?: number } = {}) => {
+  const started = (step: StepKind, o: { pass?: number; name?: string; cap?: number; file?: string } = {}) => {
     appendPipeline('step.started', { build: loopRun, ticket: id, step, ...o }, { path: pipeline })
     return Date.now()
   }
-  const ended = (step: StepKind, since: number, o: Omit<BuildStepEnded, keyof StepRef | 'ms'> & { pass?: number; name?: string }) =>
-    appendPipeline('step.ended', { build: loopRun, ticket: id, step, ms: Date.now() - since, ...o }, { path: pipeline })
+  const ended = (
+    step: StepKind,
+    since: number,
+    o: Omit<BuildStepEnded, Exclude<keyof StepRef, 'file'> | 'ms'> & { pass?: number; name?: string },
+  ) => appendPipeline('step.ended', { build: loopRun, ticket: id, step, ms: Date.now() - since, ...o }, { path: pipeline })
   /** #ms-store-detail: a check's whole output goes to a file beside the log; the event names it. */
   const checkStep = async (worktree: string, cmd: string, pass: number, file: string, shots: string, rerun?: boolean) => {
     const since = started('check', { pass, name: cmd })
@@ -573,7 +576,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   const record = async (file: string, call: () => Promise<HeadlessResult>) => {
     const pass = currentPass
     const name = `overseer-${++overseerCalls}`
-    const since = started('session', { pass, name })
+    const since = started('session', { pass, name, file: relative(cwd, file) })
     const out = await call()
     ended('session', since, {
       pass,
@@ -664,8 +667,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   const runSession: Session = async (name, prompt, tools, extra) => {
     const w = watch(name, extra.signal ?? opts.signal)
     const pass = currentPass
-    const since = started('session', { pass, name })
     const transcript = join(sessionDir, `${name}.jsonl`)
+    const since = started('session', { pass, name, file: relative(cwd, transcript) })
     // The transcript does not hold the prompt, so a pass could not be read back without it.
     writeFileSync(join(sessionDir, `${name}.prompt.md`), extra.command ? `${prompt}\n\n${extra.command}\n` : prompt)
     // #build-session-werk: the session's own werk command names the map and a copy of the board.

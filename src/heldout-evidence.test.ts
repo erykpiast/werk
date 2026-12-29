@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { evidenceDir, evidenceFile, latestEvidence, startEvidence } from './heldout-evidence.ts'
+import { evidenceDir, evidenceFile, startEvidence, type EvidenceIndex } from './heldout-evidence.ts'
 import type { Step } from './heldout-text.ts'
 
 const STEPS: Step[] = [
@@ -11,12 +11,13 @@ const STEPS: Step[] = [
 ]
 
 const project = () => mkdtempSync(join(tmpdir(), 'werk-evidence-'))
+const indexOf = (cwd: string): EvidenceIndex => JSON.parse(readFileSync(join(evidenceDir(cwd, 'v0'), 'final-1', 'index.json'), 'utf8'))
 
 describe('the held-out evidence (#val-heldout-evidence)', () => {
   test('a run is on record from its start, with every step waiting, and the board sees each step as it ends', () => {
     const cwd = project()
     const ev = startEvidence(cwd, 'v0', 'final-1', STEPS)
-    const read = () => latestEvidence(cwd, 'v0', 'final-')!
+    const read = () => indexOf(cwd)
     expect(read().steps.map((s) => [s.id, s.title, s.state])).toEqual([
       ['13.4', 'Send is disabled while the server is down', 'waiting'],
       ['05.1', 'Show prints a card', 'waiting'],
@@ -35,7 +36,7 @@ describe('the held-out evidence (#val-heldout-evidence)', () => {
       { id: '13.4', result: 'fail', detail: 'red' },
       { id: '05.1', result: 'binder-error', detail: 'the binder did not answer' },
     ])
-    const index = latestEvidence(cwd, 'v0', 'final-')!
+    const index = indexOf(cwd)
     expect(index.endedAt).toBeDefined()
     expect(index.steps.map((s) => s.state)).toEqual(['fail', 'not-run'])
     expect(readFileSync(join(evidenceDir(cwd, 'v0'), 'final-1', '05.1', 'output.txt'), 'utf8')).toBe('the binder did not answer')
@@ -44,7 +45,7 @@ describe('the held-out evidence (#val-heldout-evidence)', () => {
   test('a step that a writer session works on waits, and has its result when that session ends', () => {
     const cwd = project()
     const ev = startEvidence(cwd, 'v0', 'final-1', STEPS)
-    const read = () => latestEvidence(cwd, 'v0', 'final-')!
+    const read = () => indexOf(cwd)
     ev.ended('13.4', { id: '13.4', result: 'fail', detail: 'red' }, 1, 'the whole output')
     ev.waits('13.4')
     expect(read().steps.map((s) => s.state)).toEqual(['waiting', 'waiting'])
@@ -58,17 +59,6 @@ describe('the held-out evidence (#val-heldout-evidence)', () => {
     const output = (id: string) => readFileSync(join(evidenceDir(cwd, 'v0'), 'final-1', id, 'output.txt'), 'utf8')
     expect([output('13.4'), output('05.1')]).toEqual(['the whole output', 'no card shows'])
     expect(read().endedAt).toBeUndefined()
-  })
-
-  test('the newest run with the prefix is the one read, and a run of another kind is not', () => {
-    const cwd = project()
-    let t = 0
-    const clock = () => new Date(Date.UTC(2026, 11, 18, 0, 0, t++))
-    startEvidence(cwd, 'v0', 'final-1', STEPS, clock)
-    startEvidence(cwd, 'v0', 'final-2', STEPS, clock)
-    startEvidence(cwd, 'v0', 'own-13-1', STEPS, clock)
-    expect(latestEvidence(cwd, 'v0', 'final-')?.label).toBe('final-2')
-    expect(latestEvidence(cwd, 'v1', 'final-')).toBeUndefined()
   })
 
   test('a file request never reaches outside the run evidence', () => {

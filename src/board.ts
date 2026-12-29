@@ -249,6 +249,8 @@ export type BoardEventMap = {
   'ticket.decision.no-card': { id: string; decision: string; why: string }
   /** The card recorded for a decision is not in the map, so the decision waits again. */
   'ticket.decision.open': { id: string; decision: string }
+  /** A later verdict of the judge replaced a question about a held-out step (#val-heldout-own-leaves). */
+  'ticket.decision.superseded': { id: string; decision: string; why: string }
   /** A build of ticket `id` opened its card obligation, before any code (#build-card-obligation). */
   'ticket.obligation': { id: string; obligation: string; cites: string[] }
   /** A pass closed the obligation with "no new decision" and named the cards its choices came
@@ -264,6 +266,9 @@ export type BoardEventMap = {
    *  the agent said that no ticket can fix this problem, so no session judges it again in the
    *  run. `skipped`: the flaky tests that get no ticket. */
   'run.judged': { run: string; key: string; why: string; ticket?: string; judged?: Judged; closed?: true; skipped?: string[] }
+  /** The full run on the main line started at `commit`; `run.full-suite` ends it. A run that
+   *  stops before the end writes no end (#build-full-suite-main). */
+  'run.full-suite.started': { run: string; ticket: string; commit: string }
   /** Every test ran on the main line at `commit`, the merge of `ticket` (#build-full-suite-main).
    *  `flaky` on a check: it was red and then green on the rerun, and these tests were red.
    *  `failed` holds the red checks, none when the line is green. `checks`: how long each one took,
@@ -687,6 +692,12 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
       case 'ticket.decision': {
         const { id, ...d } = e.payload as BoardEventMap['ticket.decision']
         tickets.get(id)?.decisions.push({ ticket: id, ...d, at: e.at })
+        break
+      }
+      case 'ticket.decision.superseded': {
+        const p = e.payload as BoardEventMap['ticket.decision.superseded']
+        const d = tickets.get(p.id)?.decisions.find((x) => x.decision === p.decision)
+        if (d) d.superseded = p.why
         break
       }
       case 'ticket.decision.carded':
