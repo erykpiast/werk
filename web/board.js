@@ -23,6 +23,7 @@ import {
 import { drawLines } from './ticket-lines.js'
 import { splitDigest } from './plan-digest.js'
 import { heldoutClick, heldoutLive, heldoutRed, loadHeldout } from './plan-heldout.js'
+import { holdBoxes, holdScroll } from './keep-scroll.js'
 
 const COLUMNS = ['blocked', 'ready', 'building', 'merging', 'done']
 const MAX_LOG_LINES = 500
@@ -39,7 +40,9 @@ let planLogSeq = 0 // the newest plan log fetch; an older answer is dropped
 let mounted = false
 let drag = null // { id, from }
 let logLines = []
+/** @type {string | null} */
 let logFor = null // the ticket id whose log is in logLines
+/** @type {string | null} */
 let logSrc = null // and the session log file they came from
 let logOffset = 0 // the byte of that file the preview holds up to (#ui-board's live preview)
 let logPending = null // `ticket-log` pushes that came while the backfill was in flight
@@ -50,10 +53,16 @@ let pipe = null
 let pipeFor = null
 let pipeSeq = 0
 let pipeStamp = null // the board seq the pipeline was read at: a ticket that is not building is read again only when the board changed
+/** @type {{ sel: { p: number, k: string } | null }} */
 let view = { sel: null }
 let outputs = new Map()
 // #ui-board-report: the open ticket's reports, by folder: what /api/ticket/report sent, or 'error'.
 let reports = new Map()
+// What the drawer shows, and where each plan tab was when a person left it: a redraw keeps the
+// scroll of the same thing only.
+/** @type {string | null} */
+let drawn = null
+let tabScroll = new Map()
 
 export function initBoard(o) {
   opts = o
@@ -278,10 +287,12 @@ function renderBoard() {
       <div class="bcards" data-col="${c}">${ids.map((id) => cardHTML(byId.get(id))).join('')}</div>
     </section>`
   })
+  const restore = holdScroll(opts.root)
   opts.root.innerHTML = `<div class="board-msg" id="board-msg" hidden></div>${plansHTML()}<div class="bcols">${cols.join('')}</div>`
   const focused = !!(selected || selectedPlan)
   opts.root.classList.toggle('focused', focused)
   if (focused) fitColumns()
+  restore()
 }
 
 /** With a card open in the drawer, each column shows at most two cards and scrolls the rest,
@@ -500,21 +511,29 @@ function logBarHTML(t) {
 /** The preview is a window onto a running session, so it is fetched when a building ticket
  *  opens and dropped when the ticket leaves building. */
 async function loadLog(id, src) {
+  // A second read of the same log keeps the held lines until the answer comes, so a redraw in
+  // between does not show an empty preview.
+  if (logFor !== id || logSrc !== src) {
+    logLines = []
+    logOffset = 0
+  }
   logFor = id
   logSrc = src
-  logLines = []
-  logOffset = 0
   logPending = []
   const queued = logPending
   try {
-    const out = await (await fetch(`/api/ticket/log?id=${encodeURIComponent(id)}`)).json()
+    // `id` is not the first parameter: EasyPrivacy, on by default in common ad blockers, blocks
+    // every address that holds `/log?id=`, and the preview then stays empty.
+    const out = await (await fetch(`/api/ticket/log?view=preview&id=${encodeURIComponent(id)}`)).json()
     if (logPending !== queued) return // a newer load, or the drawer moved on
     if (selected !== id) {
       logPending = null
       return
     }
-    logLines = out.lines ?? []
-    logOffset = out.offset ?? 0
+    if (out.lines) {
+      logLines = out.lines
+      logOffset = out.offset ?? 0
+    }
   } catch {}
   if (logPending !== queued) return
   logPending = null
@@ -672,6 +691,7 @@ function renderPlanDrawer(p) {
   const oldSpec = old ? drawer.querySelector('.td-spec') : null
   const keep = old ? { html: old.innerHTML, top: old.scrollTop, spec: oldSpec?.innerHTML, specText: oldSpec?.dataset.text } : null
   const oldHeldout = old ? drawer.querySelector('.ptab-pane.ho')?.innerHTML : undefined
+  const restore = holdDrawer(`plan ${p.run}`)
   drawer.dataset.plan = p.run
   applyDrawerMode(true)
   drawer.innerHTML = `${headHTML({
@@ -702,6 +722,7 @@ function renderPlanDrawer(p) {
     }
   }
   if (oldHeldout) drawer.querySelector('.ptab-pane.ho').innerHTML = oldHeldout
+  restore()
   loadPlanLog(p.run)
   if (planTab === 'heldout') refreshHeldout(p.run)
 }
@@ -733,6 +754,8 @@ function planTabsHTML(run, counts) {
 }
 
 function showPlanTab(tab) {
+  const left = opts.drawer.querySelector(`.ptab-pane[data-pane="${planTab}"]`)
+  if (left) tabScroll.set(planTab, holdBoxes(left))
   planTab = tab
   store?.setItem('werk-plan-tab', tab)
   const drawer = opts.drawer
@@ -741,6 +764,9 @@ function showPlanTab(tab) {
     b.setAttribute('aria-selected', String(b.dataset.ptab === tab))
   }
   for (const pane of drawer.querySelectorAll('.ptab-pane')) pane.hidden = pane.dataset.pane !== tab
+  // A redraw while the pane was hidden left its boxes at the top.
+  const pane = drawer.querySelector(`.ptab-pane[data-pane="${tab}"]`)
+  if (pane) tabScroll.get(tab)?.(pane)
   if (tab === 'heldout' && selectedPlan) refreshHeldout(selectedPlan)
 }
 
@@ -789,13 +815,15 @@ function paintBuild() {
   if (!t || !banner || !build) return
   const ctx = ticketCtx()
   const mine = pipeFor === t.id ? pipe : null
-  const keepX = build.querySelector('.pipe')?.scrollLeft
+  // Another box of the row is another output: only the row of boxes keeps its place then.
+  const shown = `${t.id} ${view.sel?.p} ${view.sel?.k}`
+  const restore = holdScroll(build, build.dataset.shown === shown ? undefined : ['.pipe'])
+  build.dataset.shown = shown
   banner.innerHTML = bannerHTML(t, mine, ctx)
   build.innerHTML = buildHTML(t, mine, view, ctx)
   const chip = drawer.querySelector('.td-col')
   if (chip) chip.className = `td-col st-${stateOfTicket(t, mine)}`
-  const lane = build.querySelector('.pipe')
-  if (lane && keepX) lane.scrollLeft = keepX
+  restore()
   requestAnimationFrame(() => drawLines(build))
 }
 
@@ -915,6 +943,7 @@ function renderDrawer() {
   const t = selected && byId.get(selected)
   const drawer = opts.drawer
   if (!t) {
+    drawn = null
     drawer.hidden = true
     drawer.innerHTML = ''
     return
@@ -922,7 +951,7 @@ function renderDrawer() {
   drawer.hidden = false
   const text = t.text ?? {}
   const building = t.column === 'building'
-  const keepScroll = drawer.querySelector('.td-log')?.scrollTop
+  const restore = holdDrawer(`ticket ${t.id}`)
   const ctx = ticketCtx()
   const cites = (text.cites ?? []).map(ctx.ref).join(' ')
   // The rail: what the ticket asks, what holds it, what it rests on and touches (#ui-board-ticket-view).
@@ -961,15 +990,26 @@ function renderDrawer() {
     logLines = []
     logOffset = 0
     logPending = null
-    return
-  }
-  const box = drawer.querySelector('.td-log')
-  // A redraw while the same session runs keeps what the preview already holds. The log is
-  // fetched again when the ticket enters building, or when a new session starts.
-  if (logFor === t.id && logSrc === (t.log ?? null)) {
+  } else if (logFor === t.id && logSrc === (t.log ?? null)) {
+    // A redraw while the same session runs keeps what the preview already holds. The log is
+    // fetched again when the ticket enters building, or when a new session starts.
+    const box = drawer.querySelector('.td-log')
     box.innerHTML = logLines.map(logLineHTML).join('') || '<div class="tl dim">waiting for the session to write…</div>'
-    box.scrollTop = keepScroll ?? box.scrollHeight
+    box.scrollTop = box.scrollHeight
   } else loadLog(t.id, t.log ?? null)
+  restore()
+}
+
+/**
+ * Hold the drawer's scroll across a redraw of the same subject; another subject starts fresh.
+ * @param {string} subject
+ */
+function holdDrawer(subject) {
+  const same = drawn === subject
+  drawn = subject
+  if (same) return holdScroll(opts.drawer)
+  tabScroll = new Map()
+  return () => {}
 }
 
 // ---------- clicks ----------

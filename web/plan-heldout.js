@@ -2,6 +2,7 @@
 // dot per step, then the chosen ticket's steps and the chosen step's output. See
 // #ui-board-plan-heldout and #val-heldout-evidence.
 
+import { holdScroll } from './keep-scroll.js'
 import { esc } from './ticket-view.js'
 
 const STATE_LABEL = { waiting: 'waiting', running: 'running', pass: 'passed', fail: 'red', 'not-run': 'not run' }
@@ -11,9 +12,12 @@ const IMAGE = /\.(png|jpe?g|gif|webp)$/i
 
 let run = null
 let index = null
+/** @type {string | null} */
 let ticket = null // the chosen ticket tile
 let step = null // the chosen step id
 let output = { key: null, text: '' }
+/** @type {string | null} */
+let painted = null // the run, ticket and step the pane shows
 let seq = 0
 
 const fileHref = (name) =>
@@ -97,9 +101,14 @@ function paint(box) {
         <span class="ho-state ${esc(s.state)}">${STATE_LABEL[s.state]}</span></button>`,
     )
     .join('')
+  // The same step keeps every place; another step or ticket starts at the top of its output.
+  // The drawer makes a new pane on each redraw, so the pane cannot say what it showed.
+  const shown = `${run} ${ticket} ${step}`
+  const restore = holdScroll(box, painted === shown ? undefined : ['.ho-grid'])
+  painted = shown
   box.innerHTML = `
     <div class="ho-head">
-      <span><b class="${count('fail') ? 'ho-redtxt' : ''}">${count('fail')} red</b> · ${count('pass')} passed · ${count('not-run')} not run · ${ended} of ${steps.length} ended</span>
+      <span><b class="${count('fail') ? 'ho-redtxt' : ''}">${count('fail')} red</b> · ${count('pass')} passed · ${count('not-run')} not run · ${ended} of ${steps.length} ended${count('running') ? ` · ${count('running')} running` : ''}</span>
       <span class="dim">${esc(index.label)} · ${index.endedAt ? `ended ${esc(clockOf(index.endedAt))}` : `<span class="pulse"></span> running since ${esc(clockOf(index.startedAt))}`}</span>
     </div>
     <div class="ho-bar"><i class="pass" style="width:${pct(count('pass'))}%"></i><i class="fail" style="width:${pct(count('fail'))}%"></i><i class="not-run" style="width:${pct(count('not-run'))}%"></i><i class="running" style="width:${pct(count('running'))}%"></i></div>
@@ -108,6 +117,7 @@ function paint(box) {
       <div class="ho-list"><div class="ho-sub">${esc(ticket ?? '')}</div>${rows}</div>
       <div class="ho-detail">${detailHTML(mine.find((s) => s.id === step))}</div>
     </div>`
+  restore()
   const s = mine.find((x) => x.id === step)
   if (s?.files.includes('output.txt')) loadOutput(s, box)
 }

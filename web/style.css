@@ -1205,6 +1205,7 @@ body.view-board main{max-width:none}
   border-radius:6px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
 .td-log .tl{white-space:pre-wrap;word-break:break-word;display:grid;grid-template-columns:8ch minmax(0,1fr);gap:8px;align-items:start}
 .td-log .tl-at{color:var(--faint);white-space:nowrap}
+.td-log .tl.dim{display:block} /* a notice has no time column */
 /* The expand button sits in the log's top right corner, over the scrolling lines. */
 .td-logwrap{position:relative}
 .td-logwrap .td-log{padding-right:40px}

@@ -696,12 +696,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       push('board', 1)
     }, 60)
   }
-  const offsets = new Map<string, { path: string; offset: number }>()
+  /** `offset`: read up to here. `sent`: where the last pushed line ends, which is what a
+   *  preview that has every push holds. Events with no line to show lie between the two. */
+  const offsets = new Map<string, { path: string; offset: number; sent: number }>()
 
   /**
    * New lines in every live ticket's log, pushed as `ticket-log`: `{ id, from, reset, lines }`,
-   * each line `{ text, end }`. `from` is the byte the batch starts at; a preview that holds
-   * less than that has a gap and fetches /api/ticket/log again. `reset` says the file was
+   * each line `{ text, end }`. `from` is the byte the last pushed line ended at; a preview that
+   * holds less than that has a gap and fetches /api/ticket/log again. `reset` says the file was
    * truncated and the batch starts over at 0.
    */
   function tail() {
@@ -722,15 +724,17 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       // the end of the last whole line there when the tail first sees the file. The offsets
       // close the seam between the two: see the push's doc above.
       if (!at || at.path !== path) {
-        at = { path, offset: readFrom(path, 0).offset }
+        const end = readFrom(path, 0).offset
+        at = { path, offset: end, sent: end }
         offsets.set(t.id, at)
         continue
       }
-      const from = at.offset
-      const read = readFrom(path, from)
+      const read = readFrom(path, at.offset)
       at.offset = read.offset
       const out = summarize(read.lines)
-      if (out.length || read.reset) push('ticket-log', { id: t.id, from: read.reset ? 0 : from, reset: read.reset, lines: out })
+      if (!out.length && !read.reset) continue
+      push('ticket-log', { id: t.id, from: read.reset ? 0 : at.sent, reset: read.reset, lines: out })
+      at.sent = out.at(-1)?.end ?? read.offset
     }
     // A live plan's logs: the push only says the log grew. The drawer reads it again whole,
     // which is at most 500 lines of two small files.

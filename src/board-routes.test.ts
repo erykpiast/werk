@@ -899,6 +899,26 @@ describe('the live log: backfill and push meet at a byte offset', () => {
     expect(takeLogPush(back.offset, logs()[1])).toEqual({ reload: false, lines: [{ text: 'c' }], offset: statSync(path).size })
   })
 
+  test('an event the preview does not show is no gap, before or after a shown line', async () => {
+    const path = liveLog()
+    const silent = JSON.stringify({ type: 'system', subtype: 'thinking_tokens' }) + '\n'
+    routes.tail()
+    let held = (await backfill()).offset
+    for (const batch of [silent, line('a') + silent, line('b')]) {
+      appendFileSync(path, batch)
+      routes.tail()
+    }
+    const taken = logs().map((push) => {
+      const take = takeLogPush(held, push)
+      held = take.offset
+      return [take.reload, take.lines.map((l) => l.text)]
+    })
+    expect(taken).toEqual([
+      [false, ['a']],
+      [false, ['b']],
+    ])
+  })
+
   test('a line that carries a time keeps it, in the backfill and in the push', async () => {
     const path = liveLog()
     const at = '2026-10-19T02:13:03.159Z'

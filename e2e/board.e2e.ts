@@ -170,7 +170,7 @@ test('the plan drawer has a Held-out tab: a dot per step, and the open step show
   await drawer.locator('[data-ptab="heldout"]').click()
   await expect(drawer.locator('.td-approve')).toBeVisible()
   const pane = drawer.locator('.ptab-pane.ho')
-  await expect(pane.locator('.ho-head')).toContainText('1 red · 1 passed · 0 not run · 2 of 3 ended')
+  await expect(pane.locator('.ho-head')).toContainText('1 red · 1 passed · 0 not run · 2 of 3 ended · 1 running')
   await expect(drawer.locator('[data-ptab="heldout"]')).toContainText('1×')
   await expect(pane.locator('.ho-tile')).toHaveCount(2)
   await expect(pane.locator('.ho-tile[data-ho-ticket="demo/02"] .ho-dot.running')).toHaveCount(1)
