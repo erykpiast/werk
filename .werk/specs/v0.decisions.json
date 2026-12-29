@@ -1,0 +1,68 @@
+[
+  {
+    "id": "v0-no-assistant",
+    "title": "v0 has no assistant tab and no map manager",
+    "why": "Which chat roles does v0 build? The assistant and the map manager still wait for a prototype, and v0's tabs work without them.",
+    "body": "Every tab in v0 is a normal conversation, and its agent proposes map changes itself.\n\n| Part | In v0 |\n|---|---|\n| normal tabs, forks, parking | yes |\n| a pinned assistant tab with its own colour | no |\n| a list of every agent's open requests in one tab | no |\n| topics, map requests, the map manager | no |\n\nA permission ask or a question is answered in the tab of the agent that asks. The tab's dot shows that it waits (#chat-tabs-signal).\n\n**Alternative:** build the pinned tab with the list of open requests only. The person then answers every agent in one place, but the tab holds a chat role that nobody has settled.\n\n**Review when** the assistant is decided, or a person often misses a request in another tab."
+  },
+  {
+    "id": "v0-no-document-preview",
+    "title": "v0 has no preview for documents that are not cards",
+    "why": "Does v0 open research documents and mockups inside werk? The v0 scope names neither, and nothing else in v0 needs the preview.",
+    "body": "A chat message that names a document or a mockup shows the name as text. The person opens the file in another program. Text cannot be selected in a document and sent with a message.\n\nImages still show: a pasted image in the chat, a screenshot on a card, and the pictures of a build report.\n\n**Alternative:** build the preview with v0. The person then stays in werk to read an agent's report, at the cost of one more view and its sandbox for whole pages.\n\n**Review when** the person often leaves werk to read a file that an agent wrote."
+  },
+  {
+    "id": "v0-facts-not-measures",
+    "title": "v0 records the facts behind its measures and computes only the run digest's numbers",
+    "why": "Which measures does v0 compute? With no Measure view nobody would read the others, but a fact that is not recorded is lost.",
+    "body": "| In v0 | Not in v0 |\n|---|---|\n| the start, end, cost and cause of every pipeline step | trends and alerts across tickets |\n| how each message was sent, and the result of each crash retry | the share of clicks and of retries that worked |\n| the numbers of one run in its digest | rework, waits and unit-test history |\n\nThe cost limits of a ticket still use the median of the green tickets, because the builder loop acts on it.\n\n**Alternative:** a text report on the command line for each measure. It gives numbers without a view, but it is one more part to build before v0 can plan its own next change.\n\n**Review when** a person has to read the raw log to judge if the pipeline gets better or worse."
+  },
+  {
+    "id": "v0-serve-needs-git",
+    "title": "Serve refuses to start outside a git repository",
+    "why": "What does serve do in a folder with no git repository? A project needs one for its builds, and v0 has no page that could offer to create it.",
+    "body": "The start folder must be a git repository or a folder inside one. Otherwise serve stops with an error, creates no map, and prints the git command that fixes it. werk never creates the repository itself.\n\nThe map still goes in the start folder, not at the top of the repository (#v0-map-create).\n\n**Alternative:** serve starts in any folder, and only a build asks for git. A person could then try the map with no setup, but the log would have no history and a later build would stop.\n\n**Review when** people want a map for work that has no repository."
+  },
+  {
+    "id": "v0-bare-address",
+    "title": "The bare server address opens the last place, or the home",
+    "why": "What opens at the address with no view in it? A person types the short address first, so a not-found page there would look broken.",
+    "body": "The browser opens the place that it stored last. With nothing stored, it opens the home. The address then changes to that place, so Back does not return to the bare address.\n\nEvery other address with no view behind it is not found (#v0-addresses).\n\n**Alternative:** the bare address always opens the home. It is simpler, but a person who types the short address loses their place.\n\n**Review when** a person who types the short address expects the home and gets an old card."
+  },
+  {
+    "id": "v0-plan-address",
+    "title": "An open plan has its own address under the board",
+    "why": "How does a link open the plan drawer? The map marker, a blocked start action and each ticket all link to a plan, so the plan needs a place to link to.",
+    "body": "| Address | Opens |\n|---|---|\n| `/board/<subtree>` | the board with the plan drawer of that subtree |\n| `/board/<subtree>/<number>` | the board with that ticket |\n\nBack closes the drawer. An address of a subtree with no plan opens the board with a message that there is no such plan. The open tab of the drawer is not in the address.\n\n**Alternative:** the links open the board and scroll to the plan card. That needs no new address, but a reload loses the open drawer.\n\n**Review when** a person wants to share a link to one tab of the drawer."
+  },
+  {
+    "id": "v0-no-kill-state",
+    "title": "v0 has no command that sets the state of a kill criterion",
+    "why": "Does v0 build the command that records a criterion as fired or monitored? Every criterion in v0 shows the state recorded, so the command would change nothing that a person sees.",
+    "body": "An agent can add a kill criterion and clear one. A criterion that comes true leads to a reopen of the card, and the reason of the reopen says what was seen.\n\n**Alternative:** build the command and show the state that it sets. The person then sees a fired criterion on the card, but nothing in v0 finds one by itself.\n\n**Review when** a criterion comes true and nobody reopens its card."
+  },
+  {
+    "id": "v0-unlisted-role-models",
+    "title": "Pipeline roles outside the model table judge on Opus and work on Sonnet",
+    "why": "Which model runs a role that the model table does not name? The strongest model belongs where a result is judged, and a cheaper one where work is checked later.",
+    "body": "| Role | Model |\n|---|---|\n| arbiter, visual judge, review of a run's cards | Opus |\n| option prototype build, session that names the cause of a group of red held-out steps | Sonnet |\n| title of a conversation | Haiku |\n\nEvery default of every role is an exact model id, not an alias: the ids of #chat-model-ids for Sonnet and Opus, and `claude-haiku-5-5` for Haiku. The role settings file can change each one (#v0-role-settings-file).\n\n**Alternative:** every unlisted role runs on Sonnet. It costs less, but a weak ruling of the arbiter binds the rest of the run.\n\n**Review when** the pipeline log shows that one of the Opus roles costs more than the builder, or a newer generation of a model is released."
+  },
+  {
+    "id": "v0-no-single-brief",
+    "title": "v0 builds tickets only, and has no command for one brief",
+    "why": "Does v0 build the command that runs the builder loop on a brief with no ticket? The v0 scope does not name it, and the option prototypes already cover a throwaway trial.",
+    "body": "Every build in v0 belongs to a ticket inside a run. An agent that wants to try something and drop it uses an option prototype.\n\n**Alternative:** build the command with v0. An agent could then try a small change against a check, but it is a second way into the builder loop with its own rules for decisions and tests.\n\n**Review when** agents write tickets only to get a throwaway build."
+  },
+  {
+    "id": "v0-implement-skill-missing",
+    "title": "A builder with no implement skill works from the ticket and werk's rules alone",
+    "why": "What does a pass do when the implement skill is not installed? A builder must be able to work on any machine, and werk keeps no copy of the skill that could drift.",
+    "body": "When the agent program does not offer the implement skill, the pass leaves out the line that starts it. The rest of the input is the same: the ticket with all that it rests on, and the extra rules for a builder that runs alone (#build-implement-rules). The pass record says that the skill was missing.\n\n**Alternative:** the run refuses to start and names the missing skill. The result is then the same on every machine, but a new user cannot build before they install something that werk does not ship.\n\n**Review when** passes without the skill need clearly more tries than passes with it."
+  },
+  {
+    "id": "v0-dead-build-needs-run",
+    "title": "The server restarts a dead build only while its run is in progress",
+    "why": "What does the server do with a dead build whose run is dead too? A build outside a run has no place for its decisions, its merge and its digest.",
+    "body": "| The run's process | A build whose process died |\n|---|---|\n| alive | the server continues it from its last commit |\n| gone | the server writes its end and returns the ticket to ready; the plan card shows stopped and offers Resume |\n\nA resume starts from the branch that the dead build left, so no commit is lost.\n\n**Alternative:** the server also starts the run again. A crash at night then needs no person, but a run that crashes on every start would spend money in a loop.\n\n**Review when** a run that died at night waits until the morning more than once."
+  }
+]

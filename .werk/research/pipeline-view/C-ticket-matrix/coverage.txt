@@ -1,0 +1,12 @@
+inventory ids: 40
+
+#plan: 40 ids
+plan.spec plan.outline plan.bodies plan.review plan.checks plan.cards plan.g1 build.schedule build.waits build.steps-author build.builder build.overseer build.tip build.resolve build.checks build.grader build.review build.visual build.own-heldout build.arbiter build.record merge.queue merge.full-run merge.monitor val.freshen val.bind val.run val.rebind val.judge loop.gap loop.redmain loop.fix loop.final loop.diagnose loop.person end.collect end.review end.digest end.g2 end.g3
+missing: none
+with a cell in a row: 40; column only: none
+
+#ticket/55: 40 ids
+plan.spec plan.outline plan.bodies plan.review plan.checks plan.cards plan.g1 build.schedule build.waits build.steps-author build.builder build.overseer build.tip build.resolve build.checks build.grader build.review build.visual build.own-heldout build.arbiter build.record merge.queue merge.full-run merge.monitor val.freshen val.bind val.run val.rebind val.judge loop.gap loop.redmain loop.fix loop.final loop.diagnose loop.person end.collect end.review end.digest end.g2 end.g3
+missing: none
+with a cell in a row: 26; column only: plan.spec plan.outline plan.bodies plan.review plan.cards plan.g1 merge.monitor val.freshen val.bind val.rebind loop.fix end.review end.digest end.g3
+missing T ids in rows: none

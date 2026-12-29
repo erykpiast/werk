@@ -1,0 +1,210 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>werk - stage map</title><style>
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2230;--line:#2a3240;--line2:#3a4557;--ink:#e6edf3;--dim:#8b98a8;--faint:#6b7a8d;--decided:#3fb950;--open:#d29922;--proto:#58a6ff;--stale:#f85149;--src:#a371f7;--link:#79c0ff}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+header{padding:10px 24px 0;border-bottom:1px solid var(--line)}
+.hrow{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--dim)}.proj{border:1px solid var(--line2);border-radius:5px;padding:0 8px;color:var(--ink)}
+.hbar{display:flex;align-items:center;gap:16px;padding:8px 0 10px}.hbar h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:12px;color:var(--dim);white-space:nowrap}
+.vt{margin-left:auto;display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px}.vt span{padding:3px 13px;border-radius:4px;font-size:12px;color:var(--dim)}.vt .on{background:var(--panel2);color:var(--ink)}
+main{padding:16px 24px 30px}
+.mapwrap{overflow-x:auto}.map{position:relative;width:1540px;height:372px}
+.map>svg{position:absolute;inset:0;pointer-events:none}
+.node{position:absolute;top:0;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:0 0 6px}
+.node.running{border-color:var(--proto);box-shadow:0 0 0 1px var(--proto),0 0 18px rgba(88,166,255,.18)}.node.sel>.nh{background:#22304a}
+.node.off{opacity:.42}
+.nh{display:flex;width:100%;align-items:center;gap:7px;height:36px;padding:0 9px;font-weight:600;font-size:13px;border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;white-space:nowrap}
+.nh:hover,.row:hover{background:var(--panel2)}.nh small{margin-left:auto;font-weight:400;font-size:11px;color:var(--dim)}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr}.cols>div+div{border-left:1px solid var(--line)}
+.sub{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:5px 9px 1px;height:21px}
+.row{display:flex;width:100%;align-items:center;gap:7px;height:24px;padding:0 9px;font-size:12px;white-space:nowrap}
+.row b{font-weight:400;overflow:hidden;text-overflow:ellipsis}.row small{margin-left:auto;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums;padding-left:3px}
+.row.sel{background:#22304a}.row.off{opacity:.36}.row.red small{color:var(--stale)}.row.parked small{color:var(--open)}.row.running b{color:var(--link)}
+.new{font-size:9.5px;line-height:13px;color:var(--src);border:1px solid var(--src);border-radius:7px;padding:0 4px}
+.m{flex:none;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint);display:inline-block}
+.m.done{background:var(--decided);border-color:var(--decided)}.m.red{background:var(--stale);border-color:var(--stale);border-radius:2px}
+.m.running{background:var(--proto);border-color:var(--proto);animation:p 1.3s infinite}
+.m.parked{border:0;border-radius:0;width:10px;background:linear-gradient(90deg,var(--open) 0 35%,transparent 35% 65%,var(--open) 65%)}
+.m.off{border-style:dashed;border-color:var(--line2)}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(88,166,255,.65)}100%{box-shadow:0 0 0 8px rgba(88,166,255,0)}}
+.strip{display:flex;align-items:center;gap:5px;margin:5px 9px 0;padding-top:6px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);white-space:nowrap}
+.pb{border:1px solid var(--line2);border-radius:5px;padding:1px 8px;color:var(--ink);display:inline-flex;gap:5px;align-items:center}.pb .m{width:8px;height:8px}.pb.on{border-color:var(--proto);background:#22304a}
+.bar{display:flex;height:5px;background:var(--line2);border-radius:3px;overflow:hidden;margin:6px 9px 2px}.bar i{height:100%}
+.pass{background:var(--decided)}.fail{background:var(--stale)}.running-bg{background:var(--proto)}.not-run{background:var(--faint)}
+.lab{position:absolute;background:var(--bg);font-size:11.5px;padding:0 7px;white-space:nowrap;color:var(--dim)}.lab b{color:var(--ink);font-weight:500}
+.legend{position:absolute;left:1132px;top:226px;width:408px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--dim)}.legend span{display:flex;align-items:center;gap:6px}
+.content{margin-top:12px;border-top:1px solid var(--line);padding-top:14px}
+.ch{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}.ch h2{font-size:15px;margin:0;display:flex;align-items:center;gap:8px}.ch p{margin:0;color:var(--dim);font-size:13px}
+.bcols{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.bcol,.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+.bcol h3,.box h3{margin:2px 4px 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.bcards{display:flex;flex-direction:column;gap:6px;max-height:430px;overflow:auto}
+.tcard{display:block;padding:7px 9px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1.35;color:var(--ink)}.tcard:hover{border-color:var(--line2);text-decoration:none}
+.tcard small{display:flex;gap:6px;color:var(--dim);font-size:11px;margin-bottom:2px}.tcard small i{margin-left:auto;font-style:normal}.redt{color:var(--stale)}.ambt{color:var(--open)}
+.two{display:grid;grid-template-columns:560px 1fr;gap:14px;align-items:start}.two.t{grid-template-columns:1fr 400px}
+.li{display:flex;gap:9px;align-items:center;padding:4px 5px;font-size:13px;border-top:1px solid var(--line)}.li:first-of-type{border-top:0}.li .id{width:44px;flex:none;color:var(--dim);font-size:12px}.li .r{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:3px}
+.tile{font-size:10.5px;line-height:19px;text-align:center;border-radius:3px;border:1px solid var(--line);color:var(--faint);background:var(--panel2)}
+.tile.pass{background:#12331b;color:#7ee08d;border-color:#1d4a26}.tile.fail{background:var(--stale);color:#fff}.tile.running{background:var(--proto);color:#04101f;animation:p 1.3s infinite}.tile.not-run{background:none;border-style:dashed}.tile:hover{outline:1px solid var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th{font-weight:500;color:var(--faint);font-size:11px;text-align:left}td,th{padding:4px 8px;border-top:1px solid var(--line);white-space:nowrap}td .m{margin-right:6px;vertical-align:-1px}tr.on td{background:#22304a}tr.pr{cursor:pointer}td.w{white-space:normal;color:var(--dim)}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 8px;font-size:13px;padding:0 5px}.kv span{color:var(--dim)}
+.g{position:relative;height:15px;margin:1px 0;font-size:11px;color:var(--dim)}.g i{position:absolute;top:3px;height:9px;border-radius:2px;background:var(--decided);min-width:2px}.g span{position:absolute;left:0}
+.why{border-left:3px solid var(--stale);padding:4px 10px;background:rgba(248,81,73,.08);font-size:13px;margin:4px 0 8px}.why.n{border-color:var(--line2);background:none;color:var(--dim)}
+</style></head><body><header id="hd"></header><main><div class="mapwrap"><div class="map" id="map"></div></div><div class="content" id="ct"></div></main>
+<script>const D=/*DATA*/;
+const S={
+'plan.spec':['Spec writer','agent','Writes the spec from the decided cards.'],
+'plan.outline':['Outline writer','agent','Splits the spec into tickets. It has up to 2 rewrites.'],
+'plan.bodies':['Body writers','agents','Write the ticket bodies in parallel.'],
+'plan.review':['Ticket reviewer','agent','Reviews the ticket set and asks for rewrites.'],
+'plan.checks':['Ticket checks','program','Checks each ticket and the set. Then the tickets go on the board.'],
+'plan.cards':['Decisions as cards','program','Proposes the planner decisions as cards on the map.'],
+'plan.g1':['G1 plan gate','person','A person approves the plan. Run v0 did not stop at this gate.'],
+'build.schedule':['Scheduler','program','Picks the next ticket: blockers, soft order, module overlap, 3 at once.'],
+'build.waits':['Waits','program','Holds the build when the machine is not healthy, the connection is down, or the run budget is used.'],
+'build.steps-author':['Step author','agent','Writes the held-out steps of the ticket, beside the builder.'],
+'build.builder':['Builder','agent','Implements the ticket and commits.'],
+'build.overseer':['Overseer','agents','Watches every session for questions and loops.'],
+'build.tip':['Merge main tip','program','Merges the tip of the main line into the branch.'],
+'build.resolve':['Conflict resolver','agent','Resolves merge conflicts.'],
+'build.checks':['Checks','program','Runs typecheck, lint, test, coverage and e2e.'],
+'build.grader':['Grader','agent','Scores each criterion of the ticket.'],
+'build.review':['Code review','agent','Reads the change and reports findings.'],
+'build.visual':['Visual judge','agent','Judges the rendered pages.'],
+'build.own-heldout':['Own held-out','agent + program','Writes tests for the held-out steps of the ticket and runs them.'],
+'build.arbiter':['Arbiter','agent','Answers a gap or a dispute.'],
+'build.record':['Failure record','program','Records the failure cause, the cost flag and the build report.'],
+'merge.queue':['Merge queue','program','Merges one ticket at a time.'],
+'merge.full-run':['Full test run','program','Runs all tests on the main line after each merge.'],
+'merge.monitor':['Run monitor','program + agent','Finds slow checks, flaky tests and hangs. A judge agent reads each case.'],
+'loop.gap':['Small gaps','program','A small grader gap on the last pass becomes a follow-up ticket.'],
+'loop.redmain':['Red main','program','A red main line becomes a repair ticket. It builds first and merges wait.'],
+'loop.fix':['Fix tickets','program','The run monitor files a ticket for a slow check or a flaky test.'],
+'val.freshen':['Freshen steps','agent','Rewrites the steps whose card changed.'],
+'val.bind':['Test writers','agents','Write the missing tests in groups, 3 at once.'],
+'val.run':['Run the steps','program','Runs the held-out steps of all tickets.'],
+'val.rebind':['Rebind red steps','agent','Writes one fresh test for each red step.'],
+'val.judge':['Judge','agent','Reads every red step. A product fault becomes a follow-up. A wrong step is rewritten or dropped, with a quoted card. If the cards are silent, a person gets a question.'],
+'loop.final':['Fault to follow-up','program','A product-fault group of the final run becomes a follow-up ticket.'],
+'loop.diagnose':['Diagnose parked','agent','A diagnosis agent reads a parked follow-up.'],
+'loop.person':['Filed by a person','person','A person files rework: a rejected decision or a follow-up record.'],
+'end.collect':['Collect decisions','program','Collects the decisions that the run made.'],
+'end.review':['Review agent','agent','Places every run decision on the map before any card is proposed. It has a time limit.'],
+'end.digest':['Run digest','program','Writes the digest of the run.'],
+'end.g2':['Approve','person','A person approves the build.'],
+'end.g3':['Measure','person','Measures the released product. This gate is not built yet.']};
+const NEW=['val.judge','end.review'];
+const N=[ // id,title,x,w,columns
+['plan','Plan',0,184,[['',['plan.spec','plan.outline','plan.bodies','plan.review','plan.checks','plan.cards','plan.g1']]]],
+['build','Build + Merge',202,520,[['Build',['build.schedule','build.waits','build.steps-author','build.builder','build.overseer','build.tip','build.resolve']],['Check',['build.checks','build.grader','build.review','build.visual','build.own-heldout','build.arbiter','build.record']],['Merge',['merge.queue','merge.full-run','merge.monitor']]]],
+['val','Final held-out run',740,196,[['',['val.freshen','val.bind','val.run','val.rebind']]]],
+['judge','Validator',954,160,[['',['val.judge']]]],
+['end','Decision review',1132,172,[['',['end.collect','end.review','end.digest']]]],
+['g2','G2',1322,100,[['',['end.g2']]]],['g3','G3',1440,100,[['',['end.g3']]]]];
+const T=Object.fromEntries(D.tickets.map(t=>[t.id,t])),HO=Object.fromEntries(D.heldout.map(h=>[h.id,h]));
+const X=s=>D.stepStats[s]?.count||0,esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cnt=s=>D.heldout.filter(h=>h.state===s).length;
+const m=s=>`<i class="m ${s}"></i>`,dur=ms=>ms==null?'':ms<60000?Math.max(1,Math.round(ms/1000))+' s':ms<3.6e6?Math.round(ms/60000)+' min':(ms/3.6e6).toFixed(1)+' h';
+const tl=id=>`<a href="#ticket/${id.slice(3)}">${id}</a>`,hs=s=>({pass:'done',fail:'red',running:'running',waiting:'waiting','not-run':'off'}[s]);
+const WORD={done:'done',red:'red',running:'running',waiting:'waiting',parked:'parked',off:'not used here'};
+const checksN=['make typecheck','make lint','make test','make test-coverage','make eNe'].reduce((a,k)=>a+X(k),0);
+const ran=600-cnt('waiting');
+const PS={'plan.spec':['done','8 min'],'plan.outline':['done',dur(D.stepStats['outline-writer'].hours*3.6e6)],'plan.bodies':['done','26'],'plan.review':['done','2'],'plan.checks':['done','127'],'plan.cards':['done',''],'plan.g1':['off','not used'],
+'build.schedule':['parked','2 parked'],'build.waits':['done','none now'],'build.steps-author':['done',X('heldout-author-N')],'build.builder':['done',X('pass-N')],'build.overseer':['done',X('overseer-N')],'build.tip':['done',''],'build.resolve':['done',X('resolve-N')+X('resolve-N-tip')+X('resolve-N-again')],
+'build.checks':['done',checksN],'build.grader':['done',X('grade-N')],'build.review':['done',X('review-N')],'build.visual':['done',X('visual-N')],'build.own-heldout':['done',X('heldout-binder-own-N-N')],'build.arbiter':['done',2],'build.record':['done',''],
+'merge.queue':['done','0 wait'],'merge.full-run':['done','140, 12 red'],'merge.monitor':['done',D.monitor.length+' notes'],'loop.gap':['off','none'],'loop.redmain':['done','3'],'loop.fix':['done','6'],
+'val.freshen':['done',''],'val.bind':['done',''],'val.run':['running',ran+'/600'],'val.rebind':['waiting',''],'val.judge':['waiting',cnt('fail')+' red'],
+'loop.final':['parked','6 filed'],'loop.diagnose':['waiting','2 parked'],'loop.person':['off','none'],
+'end.collect':['done',D.decisions.total],'end.review':['waiting',''],'end.digest':['waiting',''],'end.g2':['waiting',''],'end.g3':['waiting','']};
+let R={},sel,pass;
+const det=t=>D.ticketDetail[t.id.slice(3)]?.attempts?.[0];
+const fu=t=>D.tickets.filter(x=>x.followUpOf===t.id&&!x.monitor);
+const steps=t=>t.steps?t.steps.map(i=>HO[i]).filter(Boolean):D.heldout.filter(h=>h.ticket===t.id);
+const box=(p,k)=>p?p.boxes.filter(b=>k(b)):[];
+const KEY={'build.builder':b=>b.key==='impl','build.resolve':b=>b.key==='resolve','build.checks':b=>b.kind==='check'||b.kind==='static','build.grader':b=>b.kind==='grader','build.review':b=>b.key==='review:review','build.visual':b=>b.key==='review:visual','build.own-heldout':b=>b.kind==='heldout'};
+function bs(bx){const r=bx.filter(b=>b.state!=='idle');if(!r.length)return['off',''];return[r.some(b=>b.state==='fail')?'red':'done',r.some(b=>b.ms)?dur(Math.max(...r.map(b=>b.ms||0))):'']}
+function TS(t){const o={};for(const k in S)o[k]=['off',''];
+ const done=t.column==='done',park=t.column==='blocked',a=det(t),p=a?.passes[pass-1],st=steps(t);
+ o['plan.checks']=park&&t.parkedReason?['red','refused']:['done',''];
+ if(t.monitor||t.followUpOf)o['plan.checks'][1]=o['plan.checks'][1]||'filed';
+ o['build.schedule']=park?['parked','parked']:['done',''];
+ const w=done?'done':'waiting';
+ if(!done)for(const k of['build.builder','build.checks','build.grader','build.review','build.own-heldout','merge.queue','merge.full-run'])o[k]=['waiting',''];
+ if(done){o['merge.queue']=['done','merged'];o['merge.full-run']=['done','']; if(!a)o['build.builder']=['done',t.passes+(t.passes>1?' passes':' pass')]}
+ if(p){for(const k in KEY)o[k]=bs(box(p,KEY[k]));o['build.steps-author']=['done',st.length+' steps'];o['build.overseer']=['done',''];
+  if(o['build.checks'][0]!=='off')o['build.tip']=['done',''];o['build.record']=['done',p.green?'green':(p.short||'red')];
+ }
+ if(st.length){const r=st.filter(h=>h.state==='fail').length,q=st.filter(h=>h.state==='running').length,wt=st.filter(h=>h.state==='waiting').length;o['val.run']=[r?'red':q?'running':wt?'waiting':'done',r?`${r} of ${st.length} red`:`${st.length-wt}/${st.length}`];if(r)o['val.judge']=['waiting',r+' red']}
+ const f=fu(t);if(f.length){const pk=f.some(x=>x.column==='blocked');o['loop.final']=[pk?'parked':'done',f.map(x=>x.id).join(' ')];if(pk)o['loop.diagnose']=['waiting','']}
+ if(t.followUpOf&&!t.monitor){o['loop.final']=[park?'parked':'done','from '+t.followUpOf];if(park)o['loop.diagnose']=['waiting','']}
+ if((t.monitor||'').includes('red-main'))o['loop.redmain']=['done',''];else if(t.monitor)o['loop.fix']=['done','this ticket'];
+ if(t.decisions)o['end.collect']=['done',t.decisions];o['end.g2']=['waiting',''];return o}
+const agg=a=>{const s=a.map(x=>x[0]).filter(x=>x!=='off');return!s.length?'off':['running','red','parked'].find(x=>s.includes(x))||(s.every(x=>x==='waiting')?'waiting':s.includes('waiting')&&!s.includes('done')?'waiting':s.includes('waiting')?'waiting':'done')};
+const row=(id,o)=>`<button class="row ${o[id][0]} ${sel===id?'sel':''}" data-step="${id}" title="${esc(S[id][0]+' ('+S[id][1]+'): '+S[id][2])}">${m(o[id][0])}<b>${S[id][0]}</b>${NEW.includes(id)?'<span class="new">new</span>':''}<small>${esc(o[id][1])}</small></button>`;
+function map(o,t){
+ const BH=272;let h='';
+ for(const[id,ti,x,w,cs]of N){let ids=cs.flatMap(c=>c[1]);let a=agg(ids.map(i=>o[i]));
+  if(id==='build'){a=t?(t.column==='blocked'?'parked':t.column==='done'?'done':a):'parked'}
+  const note=t?({build:t.column==='done'?`merged after ${t.passes} pass${t.passes>1?'es':''}`:t.column==='blocked'?'parked':''}[id]||''):({plan:'27 min',build:'140 of 142 merged, 2 parked',val:'run 2'}[id]||'');
+  let body=cs.map(([s,l],i)=>`<div>${id==='build'?`<div class="sub">${s}</div>`:''}${l.map(k=>row(k,o)).join('')}${s==='Merge'?`<div class="sub" style="margin-top:3px">Files tickets</div>${['loop.gap','loop.redmain','loop.fix'].map(k=>row(k,o)).join('')}`:''}</div>`).join('');
+  if(id==='build'){const a2=t&&det(t);body=`<div class="cols">${body}</div><div class="strip">`+(t?(a2?'Pass '+a2.passes.map((p,i)=>`<button class="pb ${pass===i+1?'on':''}" data-pass="${i+1}" title="${esc(p.green?'green':p.short||p.fail?.why)}">${m(p.green?'done':'red')}${i+1}</button>`).join(''):`${t.passes?t.passes+' passes, no pass detail in this snapshot':'No pass started'}`):`Rounds <span class="pb">${m('done')}1: 127 planned</span><span class="pb">${m('done')}9 filed by the run</span><span class="pb">${m('parked')}2: 4 done, 2 parked</span>`)+'</div>'}
+  if(id==='val'&&!t)body+=`<div class="bar">${['pass','fail','running','not-run'].map(s=>`<i class="${s==='running'?'running-bg':s}" style="width:${cnt(s)/6}%"></i>`).join('')}</div>`;
+  h+=`<div class="node ${a} ${sel===id?'sel':''}" style="left:${x}px;width:${w}px${id==='build'?`;height:${BH}px`:''}"><button class="nh" data-stage="${id}">${m(a)}${ti}<small>${note}</small></button>${body}</div>`}
+ // loop panel
+ const lp=['loop.final','loop.diagnose','loop.person'],la=agg(lp.map(i=>o[i]));
+ h+=`<div class="node ${la==='off'?'off':''}" style="left:800px;top:176px;width:262px;height:112px;border-style:dashed"><button class="nh" data-stage="loop" style="height:28px">Follow-up loop<small>back to building</small></button><div style="padding-top:3px">${lp.map(k=>row(k,o)).join('')}</div></div>`;
+ const f=t?fu(t):[],ln=t?(f.length?'var(--open)':t.followUpOf&&!t.monitor?'var(--open)':'var(--line2)'):'var(--open)',sl=t?(t.monitor?'var(--link)':'var(--line2)'):'var(--link)';
+ let ar='';for(let i=0;i<N.length-1;i++){const x1=N[i][2]+N[i][3],x2=N[i+1][2];const on=!t&&N[i+1][0]==='val';ar+=`<path d="M${x1} 18H${x2-2}" stroke="${on?'var(--proto)':'var(--dim)'}" marker-end="url(#${on?'ap':'ad'})"/>`}
+ const mk=(i,c)=>`<marker id="${i}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="${c}"/></marker>`;
+ ar+=`<path d="M1034 70V174" stroke="${ln}" marker-end="url(#al)"/><path d="M930 288V348H250V275" stroke="${ln}" marker-end="url(#al)"/><path d="M640 272V310H320V275" stroke="${sl}" marker-end="url(#as)"/>`;
+ h=`<svg width="1540" height="372" fill="none" stroke-width="1.7"><defs>${mk('ad','var(--dim)')}${mk('ap','var(--proto)')}${mk('al',ln)}${mk('as',sl)}</defs>${ar}</svg>`+h;
+ h+=`<div class="lab" style="left:345px;top:301px">${t?(t.monitor?`<b>${t.id}</b> was filed by the run: ${esc(t.monitor)}`:'not used by this ticket'):'<b>9 tickets</b>: red main 3, flaky 3, slow 3'}</div>`;
+ h+=`<div class="lab" style="left:290px;top:339px">${t?(f.length?`follow-up <b>${f.map(x=>tl(x.id)+' '+(x.column==='blocked'?'parked':x.column)).join(', ')}</b>, filed after final run 1`:t.followUpOf&&!t.monitor?`<b>${t.id}</b> came back from final run 1 as a follow-up for ${tl(t.followUpOf)}`:'no follow-up'):`<b>Final run 1</b>: 6 filed, 4 merged, 2 parked (${tl('v0/141')}, ${tl('v0/142')}) &nbsp;|&nbsp; <b>Run 2</b>: still running`}</div>`;
+ h+=`<div class="legend">${['waiting','running','done','red','parked','off'].map(s=>`<span>${m(s)}${WORD[s]}</span>`).join('')}<span><i class="new" style="font-style:normal">new</i>being built</span></div>`;
+ document.getElementById('map').innerHTML=h}
+const head=(ti,st,p)=>`<div class="ch"><h2>${st?m(st):''}${ti}</h2><p>${p}</p></div>`;
+const li=(h,r)=>`<div class="li">${m(hs(h.state))}<span class="id">${h.id}</span><span>${esc(h.title)}</span><span class="r">${r??tl(h.ticket)}</span></div>`;
+function board(){return`<div class="bcols">${['blocked','ready','building','merging','done'].map(c=>{const l=D.tickets.filter(t=>t.column===c).sort((a,b)=>b.since<a.since?-1:1);return`<section class="bcol"><h3>${c} ${l.length}</h3><div class="bcards">${l.map(t=>{const r=t.heldout.filter(x=>x==='fail').length;return`<a class="tcard" href="#ticket/${t.id.slice(3)}"><small>${t.id}${t.monitor?' filed by the run':t.followUpOf?' follow-up':''}<i>${r?`<span class="redt">${r} held-out red</span> `:''}${t.passes?t.passes+(t.passes>1?' passes':' pass'):'<span class="ambt">parked</span>'}</i></small>${esc(t.title)}</a>`}).join('')||'<span class="st" style="padding:4px">No ticket</span>'}</div></section>`}).join('')}</div>`}
+function gantt(){const s=D.plan.sessions,a=+new Date(D.plan.startedAt),z=+new Date(D.plan.endedAt),W=z-a;return`<div class="box"><h3>30 sessions, 02:22 to 02:49</h3>${s.map(x=>{const e=+new Date(x.endedAt)-a;return`<div class="g"><span>${x.name}</span><i style="left:${10+Math.max(0,(e-x.ms)/W)*80}%;width:${x.ms/W*80}%"></i><span style="left:93%">${dur(x.ms)}, $${x.costUsd}</span></div>`}).join('')}</div>`}
+function tiles(){const l=D.heldout.filter(h=>['running','fail','not-run'].includes(h.state)).sort((a,b)=>(b.state==='running')-(a.state==='running'));return`<div class="two"><div class="box"><h3>Running and red now</h3><div>${l.map(h=>li(h)).join('')}</div></div><div class="box"><h3>All 600 held-out steps</h3><div class="tiles">${D.heldout.map(h=>`<a class="tile ${h.state}" href="#ticket/${h.ticket.slice(3)}" title="${esc(h.id+' '+h.state+': '+h.title)}">${h.id}</a>`).join('')}</div></div></div>`}
+function planCt(){const st=sel.includes('.')?null:sel,sg=st||(sel==='val.judge'?'judge':sel.startsWith('loop')?'loop':sel.startsWith('merge')?'build':sel==='end.g2'?'g2':sel==='end.g3'?'g3':sel.split('.')[0]);
+ let h=st?'':head(S[sel][0],PS[sel][0],`${WORD[PS[sel][0]]}${PS[sel][1]!==''?', '+PS[sel][1]:''} | ${S[sel][1]} | ${S[sel][2]}`);
+ if(sg==='plan')return(st?head('Plan','done','Spec, then tickets, then checks. 127 tickets went on the board.'):h)+gantt();
+ if(sg==='val')return(st?head('Final held-out run 2','running',`${cnt('pass')} pass, <span class="redt">${cnt('fail')} red</span>, ${cnt('running')} running, ${cnt('waiting')} waiting, ${cnt('not-run')} not run`):h)+tiles();
+ if(sg==='build'){let x='';if(sel==='merge.monitor')x=`<div class="box" style="margin-bottom:10px">${D.monitor.map(s=>`<div class="li">${esc(s)}</div>`).join('')}</div>`;
+  if(sel==='merge.full-run')x=`<div class="why n">Last run after ${tl(D.fullSuite.last.ticket)}: ${D.fullSuite.last.checks.map(c=>esc(c.cmd)+' '+(c.ok?'green':'red')+' '+dur(c.ms)).join(', ')}</div>`;
+  return(st?head('Board','parked','140 merged, 2 parked. Nothing builds now.'):h)+x+board()}
+ if(sg==='loop'){const l=D.tickets.filter(t=>t.followUpOf||t.monitor);return(st?head('Follow-up loop','parked','Tickets that came back to building'):h)+`<div class="box"><table><tr><th>Ticket<th>State<th>Came from<th>Title<th>Passes<th>Reason</tr>${l.reverse().map(t=>`<tr><td>${tl(t.id)}<td>${m(t.column==='done'?'done':'parked')}${t.column==='done'?'merged':'parked'}<td>${t.monitor?esc(t.monitor)+(t.followUpOf?', '+tl(t.followUpOf):''):'final run 1, '+tl(t.followUpOf)}<td>${esc(t.title)}<td>${t.passes}<td class="w">${esc(t.parkedReason||'')}</tr>`).join('')}</table></div>`}
+ if(sg==='judge')return(st?head('Validator <span class="new">new</span>','waiting',S['val.judge'][2]):h)+`<div class="two"><div class="box"><h3>Red now, the validator reads these after the run</h3>${D.heldout.filter(x=>x.state==='fail').map(x=>li(x)).join('')}</div><div class="box"><h3>Final run 1</h3><div class="kv"><span>Result</span>${m('red')}<span>Red steps</span><div>Sorted into 9 groups</div><span>Follow-ups</span><div>${['137','138','139','140','141','142'].map(i=>tl('v0/'+i)).join(', ')}</div></div></div></div>`;
+ if(sg==='end')return(st?head('Decision review','waiting','455 decisions are collected. The review agent places them on the map after the final run files nothing new.'):h)+`<div class="box"><h3>Decisions of the run (${D.decisions.sample.length} of ${D.decisions.total} in this snapshot)</h3>${D.decisions.sample.map(d=>`<div class="li"><span class="id">${tl(d.ticket)}</span><div>${esc(d.title)}<div class="st" style="white-space:normal">${esc(d.rule)}</div></div><span class="r">${d.by}</span></div>`).join('')}</div>`;
+ return st?head(sg.toUpperCase(),'waiting',S['end.'+sg][2]):h}
+function boxCt(b){let x='';if(b.fail)x+=`<div class="why">${esc(b.fail.why)}${b.fail.cause?`<br><b>Cause: ${esc(b.fail.cause.cause)}.</b> ${esc(b.fail.cause.why)}`:''}</div>`;if(b.note)x+=`<div class="why n">${esc(b.note)}</div>`;
+ for(const l of b.lines||[])x+=`<div class="li"><span>${esc(l.card)}</span><span class="st">${esc(l.gap)}</span><span class="r">${l.score} of 5</span></div>`;
+ for(const f of b.findings||[])x+=`<div class="why n"><b>${esc(f.severity)}</b> ${esc(f.impact)}</div>`;
+ for(const s of b.steps||[])x+=li({id:s.id,state:s.result,title:HO[s.id]?.title||'',ticket:''},s.result);
+ return`<div class="li">${m(b.state==='fail'?'red':b.state==='idle'?'off':'done')}<b style="font-weight:500">${esc(b.label)}</b><span class="r">${b.state==='idle'?'not reached':dur(b.ms)}</span></div>${x}`}
+function tickCt(t,o){const a=det(t),p=a?.passes[pass-1],st=steps(t),step=sel.includes('.');
+ let ti,s,sub,b='';
+ if(step){ti=S[sel][0];s=o[sel][0];sub=`${WORD[s]}${o[sel][1]!==''?', '+esc(o[sel][1]):''} | ${S[sel][1]}${sel.startsWith('build')&&p?' | pass '+pass:''}`}
+ else{const n=N.find(n=>n[0]===sel);ti=n?n[1]:'Follow-up loop';s=n?agg(n[4].flatMap(c=>c[1]).map(i=>o[i])):o['loop.final'][0];sub=sel==='build'&&p?'pass '+pass:''; if(sel==='build')s=t.column==='done'?'done':'parked'}
+ if(KEY[sel]&&p)b=box(p,KEY[sel]).map(boxCt).join('')||'<div class="why n">This pass has no such step.</div>';
+ else if(sel==='build'&&p)b=p.boxes.map(boxCt).join('');
+ else if(sel==='build.record'&&p)b=(p.fail?`<div class="why">${esc(p.fail.why)}</div>`:'')+(p.notes||[]).map(n=>`<div class="why n">${esc(n)}</div>`).join('');
+ else if(sel==='val.run'||sel==='val'||sel==='val.judge'||sel==='judge')b=(sel.includes('judge')?`<div class="why n">${S['val.judge'][2]}</div>`:'')+st.filter(h=>!sel.includes('judge')||h.state==='fail').map(h=>li(h,h.ticket===t.id?h.state:h.state+' '+tl(h.ticket))).join('');
+ else if(sel.startsWith('loop')){const l=t.followUpOf||t.monitor?[t]:fu(t);b=l.map(x=>`<a class="tcard" href="#ticket/${x.id.slice(3)}"><small>${x.id}<i class="${x.column==='blocked'?'ambt':''}">${x.column==='blocked'?'parked':x.column}</i></small>${esc(x.title)}</a>${x.parkedReason?`<div class="why" style="margin-top:8px">${esc(x.parkedReason)}</div>`:''}`).join('')+(step?`<div class="why n">${S[sel][2]}</div>`:'')}
+ else if(t.parkedReason&&['build','plan','plan.checks','build.schedule'].includes(sel))b=`<div class="why">${esc(t.parkedReason)}</div>`;
+ b=b||`<div class="why n">${step?S[sel][2]:'This stage has no record for this ticket.'}${s==='off'?' It has no record for this ticket.':''}</div>`;
+ const f=fu(t);
+ let h=`<div class="two t"><div><div class="box">${head(ti,s,sub)}${b}</div></div><div class="box"><h3>This ticket</h3><div class="kv"><span>State</span><div>${t.column==='blocked'?'parked':t.column==='done'?'merged '+t.since.slice(0,16).replace('T',' '):t.column}</div>${a?`<span>Built</span><div>${a.startedAt.slice(11,16)} to ${a.endedAt.slice(11,16)}, ${dur(new Date(a.endedAt)-new Date(a.startedAt))}</div>`:''}<span>Passes</span><div>${t.passes}</div><span>Cost</span><div>$${t.costUsd}</div><span>Waited for</span><div>${t.blockedBy.map(tl).join(', ')||'no ticket'}</div>${t.followUpOf?`<span>Follow-up of</span><div>${tl(t.followUpOf)}</div>`:''}${f.length?`<span>Follow-up</span><div>${f.map(x=>tl(x.id)+' '+(x.column==='blocked'?'<span class="ambt">parked</span>':x.column)).join(', ')}</div>`:''}<span>Decisions</span><div>${t.decisions}</div></div></div></div>`;
+ if(a){const K=Object.keys(KEY);h+=`<div class="box" style="margin-top:12px"><h3>All ${a.passes.length} passes</h3><table><tr><th>Pass<th>Time${K.map(k=>`<th>${S[k][0]}`).join('')}<th>Result</tr>${a.passes.map((p,i)=>`<tr class="pr ${pass===i+1?'on':''}" data-pass="${i+1}"><td>${m(p.green?'done':'red')}${i+1}<td>${dur(p.ms)}${K.map(k=>{const s=bs(box(p,KEY[k]));return`<td>${m(s[0])}${s[1]}`}).join('')}<td class="w">${p.green?(bs(box(p,KEY['build.own-heldout']))[0]==='red'?'green and merged, with red held-out steps':'green, merged'):esc(p.fail?.why||p.short)}</tr>`).join('')}</table></div>`}
+ else if(st.length&&!sel.startsWith('val')&&sel!=='judge')h+=`<div class="box" style="margin-top:12px"><h3>Held-out steps of this ticket, final run 2</h3>${st.map(x=>li(x,x.state+' '+tl(x.ticket))).join('')}</div>`;
+ return h}
+function draw(){const t=R.t;const o=t?TS(t):PS;
+ document.title=t?`${t.id} - werk`:'v0 - werk';
+ document.getElementById('hd').innerHTML=`<div class="hrow"><span class="proj">werk</span><a href="#plan">${D.subtreeTitle}</a>${t?`<span>/</span><span>${t.id}</span>`:''}</div><div class="hbar"><h1>${t?t.id+' '+esc(t.title):'Run v0'}</h1><span class="st">${t?'':'Final held-out run 2 is running'}</span><div class="vt">${['Map','Graph','Diagram','Board','Flow','Measure'].map(v=>`<span class="${v==='Board'?'on':''}">${v}</span>`).join('')}</div></div>`;
+ map(o,t);document.getElementById('ct').innerHTML=t?tickCt(t,o):planCt()}
+function route(){const[a,b,c]=location.hash.slice(1).split('/');R={};
+ if(a==='ticket'&&T['v0/'+b]){R.t=T['v0/'+b];pass=det(R.t)?.passes.length||0;const o=TS(R.t);sel=c||(R.t.column==='blocked'?'plan.checks':o['val.run'][0]==='red'?'val.run':'build')}else sel=b||'val';draw();scrollTo(0,0)}
+document.addEventListener('click',e=>{const x=e.target.closest('[data-step],[data-stage],[data-pass]');if(!x||e.target.closest('a'))return;if(x.dataset.pass){pass=+x.dataset.pass;if(!sel.startsWith('build'))sel='build'}else sel=x.dataset.step||x.dataset.stage;draw()});
+addEventListener('hashchange',route);route();
+</script></body></html>
