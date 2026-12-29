@@ -87,3 +87,19 @@ The one failure is the `--stop` test in `src/run.test.ts`. It passed 3 times in 
 
 `bun src/test/ratchet.ts types --update` records a lower count of strict type errors. I did not run it.
 
+
+## Two faults that a real run showed
+
+1. The judge could not read the map. Its session reads only its tree. The judge now gets each decided card as a file in a temporary folder, with `--add-dir`. The quote check did not change.
+2. A parked follow-up held its step, and no builder got it. A parked follow-up that no builder had does not count now. The final run files one more, and no third one. A follow-up that had a builder and then parked still counts.
+3. A rewritten step had the same fault, because the run matched a follow-up by step id. It now matches by step text.
+4. A question was not at risk. It stays on the source ticket, and every digest lists it.
+
+`val-heldout-followup-once` needs the exception in item 2. A loop that runs now keeps the old code until it starts again.
+
+## The judge decides what no card settles
+
+- When no card settles a step, or cards disagree, the judge picks an answer if it can rank them. The pick is a decision of the run that blocks nothing. The end-of-run review and the digest get it, and the builders hold to it.
+- It asks the person only when it cannot rank the answers, or the choice is hard to undo (data, money, security, anything public).
+- A rewrite that rests on a pick needs no quote, because it claims no card. It never drops a step. A step that was rewritten once, or that its author finds empty, stays as it is.
+- A later verdict on a step closes its open question (`ticket.decision.superseded`). A question asked again in the same words files nothing. A step that is not judged again keeps its question open.
