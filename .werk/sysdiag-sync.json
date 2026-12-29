@@ -1,8 +1,10 @@
 {
-  "seq": 4317,
+  "seq": 4412,
   "state": "idle",
   "last": {
-    "at": "2026-12-27T00:16:23.736Z",
-    "result": "unchanged"
+    "at": "2026-12-29T15:00:51.027Z",
+    "result": "updated",
+    "kind": "local",
+    "reason": "one existing edge gains a citation, and no component, group, label or connection changes."
   }
 }

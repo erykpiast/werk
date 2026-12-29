@@ -159,3 +159,42 @@
 {"type":"done","id":"r53","at":"2026-12-27T01:58:37.908Z","outcome":"reply"}
 {"type":"request","id":"r54","at":"2026-12-27T02:15:26.523Z","brief":"Mark these four open cards under v0 as decided before the run: v0-worker-starts-core, v0-plan-in-worker, v0-prototypes-in-pipeline and v0-role-settings-file; where werk requires a review condition, use 'revisit at any time'.","convo":"assistant","from":6080,"to":6110,"topic":"t10"}
 {"type":"started","id":"r54","at":"2026-12-27T02:15:27.344Z"}
+{"type":"done","id":"r54","at":"2026-12-27T02:16:00.940Z","outcome":"reply"}
+{"type":"request","id":"r55","at":"2026-12-27T13:41:36.217Z","brief":"On build-implement: a builder gets its ticket one time, as its own text block, and the skill invocation after it only points to it, as in '/implement the ticket in this message', never '/implement <ticket text>'.","convo":"assistant","from":6174,"to":6197,"topic":"t10"}
+{"type":"started","id":"r55","at":"2026-12-27T13:41:36.324Z"}
+{"type":"done","id":"r55","at":"2026-12-27T13:42:00.995Z","outcome":"reply"}
+{"type":"request","id":"r56","at":"2026-12-27T23:42:08.559Z","brief":"Record as an open issue: the full run on main after a merge skips 'make test' when 'make test-coverage' exists, so the full unit suite never runs there by design; how to fix it is decided later.","convo":"assistant","from":6317,"to":6331,"topic":"t3"}
+{"type":"started","id":"r56","at":"2026-12-27T23:42:09.496Z"}
+{"type":"done","id":"r56","at":"2026-12-27T23:42:49.263Z","outcome":"reply"}
+{"type":"request","id":"r57","at":"2026-12-28T08:59:42.990Z","brief":"Before the run monitor's judge writes a speed ticket, it tries its idea on single tests in a copy of the project and writes into the ticket only what made a test faster; see .werk/research/monitor-perf-ticket.md.","convo":"assistant","from":6349,"to":6370,"topic":"t3"}
+{"type":"started","id":"r57","at":"2026-12-28T08:59:43.887Z"}
+{"type":"done","id":"r57","at":"2026-12-28T09:00:34.355Z","outcome":"reply"}
+{"type":"request","id":"r58","at":"2026-12-28T10:18:23.247Z","brief":"After a failed or killed check, the next builder pass is told whether werk killed it at the time limit, which tests failed, every red check, and where the full output is, with the instruction to look there.","convo":"assistant","from":6368,"to":6393,"topic":"t3"}
+{"type":"started","id":"r58","at":"2026-12-28T10:18:24.040Z"}
+{"type":"done","id":"r58","at":"2026-12-28T10:19:03.953Z","outcome":"reply"}
+{"type":"request","id":"r59","at":"2026-12-28T10:32:36.040Z","brief":"On build-stateless: the last failure that a new pass gets now holds every red check, its failed tests, whether werk killed it, and the path of its full output, so the card's text is out of date.","convo":"assistant","from":6376,"to":6410,"topic":"t3"}
+{"type":"started","id":"r59","at":"2026-12-28T10:32:36.582Z"}
+{"type":"done","id":"r59","at":"2026-12-28T10:32:57.450Z","outcome":"reply"}
+{"type":"request","id":"r60","at":"2026-12-28T10:35:57.771Z","brief":"The full run on main after a merge runs every test check, 'make test' included, also when 'make test-coverage' exists; this closes the open issue about the skipped suite.","convo":"assistant","from":6388,"to":6423,"topic":"t3"}
+{"type":"started","id":"r60","at":"2026-12-28T10:35:58.376Z"}
+{"type":"done","id":"r60","at":"2026-12-28T10:36:32.588Z","outcome":"reply"}
+{"type":"request","id":"r61","at":"2026-12-29T14:56:28.372Z","brief":"A held-out step that goes red for the second time in a ticket's build, and every red step of the final run, goes to a judge separate from the builder that calls it a product fault (ticket), a wrong step (rewritten from a quoted card and run again, or dropped) or a card conflict or gap (a question for the user).","convo":"assistant","from":6640,"to":6670,"topic":"t11"}
+{"type":"started","id":"r61","at":"2026-12-29T14:56:29.302Z"}
+{"type":"done","id":"r61","at":"2026-12-29T14:59:32.155Z","outcome":"reply"}
+{"type":"request","id":"r62","at":"2026-12-29T16:31:48.393Z","brief":"The summary line of the held-out view also counts the steps that run now, as in '224 of 600 ended · 1 running'.","convo":"assistant","from":6674,"to":6701,"topic":"t3"}
+{"type":"started","id":"r62","at":"2026-12-29T16:31:49.124Z"}
+{"type":"done","id":"r62","at":"2026-12-29T16:32:07.146Z","outcome":"reply"}
+{"type":"request","id":"r63","at":"2026-12-29T16:48:23.410Z","brief":"When a run ends, one review agent, apart from the map manager, reads all the run's agent decisions and finds the best place and form of each on the map before any card is proposed; it chooses its own way of work (the prompt suggests grouping and subagents) within a time limit that the prompt states.","convo":"assistant","from":6741,"to":6762,"topic":"t12"}
+{"type":"started","id":"r63","at":"2026-12-29T16:48:24.371Z"}
+{"type":"request","id":"r64","at":"2026-12-29T16:49:09.079Z","brief":"The plan view shows the whole pipeline as a visual in which every step that runs has its place, instead of a static line that says whether agents run, and the plan view and the ticket view share one information structure.","convo":"assistant","from":6753,"to":6771,"topic":"t13"}
+{"type":"done","id":"r63","at":"2026-12-29T16:49:40.681Z","outcome":"reply"}
+{"type":"started","id":"r64","at":"2026-12-29T16:49:40.681Z"}
+{"type":"done","id":"r64","at":"2026-12-29T16:50:35.019Z","outcome":"reply"}
+{"type":"request","id":"r65","at":"2026-12-29T18:22:24.493Z","brief":"The pipeline view is a stage map with its loop arrows, the same for the plan and for one ticket, rather than a run tree or a ticket-by-step matrix.","convo":"assistant","from":6778,"to":6825,"topic":"t13"}
+{"type":"request","id":"r66","at":"2026-12-29T18:22:24.592Z","brief":"Each planner session in the pipeline view opens in a drawer on the right with its start, end, duration, log and links to the tickets it produced.","convo":"assistant","from":6778,"to":6825,"topic":"t13"}
+{"type":"request","id":"r67","at":"2026-12-29T18:22:24.724Z","brief":"The pipeline view shows held-out tests as the grouped matrix, and the detail of each test opens in a drawer at the bottom, from both the step list and the matrix.","convo":"assistant","from":6778,"to":6825,"topic":"t13"}
+{"type":"request","id":"r68","at":"2026-12-29T18:47:24.270Z","brief":"A held-out step that the judge calls a product fault in a ticket's build never holds the ticket: it files a follow-up and the ticket goes on to merge, because a fix try can turn another check red and use up the ticket's limit, which parks work that is finished apart from the gap.","convo":"assistant","from":6821,"to":6844,"topic":"t11"}
+{"type":"request","id":"r69","at":"2026-12-29T18:58:15.922Z","brief":"In the pipeline view every detail opens in a bottom drawer, also a planner session, and a list in that drawer opens one item in a right drawer inside it; this replaces the right drawer for planner sessions (r66).","convo":"assistant","from":6834,"to":6852,"topic":"t13"}
+{"type":"request","id":"r70","at":"2026-12-29T18:58:15.993Z","brief":"The build and merge stage of the pipeline view shows only its main parallel parts, such as the overseer, the tickets and the full test run; the tickets part opens the board, and a ticket opens in a drawer over the compressed board.","convo":"assistant","from":6834,"to":6852,"topic":"t13"}
+{"type":"request","id":"r71","at":"2026-12-29T18:58:16.064Z","brief":"Every drawer can expand, and then the content beside it is only a teaser that closes the drawer on a click.","convo":"assistant","from":6834,"to":6852,"topic":"t13"}
+{"type":"request","id":"r72","at":"2026-12-29T19:27:45.021Z","brief":"The ticket drawer has three tabs, the ticket content, the pipeline and the report, instead of a view split into an upper and a lower part.","convo":"assistant","from":6840,"to":6873,"topic":"t13"}
