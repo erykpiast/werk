@@ -26,8 +26,9 @@ review of every mark your change causes.
 5. Record a rejected option only when the span states it, with the reason the span gives. Do
    not invent options or reasons. When the span states none, record none.
 6. Run `werk stale` and review every card that your change marked, as the instructions say.
-7. End the turn with three lines at most: the request id, what you proposed on which card,
-   and any question the span left open.
+7. End the turn with three lines at most: the decision in a few words, what you proposed on
+   which card, and any question the span left open. A person reads these lines, so write no
+   request number, agent id, task id or line position.
 
 Never accept, discard or remove a card yourself: every result is a proposal that Eryk
 accepts. Never run `werk accept`, `werk remove` or `werk restore`, in any form. Each one stops

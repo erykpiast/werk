@@ -47,13 +47,17 @@ async function mounted() {
   const host = document.createElement('div')
   document.body.append(header, host)
   const ended: string[] = []
+  const add = (tab: { logEl: HTMLElement }, m: { text: string }) => {
+    tab.logEl.insertAdjacentHTML('beforeend', `<div class="msg">${m.text}<div class="next-btns"><button>go</button></div></div>`)
+  }
   const view = createChatHistory({
     host,
     header,
     draw: {
       tab: (name: string, logEl: HTMLElement) => ({ name, logEl }),
-      add: (tab: any, m: any) => {
-        tab.logEl.insertAdjacentHTML('beforeend', `<div class="msg">${m.text}<div class="next-btns"><button>go</button></div></div>`)
+      add,
+      addAll: (tab: { logEl: HTMLElement }, messages: { text: string }[]) => {
+        for (const m of messages) add(tab, m)
       },
       delta: () => {},
       settle: (tab: any) => ended.push(tab.name),

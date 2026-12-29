@@ -71,7 +71,7 @@ describe('the queue', () => {
 describe('the request the manager reads', () => {
   test('names the brief, the conversation, the topic and the command that reads the span', () => {
     const text = requestPrompt({ id: 'r4', at, brief: 'Retries are three', convo: 'assistant', from: 10, to: 14, topic: 't2' })
-    expect(text).toContain('Map request r4 (topic t2) from the conversation "assistant".')
+    expect(text).toContain('Map request (topic t2) from the conversation "assistant".')
     expect(text).toContain('Brief: Retries are three')
     expect(text).toContain('messages 10 to 14')
     expect(text).toContain('werk recall assistant --from 10 --to 14')

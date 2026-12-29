@@ -1,7 +1,7 @@
 // The assistant tab against a real server and the fake claude: its chip is pinned first in a
 // colour of its own, Cmd+1 selects it, it has no close control and stays out of the menu
-// (#chat-assistant-tab); each reply block and each late subagent result shows its topic chip
-// (#chat-assistant-topics). Assertions are on structure only; the screenshot is evidence.
+// (#chat-assistant-tab); one topic chip stands above each block of one topic, and the view of one
+// topic repeats none (#chat-assistant-topics). Assertions are on structure only; the screenshot is evidence.
 import { expect, test } from '@playwright/test'
 import { join } from 'node:path'
 
@@ -45,6 +45,64 @@ test('the assistant chip is pinned first, in its own colour, and Cmd+1 selects i
   await evidence(page, 'assistant-tab')
 })
 
+test('the whole chat draws one chip above each block of one topic, on a tint of its colour (#chat-assistant-topics)', async ({ page }) => {
+  await page.goto('/map/what')
+  await assistant(page).click()
+  await expect(assistant(page)).toHaveClass(/active/)
+  const log = page.locator('.chat-log:not([hidden])')
+  // The first test that writes to the assistant, so the blocks below are the only ones.
+  await expect(log.locator('.msg.you')).toHaveCount(0)
+  const input = page.locator('#chat-input')
+  const say = async (text: string) => {
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  const mine = (text: string) => log.locator('.msg.you', { hasText: text })
+  const heads = log.locator('.topic-head')
+  // The chip above each block, and the lines of the log that stand under a topic with no chip.
+  const background = (loc: ReturnType<Page['locator']>) => loc.evaluate((e) => getComputedStyle(e, '::after').backgroundColor)
+
+  await say('compare the layouts [fake:topic]')
+  await expect(log.locator('.msg.late')).toHaveCount(1, { timeout: 15_000 })
+  await say('compare them again [fake:topic]')
+  await expect(log.locator('.msg.late')).toHaveCount(2, { timeout: 15_000 })
+  // Two messages, their replies, calls and late results of one topic are one block: one chip.
+  await expect(heads).toHaveText(['t1 board-layout'])
+  await expect(log.locator('.topic-chip')).toHaveCount(1)
+  await expect(mine('compare the layouts')).toHaveClass(/topic-tint-1/)
+
+  // A message that waits for its reply has no topic yet. It gets one when the reply arrives.
+  await say('a slow reply [fake:stream]')
+  await expect(log.locator('.msg.agent', { hasText: 'Half of it' })).toHaveClass(/topic-tint-1/)
+  await say('and the retries [fake:topic2]')
+  await expect(mine('and the retries')).toBeVisible()
+  await expect(mine('and the retries')).not.toHaveClass(/topic-tint/)
+  await expect(mine('and the retries')).toHaveClass(/topic-tint-2/, { timeout: 15_000 })
+  await expect(log.locator('.msg.late')).toHaveCount(3, { timeout: 15_000 })
+  await expect(heads).toHaveText(['t1 board-layout', 't2 retries'])
+  await expect(log.locator('.topic-chip')).toHaveCount(2)
+  // The chip stands right above the first message of its block, in one colour with it.
+  const [head, first] = await Promise.all([heads.last().boundingBox(), mine('and the retries').boundingBox()])
+  expect(first!.y).toBeGreaterThan(head!.y)
+  expect(first!.y - (head!.y + head!.height)).toBeLessThan(16)
+  expect(await background(heads.last())).toBe(await background(mine('and the retries')))
+  expect(await background(heads.last())).not.toBe(await background(heads.first()))
+
+  // A reply with no prefix gives its message no topic, and no tint.
+  await say('something with no topic')
+  await expect(log.locator('.msg.agent', { hasText: 'something with no topic' })).toBeVisible({ timeout: 15_000 })
+  await expect(mine('something with no topic')).not.toHaveClass(/topic-tint/)
+  await expect(heads).toHaveCount(2)
+  await evidence(page, 'assistant-topic-blocks')
+
+  // A reload draws the same blocks.
+  await page.reload()
+  await assistant(page).click()
+  await expect(heads).toHaveText(['t1 board-layout', 't2 retries'])
+  await expect(mine('and the retries')).toHaveClass(/topic-tint-2/)
+  await expect(mine('something with no topic')).not.toHaveClass(/topic-tint/)
+})
+
 test('a reply block and a late subagent result show their topic chip (#chat-assistant-topics)', async ({ page }) => {
   await page.goto('/map/what')
   await assistant(page).click()
@@ -52,16 +110,16 @@ test('a reply block and a late subagent result show their topic chip (#chat-assi
   await page.locator('#chat-input').fill('compare two board layouts [fake:topic]')
   await page.locator('#chat-input').press('Enter')
   const log = page.locator('.chat-log:not([hidden])')
-  const reply = log.locator('.msg.agent', { hasText: 'A prototyper compares the layouts.' })
+  const reply = log.locator('.msg.agent', { hasText: 'A prototyper compares the layouts.' }).last()
   await expect(reply).toBeVisible({ timeout: 15_000 })
-  await expect(reply.locator('.topic-chip')).toHaveText('t1 board-layout')
   await expect(reply).not.toContainText('[t1')
-  const late = log.locator('.msg.late')
-  await expect(late).toContainText('compare layouts', { timeout: 15_000 })
-  await expect(late.locator('.topic-chip')).toHaveAttribute('data-topic', 't1')
-  // The same topic has the same colour on the reply and on the late result.
-  await expect(late.locator('.topic-chip')).toHaveClass(/topic-c1/)
-  await expect(reply.locator('.topic-chip')).toHaveClass(/topic-c1/)
+  const late = log.locator('.msg.late[data-topic="t1"]')
+  await expect(late).toHaveCount(3, { timeout: 15_000 })
+  // The same topic has the same colour behind the reply and the late result.
+  await expect(late.last()).toContainText('compare layouts')
+  await expect(reply).toHaveClass(/topic-tint-1/)
+  await expect(late.last()).toHaveClass(/topic-tint-1/)
+  await expect(log.locator('.topic-head').last()).toHaveText('t1 board-layout')
   await evidence(page, 'assistant-topics')
 })
 
@@ -105,28 +163,30 @@ test('a click on a topic chip shows that topic alone, and the next message goes 
 
   // The log holds the late results of the tests before this one. Wait for the new one.
   await expect(log.locator('.msg.agent').first()).toBeVisible()
-  const lates = log.locator('.msg.late .topic-chip[data-topic="t1"]')
+  const lates = log.locator('.msg.late[data-topic="t1"]')
   const before = await lates.count()
   await say('layouts for the filter [fake:topic]')
   await expect(lates).toHaveCount(before + 1, { timeout: 15_000 })
   await say('retries for the filter [fake:topic2]')
-  await expect(log.locator('.msg.late .topic-chip[data-topic="t2"]').last()).toBeVisible({ timeout: 15_000 })
+  await expect(log.locator('.msg.late[data-topic="t2"]').last()).toBeVisible({ timeout: 15_000 })
   await expect(bar).toBeHidden()
 
-  await log.locator('.msg.agent .topic-chip[data-topic="t1"]').last().click()
+  await log.locator('.topic-head .topic-chip[data-topic="t1"]').last().click()
   await expect(bar.locator('.topic-chip')).toHaveText('t1 board-layout')
   await expect(bar).toContainText('running')
   await expect(to.locator('.topic-chip')).toHaveAttribute('data-topic', 't1')
   await expect(mine('layouts for the filter')).toBeVisible()
   await expect(mine('retries for the filter')).toHaveCount(0)
-  await expect(log.locator('.topic-chip[data-topic="t2"]')).toHaveCount(0)
+  // The bar names the topic, so no line of the view carries a chip.
+  await expect(log.locator('.topic-chip')).toHaveCount(0)
 
   // A message from this view goes to its topic, also when the reply names another one. That
   // reply and its late result are counted in the bar, and do not show here.
   await say('keep going on this [fake:topic2]')
   await expect(mine('keep going on this')).toBeVisible()
   await expect(bar.locator('[data-news="t2"]')).toHaveText('+2 in t2', { timeout: 15_000 })
-  await expect(log.locator('.topic-chip[data-topic="t2"]')).toHaveCount(0)
+  await expect(log.locator('.topic-chip')).toHaveCount(0)
+  await expect(log.locator('.msg.agent', { hasText: 'A prototyper compares the layouts.' }).last()).toBeVisible()
   await evidence(page, 'assistant-topic-filter')
 
   // The view stays with the assistant's tab.
@@ -148,7 +208,7 @@ test('a click on a topic chip shows that topic alone, and the next message goes 
   await expect(mine('layouts for the filter')).toBeVisible()
   await expect(mine('retries for the filter')).toBeVisible()
 
-  await log.locator('.msg.agent .topic-chip[data-topic="t1"]').last().click()
+  await log.locator('.topic-head .topic-chip[data-topic="t1"]').last().click()
   await expect(mine('keep going on this')).toBeVisible()
 
   // A reload of the page keeps the view and the sent message in it.
@@ -167,18 +227,19 @@ test('a click on a topic chip shows that topic alone, and the next message goes 
   await expect(streaming).not.toContainText('[t1')
   await expect(log.locator('.msg.agent', { hasText: 'and the rest.' })).toBeVisible({ timeout: 15_000 })
   await expect(streaming).toHaveCount(0)
-  const seen = await lates.count()
+  // Every late line in the view is of its topic.
+  const inView = log.locator('.msg.late')
+  const seen = await inView.count()
   await say('one more comparison [fake:topic]')
   await expect(mine('one more comparison')).toBeVisible()
-  await expect(lates).toHaveCount(seen + 1, { timeout: 15_000 })
+  await expect(inView).toHaveCount(seen + 1, { timeout: 15_000 })
 
-  // With the topic off the composer, a message goes with none, and the whole chat returns.
-  await to.locator('.tt-x').click()
-  await expect(to).toBeHidden()
-  await expect(bar).toBeVisible()
-  await say('something new')
-  await expect(bar).toBeHidden()
-  await expect(mine('something new')).toBeVisible()
+  // Every message from the view goes to its topic: the composer offers no way to send with none.
+  await expect(to.locator('button')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  // Back in the whole chat, the message sent from the view stays under its topic, although the
+  // reply to it named another one.
+  await expect(mine('keep going on this')).toHaveClass(/topic-tint-1/)
 })
 
 test('a clear of the assistant tab adds no second assistant chip (#chat-assistant-tab)', async ({ page }) => {

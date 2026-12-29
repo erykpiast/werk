@@ -177,7 +177,7 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     logs.replaceChildren(log)
     open.log = log
     open.tab = draw.tab(open.name, log)
-    for (const m of open.messages) draw.add(open.tab, m)
+    draw.addAll(open.tab, open.messages)
     strip()
     if (!isActive(openState())) settle()
     log.scrollTop = log.scrollHeight

@@ -70,6 +70,17 @@ describe('the lines of one topic', () => {
     ])
   })
 
+  test('a message filed by a line of its own stays in that topic, also when the reply names another', () => {
+    const filed = [
+      line('you', 'go on', { turn: 'm' }),
+      line('system', '', { turn: 'm', topic: { id: 't1' } }),
+      line('agent', '[t2 retries] Other news.', { turn: 'm', topic: t2 }),
+      line('result', 'Option A', { turn: 'm', answer: true }),
+    ]
+    expect(topicThread(filed, 't2').messages.map((m) => m.text)).toEqual(['[t2 retries] Other news.'])
+    expect(topicThread(filed, 't1').messages.map((m) => m.text)).toEqual(['go on', 'Option A'])
+  })
+
   test('a line of a subagent gives its turn no topic', () => {
     const leaked = [
       line('you', 'hello', { turn: 'z', own: undefined }),

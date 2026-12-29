@@ -92,7 +92,8 @@ export function spanText(r: Pick<MapRequest, 'from' | 'to'>): string {
 export function requestPrompt(r: MapRequest): string {
   const span = [r.from === undefined ? '' : ` --from ${r.from}`, r.to === undefined ? '' : ` --to ${r.to}`].join('')
   return [
-    `Map request ${r.id}${r.topic ? ` (topic ${r.topic})` : ''} from the conversation "${r.convo}".`,
+    // No request number: the person reads this conversation too, and the number means nothing there.
+    `Map request${r.topic ? ` (topic ${r.topic})` : ''} from the conversation "${r.convo}".`,
     '',
     `Brief: ${r.brief}`,
     '',

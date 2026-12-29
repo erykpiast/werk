@@ -2,7 +2,8 @@
  * #chat-assistant-topics: a click on a topic chip shows that topic alone, in place of the
  * assistant's whole chat. The lines come from the server, which reads the whole chat log, not
  * only the last lines that the pane holds. The bar above the lines names the topic and what
- * arrived elsewhere, and the composer names the topic that the next message goes to.
+ * arrived elsewhere, and the composer names the topic that the next message goes to. A message
+ * sent from the view always goes to it. No line in the view carries a chip of its own.
  *
  * The whole chat stays in its own element, hidden, so it keeps rendering live. The view of a
  * topic survives a reload of the page, and a reply shows in it while it streams.
@@ -32,8 +33,6 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
   let lines = []
   /** Topic id -> the topic and how many replies and late results it got while hidden. */
   const news = new Map()
-  /** The person took the topic off the composer. */
-  let detached = false
   /** Where the whole chat was, to go back there. Null means at its end. */
   let held = null
   let asked = 0
@@ -45,14 +44,11 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
   const shown = () => Boolean(topic) && isActive()
 
   const keep = () => {
-    if (topic) sessionStorage.setItem(storageKey, JSON.stringify({ id: topic.id, detached }))
+    if (topic) sessionStorage.setItem(storageKey, JSON.stringify({ id: topic.id }))
     else sessionStorage.removeItem(storageKey)
   }
   const kept = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
-  if (kept?.id) {
-    topic = { id: kept.id }
-    detached = Boolean(kept.detached)
-  }
+  if (kept?.id) topic = { id: kept.id }
 
   function paintBar() {
     if (!shown()) return
@@ -73,14 +69,14 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
     const appears = on && threadEl.hidden
     threadEl.hidden = !on
     bar.hidden = !on
-    to.hidden = !on || detached
+    to.hidden = !on
     // A tab that is not in focus keeps the whole chat hidden. Leave it so.
     const full = fullLog()
     if (full && isActive()) full.hidden = on
     if (!on) return
     // A hidden log has no height, so only now can it scroll to its end.
     if (appears) threadEl.scrollTop = threadEl.scrollHeight
-    to.innerHTML = `<span>to</span>${topicChip(topic)}<button type="button" class="tt-x" title="Send with no topic" aria-label="Send with no topic">✕</button>`
+    to.innerHTML = `<span>to</span>${topicChip(topic)}`
     paintBar()
   }
 
@@ -95,7 +91,8 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
       node.className = 'msg agent streaming'
       node.dataset.stream = id
       if (turn) node.dataset.turn = turn
-      node.innerHTML = `${topicChip(topic)}<div class="txt raw"></div>`
+      // The bar names the topic, so no line of the view does.
+      node.innerHTML = '<div class="txt raw"></div>'
       const above = turn ? [...threadEl.querySelectorAll(`[data-turn="${CSS.escape(turn)}"]`)].at(-1) : null
       if (above) above.after(node)
       else threadEl.append(node)
@@ -136,7 +133,6 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
     lines = []
     threadEl.innerHTML = ''
     news.delete(id)
-    detached = false
     keep()
     paint()
     return reload(true)
@@ -147,7 +143,6 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
     topic = null
     lines = []
     news.clear()
-    detached = false
     asked++
     threadEl.innerHTML = ''
     keep()
@@ -196,13 +191,6 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
     const badge = e.target.closest('[data-news]')
     if (badge) open(badge.dataset.news)
   })
-  to.addEventListener('click', (e) => {
-    if (!e.target.closest('.tt-x')) return
-    detached = true
-    keep()
-    paint()
-  })
-
   return {
     paint,
     paintBar,
@@ -216,11 +204,7 @@ export function createTopicFilter({ chatLogs, bar, to, bodyHTML, fullLog, isActi
       streams.clear()
       finished.clear()
     },
-    /** The topic the next message goes to, or none. */
-    sendTo: () => (shown() && !detached ? topic.id : undefined),
-    /** A message went out. One with no topic would not show here, so the whole chat returns. */
-    sent() {
-      if (shown() && detached) close()
-    },
+    /** The topic the next message goes to: the one in view, always. None outside the view. */
+    sendTo: () => (shown() ? topic.id : undefined),
   }
 }

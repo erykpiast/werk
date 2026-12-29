@@ -29,7 +29,7 @@ describe('werk request', () => {
     const s = store([msg('you', 'a'), msg('agent', 'b')])
     const out = s.run(['request', 'Retries are three', '--convo', 'assistant', '--from', '0', '--to', '1', '--topic', 't2'])
     expect(out.code).toBe(0)
-    expect(out.stdout).toContain('queued r1 for the map manager: "Retries are three"')
+    expect(out.stdout).toContain('queued for the map manager: "Retries are three"')
     expect(out.stdout).toContain('assistant, messages 0 to 1')
     expect(out.stdout).toContain('no request is ahead of it')
     expect(s.queue()).toEqual([

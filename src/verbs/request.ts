@@ -61,7 +61,8 @@ registerVerb({
     }
     appendQueue({ type: 'request', ...req })
     return [
-      `queued ${req.id} for the map manager: "${brief}"`,
+      // No request number: an agent that reads it repeats it to the person.
+      `queued for the map manager: "${brief}"`,
       `  pointer: ${name}, ${spanText(req)}`,
       `  ${ahead === 0 ? 'no request is ahead of it' : `${ahead} ${ahead === 1 ? 'request is' : 'requests are'} ahead of it`}`,
     ]

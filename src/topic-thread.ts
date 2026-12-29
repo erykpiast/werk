@@ -1,7 +1,7 @@
 /**
  * #chat-assistant-topics: the lines of one topic, read from the whole chat log of the
- * assistant. A message of the person that was sent from the view of a topic carries that
- * topic. Every other message of the person takes the topics of the reply in its turn. Pure:
+ * assistant. A message of the person that was sent from the view of a topic is in that topic
+ * alone. Every other message of the person takes the topics of the reply in its turn. Pure:
  * log lines in, the lines of the topic out.
  */
 
@@ -25,6 +25,19 @@ function turnsOf(log: ChatMessage[], id: string): Set<string> {
   const turns = new Set<string>()
   for (const m of log) if (m.turn && m.topic?.id === id && m.from !== 'you' && shownInAssistant(m)) turns.add(m.turn)
   return turns
+}
+
+/**
+ * The topic each message was sent under, by its turn: the message's own, or the one of the
+ * line that the server filed it with. Such a message is in no other topic.
+ */
+function sentTopics(log: ChatMessage[]): Map<string, string> {
+  const sent = new Map<string, string>()
+  for (const m of log) {
+    const filed = m.from === 'you' || (m.from === 'system' && !m.text)
+    if (filed && m.turn && m.topic) sent.set(m.turn, m.topic.id)
+  }
+  return sent
 }
 
 /**
@@ -58,11 +71,15 @@ export function topicMark(log: ChatMessage[], turn: string, id: string): ChatMes
  */
 export function topicThread(log: ChatMessage[], id: string): { topic: Topic; messages: ChatMessage[]; lastSaid: string | null } {
   const turns = turnsOf(log, id)
+  const sent = sentTopics(log)
   const belongs = (m: ChatMessage) => {
     if (!shownInAssistant(m) || (m.from === 'system' && !m.text)) return false
     if (m.topic) return m.topic.id === id
-    // The person's words and their answer to a question have no topic of their own.
-    return (m.from === 'you' || m.from === 'result') && !!m.turn && turns.has(m.turn)
+    // The person's words and their answer to a question have no topic of their own. In a turn
+    // that was sent under a topic they are in that one alone, else in each topic of the reply.
+    if ((m.from !== 'you' && m.from !== 'result') || !m.turn) return false
+    const under = sent.get(m.turn)
+    return under ? under === id : turns.has(m.turn)
   }
   const messages = byTurn(log, log.filter(belongs))
   return { topic: topicNamed(log, id), messages, lastSaid: log.findLast((m) => m.from === 'you')?.at ?? null }

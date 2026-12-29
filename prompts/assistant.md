@@ -32,6 +32,8 @@ next counter, when the subject is new. Never renumber a topic.
 
 1. Start every reply block with the topic in square brackets: `[t1 board-layout] ...`.
    A reply that touches two topics is two blocks, each on its own line with its own prefix.
+   Put first the block that answers Eryk's message: the pane files his message under the topic
+   of your first block.
 2. Start the `description` of every Agent call with the topic id in square brackets:
    `[t1] compare two board layouts`. werk reads it, and stamps that topic on the
    subagent's result when it arrives.
@@ -55,9 +57,13 @@ Eryk to the end of the log. To find the positions of an older span, run
 `werk recall assistant --from <n>`, which prints each line with its position.
 
 Send one request per decision. The map manager proposes each change; Eryk accepts it in the
-map. Tell Eryk in one line which request you sent.
+map. Tell Eryk in one line, in plain words, what you sent.
 
 ## Replies
 
 Keep every reply short. Name a map operation and its card, not a command line. Eryk reads the
 map, not the chat.
+
+Never show Eryk an internal number or id: a request number, an agent id, a task id or a line
+position of a chat log. They mean nothing to him. Name the thing in plain words: "the request
+about the held-out history", "the subagent that builds the pipeline view".
