@@ -139,10 +139,11 @@ function flakyText(p: HistoryPass): string {
 export function historyRows(passes: HistoryPass[], current?: string, name = namer(passes, current)): string[] {
   return passes.map((p) => {
     const red = p.failureRecord?.redTests ?? []
+    // The infra words lead, so the cut of a long cell never loses that werk killed the check.
     const gate = [
+      typeof p.infra === 'string' ? `infra: ${p.infra}` : '',
       gateText(p),
       red.length ? `red tests: ${red.map(testKey).join('; ')}` : '',
-      typeof p.infra === 'string' ? `infra: ${p.infra}` : '',
     ]
       .filter(Boolean)
       .join(' — ')
@@ -241,6 +242,7 @@ function describe(file: string): string | undefined {
   if (/^resolve-\d+.*\.jsonl$/.test(top)) return 'resolve sessions'
   if (/^check-\d+-\d+-rerun\.txt$/.test(top)) return 'check reruns'
   if (/^check-\d+-\d+\.txt$/.test(top)) return 'check outputs'
+  if (/^merge-\d+-\d+\.txt$/.test(file)) return 'merge outputs'
   if (/^grade-\d+.*\.jsonl$/.test(top)) return 'grader sessions'
   if (/^(review|visual)-\d+.*\.jsonl$/.test(top)) return 'review sessions'
   if (/^report-\d+$/.test(top) && file.includes('/')) return 'reports'
@@ -253,6 +255,10 @@ const KINDS: Array<[string, string]> = [
   ['resolve sessions', 'resolve-<n>.jsonl: the session of pass n that settled a merge conflict'],
   ['check outputs', 'check-<n>-<m>.txt: the whole output of check m (its place in the Checks list of that build) in pass n'],
   ['check reruns', 'check-<n>-<m>-rerun.txt: the same check run again on the same commit after it went red'],
+  [
+    'merge outputs',
+    'merge-<s>-<m>.txt: the whole output of check m, counted from 0, in a try of the merge queue; a larger s is a later try',
+  ],
   ['grader sessions', 'grade-<n>.jsonl: the grader session of pass n'],
   ['review sessions', 'review-<n>.jsonl, visual-<n>.jsonl: the code review and the visual judge of pass n'],
   ['reports', 'report-<n>/: the proof-of-work report of pass n and its screenshots'],

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
   becomesCard,
-  cardIdOf,
   cardTextOf,
   chosenIndexOf,
   decisionLine,
   decisionsSection,
+  isStepQuestion,
   markChosen,
   nextDecisionId,
   sameAnswer,
@@ -39,16 +39,17 @@ describe('the decisions agents make (#build-agent-decisions)', () => {
     expect(becomesCard(d({ by: 'arbiter', source: 'dispute' }))).toBe(false)
   })
 
+  test('a question on a held-out step becomes no card and is no decision yet (#val-heldout-own-leaves)', () => {
+    const question = d({ by: 'arbiter', source: 'heldout', chosen: '', blocking: true })
+    expect([isStepQuestion(question), becomesCard(question)]).toEqual([true, false])
+    // A held-out ruling that answers, and a blocking question of another source, are not one.
+    expect(isStepQuestion(d({ source: 'heldout' }))).toBe(false)
+    expect(isStepQuestion(d({ source: 'grader', blocking: true }))).toBe(false)
+  })
+
   test('ids count up per ticket', () => {
     expect(nextDecisionId([])).toBe('d1')
     expect(nextDecisionId([d(), d()])).toBe('d3')
-  })
-
-  test('a card id: the parent card, then words of the rule, unique against the map', () => {
-    expect(cardIdOf(d(), () => false)).toBe('proj-store-list-lives-one-file')
-    const taken = new Set(['proj-store-list-lives-one-file', 'proj-store-list-lives-one-file-2'])
-    expect(cardIdOf(d(), (x) => taken.has(x))).toBe('proj-store-list-lives-one-file-3')
-    expect(cardIdOf(d({ cards: [], rule: '!!' }), () => false)).toBe('agent-d1')
   })
 
   test('the card text: the rule as title, the reason as why, the chosen option’s own reasoning as body, the rest as rejected options (#build-decision-card)', () => {

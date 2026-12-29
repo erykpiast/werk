@@ -125,6 +125,15 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(calls.every((c) => c.argv.includes('--restricted') === (c.role !== 'builder'))).toBe(true)
   })
 
+  test('the builder gets its ticket once, and the skill invocation after it takes none of it as argument (#build-implement)', async () => {
+    const { repo, id } = setup()
+    const fake = judged([{ match: 'You are pass 1 of', files: { 'done.txt': '' } }])
+    await buildTicket(repo, fake, id)
+    const builder = fake.calls().find((c) => c.role === 'builder')!
+    expect(builder.blocks).toEqual([expect.stringContaining('## Ticket: List'), '/implement the ticket in this message'])
+    expect(builder.prompt.split('## Ticket: List')).toHaveLength(2)
+  })
+
   test('the brief holds the ticket, its stories, the card closure, the rejected options and the last failure', async () => {
     const { repo, id } = setup()
     const fake = judged([{ match: 'You are pass 1 of' }, { match: 'You are pass 2 of', files: { 'done.txt': '' } }])
@@ -147,6 +156,9 @@ describe('the builder loop (#build-run-only: started only by a run)', () => {
     expect(second).not.toContain('You are the grader')
     expect(second).toContain('Command: `make test` (exit 2)')
     expect(second).toContain('done.txt is missing')
+    // The next pass gets the file that holds the whole output of the red check.
+    const file = second!.match(/Full output: `([^`]*check-1-1\.txt)`/)![1]!
+    expect(readFileSync(file, 'utf8')).toContain('done.txt is missing')
   })
 
   test('a red pass records its gate and whether the check passed on a rerun; the next pass records the cause it names on the board (#ms-fail, #build-dispute-builder-names-cause-last)', async () => {

@@ -75,6 +75,23 @@ describe('the run digest (#build-run-digest)', () => {
     pass({ ticket: 'other/01', green: false }),
   ]
 
+  test('each decision line ends with what the review made of it, and a decision it did not close is named (#build-run-review)', () => {
+    const at = (card: string | undefined, o: object) =>
+      digestOf({
+        run: 'r',
+        events,
+        passes: [],
+        behind: () => [],
+        tickets: tickets.map((t) => (t.id === 'r/01' ? { ...t, decisions: [{ ...t.decisions[0]!, card, ...o }] } : t)),
+      }).text
+    expect(at('store', { amend: true })).toContain('— in a proposed amend of #store')
+    expect(at(undefined, { noCard: 'A fact of the code.' })).toContain('— no card: A fact of the code.')
+    const open = at(undefined, {})
+    expect(open).toContain('## Decisions with no card and no reason')
+    // r/02 decides too, and no review read it either.
+    expect(open).toContain('2 decision(s) have no card and no reason. The next end of the run reviews them: r/01:d1, r/02:d1.')
+  })
+
   test('counts, questions first, parked with what waits, decisions with their cards, masked tests, measures', () => {
     const d = digestOf({
       run: 'r',
@@ -111,20 +128,56 @@ describe('the run digest (#build-run-digest)', () => {
       failed: ['01.1 a', '02.1 b', '03.1 c'],
       groups: [
         {
-          error: 'request is not a function',
+          summary: 'request is not a function',
           steps: ['01.1 a', '02.1 b'],
           cause: 'test' as const,
           why: 'the test calls the client wrongly',
         },
-        { error: 'unknown card', steps: ['03.1 c'], cause: 'product' as const, why: 'the command rejects a removed card' },
+        { summary: 'unknown card', steps: ['03.1 c'], cause: 'product' as const, why: 'the command rejects a removed card' },
       ],
     }
     const d = digestOf({ run: 'q', tickets: [], events: [], passes: [], heldout, behind: () => [] })
     expect(d.text).toContain('3 step(s) red and 0 not run on the last merge.')
-    expect(d.text).toContain('The red steps share 2 errors:')
-    expect(d.text.indexOf('a defect in the product, 1 step: "unknown card"')).toBeLessThan(d.text.indexOf('a fault in the test, 2 steps'))
+    expect(d.text).toContain('The red steps have 2 causes:')
+    expect(d.text.indexOf('a defect in the product, 1 step: unknown card')).toBeLessThan(d.text.indexOf('a fault in the test, 2 steps'))
     expect(d.text).toContain('  - red: 01.1 a\n  - red: 02.1 b')
     expect(d.text).not.toContain('\n- red: 01.1 a')
+  })
+
+  test('each step the judge rewrote, dropped or did not count is listed, and its question is no decision (#val-heldout-own-leaves)', () => {
+    const judged = (action: string, more: object = {}) =>
+      ev('ticket.step-judged', { id: 'y/01', step: `01.1 ${action}`, action, why: 'because', ...more })
+    const own = [
+      ev('ticket.planned', { id: 'y/01', run: 'y', file: 'f', title: 'List', blockedBy: [] }),
+      judged('rewritten', { card: 'tabs', quote: 'The Map tab opens the last card' }),
+      judged('dropped', { why: '' }),
+      judged('test'),
+      judged('product'),
+      judged('product', { step: '01.1 filed', followUp: 'y/02' }),
+      ev('ticket.decision', {
+        id: 'y/01',
+        decision: 'd1',
+        question: 'Held-out step 01.1 a: which?',
+        rule: 'which?',
+        options: [],
+        chosen: '',
+        reason: 'two cards disagree',
+        by: 'arbiter',
+        source: 'heldout',
+        cards: [],
+        blocking: true,
+      }),
+    ]
+    const d = digestOf({ run: 'y', tickets: [...foldBoard(own).tickets.values()], events: own, passes: [], behind: () => [] })
+    expect(d).toMatchObject({ decisions: 0, questions: 1 })
+    expect(d.text).toContain('- y/01: Held-out step 01.1 a: which?')
+    expect(d.text).toContain(
+      '## Held-out steps the judge rewrote or dropped\n\n- y/01 step 01.1 rewritten — rewritten: #tabs says "The Map tab opens the last card" — because\n- y/01 step 01.1 dropped — dropped\n',
+    )
+    expect(d.text).toContain('## Held-out steps the judge did not count against the code\n\n- y/01 step 01.1 test — test — because\n')
+    expect(d.text).toContain('## Held-out product faults filed by a build\n\n- y/01 step 01.1 filed — product — because — follow-up y/02\n')
+    // A product fault of the final run is in its group, not in this list.
+    expect(d.text).not.toContain('01.1 product')
   })
 
   test('a ruling on a dispute is listed and counted, and marked as kept on the board (#build-dispute)', () => {

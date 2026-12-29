@@ -239,7 +239,11 @@ describe('the binder (#val-heldout-binder)', () => {
       const fake = await redKept(repo, {
         match: 'You are the binder',
         // The old test is out of the tree; its helper stays.
-        sh: ['test ! -e .werk-heldout/one.sh', 'test -e .werk-heldout/lib.sh'],
+        sh: [
+          'test ! -e .werk-heldout/one.sh',
+          'test -e .werk-heldout/lib.sh',
+          `cp '${join(repo, '.werk', 'heldout', 'r1', 'evidence', 'after-02', 'index.json')}' '${join(repo, 'seen.json')}'`,
+        ],
         files: { '.werk-heldout/two.sh': 'exit 0\n', '.werk-heldout/commands.json': JSON.stringify({ '01.1': 'sh .werk-heldout/two.sh' }) },
         result: '[{"id": "01.1", "result": "pass", "detail": "new test passed"}]',
       })
@@ -247,6 +251,8 @@ describe('the binder (#val-heldout-binder)', () => {
       expect(out.verdicts).toMatchObject([{ id: '01.1', result: 'pass' }])
       expect(fake.calls()).toHaveLength(1)
       expect(fake.calls()[0].prompt).toContain('### 01.1')
+      // #val-heldout-evidence: the red does not count, and no test executes, while the step is bound again.
+      expect(JSON.parse(readFileSync(join(repo, 'seen.json'), 'utf8')).steps[0].state).toBe('waiting')
       const kept = JSON.parse(readFileSync(join(repo, '.werk', 'heldout', 'r1', 'bound-kept', 'kept.json'), 'utf8'))
       expect(kept['01.1'].run).toBe('sh .werk-heldout/two.sh')
     })
@@ -694,6 +700,24 @@ describe('the final run starts one test writer per group of tickets (#val-heldou
     const again = await runHeldout(repo, { ...LIMITS, run: 'r1', steps: FOUR, sessionDir, label: 'final-2', writers: WRITERS })
     expect(again.verdicts.map((v) => v.result)).toEqual(['pass', 'pass', 'pass', 'pass'])
     expect(next.calls()).toHaveLength(0)
+  })
+
+  test("a writer's step waits and has its result when its session ends: only a test that executes is running", async () => {
+    const repo = runRepo()
+    keptSetup(repo)
+    const seen = join(mkdtempSync(join(tmpdir(), 'werk-writers-')), 'seen.json')
+    const index = join(repo, '.werk', 'heldout', 'r1', 'evidence', 'final-1', 'index.json')
+    use([writer('01.1'), writer('02.1', { sh: [`cp '${index}' '${seen}'`] })])
+    await runHeldout(repo, {
+      ...LIMITS,
+      run: 'r1',
+      steps: FOUR.slice(0, 2),
+      sessionDir,
+      label: 'final-1',
+      writers: { perGroup: 1, atOnce: 1 },
+    })
+    // #val-heldout-evidence: what the board read while the second writer worked.
+    expect(JSON.parse(readFileSync(seen, 'utf8')).steps.map((s: { state: string }) => s.state)).toEqual(['pass', 'waiting'])
   })
 
   test('no more sessions than the limit run at once, and the next group starts when one ends', async () => {

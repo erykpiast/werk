@@ -174,9 +174,9 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk decide <ticket-id>             record a decision no card gives, made during a build —
        --question "..." --title "..." see #build-agent-decisions. Only a choice a person can
        --rule "..." --why "..."       judge from its words (#build-decision-scope). It goes on
-       --chosen "<label>" --review ".." the board, shows on the ticket and its plan, and becomes
-       [--option "<label> — <why>"]   a proposed, decided card when the run ends
-       [--card <id>]                  (#build-decision-card). --review is the condition under
+       --chosen "<label>" --review ".." the board and shows on the ticket and its plan. When the
+       [--option "<label> — <why>"]   run ends, the review places it in a proposed card
+       [--card <id>]                  (#build-run-review). --review is the condition under
                                       which the choice should be reviewed: the card's kill
                                       criterion. --chosen names one of the options; it is
                                       marked by its place, and a text that names none joins
@@ -297,6 +297,8 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
                                        of one unit test, 15000
        [--budget <usd>]                no new build starts once the run's finished builds cost
                                        this much; the run then ends at G2 (#build-run-budget)
+       [--review-timeout 7200]         the time limit of the review that places the run's
+                                       decisions in the map, at its end (#build-run-review)
        [--progress 300]                the overseer (#build-overseer): a classifier checks for a
        [--classify-timeout 60]         loop every --progress seconds; a running tool call whose
        [--inflight 60]                 process tree uses no CPU for --inflight seconds is
@@ -2001,10 +2003,13 @@ switch (command) {
     // #build-run-budget: no new build starts once the run's finished builds cost this much.
     const budget = Number(str(flags, 'budget'))
     const budgetUsd = Number.isFinite(budget) && budget > 0 ? budget : undefined
+    const review = Number(str(flags, 'review-timeout'))
+    const reviewTimeoutMs = Number.isFinite(review) && review > 0 ? review * 1000 : undefined
     console.error(
       `running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket${budgetUsd ? `, budget $${budgetUsd}` : ''}...`,
     )
-    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...(budgetUsd ? { budgetUsd } : {}) }).then((r) => {
+    const limits = { ...(budgetUsd ? { budgetUsd } : {}), ...(reviewTimeoutMs ? { reviewTimeoutMs } : {}) }
+    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...limits }).then((r) => {
       console.error(
         `${r.end}${r.detail ? `: ${r.detail}` : ''} — ${r.merges.filter((m) => m.green).length} merged, $${r.costUsd.toFixed(2)}`,
       )

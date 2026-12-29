@@ -37,6 +37,10 @@ delete process.env.WERK_DEV
 // The chat agent that runs the tests carries the tag of its conversation (#chat-proposer-told).
 // A test that appends an event is not that conversation.
 delete process.env.WERK_CONVO
+// The agent that runs the tests carries its role and its session tag (#how-agent-role). With the
+// assistant's role, every map write of a test would be refused (#how-test-env).
+delete process.env.WERK_ROLE
+delete process.env.WERK_SESSION
 // #pipe-affected-tests: the change set of the run that runs the tests is not a test's own.
 delete process.env.WERK_CHANGED_SINCE
 

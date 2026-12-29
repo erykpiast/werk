@@ -26,7 +26,7 @@ import type { AgentRole } from './instructions.ts'
 import { tokensOf, type Tokens } from './cost.ts'
 import { sessionTree, transcriptDir } from './cost-history.ts'
 import { GIT_BACKOFF_MS, isTransientGit } from './git-transient.ts'
-import { atEnd, killTree, reap } from './reap.ts'
+import { atEnd, killTree, reap, removeScratch } from './reap.ts'
 import { portsFor } from './ports.ts'
 import { fileConnection, type ConnectionPort } from './connection.ts'
 
@@ -242,7 +242,8 @@ export function isHookFeedback(content: unknown): boolean {
  * - `onAsk`: the session runs with `--permission-prompt-tool stdio`, and every `can_use_tool`
  *   request is answered by `onAsk`.
  *
- * With either part on, the prompt goes in on stdin as stream-json, where the answers go too.
+ * With either part on, or with a `command`, the prompt goes in on stdin as stream-json, where
+ * the answers go too.
  * With `inflight` on, werk also registers a PostToolUse and a PostToolUseFailure hook in the
  * `initialize` control request: the CLI asks werk about each finished call, and for a call werk
  * killed the answer is the evidence, as `additionalContext` on the call's result.
@@ -255,6 +256,12 @@ export async function runHeadless(
   opts: {
     timeoutMs: number
     logPath: string
+    /** A slash command that follows the prompt in the same first message. Claude Code reads a
+     *  command from the message's last text block and hands the blocks before it to the model
+     *  as they are, so the prompt reaches the model once. A command written in front of the
+     *  prompt takes all of it as its argument, which Claude Code writes out a second time in
+     *  the skill's text (#build-implement). */
+    command?: string
     /** The job of this agent, in its environment (#how-agent-role). */
     role: AgentRole
     tools?: string[]
@@ -299,7 +306,7 @@ export async function runHeadless(
   const tmp = mkdtempSync(join(tmpdir(), 'werk-agent-tmp-'))
   const clear = () => {
     reap([tmp, ...(opts.ownTree ? [cwd] : [])])
-    rmSync(tmp, { recursive: true, force: true })
+    removeScratch(tmp)
   }
   const gone = atEnd(clear)
   try {
@@ -324,7 +331,7 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     const toolArgs = tools.length ? [...(opts.onlyTools ? onlyToolArgs(tools) : []), '--allowedTools', ...tools] : ['--tools', '']
     // Prompt first: --allowedTools is variadic and swallows anything after it. With asks on,
     // the prompt goes in on stdin instead, where the answers to the asks go too.
-    const stdin = !!(opts.onAsk || opts.inflight)
+    const stdin = !!(opts.onAsk || opts.inflight || opts.command)
     const input = stdin ? ['--input-format', 'stream-json', ...(opts.onAsk ? ['--permission-prompt-tool', 'stdio'] : [])] : [prompt]
     // Partial messages stream the model's tokens, a long file write included, so the silence
     // limit sees a model that is still writing (#build-overseer-silence). They keep it armed and
@@ -398,7 +405,10 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
         request: { subtype: 'initialize', hooks: { PostToolUse: hooks, PostToolUseFailure: hooks } },
       })
     }
-    if (stdin) write({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt }] } })
+    if (stdin) {
+      const content = [prompt, ...(opts.command ? [opts.command] : [])].map((text) => ({ type: 'text', text }))
+      write({ type: 'user', message: { role: 'user', content } })
+    }
 
     // The tool calls that started and have no result yet (#build-overseer-inflight).
     const running = new Map<string, { name: string; input: unknown; at: number }>()

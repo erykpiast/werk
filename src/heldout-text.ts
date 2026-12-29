@@ -279,6 +279,28 @@ Answer with only the scenarios you keep or rewrite, in their old order, separate
 ${p.steps.join('\n\n')}`
 }
 
+/** #val-heldout-own-leaves: the step author again, for one step that the judge found to ask for
+ *  what a decided card rules out. The judge's quote is checked, so the author gets it. */
+export function judgedRewritePrompt(p: {
+  ticket: ParsedTicket
+  stories: string[]
+  cards: GraphNode[]
+  step: string
+  card: string
+  quote: string
+  why: string
+}): string {
+  return `${authorPrompt(p)}
+
+## Your earlier scenario
+
+A judge read this scenario after its test was red. The decided card #${p.card} rules it out, in these words: "${p.quote}". ${p.why}
+
+${p.step}
+
+Rewrite it for the same user path, so that it asks for what the cards say. Answer with only that one scenario. The rule of two to five scenarios does not apply here. If the cards leave nothing to check on this path, answer with only ${NO_STEPS}.`
+}
+
 /** A red step with what the binder saw, for the step author to read against its cards. */
 export type RedStep = Step & { detail: string }
 
@@ -556,6 +578,18 @@ ${o.steps.map((s) => `- [ ] A user can follow "${s.text.split('\n')[0].replace(/
 
 ${o.checks.map((c) => `- \`${c}\``).join('\n')}
 `
+}
+
+/** #build-followup-file: the steps of one follow-up, split so that each ticket's text passes the
+ *  size check. The steps keep their order. A step too long to share a ticket has one of its own. */
+export function splitSteps(steps: Step[], textOf: (chunk: Step[]) => string, max: number): Step[][] {
+  const out: Step[][] = []
+  for (const s of steps) {
+    const last = out.at(-1)
+    if (last && textOf([...last, s]).length <= max) last.push(s)
+    else out.push([s])
+  }
+  return out
 }
 
 /** The paths in `git status --porcelain -z` output, as git wrote them. A rename or a copy

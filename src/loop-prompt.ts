@@ -22,6 +22,21 @@ export type CheckResult = {
   silent?: true
   /** How many processes the check left behind when it ended. werk stopped them. */
   left?: number
+  /** The file that holds `output`, from the project's folder, once one is written. */
+  file?: string
+}
+
+/** A red check as the next builder reads it. */
+export type RedCheck = {
+  cmd: string
+  code: number
+  tail: string
+  /** Set when werk killed it, at its time limit or for its silence: the words say which. */
+  killed?: string
+  /** The red tests that its whole output names, not only its end. */
+  tests: string[]
+  /** The file that holds its whole output, from the project's folder. */
+  file?: string
 }
 
 /** The last failure the next pass sees is cut to this many characters. */

@@ -1,93 +1,173 @@
 /**
- * The sort of the final held-out run's red steps. See #val-heldout-final-sort.
+ * The judge of the final held-out run's red steps. See #val-heldout-final-sort.
  *
- * Red steps whose output ends in the same error line form one group. One agent session per
- * group, through the one pipeline agent runner (#pipe-agent-runner), reads one step's output
- * and the code it names in a throwaway tree of the main line, and names the cause. The sort
- * files no ticket, holds no step and changes no file (#val-heldout-g2): its groups go only into
- * the digest.
+ * The judge reads every red step, as it does in a ticket's build (#val-heldout-own-leaves), in a
+ * throwaway tree of the main line. A step that it rewrites runs again, and is judged again when
+ * it is still red. Then the steps with one cause form one group, which one more arbiter session
+ * names. The groups go into the digest, and the product groups file follow-ups
+ * (#val-heldout-final-followup).
  */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { groupReds, parseSort, sortPrompt } from './final-sort-text.ts'
-import type { RedGroup, SortStep } from './final-sort-text.ts'
-import { sessionStep } from './heldout.ts'
+import { askArbiter } from './arbiter.ts'
+import type { Session } from './build.ts'
+import { groupJudged } from './final-sort-text.ts'
+import type { RedGroup } from './final-sort-text.ts'
+import { evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
+import { inPool, readJudged, sessionStep } from './heldout.ts'
+import { stepName, stepPrint, WRITERS_AT_ONCE } from './heldout-text.ts'
+import type { Step, StepVerdict } from './heldout-text.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { reap } from './reap.ts'
-import type { GraphNode } from './types.ts'
+import { settleStep, type Judge, type Settled } from './step-judge.ts'
+import { groupPrompt, parseCauses } from './step-judge-text.ts'
+import type { JudgedStep } from './step-judge-text.ts'
 
-export type { RedGroup, SortStep } from './final-sort-text.ts'
+export type { RedGroup } from './final-sort-text.ts'
 
-/** The session only reads: it may not change the tree it sorts in. */
-const SORT_TOOLS = ['Read', 'Grep', 'Glob']
+/** A red step of the final run: what its test saw, what its ticket's builder reported, and, for
+ *  a step that was green before, the commits since then. */
+export type FinalRed = Step & { detail: string; report?: string; since?: string }
 
-/** Group the red steps and name a cause for each group. A group whose session fails, or whose
- *  answer cannot be read, keeps its steps and error with no cause. With no tree to read in, every
- *  group says so and no session starts. */
-export async function sortFinal(
+export type FinalJudged = {
+  groups: RedGroup[]
+  /** The steps still red, a rewritten one with its new text. */
+  red: Step[]
+  /** Rewritten steps that the test writer could not run: not run, not red. */
+  notRun: StepVerdict[]
+  costUsd: number
+}
+
+export async function judgeFinal(
   cwd: string,
   o: {
-    run: string
+    judge: Judge
     label: string
-    red: SortStep[]
-    /** The decided cards a step's ticket builds, for the session to judge the step against. */
-    cardsOf: (ticket: string) => GraphNode[]
-    timeoutMs: number
-    silenceMs: number
-    sessionDir: string
-    /** The merged ticket the final run follows, for the session's step in the pipeline log. */
+    red: FinalRed[]
+    /** The steps that a follow-up of the run carries already: a product fault stays judged. */
+    covered: ReadonlySet<string>
+    /** Run rewritten steps on the tree of the final run. */
+    rerun: (steps: Step[], label: string) => Promise<{ verdicts: StepVerdict[]; costUsd: number }>
+    /** The merged ticket the final run follows, for the sessions' steps in the pipeline log. */
     after?: string
     tip?: string
     mainLine?: string
     repo?: string
-    signal?: AbortSignal
-    pipelinePath?: string
   },
-): Promise<{ groups: RedGroup[]; costUsd: number }> {
-  const groups = groupReds(o.red)
-  if (!groups.length) return { groups: [], costUsd: 0 }
-  const bare = (why: string): RedGroup[] => groups.map((g) => ({ error: g.error, steps: g.steps.map((s) => s.name), why }))
+): Promise<FinalJudged> {
+  const j = o.judge
+  if (!o.red.length) return { groups: [], red: [], notRun: [], costUsd: 0 }
+  const plain = o.red.map(({ id, ticket, text }): Step => ({ id, ticket, text }))
+  const bare = (why: string): FinalJudged => ({
+    groups: groupJudged(
+      plain.map((s) => ({ id: s.id, name: stepName(s), why })),
+      [],
+    ),
+    red: plain,
+    notRun: [],
+    costUsd: 0,
+  })
   const repo = o.repo ?? cwd
-  const tree = mkdtempSync(join(tmpdir(), 'werk-heldout-sort-'))
+  const tree = mkdtempSync(join(tmpdir(), 'werk-heldout-judge-'))
   try {
     let tip: string
     try {
       tip = o.tip ?? (await mainLineTip(repo, o.mainLine ?? MAIN_LINE))
     } catch (e) {
-      return { groups: bare(`no tree of the main line to read: ${e instanceof Error ? e.message : String(e)}`), costUsd: 0 }
+      return bare(`no tree of the main line to read: ${e instanceof Error ? e.message : String(e)}`)
     }
     const add = await runGit(repo, ['worktree', 'add', '--detach', tree, tip])
-    if (add.code !== 0) return { groups: bare(`no tree of the main line to read: ${add.stderr.trim()}`), costUsd: 0 }
-    mkdirSync(o.sessionDir, { recursive: true })
-    const named = await Promise.all(
-      groups.map(async (g, i) => {
-        const base: RedGroup = { error: g.error, steps: g.steps.map((s) => s.name), why: '' }
-        if (o.signal?.aborted) return { group: { ...base, why: 'the run stopped before the sort' }, costUsd: 0 }
-        const name = `heldout-sort-${o.label}-${i + 1}`
-        const transcript = join(o.sessionDir, `${name}.jsonl`)
-        const out = await sessionStep(
-          cwd,
-          { sessionDir: o.sessionDir, ticket: o.after ?? `${o.run}/${o.label}`, name, pipelinePath: o.pipelinePath },
-          transcript,
-          () =>
-            runHeadless(tree, sortPrompt({ error: g.error, steps: g.steps, cards: o.cardsOf(g.steps[0].ticket) }), {
-              timeoutMs: o.timeoutMs,
-              silenceMs: o.silenceMs,
-              signal: o.signal,
-              tools: SORT_TOOLS,
-              onlyTools: true,
-              role: 'red-sorter',
-              logPath: transcript,
-            }),
-        )
-        const costUsd = out.costUsd ?? 0
-        if (out.error) return { group: { ...base, why: `the sort session failed: ${out.error}` }, costUsd }
-        return { group: { ...base, ...parseSort(out.result ?? '') }, costUsd }
-      }),
-    )
-    return { groups: named.map((n) => n.group), costUsd: named.reduce((a, n) => a + n.costUsd, 0) }
+    if (add.code !== 0) return bare(`no tree of the main line to read: ${add.stderr.trim()}`)
+    mkdirSync(j.sessionDir, { recursive: true })
+    let costUsd = 0
+    const session: Session = async (name, prompt, tools, extra) => {
+      const transcript = join(j.sessionDir, `${name}.jsonl`)
+      const out = await sessionStep(
+        cwd,
+        { sessionDir: j.sessionDir, ticket: o.after ?? `${j.run}/${o.label}`, name, pipelinePath: j.pipelinePath },
+        transcript,
+        () =>
+          runHeadless(tree, prompt, {
+            timeoutMs: j.timeoutMs,
+            silenceMs: j.silenceMs,
+            signal: j.signal,
+            tools,
+            onlyTools: extra.onlyTools,
+            role: extra.role,
+            logPath: transcript,
+          }),
+      )
+      costUsd += out.costUsd ?? 0
+      return out
+    }
+    const outputOf = (label: string, id: string, detail: string) => {
+      const file = evidenceFile(cwd, j.run, label, id, OUTPUT_FILE)
+      return [detail, file ? readFileSync(file, 'utf8') : ''].filter(Boolean).join('\n\n')
+    }
+    /** What became of each red step, by id. */
+    const settled = new Map<string, Settled>()
+    const settle = async (step: Step, red: FinalRed, output: string, label: string) => {
+      const before = readJudged(cwd, j.run)[stepPrint(step)]
+      // A question asked once stands, and a product fault that a follow-up carries files nothing
+      // again: neither is judged again.
+      if (before?.action === 'question' || (before?.action === 'product' && o.covered.has(step.id)))
+        return settled.set(step.id, { action: before.action, ruling: before, costUsd: 0 })
+      const r = await settleStep(j, {
+        step,
+        output,
+        session,
+        label,
+        ...(red.report ? { report: red.report } : {}),
+        ...(red.since ? { since: red.since } : {}),
+      })
+      costUsd += r.costUsd
+      return settled.set(step.id, r)
+    }
+    await inPool(o.red, WRITERS_AT_ONCE, false, async (red) => {
+      const step = plain.find((s) => s.id === red.id)!
+      if (!j.signal?.aborted) await settle(step, red, outputOf(o.label, red.id, red.detail), o.label)
+    })
+
+    // A rewritten step runs again on the same tree, and one still red is judged again: a step
+    // that its second test rules out too is dropped, not rewritten once more.
+    const rewritten = [...settled.values()].flatMap((r) => (r.action === 'rewritten' && r.step ? [r.step] : []))
+    const green = new Set<string>()
+    const notRun: StepVerdict[] = []
+    if (rewritten.length && !j.signal?.aborted) {
+      const label = `${o.label}-judged`
+      const again = await o.rerun(rewritten, label)
+      costUsd += again.costUsd
+      for (const v of again.verdicts) {
+        if (v.result === 'pass') green.add(v.id)
+        else if (v.result !== 'fail') notRun.push(v)
+      }
+      for (const v of again.verdicts.filter((x) => x.result === 'fail')) {
+        if (j.signal?.aborted) break
+        const red = o.red.find((s) => s.id === v.id)!
+        await settle(rewritten.find((s) => s.id === v.id)!, red, outputOf(label, v.id, v.detail), label)
+      }
+    }
+    const gone = (id: string) => green.has(id) || notRun.some((v) => v.id === id) || settled.get(id)?.action === 'dropped'
+    const red = plain.filter((s) => !gone(s.id)).map((s) => rewritten.find((r) => r.id === s.id) ?? s)
+    const judged = red.map((s): JudgedStep => {
+      const r = settled.get(s.id)
+      const verdict = r && r.action !== 'unjudged' && r.action !== 'rewritten' ? r.ruling?.verdict : undefined
+      return { id: s.id, name: stepName(s), ...(verdict ? { verdict } : {}), why: r?.ruling?.why ?? '' }
+    })
+    const named = judged.filter((s) => s.verdict)
+    const causes =
+      named.length > 1 && !j.signal?.aborted
+        ? await askArbiter(session, `judge-${o.label}-causes`, groupPrompt(named), (text) => {
+            const found = parseCauses(
+              text,
+              named.map((s) => s.id),
+            )
+            return found.length ? { answer: found } : { refused: 'the answer named no group' }
+          })
+        : undefined
+    return { groups: groupJudged(judged, causes ?? []), red, notRun, costUsd }
   } finally {
     // #build-folder-reap
     reap([tree])

@@ -117,6 +117,29 @@ function extractObject(text: string): unknown {
   return extractJson(text)
 }
 
+/** One arbiter session, and one more when it fails or its answer is refused. `parse` gives the
+ *  answer, or why it is refused; `again` is the prompt of the second try. Undefined when neither
+ *  try gave an answer. */
+export async function askArbiter<T>(
+  session: Session,
+  name: string,
+  prompt: string,
+  parse: (text: string) => { answer: T } | { refused: string },
+  again: (refused: string) => string = () => prompt,
+): Promise<T | undefined> {
+  let refused = ''
+  for (const n of [1, 2]) {
+    const text = n === 1 || !refused ? prompt : again(refused)
+    const out = await session(n === 1 ? name : `${name}-again`, text, JUDGE_TOOLS, { role: 'arbiter', onlyTools: true })
+    if (out.stopped) break
+    if (out.error) continue
+    const r = parse(out.result ?? '')
+    if ('answer' in r) return r.answer
+    refused = r.refused
+  }
+  return undefined
+}
+
 /** Ask the arbiter. A session that fails, or an answer that cannot be read, is asked once more;
  *  after that the question gets the first named option, so the run never waits on the arbiter
  *  itself. */
@@ -125,14 +148,11 @@ export async function arbitrate(
   name: string,
   o: Parameters<typeof arbiterPrompt>[0],
 ): Promise<Ruling & { fallback?: true }> {
-  const prompt = arbiterPrompt(o)
-  for (const n of [1, 2]) {
-    const out = await session(n === 1 ? name : `${name}-again`, prompt, JUDGE_TOOLS, { role: 'arbiter', onlyTools: true })
-    if (out.stopped) break
-    if (out.error) continue
-    const r = parseRuling(out.result ?? '', o.question)
-    if (typeof r !== 'string') return { ...r, cards: r.cards.length ? r.cards : o.cards.slice(0, 1).map((c) => c.id) }
-  }
+  const r = await askArbiter(session, name, arbiterPrompt(o), (text) => {
+    const x = parseRuling(text, o.question)
+    return typeof x === 'string' ? { refused: x } : { answer: x }
+  })
+  if (r) return { ...r, cards: r.cards.length ? r.cards : o.cards.slice(0, 1).map((c) => c.id) }
   const first = o.options?.[0] ?? { label: 'Build the plainest reading of the ticket', why: 'the arbiter gave no readable answer' }
   return {
     question: o.question,

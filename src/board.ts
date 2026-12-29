@@ -18,6 +18,8 @@ import type { Stamp } from './stamp.ts'
 import type { AgentDecision } from './decisions.ts'
 import type { NamedCause } from './build-prompt.ts'
 import type { RedGroup } from './final-sort-text.ts'
+import type { JudgedAction, Verdict } from './step-judge-text.ts'
+import type { RedCheck } from './loop-prompt.ts'
 import type { Judged } from './monitor-judge.ts'
 
 /** The check name a cited-card change holds a ticket with (#plan-ticket-watch). A later plan's
@@ -155,6 +157,8 @@ export type BoardEventMap = {
     cmd?: string
     code?: number
     detail?: string
+    /** Every red check of a merge that a red check refused, for the next builder. */
+    checks?: RedCheck[]
     conflict?: boolean
     failedChecks?: string[]
     /** The red tests of each red check of a green merge, but not of a check that could not judge
@@ -165,6 +169,20 @@ export type BoardEventMap = {
   /** `rewritten`: the source cards that changed, when the step author rewrote the steps
    *  (#val-heldout-fresh). */
   'ticket.steps': { id: string; file?: string; count: number; error?: string; rewritten?: string[] }
+  /** The judge read a red held-out step of this ticket (#val-heldout-own-leaves): `step` is
+   *  its id and name, `action` what became of it. A rewrite or a drop holds the card and the
+   *  words of it that rule the step out. */
+  'ticket.step-judged': {
+    id: string
+    step: string
+    action: JudgedAction
+    verdict?: Verdict
+    why: string
+    card?: string
+    quote?: string
+    /** The follow-up that the ticket's build filed for a product fault. */
+    followUp?: string
+  }
   /** The held-out set ran after this ticket's merge (#val-heldout-g2). `failed` names the red
    *  steps; `binderErrors` the steps the binder could not run, which are not run, not red, and
    *  file no follow-up (#val-heldout-notrun). `groups`: on the final run, the red steps grouped by
@@ -177,6 +195,10 @@ export type BoardEventMap = {
     followUps?: string[]
     binderErrors?: string[]
     groups?: RedGroup[]
+    /** On the final run: the commit it ran on and the steps that passed there, for the judge of
+     *  a step that turns red later. */
+    commit?: string
+    passed?: string[]
   }
   /** The person asked to change the work this done ticket delivered (#ms-outcome-followup). The
    *  chat agent records it. `catchable` is set for a build miss only (#ms-outcome-escape).
@@ -220,8 +242,13 @@ export type BoardEventMap = {
   /** An agent of the run made a decision no card gave (#build-agent-decisions). `id` is the
    *  ticket whose build made it. */
   'ticket.decision': { id: string } & Omit<AgentDecision, 'ticket' | 'at' | 'card'>
-  /** The run's end turned a decision into a proposed card on the map (#build-agent-decisions). */
-  'ticket.decision.carded': { id: string; decision: string; card: string }
+  /** The card that holds a decision, as the review at the end of the run recorded it
+   *  (#build-run-review). `amend`: the card was in the map already, with a proposed change. */
+  'ticket.decision.carded': { id: string; decision: string; card: string; amend?: true }
+  /** The review read a decision and no card records it, with its reason (#build-run-review). */
+  'ticket.decision.no-card': { id: string; decision: string; why: string }
+  /** The card recorded for a decision is not in the map, so the decision waits again. */
+  'ticket.decision.open': { id: string; decision: string }
   /** A build of ticket `id` opened its card obligation, before any code (#build-card-obligation). */
   'ticket.obligation': { id: string; obligation: string; cites: string[] }
   /** A pass closed the obligation with "no new decision" and named the cards its choices came
@@ -662,10 +689,18 @@ export function foldBoard(events: BoardEvent[], after?: (e: BoardEvent, tickets:
         tickets.get(id)?.decisions.push({ ticket: id, ...d, at: e.at })
         break
       }
-      case 'ticket.decision.carded': {
-        const p = e.payload as BoardEventMap['ticket.decision.carded']
+      case 'ticket.decision.carded':
+      case 'ticket.decision.no-card':
+      case 'ticket.decision.open': {
+        // The last record wins, and each one replaces the whole of the one before.
+        const p = e.payload as { id: string; decision: string; card?: string; amend?: true; why?: string }
         const d = tickets.get(p.id)?.decisions.find((x) => x.decision === p.decision)
-        if (d) d.card = p.card
+        if (!d) break
+        delete d.card
+        delete d.amend
+        delete d.noCard
+        if (e.type === 'ticket.decision.carded') Object.assign(d, { card: p.card, ...(p.amend ? { amend: true } : {}) })
+        if (e.type === 'ticket.decision.no-card') d.noCard = p.why
         break
       }
       case 'ticket.obligation': {

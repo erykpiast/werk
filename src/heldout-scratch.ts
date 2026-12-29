@@ -7,12 +7,12 @@
  * still in it are killed (#build-folder-reap).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runCheck } from './loop.ts'
 import type { CheckResult } from './loop-prompt.ts'
-import { reap } from './reap.ts'
+import { reap, removeScratch } from './reap.ts'
 
 /** The most a held-out step may write into its own temp folder. */
 export const STEP_TMP_LIMIT_BYTES = 5 * 1024 ** 3
@@ -65,6 +65,6 @@ export async function runWatched(
     clearInterval(timer)
     // #build-folder-reap: only this step uses the folder, so what still runs in it is the step's.
     reap([scratch])
-    rmSync(scratch, { recursive: true, force: true })
+    removeScratch(scratch)
   }
 }

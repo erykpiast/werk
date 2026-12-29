@@ -57,6 +57,8 @@ export type FakeRule = {
 export type FakeCall = {
   argv: string[]
   prompt: string
+  /** The first message's text blocks, when the prompt came in on stdin. */
+  blocks?: string[]
   cwd: string
   rule: number
   werkLog?: string
@@ -64,6 +66,9 @@ export type FakeCall = {
   turn?: number
   toolStream?: string
 }
+
+type UserLine = { message?: { content?: Array<{ type?: string; text?: string }> } }
+const textBlocks = (line: UserLine): string[] => (line.message?.content ?? []).flatMap((c) => (c.type === 'text' ? [c.text ?? ''] : []))
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -76,7 +81,7 @@ async function main() {
   const argv = process.argv.slice(2)
   const printAt = argv.indexOf('--print')
   // With --input-format stream-json the prompt is the first user message on stdin, and the
-  // answers to permission asks follow it there.
+  // answers to permission asks follow it there. Its text blocks, in order, are the prompt.
   const stdinMode = argv.includes('--input-format')
   const lines: string[] = []
   const waiting: Array<(l: string | undefined) => void> = []
@@ -91,6 +96,7 @@ async function main() {
   }
   const nextLine = () => new Promise<string | undefined>((r) => (lines.length ? r(lines.shift()) : closed ? r(undefined) : waiting.push(r)))
   let prompt = printAt >= 0 && !stdinMode ? (argv[printAt + 1] ?? '') : ''
+  let blocks: string[] | undefined
   // Hook callbacks the host registered in an `initialize` control request, by hook event.
   const hooks: Record<string, string[]> = {}
   if (stdinMode) {
@@ -105,7 +111,8 @@ async function main() {
       )
       first = JSON.parse((await nextLine()) ?? '{}')
     }
-    prompt = first?.message?.content?.[0]?.text ?? ''
+    blocks = textBlocks(first)
+    prompt = blocks.join('\n\n')
   }
   const formatAt = argv.indexOf('--output-format')
   const format = formatAt >= 0 ? argv[formatAt + 1] : 'text'
@@ -134,6 +141,7 @@ async function main() {
     const call: FakeCall = {
       argv,
       prompt,
+      ...(blocks && !turn ? { blocks } : {}),
       cwd: process.cwd(),
       rule: index,
       werkLog: process.env.WERK_LOG,

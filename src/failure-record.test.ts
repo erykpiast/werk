@@ -11,6 +11,8 @@ import {
   recurringTests,
   redSteps,
   redTestsIn,
+  redChecksOf,
+  checkFailure,
   stepRows,
   withoutLines,
 } from './failure-record.ts'
@@ -167,6 +169,7 @@ describe('a held-out step red only after the main line merged in (#build-heldout
       ],
     })
     expect(redSteps(rows)).toEqual(['1'])
+    expect(redSteps([{ id: '6', result: 'fail', out: 'followup' }])).toEqual([])
     expect(greenSteps(rows)).toEqual(['3', '4'])
     expect(stepRows({})).toEqual([])
   })
@@ -214,5 +217,42 @@ describe('a waived grade line (#build-dispute)', () => {
       ...check(),
       also: [{ kind: 'looping', reason: 'x' }],
     })
+  })
+})
+
+describe('the red checks of a run, as the next builder reads them (#build-stateless)', () => {
+  const run = [
+    { cmd: 'make lint', ok: true, code: 0, ms: 1, tail: '' },
+    {
+      cmd: 'make test',
+      ok: false,
+      code: -1,
+      ms: 300000,
+      tail: '(pass) c\n\n[killed after 300000ms]',
+      // The red test is far before the end of the output.
+      output: `(fail) an early one [15000.00ms]\n${'(pass) c\n'.repeat(2000)}[killed after 300000ms]`,
+      infra: 'killed after 300000ms',
+      limit: true as const,
+      file: '.werk/runs/B1/check-1-2.txt',
+    },
+    { cmd: 'make e2e', ok: false, code: 127, ms: 1, tail: 'no such command', infra: 'command not found' },
+  ]
+
+  test('every red one, with the tests of its whole output; only a kill by werk is a kill', () => {
+    expect(redChecksOf(run)).toEqual([
+      {
+        cmd: 'make test',
+        code: -1,
+        tail: run[1]!.tail,
+        killed: 'killed after 300000ms',
+        tests: ['an early one'],
+        file: '.werk/runs/B1/check-1-2.txt',
+      },
+      { cmd: 'make e2e', code: 127, tail: 'no such command', tests: [] },
+    ])
+  })
+
+  test('the failure of the run is named by its first red check, and holds them all', () => {
+    expect(checkFailure(run)).toMatchObject({ kind: 'check', cmd: 'make test', code: -1, checks: redChecksOf(run) })
   })
 })

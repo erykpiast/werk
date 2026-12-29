@@ -9,9 +9,13 @@
  *
  * A test is bound once, on the first candidate that reaches it, and kept. A test that passes is
  * then run on the base commit too: a test that passes there as well tests nothing new, and is
- * dropped from the gate. A step red on two passes in a row leaves the gate too: its builder had
- * the step and the output once, and a wrong or unfair test cannot hold a ticket for ever. The
- * run's digest lists it.
+ * dropped from the gate.
+ *
+ * A step red on two passes in a row goes to a judge that is not the builder
+ * (#val-heldout-own-leaves). A wrong step is rewritten and run on the same candidate. Any other
+ * ruling takes the step out of the gate, so no step red twice holds a ticket: a product fault
+ * goes into a follow-up ticket, because a builder near its cap would park a ticket that is done
+ * but for that gap. With no judge, as in a replay, the step leaves the gate.
  *
  * A red test runs once more on the same candidate before it fails the pass (#val-heldout-own-rerun).
  * Green on the second run passes the step, with the cause flaky. A flaky pass is skipped when
@@ -23,12 +27,15 @@
  * red on it fails the pass as usual. Steps still not run do not hold the merge: the pass record
  * lists them for the run digest.
  */
-import type { Gate, GateOutcome } from './build.ts'
+import { readFileSync } from 'node:fs'
+import type { Gate, GateContext, GateOutcome } from './build.ts'
+import { evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
 import { runHeldout } from './heldout.ts'
 import { countRed } from './heldout-text.ts'
 import type { Step, StepVerdict, Unmerged } from './heldout-text.ts'
 import { runGit } from './prototype.ts'
 import type { InflightWatch } from './prototype.ts'
+import type { Settled } from './step-judge.ts'
 
 export type OwnStepsOptions = {
   run: string
@@ -45,10 +52,21 @@ export type OwnStepsOptions = {
   pipelinePath?: string
   /** Called with the cost of each held-out session the gate runs. */
   cost: (usd: number) => void
+  judge?: (o: {
+    step: Step
+    /** What the test saw: the verdict's detail and the test's whole output. */
+    output: string
+    /** Names the judge's session, unique in the build. */
+    label: string
+    pass: number
+    session: GateContext['session']
+    report?: string
+  }) => Promise<Settled>
 }
 
-/** Why a step is not in the gate. */
-export type StepOut = 'vacuous' | 'repeated' | 'not-run'
+/** Why a step is not in the gate. `repeated`: red twice. `dropped`: the judge found it wrong.
+ *  `followup`: a product fault that a follow-up ticket carries. */
+export type StepOut = 'vacuous' | 'repeated' | 'dropped' | 'followup' | 'not-run'
 
 /** The kept bound tests of a run are one store, read and written whole by each held-out run.
  *  Builds run side by side, so their held-out runs take turns. */
@@ -60,7 +78,7 @@ function inTurn<T>(f: () => Promise<T>): Promise<T> {
 }
 
 export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
-  /** Steps whose test passed on the base commit too, or that went red twice the same way. */
+  /** Steps that left the gate. */
   const out = new Map<string, StepOut>()
   /** Steps whose test is red on the base commit: proven to test this ticket's change. */
   const proven = new Set<string>()
@@ -68,7 +86,7 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
   let redBefore = new Set<string>()
   const num = o.ticketId.split('/').pop()
   return async (ctx) => {
-    const steps = (await o.steps()).filter((s) => !out.has(s.id))
+    let steps = (await o.steps()).filter((s) => !out.has(s.id))
     if (!steps.length || o.signal?.aborted) return { record: {} }
     const commit = (await runGit(ctx.worktree, ['rev-parse', 'HEAD'])).stdout.trim()
     const limits = {
@@ -86,6 +104,8 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
     /** The red steps in a row are counted from the start of this pass, so the extra try before
      *  the merge counts them again over the whole pass, never twice. */
     const redAtStart = redBefore
+    /** The verdicts of the pass as the judge left them: a rewritten step has its new one. */
+    let latest: StepVerdict[] = []
     /** Run `list` on the candidate. A passing test not yet proven then runs on the base: green
      *  there too means it tests nothing new. */
     const runOn = async (list: Step[], at: string): Promise<StepVerdict[]> => {
@@ -107,17 +127,59 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
       }
       return h.verdicts
     }
+    /** Judge a step that is red for the second time. Returns its verdict when it stays red, or
+     *  the verdict of its rewritten text; the step that left the gate keeps its own. */
+    const judged = async (v: StepVerdict, at: string): Promise<{ v: StepVerdict; red: boolean }> => {
+      // A step that left the gate earlier in this pass is judged once.
+      if (out.has(v.id)) return { v, red: false }
+      if (!o.judge) {
+        out.set(v.id, 'repeated')
+        return { v, red: false }
+      }
+      const whole = evidenceFile(cwd, o.run, at, v.id, OUTPUT_FILE)
+      const r = await o.judge({
+        step: steps.find((s) => s.id === v.id)!,
+        output: [v.detail, whole ? readFileSync(whole, 'utf8') : ''].filter(Boolean).join('\n\n'),
+        label: at,
+        pass: ctx.pass,
+        session: ctx.session,
+        ...(ctx.report ? { report: ctx.report } : {}),
+      })
+      o.cost(r.costUsd)
+      if (r.action === 'rewritten' && r.step) {
+        // A new text is a new step: its test is written, proven and counted again.
+        const next = r.step
+        steps = steps.map((s) => (s.id === v.id ? next : s))
+        proven.delete(v.id)
+        redBefore.delete(v.id)
+        redAtStart.delete(v.id)
+        const again = (await runOn([next], `${at}-judged`))[0]!
+        const red = again.result === 'fail' && !out.has(v.id)
+        if (red) redBefore.add(v.id)
+        return { v: again, red }
+      }
+      out.set(v.id, r.action === 'product' ? 'followup' : r.action === 'dropped' ? 'dropped' : 'repeated')
+      return { v, red: false }
+    }
     /** The gate's outcome for the pass's verdicts. `notRun`: the steps still not run after the
      *  extra try before the merge (#val-heldout-notrun-before-merge). */
-    const judge = (verdicts: StepVerdict[], notRun: string[] = []): GateOutcome => {
-      // A step red on a pass whose builder already had the step and its output gets no third
-      // try: it leaves the gate, whatever its output says now.
+    const judge = async (all: StepVerdict[], at: string, notRun: string[] = []): Promise<GateOutcome> => {
+      // A step red on a pass whose builder already had the step and its output is judged,
+      // whatever its output says now.
       // A flaky pass is skipped in the count (#val-heldout-own-rerun).
-      const counted = countRed(redAtStart, verdicts)
+      const counted = countRed(redAtStart, all)
       redBefore = counted.redNow
-      for (const id of counted.repeated) out.set(id, 'repeated')
-      const red = counted.red
-      // #val-heldout-own-rerun: a step green only on its second run passes, and the pass record
+      const red = [...counted.red]
+      let verdicts = all
+      // One at a time: a rewritten step runs on the candidate before the next step is judged.
+      for (const id of counted.repeated) {
+        if (o.signal?.aborted) break
+        const r = await judged(all.find((v) => v.id === id)!, at)
+        verdicts = verdicts.map((v) => (v.id === id ? r.v : v))
+        if (r.red) red.push(r.v)
+      }
+      latest = verdicts
+      // A step green only on its second run passes (#val-heldout-own-rerun), and the pass record
       // keeps it as flaky for the next builder's brief, the fail measure and the run digest.
       const flaky = verdicts.filter((v) => v.flaky).map((v) => v.id)
       const record = {
@@ -144,7 +206,7 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
       }
     }
     const verdicts = await runOn(steps, label)
-    const first = judge(verdicts)
+    const first = await judge(verdicts, label)
     const notRunOf = (vs: StepVerdict[]) => vs.filter((v) => v.result === 'binder-error').map((v) => v.id)
     const notRun = notRunOf(verdicts)
     if (first.failure || !notRun.length) return first
@@ -159,8 +221,8 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
           steps.filter((s) => notRun.includes(s.id)),
           `${label}-retry`,
         )
-        const merged = verdicts.map((v) => again.find((a) => a.id === v.id) ?? v)
-        return judge(merged, notRunOf(merged))
+        const merged = latest.map((v) => again.find((a) => a.id === v.id) ?? v)
+        return judge(merged, `${label}-retry`, notRunOf(merged))
       },
     }
   }

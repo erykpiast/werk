@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { asksCause, buildPrompt, causeNamed, gateOf, rejectedOf, renderFailure, softOrderSection, storyLines } from './build-prompt.ts'
+import {
+  asksCause,
+  BUILD_COMMAND,
+  buildPrompt,
+  causeNamed,
+  gateOf,
+  rejectedOf,
+  renderFailure,
+  softOrderSection,
+  storyLines,
+} from './build-prompt.ts'
 import type { Failure } from './build-prompt.ts'
 import { foldBoard } from './board.ts'
 import type { BoardEvent, BoardEventMap } from './board.ts'
@@ -244,7 +254,9 @@ describe('buildPrompt: commits and the report (#build-commits, #build-report)', 
 describe('buildPrompt', () => {
   test('the first pass is told it is first, and gets the ticket, stories, cards, checks and obligation', () => {
     const p = brief()
-    expect(p.startsWith('/implement ')).toBe(true)
+    // #build-implement: the brief carries no command of its own, so no command takes it as its argument.
+    expect(p).not.toContain('/implement')
+    expect(BUILD_COMMAND).toStartWith('/implement ')
     expect(p).not.toContain('Do not commit')
     expect(p).toContain('You are pass 1 of at most 3')
     expect(p).toContain('You are the first pass. Nothing has been done yet.')
@@ -393,6 +405,80 @@ describe('causeNamed (#build-dispute-builder-names-cause-last)', () => {
   test('only a gate that judged the code asks for a cause', () => {
     const kinds = ['check', 'grade', 'review', 'merge', 'step', 'looping', 'silence'] as const
     expect(kinds.filter((k) => asksCause({ kind: k } as Failure))).toEqual(['check', 'grade', 'review', 'merge'])
+  })
+})
+
+describe('the message of a red check run (#build-stateless)', () => {
+  const test_ = {
+    cmd: 'make test',
+    code: -1,
+    tail: '(pass) a slow one',
+    killed: 'killed after 300000ms',
+    tests: ['a plan reads the cards', 'a run stops'],
+    file: '.werk/runs/B1/check-1-1.txt',
+  }
+  const e2e = { cmd: 'make e2e', code: 1, tail: '2 passed', tests: ['e2e/a.e2e.ts:1:1 › opens'], file: '.werk/runs/B1/check-1-2.txt' }
+  const lint = { cmd: 'make lint', code: 2, tail: 'unused name', tests: [] }
+  const check = (...checks: NonNullable<Extract<Failure, { kind: 'check' }>['checks']>): Failure => ({
+    kind: 'check',
+    cmd: checks[0]!.cmd,
+    code: checks[0]!.code,
+    tail: checks[0]!.tail,
+    checks,
+  })
+
+  test('every red check, with its kill, its failed tests, its output file and where to look', () => {
+    const text = renderFailure(check(test_, e2e, lint), '/p')
+    expect(text).toStartWith('The last check run failed: 3 checks were red, and werk killed 1 of them at the limit. Make all of them pass.')
+    expect(text).toContain('read each full output file. Look there at the failed tests and at the slow tests')
+    expect(text).toContain('Command: `make test`. werk killed it at its limit (killed after 300000ms), so it did not finish.')
+    expect(text).toContain('Failed tests in its whole output (2):\n\n- a plan reads the cards\n- a run stops')
+    expect(text).toContain('Full output: `/p/.werk/runs/B1/check-1-1.txt`')
+    expect(text).toContain('Command: `make e2e` (exit 1).')
+    expect(text).toContain('- e2e/a.e2e.ts:1:1 › opens')
+    expect(text).toContain('Full output: `/p/.werk/runs/B1/check-1-2.txt`')
+    expect(text).toContain('Command: `make lint` (exit 2).\n\nEnd of its output:\n\n```\nunused name\n```')
+  })
+
+  test('a kill is not told as a failure, and one red check gets no count', () => {
+    expect(renderFailure(check(test_), '/p')).toStartWith('werk killed a check of the last run at the limit.\n\n')
+    expect(renderFailure(check(test_, { ...test_, cmd: 'make e2e', tests: [] }), '/p')).toStartWith(
+      'werk killed 2 checks of the last run at the limit. Make all of them pass.',
+    )
+    expect(renderFailure(check({ ...test_, tests: [] }))).toContain('Its whole output marks no failed test.')
+    expect(renderFailure(check(e2e))).toStartWith('The last check run failed.\n\n')
+    expect(renderFailure(check(e2e))).toContain('Full output: `.werk/runs/B1/check-1-2.txt`')
+    // No file written: nothing to send the builder to.
+    expect(renderFailure(check(lint))).not.toContain('full output file')
+  })
+
+  test('a long list of red tests is cut, and the rest is in the file', () => {
+    const text = renderFailure(check({ ...e2e, tests: Array.from({ length: 53 }, (_, i) => `t${i}`) }))
+    expect(text).toContain('(53)')
+    expect(text).toContain('- t49\n- and 3 more, in the full output')
+    expect(text).not.toContain('- t50')
+  })
+
+  test('a red merge says the same, in each of its forms', () => {
+    const merge: Failure = { kind: 'merge', cmd: 'make test', code: -1, tail: 'both tails', checks: [test_, e2e] }
+    for (const f of [merge, { ...merge, resolving: [] }]) {
+      const text = renderFailure(f, '/p')
+      expect(text).toContain('a check failed')
+      expect(text).toContain('werk killed it at its limit (killed after 300000ms)')
+      expect(text).toContain('Command: `make e2e` (exit 1).')
+      expect(text).toContain('- a run stops')
+      expect(text).toContain('Full output: `/p/.werk/runs/B1/check-1-1.txt`')
+      expect(text).not.toContain('both tails')
+    }
+    for (const f of [merge, { ...merge, resolving: [] }] as Failure[]) {
+      const text = renderFailure({ ...f, checks: [test_] } as Failure)
+      expect(text).toContain('werk killed a check at its limit')
+      expect(text).not.toContain('a check failed')
+    }
+  })
+
+  test('the brief names the output files under the project folder', () => {
+    expect(brief({ lastFailure: check(test_), root: '/p' })).toContain('Full output: `/p/.werk/runs/B1/check-1-1.txt`')
   })
 })
 

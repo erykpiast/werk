@@ -4,9 +4,10 @@
  *
  * A run makes choices that no decided card gives: a builder picks a behaviour a person can judge
  * from its words (#build-decision-scope), the arbiter settles a gap the grader says needs a
- * decision. None of them waits for a person. Each is a line on the board, shown on its ticket and its plan while the run goes on,
- * and each becomes a proposed card on the map when the run ends, already decided, so the person
- * reviews them all at once and reworks only what they disagree with (#build-decision-card).
+ * decision. None of them waits for a person. Each is a line on the board, shown on its ticket and its plan while the run goes on.
+ * When the run ends, one review agent reads them all and records for each the card that holds it,
+ * or the reason it needs none (#build-run-review). A card it proposes is already decided, so the
+ * person reviews the cards at once and reworks only what they disagree with (#build-decision-card).
  *
  * Pure: the text of a decision and of its card.
  */
@@ -55,38 +56,36 @@ export type AgentDecision = {
   blocking?: true
   pass?: number
   at?: string
-  /** The proposed card the decision became when its run ended. */
+  /** The card that holds the decision, as the review at the end of the run recorded it
+   *  (#build-run-review): a proposed card, or a card of the map with a proposed amend. */
   card?: string
+  /** The card was in the map already, and the decision waits in its proposed amend. */
+  amend?: boolean
+  /** Why the decision needs no card, in the review's words. */
+  noCard?: string
   /** #build-dispute: the grade lines the arbiter ruled wrong for this ticket. */
   waives?: string[]
 }
 
+/** #val-heldout-own-leaves: the judge's question on a held-out step, where two cards disagree or
+ *  none says anything. It has no answer yet, so it binds no builder and becomes no card. */
+export const isStepQuestion = (d: Pick<AgentDecision, 'source' | 'blocking'>) => d.source === 'heldout' && !!d.blocking
+
 /** Whether a decision becomes a card when its run ends. An arbiter's ruling on a dispute
  *  between the builder and the grader (#build-dispute) binds the run and shows in its digest,
- *  but stays on the board: it rules on one ticket's code, not on the product. */
-export const becomesCard = (d: Pick<AgentDecision, 'source'>) => d.source !== 'dispute'
+ *  but stays on the board: it rules on one ticket's code, not on the product. A question on a
+ *  held-out step stays on the board too. */
+export const becomesCard = (d: Pick<AgentDecision, 'source' | 'blocking'>) => d.source !== 'dispute' && !isStepQuestion(d)
+
+/** Whether a decision still waits for the review at the end of a run: it becomes a card, and it
+ *  has no card and no reason for none (#build-run-review). */
+export const needsCard = (d: Pick<AgentDecision, 'source' | 'blocking' | 'card' | 'noCard'>) => becomesCard(d) && !d.card && !d.noCard
+
+/** How a decision is named across tickets. */
+export const decisionRef = (d: Pick<AgentDecision, 'ticket' | 'decision'>) => `${d.ticket}:${d.decision}`
 
 /** The next free decision id of a ticket. */
 export const nextDecisionId = (made: AgentDecision[]) => `d${made.length + 1}`
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .split('-')
-    .filter((w) => w.length > 2 && !['the', 'and', 'for', 'with', 'that', 'this', 'are', 'its'].includes(w))
-    .slice(0, 4)
-    .join('-')
-
-/** The id of the card a decision becomes: its parent card, then words of its title. A suffix
- *  makes it unique against `taken`. */
-export function cardIdOf(d: AgentDecision, taken: (id: string) => boolean): string {
-  const base = `${d.cards[0] ?? 'agent'}-${slug(d.title ?? d.rule) || d.decision}`
-  let id = base
-  for (let n = 2; taken(id); n++) id = `${base}-${n}`
-  return id
-}
 
 /** The answer an option or a chosen text names: the part before a " — " reason, without a
  *  closing period, in lower case. Agents often write the chosen answer with its reason
@@ -136,7 +135,8 @@ export function chosenIndexOf(d: Pick<AgentDecision, 'options' | 'chosen' | 'cho
   return exact >= 0 ? exact : d.options.findIndex((o) => sameAnswer(o.label, d.chosen))
 }
 
-/** The card a decision becomes (#build-decision-card): the short title as its title, the reason
+/** The words of a decision in the form of its card (#build-decision-card), which the review
+ *  reads: the short title as its title, the reason
  *  as its why, and as its body the rule, then the chosen option's own reasoning when it says more
  *  than the why. A record with no short title takes the rule as its title instead. Each
  *  option not chosen becomes a rejected option. A record with an index marks the chosen one by

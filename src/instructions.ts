@@ -130,7 +130,6 @@ export type AgentRole =
   | 'card-reviewer'
   | 'visual-judge'
   | 'titler'
-  | 'red-sorter'
   // #build-run-monitor: the session that judges a finding of the run monitor.
   | 'monitor-judge'
   // #chat-assistant: the assistant conversation; its map writes refuse (#map-manager-only-writer).
@@ -153,7 +152,7 @@ const HAIKU = 'claude-haiku-5-5'
  *  Claude Code default. */
 export function modelArgs(role: AgentRole): string[] {
   // #build-arbiter: the arbiter's answer becomes a rule every later ticket holds to, so it is judged work.
-  // #build-run-review: the card reviewer decides what a person reads at G2, and discards and proposes cards, so it is judged work.
+  // #build-run-review: the card reviewer decides what a person reads at G2: it places every decision of the run in the map, so it is judged work.
   // #pipe-visual-review: the visual judge's verdict is a judgement of the look, from images.
   // #plan-tickets-review: the ticket reviewer judges every body, so a body writer can be cheaper.
   if (
@@ -173,7 +172,6 @@ export function modelArgs(role: AgentRole): string[] {
     role === 'binder' ||
     role === 'step-author' ||
     role === 'body-writer' ||
-    role === 'red-sorter' ||
     role === 'monitor-judge'
   )
     return ['--model', SONNET]

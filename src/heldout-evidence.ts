@@ -35,7 +35,12 @@ export const stateOf = (v: StepVerdict): EvidenceState => (v.result === 'pass' ?
 export type Evidence = {
   /** The folder a step's test writes its files into. */
   dirOf: (id: string) => string
+  /** The step's test executes now. A step that a test writer session works on is not running. */
   running: (id: string) => void
+  /** A test writer session binds the step again: its red result does not count until that ends. */
+  waits: (id: string) => void
+  /** A test writer session ended: the step has this verdict. A step with no output gets its detail. */
+  answered: (v: StepVerdict) => void
   /** A step's test ended: its output, and the files in `from` that the test wrote. */
   ended: (id: string, v: StepVerdict, ms: number, output: string, from?: string[]) => void
   /** The run ended: each step gets its last verdict, and a step with no output gets the verdict's detail. */
@@ -70,13 +75,31 @@ export function startEvidence(cwd: string, run: string, label: string, steps: St
     const files = existsSync(dir) ? walk(dir).map((p) => relative(dir, p)) : []
     return [...files.filter((f) => f === OUTPUT_FILE), ...files.filter((f) => f !== OUTPUT_FILE).sort()]
   }
+  /** Give a step its verdict, and the verdict's detail as its output when no test left one. */
+  const give = (v: StepVerdict) => {
+    const s = byId.get(v.id)
+    if (!s) return
+    s.state = stateOf(v)
+    const dir = dirOf(v.id)
+    if (!existsSync(join(dir, OUTPUT_FILE))) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, OUTPUT_FILE), v.detail)
+    }
+    s.files = listFiles(v.id)
+  }
+  const set = (id: string, state: EvidenceState) => {
+    const s = byId.get(id)
+    if (!s) return
+    s.state = state
+    save()
+  }
   save()
   return {
     dirOf,
-    running(id) {
-      const s = byId.get(id)
-      if (!s) return
-      s.state = 'running'
+    running: (id) => set(id, 'running'),
+    waits: (id) => set(id, 'waiting'),
+    answered(v) {
+      give(v)
       save()
     },
     ended(id, v, ms, output, from = []) {
@@ -92,17 +115,7 @@ export function startEvidence(cwd: string, run: string, label: string, steps: St
       save()
     },
     finish(verdicts) {
-      for (const v of verdicts) {
-        const s = byId.get(v.id)
-        if (!s) continue
-        s.state = stateOf(v)
-        const dir = dirOf(v.id)
-        if (!existsSync(join(dir, OUTPUT_FILE))) {
-          mkdirSync(dir, { recursive: true })
-          writeFileSync(join(dir, OUTPUT_FILE), v.detail)
-        }
-        s.files = listFiles(v.id)
-      }
+      for (const v of verdicts) give(v)
       index.endedAt = now().toISOString()
       save()
     },

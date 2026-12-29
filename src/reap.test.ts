@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { inTemp, killTree, leftIn, reap, sparedPids, treeOf, type Proc } from './reap.ts'
+import { inTemp, killTree, leftIn, reap, removeScratch, sparedPids, treeOf, type Proc } from './reap.ts'
 import { runCheck } from './loop.ts'
 import { runWatched } from './heldout-scratch.ts'
 import { mergeTicket } from './merge.ts'
@@ -433,5 +433,21 @@ describe('a command that a signal ends takes its checks with it (#build-check-re
       rmSync(out, { recursive: true, force: true })
       rmSync(join(tmpdir(), `werk-loop-wt-${run}`), { recursive: true, force: true })
     }
+  })
+})
+
+describe('a temporary folder that cannot go (#build-folder-reap)', () => {
+  test('a folder that fills again during its removal never ends the caller', () => {
+    const full = () => {
+      throw Object.assign(new Error("ENOTEMPTY: directory not empty, rm '/tmp/x'"), { code: 'ENOTEMPTY' })
+    }
+    expect(() => removeScratch('/tmp/x', full)).not.toThrow()
+  })
+
+  test('a folder with files in it goes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'werk-scratch-test-'))
+    writeFileSync(join(dir, 'left'), 'x')
+    removeScratch(dir)
+    expect(existsSync(dir)).toBe(false)
   })
 })

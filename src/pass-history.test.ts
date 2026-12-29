@@ -121,8 +121,26 @@ describe('one row per pass', () => {
       pass({ pass: 3, gate: { gate: 'timeout' } }),
     ])
     expect(free).toBe('| P1 | red | grader: c | spec gap, free | spec-gap: a / b c | – | – |')
-    expect(uncounted).toBe('| P2 | red | check `make test` — infra: the check timed out | infra, free | – | – | – |')
+    expect(uncounted).toBe('| P2 | red | infra: the check timed out — check `make test` | infra, free | – | – | – |')
     expect(bare).toBe('| P3 | red | timeout | – | – | – | – |')
+  })
+
+  test('a long list of red tests never cuts off that werk killed the check', () => {
+    const [row] = historyRows([
+      pass({
+        pass: 1,
+        gate: { gate: 'check', name: 'make test' },
+        infra: 'killed after 300000ms',
+        failureRecord: {
+          class: 'infra',
+          charged: false,
+          fingerprint: 'f',
+          why: 'w',
+          redTests: Array.from({ length: 12 }, (_, i) => `a slow test ${i}`),
+        },
+      }),
+    ])
+    expect(row).toContain('| infra: killed after 300000ms — check `make test` — red tests: a slow test 0;')
   })
 
   test('a long cell is cut with an ellipsis', () => {
@@ -218,6 +236,7 @@ describe('the logs on disk', () => {
             'resolve-1.jsonl',
             'check-2-4.txt',
             'check-2-4-rerun.txt',
+            'merge-7204-0.txt',
             'grade-2.jsonl',
             'review-2.jsonl',
             'report-2/report.md',
@@ -235,6 +254,7 @@ describe('the logs on disk', () => {
       'resolve-<n>.jsonl',
       'check-<n>-<m>.txt',
       'check-<n>-<m>-rerun.txt',
+      'merge-<s>-<m>.txt',
       'grade-<n>.jsonl',
       'review-<n>.jsonl',
       'report-<n>/',

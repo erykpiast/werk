@@ -12,7 +12,14 @@ import { touchesOverlap } from './ticket.ts'
 export function mergeFailure(t: Ticket): Failure | undefined {
   const m = t.lastMerge
   if (!m || m.green) return undefined
-  return { kind: 'merge', cmd: m.cmd ?? '?', code: m.code ?? -1, tail: m.detail ?? '', ...(m.conflict ? { conflict: true } : {}) }
+  return {
+    kind: 'merge',
+    cmd: m.cmd ?? '?',
+    code: m.code ?? -1,
+    tail: m.detail ?? '',
+    ...(m.checks ? { checks: m.checks } : {}),
+    ...(m.conflict ? { conflict: true } : {}),
+  }
 }
 
 /** The merges after which git could not merge a ticket in a row that stop the merge loop as

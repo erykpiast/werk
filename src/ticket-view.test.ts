@@ -456,6 +456,11 @@ describe('the decisions made by the agent (#build-agent-decisions)', () => {
     expect(html).toContain('by the builder · pass 2 · not on the map yet')
   })
 
+  test('a decision in an amend names it, and one with no card gives the reason', () => {
+    expect(decisionsHTML([d({ card: 'kid', amend: true })])).toContain('in a proposed amend of #kid')
+    expect(decisionsHTML([d({ noCard: 'A fact of the code.' })])).toContain('no card: A fact of the code.')
+  })
+
   test('a carded decision links its card, a plan list names the ticket, and a question for the person stands out', () => {
     const html = decisionsHTML([d({ card: 'kid-list', by: 'arbiter', blocking: true })], { ticketOf: true })
     expect(html).toContain('x/01 · by the arbiter · pass 2 · proposed as #kid-list')

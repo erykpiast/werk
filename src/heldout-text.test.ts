@@ -28,6 +28,8 @@ import {
   diagnosisPrompt,
   parseDiagnosis,
   followUpText,
+  judgedRewritePrompt,
+  splitSteps,
   heldoutDir,
   holdFile,
   NO_STEPS,
@@ -166,6 +168,47 @@ describe('the prompts', () => {
     const p = binderPrompt([{ id: '01.1', ticket: 'r1/01', text: 'Scenario: one\nGiven a\nThen b' }])
     expect(p).toContain('every scratch project runs `git init` before the first command')
     expect(p).toContain('never expect the product to accept a folder without one')
+  })
+})
+
+describe('a step the judge found wrong (#val-heldout-own-leaves)', () => {
+  test('goes back to the step author with the card and its words, and nothing of the test', () => {
+    const p = judgedRewritePrompt({
+      ticket: {
+        file: '01.md',
+        num: 1,
+        title: 'List',
+        cites: [],
+        blockedBy: [],
+        stories: [],
+        touches: [],
+        whatToBuild: 'w',
+        acceptance: [],
+        checks: [],
+        namesFiles: false,
+      },
+      stories: [],
+      cards: [],
+      step: 'Scenario: the home shows',
+      card: 'tabs',
+      quote: 'The Map tab opens the last card',
+      why: 'The step wants the home.',
+    })
+    expect(p).toStartWith(authorPrompt({ ticket: { title: 'List', whatToBuild: 'w', acceptance: [] } as never, stories: [], cards: [] }))
+    expect(p).toContain('#tabs rules it out, in these words: "The Map tab opens the last card". The step wants the home.')
+    expect(p).toContain('Scenario: the home shows')
+    expect(p).toContain('NO STEPS')
+  })
+})
+
+describe('the steps of a follow-up (#build-followup-file)', () => {
+  const steps = ['aaaa', 'bb', 'cc', 'dddddddddd', 'e'].map((text, i) => ({ id: `01.${i + 1}`, ticket: 'r/01', text }))
+  const textOf = (chunk: { text: string }[]) => chunk.map((s) => s.text).join('')
+
+  test('fill one ticket after another in order, and a step too long to share goes alone', () => {
+    expect(splitSteps(steps, textOf, 6).map(textOf)).toEqual(['aaaabb', 'cc', 'dddddddddd', 'e'])
+    expect(splitSteps(steps, textOf, 100)).toEqual([steps])
+    expect(splitSteps([], textOf, 6)).toEqual([])
   })
 })
 

@@ -12,7 +12,8 @@
 import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
 import type { ReviewOutcome } from './card-review.ts'
 import type { PassFacts } from './pipeline.ts'
-import { becomesCard, decisionLine } from './decisions.ts'
+import { becomesCard, decisionLine, decisionRef, isStepQuestion, needsCard } from './decisions.ts'
+import type { AgentDecision } from './decisions.ts'
 import { groupLines } from './final-sort-text.ts'
 import { monitorLines } from './run-monitor.ts'
 import { stampLabel } from './stamp.ts'
@@ -28,8 +29,10 @@ const money = (n: number) => `$${n.toFixed(2)}`
 export function reviewLines(review: ReviewOutcome | undefined): string[] {
   if (!review) return []
   if (!review.ran) return ['## Proposed cards, not reviewed', '', `The review did not run to an end: ${review.why}`, '']
-  const { groups, notes, unknown } = review.result
+  const { groups, notes, unknown, alone } = review.result
   const lines = ['## Proposed cards, reviewed', '']
+  if (alone) lines.push('The review session had no tool to start a subagent, so one agent did all of it.', '')
+  if (!groups.length) lines.push('No card waits for you from this run.', '')
   for (const g of groups) lines.push(`### ${g.title}`, '', ...g.cards.map((c) => `- #${c.id}${c.sentence ? ` — ${c.sentence}` : ''}`), '')
   if (notes.length)
     lines.push(
@@ -40,6 +43,34 @@ export function reviewLines(review: ReviewOutcome | undefined): string[] {
     )
   if (unknown?.length) lines.push(`Not found in the map, so check them: ${unknown.map((c) => `#${c}`).join(', ')}.`, '')
   return lines
+}
+
+/** What the review made of a decision, as the end of its line (#build-run-review). */
+function outcomeOf(d: AgentDecision): string {
+  if (d.card) return d.amend ? ` — in a proposed amend of #${d.card}` : ` — proposed as #${d.card}`
+  if (d.noCard) return ` — no card: ${d.noCard}`
+  return becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'
+}
+
+/** #val-heldout-own-leaves: each held-out step that the judge rewrote or dropped, with the card
+ *  words that rule it out, then each other step it read that no follow-up and no question holds. */
+function judgedLines(events: BoardEvent[], since: string): string[] {
+  const judged = events
+    .filter((e) => e.type === 'ticket.step-judged' && e.at >= since)
+    .map((e) => e.payload as BoardEventMap['ticket.step-judged'])
+  const line = (p: BoardEventMap['ticket.step-judged']) =>
+    `- ${p.id} step ${p.step} — ${p.action}${p.card ? `: #${p.card} says "${p.quote}"` : ''}${p.why ? ` — ${p.why}` : ''}`
+  const changed = judged.filter((p) => p.action === 'rewritten' || p.action === 'dropped')
+  // The ticket of such a step merged with the fault: its follow-up is named here.
+  const filed = judged.filter((p) => p.followUp)
+  const other = judged.filter((p) => p.action === 'test' || p.action === 'environment' || p.action === 'unjudged')
+  return [
+    ...(filed.length
+      ? ['## Held-out product faults filed by a build', '', ...filed.map((p) => `${line(p)} — follow-up ${p.followUp}`), '']
+      : []),
+    ...(changed.length ? ['## Held-out steps the judge rewrote or dropped', '', ...changed.map(line), ''] : []),
+    ...(other.length ? ['## Held-out steps the judge did not count against the code', '', ...other.map(line), ''] : []),
+  ]
 }
 
 export function digestOf(o: {
@@ -75,8 +106,10 @@ export function digestOf(o: {
   const merged = o.tickets.filter((t) => t.column === 'done')
   const parked = o.tickets.filter((t) => t.column === 'blocked' && t.heldBy === 'stuck')
   const waiting = o.tickets.filter((t) => t.column !== 'done' && !parked.includes(t))
-  const decisions = o.tickets.flatMap((t) => t.decisions)
-  const questions = decisions.filter((d) => d.blocking)
+  const all = o.tickets.flatMap((t) => t.decisions)
+  const questions = all.filter((d) => d.blocking)
+  // #val-heldout-own-leaves: a question on a held-out step decides nothing.
+  const decisions = all.filter((d) => !isStepQuestion(d))
   const passes = o.passes.filter((p) => ids.has(p.ticket) && p.at >= since)
   const red = passes.filter((p) => !p.green)
   const charged = red.filter((p) => p.failureRecord?.charged !== false)
@@ -125,15 +158,19 @@ export function digestOf(o: {
   }
   lines.push(...monitorLines(o.events, o.run))
   lines.push(...reviewLines(o.review))
+  // #build-run-review: a decision the review did not close is never lost from sight.
+  const open = decisions.filter(needsCard)
+  if (open.length)
+    lines.push(
+      '## Decisions with no card and no reason',
+      '',
+      `${open.length} decision(s) have no card and no reason. The next end of the run reviews them: ${open.map(decisionRef).join(', ')}.`,
+      '',
+    )
   lines.push(
     `## Decisions the agents made`,
     '',
-    ...(decisions.length
-      ? decisions.map(
-          (d) =>
-            `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${d.card ? ` — proposed as #${d.card}` : becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'}`,
-        )
-      : ['None.']),
+    ...(decisions.length ? decisions.map((d) => `- ${d.ticket} ${d.decision}: ${decisionLine(d)}${outcomeOf(d)}`) : ['None.']),
     '',
   )
   if (merged.length) lines.push('## Merged', '', ...merged.map(ticketLine), '')
@@ -171,6 +208,7 @@ export function digestOf(o: {
       ...notRunSteps,
       '',
     )
+  lines.push(...judgedLines(mine, since))
   lines.push('## Held-out evidence', '')
   if (!o.heldout) lines.push('No held-out run on the last merge.', '')
   else {

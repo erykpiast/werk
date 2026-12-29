@@ -50,8 +50,8 @@ describe('the change set and the full suite (#pipe-affected-tests, #build-full-s
     expect(fullSuiteChecks(['make typecheck'])).toEqual([])
   })
 
-  test('the coverage run stands for the unit tests, so they do not run twice', () => {
-    expect(fullSuiteChecks(DEFAULT_CHECKS)).toEqual(['make test-coverage', 'make e2e'])
+  test('the unit tests run beside the coverage run, which can leave tests out', () => {
+    expect(fullSuiteChecks(DEFAULT_CHECKS)).toEqual(['make test', 'make test-coverage', 'make e2e'])
   })
 })
 

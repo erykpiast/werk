@@ -41,6 +41,7 @@ import { fold } from './fold.ts'
 import { citePrints } from './ticket-watch.ts'
 import {
   asksCause,
+  BUILD_COMMAND,
   buildPrompt,
   causeNamed,
   gateOf,
@@ -75,6 +76,7 @@ import {
   nextRung,
   redSteps,
   redTestsIn,
+  checkFailure,
   stepRows,
   withoutLines,
 } from './failure-record.ts'
@@ -82,7 +84,7 @@ import type { FailureRecord, Rung } from './failure-record.ts'
 import { baseRedTests, noteRedTests, recurring } from './check-baseline.ts'
 import { isTransientGit } from './git-transient.ts'
 import { arbitrate } from './arbiter.ts'
-import { decisionsSection, nextDecisionId } from './decisions.ts'
+import { decisionsSection, isStepQuestion, nextDecisionId } from './decisions.ts'
 import type { AgentDecision } from './decisions.ts'
 import { finalReview } from './review.ts'
 import { checkRuns, flakyRunFiles, historySection } from './pass-history.ts'
@@ -125,6 +127,8 @@ export type SessionExtra = {
   env?: Record<string, string>
   /** An earlier session that this one continues. */
   resume?: Resume
+  /** The slash command that runs on the prompt (runHeadless). */
+  command?: string
 }
 
 /** One headless session inside a build. Its events go to their own file and to the live file. */
@@ -166,6 +170,9 @@ export type GateContext = {
   order?: string
   /** The folder this pass's checks wrote their screenshots to (#pipe-visual-shots). */
   shots?: string
+  /** The report folder of the last pass that wrote one, for the judge of a red held-out step
+   *  (#val-heldout-own-leaves). */
+  report?: string
   /** The UI principles card and its subtree, read on every ticket (#pipe-visual-global). */
   principles?: GraphNode[]
   pass: number
@@ -401,7 +408,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       ...(c.silent ? { silent: true as const } : {}),
       ...(c.left ? { left: c.left } : {}),
     })
-    return c
+    return { ...c, file: relative(cwd, path) }
   }
   let currentPass = 0
   /** #pipe-affected-tests: what the checks and the builder get about the work's change set: the
@@ -476,6 +483,8 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     [...foldBoard(readBoard(boardPath)).tickets.values()]
       .filter((t) => t.run === run)
       .flatMap((t) => t.decisions)
+      // #val-heldout-own-leaves: a question on a held-out step has no answer to hold to.
+      .filter((d) => !isStepQuestion(d))
       .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
   /** #build-arbiter: answer each gap the grader says needs a decision, and record the answer
    *  on the board. Returns the question no option could answer, if one could not. */
@@ -658,7 +667,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
     const since = started('session', { pass, name })
     const transcript = join(sessionDir, `${name}.jsonl`)
     // The transcript does not hold the prompt, so a pass could not be read back without it.
-    writeFileSync(join(sessionDir, `${name}.prompt.md`), prompt)
+    writeFileSync(join(sessionDir, `${name}.prompt.md`), extra.command ? `${prompt}\n\n${extra.command}\n` : prompt)
     // #build-session-werk: the session's own werk command names the map and a copy of the board.
     // When it ends, its decisions and causes for this ticket move to the board (#build-session-board).
     const werk = sessionWerk({ log: logPath, board: resolve(boardPath), ticket: id })
@@ -674,6 +683,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       logPath: transcript,
       werk: { bin: werk.bin, log: logPath },
       onAsk: extra.onAsk,
+      command: extra.command,
       instructions: extra.instructions,
       // #build-agent-reap: the builder and the resolver are alone in the worktree; the judges
       // share it.
@@ -891,6 +901,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
               pass,
               base,
               lastFailure,
+              root: cwd,
               resumed,
               proposed,
               earlier: ticketHistory(cwd, pipeline, id, loopRun),
@@ -913,6 +924,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
             BUILDER_TOOLS,
             {
               role: 'builder',
+              command: BUILD_COMMAND,
               onAsk,
               instructions: true,
               dirs: [report, ...(lastReport ? [lastReport] : [])],
@@ -1129,16 +1141,13 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
             }
             return true
           }
-          const red = checks.find((c) => !c.ok)
-          if (red) fails.push({ kind: 'check', cmd: red.cmd, code: red.code, tail: red.tail })
+          if (redNow) fails.push(checkFailure(checks))
           // The gates ran beside the checks, so every red one reaches the next brief.
           for (const out of besideOut) takeGate(out)
           if (fails.length) failure = fails.length > 1 ? ({ ...fails[0], also: fails.slice(1) } as Failure) : fails[0]
           if (fails.length > 1) record.alsoFailed = fails.slice(1).map((f) => gateOf(f as Failure))
         } else {
-          const checks = [...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!)
-          const red = checks.find((c) => !c.ok)!
-          failure = { kind: 'check', cmd: red.cmd, code: red.code, tail: red.tail }
+          failure = checkFailure([...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!))
         }
         const all = [...results.keys()].sort((x, y) => x - y).map((i) => results.get(i)!)
         allChecks = all
@@ -1171,7 +1180,16 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
       /** #val-heldout-notrun-before-merge: the extra try of the steps this candidate did not run. */
       let stepsBeforeMerge: GateOutcome['beforeMerge']
       if (!failure && looping === undefined && !opts.signal?.aborted && opts.stepsGate) {
-        const out = await opts.stepsGate({ worktree, base, ticket, stories: gateStories, judged: brief.cards, pass, session })
+        const out = await opts.stepsGate({
+          worktree,
+          base,
+          ticket,
+          stories: gateStories,
+          judged: brief.cards,
+          ...(lastReport ? { report: lastReport } : {}),
+          pass,
+          session,
+        })
         Object.assign(record, out.record)
         failure = out.failure
         if (failure) stepsRed = redSteps(stepRows(out.record))

@@ -43,7 +43,7 @@
  * it (`run.started`) (#ui-board-control-trigger-waits).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { appendPipeline } from './pipeline.ts'
 import { CHECK_TIMEOUT_MS, runCheck } from './loop.ts'
 import type { CheckResult } from './loop.ts'
@@ -60,8 +60,9 @@ import {
   diagnoseSteps,
   dropBound,
   dropSetup,
-  fileFollowUp,
+  fileFollowUps,
   readHolds,
+  readJudged,
   readSteps,
   releaseHold,
   rewriteSteps,
@@ -75,12 +76,16 @@ import { holdsMerges } from './run-monitor.ts'
 import { judgeFinding, lookAtRun, repairRedMain } from './run-monitor-run.ts'
 import type { Finding, Monitor } from './run-monitor-run.ts'
 import { slowTestsIn } from './test-runs.ts'
-import { redTestsIn } from './failure-record.ts'
-import { evidenceDir, evidenceFile, OUTPUT_FILE } from './heldout-evidence.ts'
-import { TICKETS_PER_WRITER, WRITERS_AT_ONCE } from './heldout-text.ts'
-import { sortFinal } from './final-sort.ts'
+import { redChecksOf, redTestsIn, stepRows } from './failure-record.ts'
+import { evidenceDir } from './heldout-evidence.ts'
+import { stepPrint, TICKETS_PER_WRITER, WRITERS_AT_ONCE } from './heldout-text.ts'
+import { judgeFinal } from './final-sort.ts'
 import { finalFollowUps } from './final-sort-text.ts'
-import type { RedGroup } from './final-sort.ts'
+import type { FinalRed, RedGroup } from './final-sort.ts'
+import { reportDirs } from './build-report.ts'
+import { commitsSince, reportText, settleStep, type Judge } from './step-judge.ts'
+import { lastGreen, OUTPUT_TAIL } from './step-judge-text.ts'
+import { readTicketEvents } from './ticket-pipeline-read.ts'
 import { proposalsOf } from './decision-pass.ts'
 import { decidedClosure } from './loop.ts'
 import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
@@ -105,8 +110,8 @@ import type { ParsedTicket } from './ticket.ts'
 import type { Graph } from './types.ts'
 import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 import { ownStepsGate } from './own-steps.ts'
-import { cardDecisions } from './decision-cards.ts'
 import { reviewRun } from './card-review-run.ts'
+import { REVIEW_TIMEOUT_MS } from './card-review.ts'
 import { digestOf } from './digest.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
 import { keepMainShots } from './visual.ts'
@@ -136,6 +141,8 @@ const FINAL_PREFIX = 'final-'
 
 export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailure'> & {
   heldoutSilenceMs?: number
+  /** #build-run-review: the time limit of the decision review at the end of the run. */
+  reviewTimeoutMs?: number
   /** #build-run-budget: once the run's finished builds cost this much, no new build starts; the
    *  builds in flight finish, and the run ends at G2 with the rest listed as not built. */
   budgetUsd?: number
@@ -196,7 +203,7 @@ function mergeStep(cwd: string, path: string, t: Ticket) {
         },
         { path },
       )
-      return c
+      return { ...c, file: relative(cwd, file) }
     },
     ended: (result: string, code?: number) =>
       appendPipeline(
@@ -386,32 +393,39 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     return failed
   }
 
-  /** #val-heldout-final-sort: one agent session per group of red steps that end in the same
-   *  error names the group's cause. Each step's whole output comes from its evidence folder. */
-  const sortReds = async (red: Step[], detailOf: Map<string, string>, label: string, after: Ticket, signal: AbortSignal, tip?: string) => {
-    const g = graph()
-    const s = await sortFinal(cwd, {
-      ...limits,
-      signal,
-      run,
-      label,
-      after: after.id,
-      tip,
-      mainLine,
-      repo,
-      red: red.map((x) => {
-        const file = evidenceFile(cwd, run, label, x.id, OUTPUT_FILE)
-        return { ...x, name: stepName(x), output: file ? readFileSync(file, 'utf8') : (detailOf.get(x.id) ?? '') }
-      }),
-      cardsOf: (ticket) => {
-        const t = mine().all.find((x) => x.id === ticket)
-        const parsed = t && readTicketFile(cwd, t)
-        return parsed ? decidedClosure(g, parsed.cites) : []
-      },
+  /** #val-heldout-own-leaves: what the judge of a red step works with, in a build and in the
+   *  final run. */
+  const judgeOf = (signal: AbortSignal | undefined): Judge => ({
+    ...limits,
+    signal,
+    cwd,
+    run,
+    boardPath,
+    logPath: resolve(opts.logPath ?? paths.log),
+    graph,
+    brief: (ticket) => {
+      const t = mine().all.find((x) => x.id === ticket)
+      const parsed = t && readTicketFile(cwd, t)
+      return parsed ? authorBrief(parsed, graph(), ticket) : undefined
+    },
+  })
+  /** What the judge of a red step of the final run reads beside the step: the report of the
+   *  ticket's last builder, and, for a step that was green before, the commits since then. */
+  const finalRed = async (s: Step, detail: string, tip: string): Promise<FinalRed> => {
+    const dir = reportDirs(readTicketEvents(s.ticket, pipelinePath)).at(-1)
+    const report = reportText(dir && resolve(cwd, dir))
+    const inPass = foldPasses(readPipeline(pipelinePath))
+      .filter((p) => p.ticket === s.ticket && stepRows(p).some((r) => r.id === s.id && r.result === 'pass' && r.out !== 'vacuous'))
+      .flatMap((p) => (typeof p.commit === 'string' ? [{ at: p.at, commit: p.commit }] : []))
+    const ids = new Set(mine().all.map((t) => t.id))
+    const inFinal = readBoard(boardPath).flatMap((e) => {
+      if (e.type !== 'ticket.heldout') return []
+      const p = e.payload as BoardEventMap['ticket.heldout']
+      return ids.has(p.id) && p.commit && p.passed?.includes(s.id) ? [{ at: e.at, commit: p.commit }] : []
     })
-    result.costUsd += s.costUsd
-    console.error(`  held-out sort: ${red.length} red step(s) in ${s.groups.length} group(s) by their error`)
-    return s.groups
+    const green = lastGreen([...inPass, ...inFinal])
+    const since = green ? await commitsSince(repo, green, tip) : undefined
+    return { ...s, detail, ...(report ? { report } : {}), ...(since ? { since } : {}) }
   }
   /** #val-heldout-own: the whole held-out set runs once on the final tree, as evidence for the
    *  digest. A step the binder could not run is not run, not red (#val-heldout-notrun). Nor is a
@@ -431,6 +445,9 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const waiting = all
       .filter((s) => !unfresh.has(s.ticket) && held(s))
       .map((s) => `${stepName(s)}: it contradicts a decided card, and ${holds.get(s.ticket)!.decision} judges it`)
+    const final = label.startsWith(FINAL_PREFIX)
+    // One commit for the whole final run: its tests, its judge and the record of what passed.
+    const on = tip ?? (await mainLineTip(repo, mainLine).catch(() => undefined))
     const h = steps.length
       ? await runHeldout(cwd, {
           ...limits,
@@ -439,7 +456,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           steps,
           label,
           mainLine,
-          tip,
+          tip: on,
           repo,
           after: after.id,
           unmerged: unmerged(),
@@ -457,27 +474,61 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     const red = h.verdicts.filter((v) => v.result === 'fail')
     const detailOf = new Map(red.map((v) => [v.id, v.detail]))
     for (const [id, d] of detailOf) seenDetail.set(id, d)
-    const failed = red.map((v) => byId.get(v.id)!)
+    // #val-heldout-final-sort: the judge reads every red step of the final run. It may rewrite or
+    // drop a step, so the red steps and the steps not run are what it leaves.
+    let failed = red.map((v) => byId.get(v.id)!)
+    let groups: RedGroup[] | undefined
+    let unrun: typeof h.verdicts = []
+    if (final && failed.length && on) {
+      const judged = await judgeFinal(cwd, {
+        judge: judgeOf(signal),
+        label,
+        after: after.id,
+        tip: on,
+        mainLine,
+        repo,
+        red: await Promise.all(failed.map((x) => finalRed(x, detailOf.get(x.id) ?? '', on))),
+        covered: coveredSteps(),
+        rerun: (again, at) =>
+          runHeldout(cwd, {
+            ...limits,
+            signal,
+            run,
+            steps: again,
+            label: at,
+            mainLine,
+            tip: on,
+            repo,
+            after: after.id,
+            unmerged: unmerged(),
+          }),
+      })
+      result.costUsd += judged.costUsd
+      groups = judged.groups
+      failed = judged.red
+      unrun = judged.notRun
+      for (const s of failed) byId.set(s.id, s)
+      console.error(`  held-out judge: ${red.length} red step(s), ${failed.length} still red with ${groups.length} cause(s)`)
+    }
+    if (signal.aborted) return false
     // #val-heldout-unbuilt: a step through a capability that an unmerged ticket builds
     // is not run, and files nothing.
     const binderErrors = [
       ...stale,
       ...waiting,
-      ...h.verdicts.filter((v) => v.result === 'binder-error').map((v) => `${stepName(byId.get(v.id)!)}: ${v.detail}`),
-      ...h.verdicts
+      ...[...h.verdicts.filter((v) => v.result === 'binder-error'), ...unrun.filter((v) => v.result === 'binder-error')].map(
+        (v) => `${stepName(byId.get(v.id)!)}: ${v.detail}`,
+      ),
+      ...[...h.verdicts, ...unrun]
         .filter((v) => v.result === 'unbuilt')
         .map(
           (v) => `${stepName(byId.get(v.id)!)}: it needs a capability that ${v.owner} builds, and ${v.owner} is not merged: ${v.detail}`,
         ),
     ]
-    // #val-heldout-final-sort: the final run's red steps, grouped by the error they end in, each
-    // group with a cause an agent named. The sort changes no step.
-    const groups = label.startsWith(FINAL_PREFIX) && failed.length ? await sortReds(failed, detailOf, label, after, signal, tip) : undefined
-    if (signal.aborted) return false
-    // #val-heldout-final-followup: each product group files one follow-up; no step is held or
-    // rewritten.
+    // #val-heldout-final-followup: each product group files its follow-ups.
     const followUps = groups?.length ? fileFinalFollowUps(groups, failed) : []
     const green = failed.length === 0 && binderErrors.length === 0
+    const passed = h.verdicts.filter((v) => v.result === 'pass').map((v) => v.id)
     board('ticket.heldout', {
       id: after.id,
       green,
@@ -485,6 +536,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       ...(followUps.length ? { followUps } : {}),
       ...(binderErrors.length ? { binderErrors } : {}),
       ...(groups?.length ? { groups } : {}),
+      ...(final && on && passed.length ? { commit: on, passed } : {}),
     })
     result.heldout.push({ after: after.id, green, failed: failed.map(stepName), binderErrors, followUps, ...(groups ? { groups } : {}) })
     console.error(
@@ -492,14 +544,21 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
     )
     return green
   }
+  /** The steps that a follow-up of this run carries. */
+  const coveredSteps = () =>
+    new Set(
+      mine()
+        .all.filter((t) => t.followUpOf)
+        .flatMap((t) => t.steps ?? []),
+    )
   /** #val-heldout-final-followup: one follow-up per group of red steps with a product cause,
-   *  under the source ticket that owns most of the group's steps. It cites the cards of every
-   *  source ticket in the group and carries the group's steps, so its merge gate runs them
-   *  (stepGate). A step that a follow-up of this run already carried files nothing again.
-   *  Returns the ids filed. */
+   *  under the source ticket that owns most of the group's steps, and more than one when the
+   *  steps do not fit in one ticket. It cites the cards of every source ticket in the group and
+   *  carries the group's steps, so its merge gate runs them (stepGate). A step that a follow-up
+   *  of this run already carried files nothing again. Returns the ids filed. */
   const fileFinalFollowUps = (groups: RedGroup[], red: Step[]): string[] => {
     const all = mine().all
-    const covered = new Set(all.filter((t) => t.followUpOf).flatMap((t) => t.steps ?? []))
+    const covered = coveredSteps()
     const byId = new Map(red.map((s) => [s.id, s]))
     const ids: string[] = []
     for (const f of finalFollowUps(
@@ -510,21 +569,33 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       const steps = f.steps.map((id) => byId.get(id)!)
       const sources = [...new Set(steps.map((s) => s.ticket))].flatMap((id) => all.find((t) => t.id === id) ?? [])
       const of = sources.find((t) => t.id === f.source)
-      if (!of) continue
-      const parsed = sources.flatMap((t) => readTicketFile(cwd, t) ?? [])
-      const own = readTicketFile(cwd, of)
-      const id = fileFollowUp(graph(), cwd, {
-        run,
-        of,
-        steps,
-        cites: [...new Set(parsed.flatMap((p) => p.cites))],
-        checks: own ? ticketChecks(own) : [],
-        touches: [...new Set(parsed.flatMap((p) => p.touches ?? []))],
-        boardPath,
-      })
-      ids.push(id)
+      if (of) ids.push(...stepFollowUps(of, steps, sources))
     }
     return ids
+  }
+  /** The follow-up tickets that carry `steps`, under `of`, with the cards and modules of
+   *  `sources` and the checks of `of`. */
+  const stepFollowUps = (of: Ticket, steps: Step[], sources: Ticket[], blockedBy?: string[]): string[] => {
+    const parsed = sources.flatMap((t) => readTicketFile(cwd, t) ?? [])
+    const own = readTicketFile(cwd, of)
+    return fileFollowUps(graph(), cwd, {
+      run,
+      of,
+      steps,
+      cites: [...new Set(parsed.flatMap((p) => p.cites))],
+      checks: own ? ticketChecks(own) : [],
+      touches: [...new Set(parsed.flatMap((p) => p.touches ?? []))],
+      blockedBy,
+      boardPath,
+    })
+  }
+  /** #val-heldout-own-leaves: a product fault that a ticket's build finds never holds the ticket.
+   *  Its step goes into a follow-up that waits for the ticket to merge. */
+  const ownFollowUp = (source: string, step: Step, detail: string): string | undefined => {
+    const of = mine().all.find((t) => t.id === source)
+    if (!of) return undefined
+    seenDetail.set(step.id, detail)
+    return stepFollowUps(of, [step], [of], [source])[0]
   }
   /** #st-heldout-followup-gate: the merge gate of a follow-up that carries red steps runs those
    *  steps, and only those, on the temporary tree. A step that ran and is red sends the ticket
@@ -765,10 +836,23 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
                 // #val-heldout-fresh: steps written from an older card are rewritten first; a
                 // ticket whose steps could not be rewritten runs none of them.
                 const unfresh = await freshen(signal, next.id)
-                return unfresh.has(next.id) ? [] : readSteps(cwd, run).filter((s) => s.ticket === next.id)
+                if (unfresh.has(next.id)) return []
+                // A step that a follow-up already carries is filed once: no later build of the
+                // ticket runs it.
+                const judged = readJudged(cwd, run)
+                return readSteps(cwd, run).filter((s) => s.ticket === next.id && !judged[stepPrint(s)]?.followUp)
               },
               unmerged: () => unmerged().filter((t) => t.id !== next.id),
               cost: (usd) => (result.costUsd += usd),
+              // #val-heldout-own-leaves: a step red twice goes to the judge.
+              judge: ({ report, ...x }) => {
+                const text = reportText(report)
+                return settleStep(judgeOf(signal), {
+                  ...x,
+                  ...(text ? { report: text } : {}),
+                  followUp: (step) => ownFollowUp(next.id, step, x.output.slice(-OUTPUT_TAIL)),
+                })
+              },
             })
       const buildP = build(cwd, g, next.id, {
         ...opts,
@@ -960,6 +1044,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       } else {
         const conflict = !!m.conflict
         unseen = true
+        // A refusal for a red check names every red check for the next builder.
+        const redChecks = redChecksOf(m.checks)
         board('ticket.merge', {
           id: merging.id,
           green: false,
@@ -967,6 +1053,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
           cmd: m.cmd,
           code: m.code,
           detail: m.tail,
+          ...(redChecks.some((c) => c.cmd === m.cmd) ? { checks: redChecks } : {}),
           ...(conflict ? { conflict } : {}),
         })
         // #build-conflict: the next build merges the tip into the ticket's branch (resumeOf), so
@@ -1040,24 +1127,22 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   }
 
   /** #build-run-digest: nothing can build or merge any more. The run waited for no person on
-   *  the way, and it waits now only at G2: every decision the agents made becomes a proposed
-   *  card (#build-agent-decisions), and the digest says what merged, what is parked and why, and
-   *  what the held-out set showed. */
+   *  the way, and it waits now only at G2: one review places every decision the agents made in
+   *  the map as proposals (#build-agent-decisions), and the digest says what merged, what is
+   *  parked and why, and what the held-out set showed. */
   async function finish(): Promise<RunResult> {
     const logPath = opts.logPath ?? paths.log
-    const cards = cardDecisions(cwd, { logPath, boardPath, tickets: mine().all })
-    if (cards.length) console.error(`  ${cards.length} decision(s) of the run proposed as cards: ${cards.map((c) => `#${c}`).join(', ')}`)
-    const all = mine().all
-    // #build-run-review: the review reworks the proposed cards before the digest is written and
-    // before G2 opens. A review that fails does not stop the run: the digest says it did not run.
+    // #build-run-review: the review places the run's decisions and reworks its proposed cards
+    // before the digest is written and before G2 opens. A review that fails does not stop the
+    // run: the digest says it did not run, and names the decisions that still wait.
     const reviewed = await reviewRun(cwd, {
       run,
-      tickets: all,
+      tickets: mine().all,
       logPath,
       boardPath,
       pipelinePath,
-      timeoutMs: opts.passTimeoutMs,
-      silenceMs: heldoutSilenceMs,
+      code: repo,
+      timeoutMs: opts.reviewTimeoutMs ?? REVIEW_TIMEOUT_MS,
       signal: opts.signal,
     }).catch(
       (e): Awaited<ReturnType<typeof reviewRun>> => ({
@@ -1069,11 +1154,12 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       result.costUsd += reviewed.costUsd
       console.error(
         reviewed.outcome.ran
-          ? `  card review: ${reviewed.outcome.result.groups.reduce((n, g) => n + g.cards.length, 0)} proposed card(s) in ${reviewed.outcome.result.groups.length} group(s)`
-          : `  card review did not run to an end: ${reviewed.outcome.why}`,
+          ? `  decision review: ${reviewed.outcome.result.groups.reduce((n, g) => n + g.cards.length, 0)} proposed card(s) in ${reviewed.outcome.result.groups.length} group(s)`
+          : `  decision review did not run to an end: ${reviewed.outcome.why}`,
       )
     }
     if (reviewed && opts.signal?.aborted) return end('stopped')
+    const all = mine().all
     const d = digestOf({
       run,
       review: reviewed?.outcome,

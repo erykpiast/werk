@@ -27,7 +27,6 @@
     "src/cost-history.ts": 5,
     "src/cost.test.ts": 1,
     "src/cost.ts": 9,
-    "src/decision-cards.test.ts": 24,
     "src/decision-pass.ts": 2,
     "src/decisions.ts": 4,
     "src/diagram-ask.test.ts": 7,

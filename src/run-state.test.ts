@@ -42,6 +42,16 @@ describe('mergeFailure', () => {
   })
 })
 
+describe('mergeFailure of a red check (#build-stateless)', () => {
+  test('the failure holds every red check that the merge recorded', () => {
+    const checks = [
+      { cmd: 'make test', code: -1, tail: 't', killed: 'killed after 300000ms', tests: ['a'], file: '.werk/runs/B1/merge-9-0.txt' },
+    ]
+    const b = foldBoard([planned('r1/01', 1), ev('ticket.merge', { id: 'r1/01', green: false, cmd: 'make test', checks }, 2)])
+    expect(mergeFailure(b.tickets.get('r1/01')!)).toMatchObject({ kind: 'merge', checks })
+  })
+})
+
 describe('lastHeldout', () => {
   test("the last held-out result among the run's own tickets, in board order", () => {
     const events = [

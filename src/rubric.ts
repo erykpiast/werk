@@ -52,11 +52,10 @@ export const CHANGED_SINCE_ENV = 'WERK_CHANGED_SINCE'
 export const affectedEnv = (since: string): Record<string, string> => ({ [CHANGED_SINCE_ENV]: since })
 
 /** #build-full-suite-main: the checks that run every test of the project: each test check that a
- *  ticket lists, once. A coverage run is the unit tests with the threshold (#pipe-rubric-checks),
- *  so it stands for them too. */
+ *  ticket lists, once. No test check stands for another: a coverage target can run fewer tests
+ *  than the unit test target, such as each file with only its own tests. */
 export function fullSuiteChecks(checks: readonly string[]): string[] {
-  const run = [...new Set(checks.map((c) => c.trim()))].filter((c) => !isStaticCheck(c))
-  return run.includes('make test-coverage') ? run.filter((c) => c !== 'make test') : run
+  return [...new Set(checks.map((c) => c.trim()))].filter((c) => !isStaticCheck(c))
 }
 
 /** #pipe-grader: a score is 1-5, and a 3 passes. */

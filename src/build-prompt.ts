@@ -3,9 +3,10 @@
  * 90% line gate can hold it without holding git and the agents — see
  * #how-test-coverage.
  */
+import { resolve } from 'node:path'
 import { commitsSection } from './commit-message.ts'
 import { isCriterion, SCOPE_LINE, UNRECORDED_LINE } from './grade-parse.ts'
-import { NO_QUESTIONS, renderCards } from './loop-prompt.ts'
+import { NO_QUESTIONS, renderCards, type RedCheck } from './loop-prompt.ts'
 import { section } from './ticket.ts'
 import { CHANGED_SINCE_ENV } from './rubric.ts'
 import { SLOW_TEST_SHARE } from './test-runs.ts'
@@ -14,12 +15,18 @@ import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
 import type { BoardEvent, BoardEventMap, Ticket } from './board.ts'
 
+/** #build-implement: the implement skill's invocation. It follows the builder's brief as a
+ *  block of its own, so its argument only points at the brief (`command` in runHeadless). */
+export const BUILD_COMMAND = '/implement the ticket in this message'
+
 /** Why a pass did not go green. The next pass gets it in its brief. */
 type FailureKind =
   | { kind: 'silence'; detail: string }
   /** A model session that the connection to the provider cut off (#build-offline). */
   | { kind: 'offline'; detail: string }
-  | { kind: 'check'; cmd: string; code: number; tail: string }
+  /** `cmd`, `code` and `tail` are the first red check's. `checks`: every red check of the pass;
+   *  unset when the dependencies did not install. */
+  | { kind: 'check'; cmd: string; code: number; tail: string; checks?: RedCheck[] }
   | { kind: 'grade'; lines: Array<{ card: string; score: number; gap: string; person?: true }> }
   | { kind: 'review'; findings: Array<{ area: string; severity: string; file?: string; line?: number; impact: string; fix?: string }> }
   /** A grader or reviewer that went silent, failed, or answered in no readable form. */
@@ -36,8 +43,18 @@ type FailureKind =
    *  `resolving`: the pass starts on the ticket's own branch with the tip merged in, and these
    *  are the files git left conflicted, maybe none (#build-conflict). Without it,
    *  the pass starts fresh from the tip. `resolver`:
-   *  why the resolve session that tried the merge first did not settle it (#build-conflict-agent). */
-  | { kind: 'merge'; cmd: string; code: number; tail: string; conflict?: boolean; resolving?: string[]; resolver?: string }
+   *  why the resolve session that tried the merge first did not settle it (#build-conflict-agent).
+   *  `checks`: every red check, when a red check refused the merge. */
+  | {
+      kind: 'merge'
+      cmd: string
+      code: number
+      tail: string
+      checks?: RedCheck[]
+      conflict?: boolean
+      resolving?: string[]
+      resolver?: string
+    }
 
 /** Why a pass did not go green. When the checks and the grader ran at the same time and more
  *  than one went red, `also` holds the rest, so the next pass reads every failure (#build-stages). */
@@ -163,21 +180,81 @@ export function rejectedOf(g: Graph, ids: string[]): Array<{ card: string; title
     .map((x) => ({ card: x.card, title: x.node!.title, whyNot: x.node!.why_not }))
 }
 
-export function renderFailure(f: Failure | undefined): string {
+/** `root`: the project's folder, which the output files of red checks lie under. */
+export function renderFailure(f: Failure | undefined, root = ''): string {
   if (!f) return 'Nothing has failed yet.'
-  if (!f.also?.length) return renderOne(f)
-  const list = [f, ...f.also].map((x, i) => `### Failure ${i + 1} of ${f.also!.length + 1}\n\n${renderOne(x)}`).join('\n\n')
+  if (!f.also?.length) return renderOne(f, root)
+  const list = [f, ...f.also].map((x, i) => `### Failure ${i + 1} of ${f.also!.length + 1}\n\n${renderOne(x, root)}`).join('\n\n')
   return `These failures were found at the same time, on the same code. A fix for one can make another out of date, so read the code again before you act on each.\n\n${list}`
 }
 
-function renderOne(f: FailureKind): string {
+/** The most test names one red check lists. The rest are in its output file. */
+const LISTED_TESTS = 50
+
+const outputBlock = (text: string) => `End of its output:\n\n\`\`\`\n${text}\n\`\`\``
+
+/** Every red check: whether werk killed it, the red tests of its whole output, the file that
+ *  holds that output, and its end. The builder reads this in place of the end alone, which can
+ *  show only passing tests. */
+function redChecks(checks: RedCheck[], root: string): string {
+  const one = (c: RedCheck) => {
+    const how = c.killed
+      ? `Command: \`${c.cmd}\`. werk killed it at its limit (${c.killed}), so it did not finish. A test that it did not reach is in no list.`
+      : `Command: \`${c.cmd}\` (exit ${c.code}).`
+    const more = c.tests.length - LISTED_TESTS
+    const tests = c.tests.length
+      ? [
+          `Failed tests in its whole output (${c.tests.length}):\n`,
+          ...c.tests.slice(0, LISTED_TESTS).map((t) => `- ${t}`),
+          ...(more > 0 ? [`- and ${more} more, in the full output`] : []),
+        ].join('\n')
+      : c.killed
+        ? 'Its whole output marks no failed test.'
+        : ''
+    const file = c.file ? `Full output: \`${root ? resolve(root, c.file) : c.file}\`` : ''
+    return [how, tests, file, outputBlock(c.tail)].filter(Boolean).join('\n\n')
+  }
+  const look = checks.some((c) => c.file)
+    ? [
+        'Before you change code, read each full output file. Look there at the failed tests and at the slow tests: the end of an output can show neither.',
+      ]
+    : []
+  return [...look, ...checks.map(one)].join('\n\n')
+}
+
+/** The red checks of a pass, under a line that says how the run ended. */
+function redRun(checks: RedCheck[], root: string): string {
+  const killed = checks.filter((c) => c.killed).length
+  const n = checks.length
+  const lead =
+    killed === n
+      ? `werk killed ${n === 1 ? 'a check' : `${n} checks`} of the last run at the limit.`
+      : n === 1
+        ? 'The last check run failed.'
+        : `The last check run failed: ${n} checks were red${killed ? `, and werk killed ${killed} of them at the limit` : ''}.`
+  return `${lead}${n > 1 ? ' Make all of them pass.' : ''}\n\n${redChecks(checks, root)}`
+}
+
+/** What the merge queue's red run left: every red check, or the one command that failed. */
+function mergeOutput(f: Extract<FailureKind, { kind: 'merge' }>, label: string, root: string): string {
+  return f.checks?.length ? `\n\n${redChecks(f.checks, root)}` : ` ${label}: \`${f.cmd}\` (exit ${f.code}). ${outputBlock(f.tail)}`
+}
+
+/** How the merge queue's check ended, in words: werk's own kill is not a failure of the check. */
+function mergeRed(f: Extract<FailureKind, { kind: 'merge' }>): 'killed' | 'failed' {
+  return f.checks?.length && f.checks.every((c) => c.killed) ? 'killed' : 'failed'
+}
+
+function renderOne(f: FailureKind, root: string): string {
   switch (f.kind) {
     case 'offline':
       return `The last pass was cut off by a lost connection to the model provider: ${f.detail}. That is not evidence that the ticket cannot be built. Its file changes were committed as they stood. Read the repository and carry on.`
     case 'silence':
       return `The last pass was cancelled by the overseer: ${f.detail}. A stall like that is not evidence that the ticket cannot be built. Its file changes were committed as they stood. Read the repository and carry on.`
     case 'check':
-      return `The last check run failed. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
+      return f.checks?.length
+        ? redRun(f.checks, root)
+        : `The last check run failed. Command: \`${f.cmd}\` (exit ${f.code}). ${outputBlock(f.tail)}`
     case 'grade':
       return `The grader found an unmet acceptance criterion, a contradiction with a decided card, or work the ticket does not ask for:\n\n${f.lines
         .map(
@@ -209,15 +286,16 @@ function renderOne(f: FailureKind): string {
         const tried = f.resolver
           ? `\n\nA short resolve session tried this merge first and did not settle it. The merge is as git left it. What stopped it:\n\n${f.resolver}`
           : ''
+        const red = mergeRed(f) === 'killed' ? 'werk killed a check at its limit' : 'a check failed'
         const why = f.conflict
           ? "git could not merge it onto the main line's current tip: another ticket changed the same code first."
-          : "a check failed on the tree that the merge queue made from it and the main line's current tip. No pass had checked that tree, so the main line did not move."
-        return `The ticket went green on its own branch, but ${why} This pass starts on the ticket's own branch, with the main line's current tip merged into it, so the earlier work is still here.${files ? ` ${files}` : ''} Command that failed in the merge queue: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\`${tried}`
+          : `${red} on the tree that the merge queue made from it and the main line's current tip. No pass had checked that tree, so the main line did not move.`
+        return `The ticket went green on its own branch, but ${why} This pass starts on the ticket's own branch, with the main line's current tip merged into it, so the earlier work is still here.${files ? ` ${files}` : ''}${mergeOutput(f, 'Command that failed in the merge queue', root)}${tried}`
       }
       if (f.conflict) {
-        return `The ticket went green on its own branch, but git could not merge it onto the main line's current tip: another ticket changed the same code first. This pass starts fresh from that tip, so the earlier work is not in the repository. Build the ticket on top of what is there now. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
+        return `The ticket went green on its own branch, but git could not merge it onto the main line's current tip: another ticket changed the same code first. This pass starts fresh from that tip, so the earlier work is not in the repository. Build the ticket on top of what is there now.${mergeOutput(f, 'Command', root)}`
       }
-      return `The ticket went green on its own branch, but the merge queue put it on top of the main line's current tip and a check failed there. Command: \`${f.cmd}\` (exit ${f.code}). End of its output:\n\n\`\`\`\n${f.tail}\n\`\`\``
+      return `The ticket went green on its own branch, but the merge queue put it on top of the main line's current tip and ${mergeRed(f) === 'killed' ? 'werk killed a check at its limit' : 'a check failed'} there.${mergeOutput(f, 'Command', root)}`
     case 'step':
       return `The checks passed, but the ${f.step} step could not judge the change: ${f.detail}. Nothing in the code was found wrong. Make sure the change is complete and the checks still pass.`
   }
@@ -350,6 +428,8 @@ export function buildPrompt(p: {
   base: string
   obligation: string
   lastFailure?: Failure
+  /** The project's folder, which holds the output files that the last failure names. */
+  root?: string
   /** The branch starts from an earlier build's work, not from the base. */
   resumed?: boolean
   /** Cards earlier builds of this ticket proposed: the ticket holds to them as if decided
@@ -383,11 +463,9 @@ export function buildPrompt(p: {
       : `Earlier passes worked on this ticket. You do not have their conversation. The repository holds their work: run \`git log --oneline ${p.base}..HEAD\` and \`git diff ${p.base} HEAD\` to see what they did.${p.earlier ? ' What each pass ended with, and where its logs are, is in the section "Earlier passes of this ticket" below.' : ''}`
   // #agents-cli-name: the plain name, on the PATH of every agent werk starts.
   const cli = 'werk'
-  // The pass runs the /implement skill — #build-implement. The skill's own tests and
+  // The pass runs the /implement skill on this brief (BUILD_COMMAND). The skill's own tests and
   // review help the agent; the loop's checks, grader and review after the pass decide it.
-  return `/implement the ticket below.
-
-${NO_QUESTIONS}
+  return `${NO_QUESTIONS}
 
 You are pass ${p.pass} of at most ${p.cap} in a build loop. Each pass is a fresh agent. You commit your own work (see Commits below); the loop commits only what a pass leaves behind when it is cut off. Then it runs the checks itself, and that run is the verdict. Beside the checks, a grader reads the diff against each cited card. When both pass, one reviewer reads it for quality.
 
@@ -460,5 +538,5 @@ WERK_LOG and WERK_BOARD are already set, so the decision or the record lands in 
 ${p.settled?.length ? `\n${settledSection(p.settled)}\n` : ''}${p.decision ? `\n${decisionSection(cli, p.ticketId ?? '<ticket-id>', p.decision)}\n` : ''}${p.decisions ? `\n${p.decisions}` : ''}${p.earlier ? `\n${p.earlier}\n` : ''}
 ## Last failure
 
-${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure, cli, p.ticketId ?? '<ticket-id>')}` : ''}`
+${p.repeat ? `${p.repeat}\n\n` : ''}${renderFailure(p.lastFailure, p.root)}${p.lastFailure && asksCause(p.lastFailure) ? `\n\n${causeAsk(p.lastFailure, cli, p.ticketId ?? '<ticket-id>')}` : ''}`
 }

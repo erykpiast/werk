@@ -350,7 +350,9 @@ function reviewHTML(d) {
 
 const OUT_LABEL = {
   vacuous: 'left the gate: it passes on the base commit too',
-  repeated: 'left the gate: red twice the same way',
+  repeated: 'left the gate: red twice',
+  dropped: 'left the gate: the judge found it wrong',
+  followup: 'left the gate: a follow-up ticket carries it',
   'not-run': 'not run',
 }
 
@@ -417,7 +419,15 @@ export function decisionsHTML(decisions, { ref = (c) => `#${esc(c)}`, ticketOf =
         ticketOf ? esc(d.ticket) : '',
         `by ${who}`,
         d.pass ? `pass ${d.pass}` : '',
-        d.card ? `proposed as ${ref(d.card)}` : d.source === 'dispute' ? 'a ruling on a dispute, kept on the board' : 'not on the map yet',
+        d.card
+          ? `${d.amend ? 'in a proposed amend of' : 'proposed as'} ${ref(d.card)}`
+          : d.noCard
+            ? `no card: ${esc(d.noCard)}`
+            : d.source === 'dispute'
+              ? 'a ruling on a dispute, kept on the board'
+              : d.source === 'heldout' && d.blocking
+                ? 'on a held-out step, kept on the board'
+                : 'not on the map yet',
       ]
         .filter(Boolean)
         .join(' · ')

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { foldBoard } from './board.ts'
+import { appendBoard, foldBoard } from './board.ts'
 import { fold } from './fold.ts'
 import type { BoardEvent, BoardEventMap } from './board.ts'
 import { fakeClaude, git, MAKEFILE, makeRepo, planTicket, readJsonl, runCli, writeLog } from './testing/fixture.ts'
@@ -18,11 +18,11 @@ export const FAST = ['--wait', '--timeout', '20', '--silence', '5', '--check-tim
  *  red on the main line. */
 const MAKE = `${MAKEFILE}merged:\n\t@case "$$PWD" in *werk-merge-wt*|*werk-main-wt*) test -f "$(FLAG)" || (echo "red on the main line" && exit 1) ;; esac\n`
 
-export function setupRun(o: { second?: { blockedBy?: string[]; checks?: string }; checks?: string } = {}) {
+export function setupRun(o: { second?: { blockedBy?: string[]; checks?: string }; checks?: string; kid?: string } = {}) {
   const repo = makeRepo({ Makefile: MAKE })
   writeLog(repo, [
     { id: 'root', body: 'The root decision.' },
-    { id: 'kid', parent: 'root', body: 'Kid body.' },
+    { id: 'kid', parent: 'root', body: o.kid ?? 'Kid body.' },
   ])
   const first = planTicket(repo, { num: '01', text: ticket({ title: 'First', cites: 'kid', stories: '1', checks: o.checks }), spec: SPEC })
   const second = o.second
@@ -38,6 +38,24 @@ export function setupRun(o: { second?: { blockedBy?: string[]; checks?: string }
 export const boardEvents = (repo: string) => readJsonl<BoardEvent>(join(repo, '.werk', 'board.jsonl'))
 export const boardOf = (repo: string) => foldBoard(boardEvents(repo))
 const judged = (rules: FakeRule[]) => fakeClaude([...JUDGES, ...rules])
+
+/** The builder of the first ticket records this decision. */
+const decision = (first: string) =>
+  `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --title "The list lives in one file per project." --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
+/** The review proposes one decided card under #kid and records the first decision on it. */
+const place = (first: string, id: string) => [
+  `werk add ${id} --who you --title "The list lives in one file per project" --why "It is the smallest change." --parent kid`,
+  `werk kill ${id} --form manual --text "Two people edit one list at the same time."`,
+  `werk edit ${id} --no-basis "It rests on the card it refines." --unchallenged "No other answer came up."`,
+  `werk status ${id} decided`,
+  `werk card-decision ${first}:d1 --card ${id}`,
+]
+const placed = (id: string) =>
+  JSON.stringify({
+    groups: [{ title: 'Where data lives', cards: [{ id, sentence: 'The list lives in one file per project.' }] }],
+    notes: [],
+  })
+const reviewerCalls = (fake: ReturnType<typeof fakeClaude>) => fake.calls().filter((c) => c.role === 'card-reviewer')
 
 describe('werk run: the merge loop (#build-merge)', () => {
   test('builds one ticket at a time, merges each onto the main line, and unblocks the next', async () => {
@@ -279,6 +297,12 @@ describe('werk run: the merge loop (#build-merge)', () => {
       .map((e) => e.payload as { green: boolean; cmd?: string; conflict?: boolean; branch?: string })
     expect(merges[0]).toMatchObject({ green: false, cmd: 'make merged' })
     expect(merges[0].conflict).toBeUndefined()
+    // The next builder gets every red check of the merge, and the file of its whole output.
+    const prompt = fake.calls().find((c) => c.prompt.includes('a check failed on the tree'))!.prompt
+    expect(prompt).toContain('Command: `make merged` (exit 2).')
+    const output = prompt.match(/Full output: `([^`]*merge-\d+-2\.txt)`/)![1]!
+    expect(readFileSync(output, 'utf8')).toContain('red on the main line')
+    expect(prompt).toContain('merge-<s>-<m>.txt')
     const reasons = boardEvents(repo)
       .filter((e) => e.type === 'ticket.moved' && (e.payload as { to: string }).to === 'building')
       .map((e) => (e.payload as { reason?: string }).reason)
@@ -398,7 +422,8 @@ Then the item is still there after a restart`
       boardEvents(repo)
         .filter((e) => e.type === 'ticket.heldout')
         .map((e) => e.payload),
-    ).toEqual([{ id: first, green: true }])
+      // The commit and the green steps of a final run say since when a later red step is red.
+    ).toEqual([{ id: first, green: true, commit: git(repo, 'rev-parse', 'main'), passed: ['01.1', '01.2'] }])
   })
 
   test('a step whose test passes on the base commit too tests nothing new, and leaves the gate (#val-heldout-own)', async () => {
@@ -429,16 +454,17 @@ Then the item is still there after a restart`
       { match: 'You are the binder', times: 1, result: red('the item is gone after a restart') },
       { match: 'You are the binder', result: red('the list is empty after the restart') },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
-      { role: 'red-sorter', result: '{"cause": "test", "why": "the test reads the wrong list"}' },
+      { role: 'arbiter', result: '{"verdict": "test", "why": "the test reads the wrong list"}' },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
     expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
-    // #val-heldout-final-sort: the final run's red step is in a group with its error and cause.
+    // #val-heldout-final-sort: the judge reads the final run's red step and names its cause.
     const text = boardOf(repo).runs.get('r1')!.digest!.text
-    expect(text).toContain('- a fault in the test, 1 step: "the list is empty after the restart" — the test reads the wrong list')
+    expect(text).toContain('- a fault in the test, 1 step: the test reads the wrong list')
     expect(text).toContain('  - red: 01.2 an item is kept')
-    expect(fake.calls().filter((c) => c.prompt.includes('You sort a red result'))).toHaveLength(1)
+    // One judge for the second red of the build, one for the final run.
+    expect(fake.calls().filter((c) => c.prompt.includes('A held-out step is red'))).toHaveLength(2)
     // #val-heldout-final-followup: a group that is not a product defect files nothing.
     expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toEqual([])
   })
@@ -454,7 +480,9 @@ Then the item is still there after a restart`
       { match: 'You are the binder', result: red },
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
       { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
-      { role: 'red-sorter', result: '{"cause": "product", "why": "the list is not saved"}' },
+      // In the build the judge blames the test, so the ticket merges; the final run finds a fault.
+      { role: 'arbiter', times: 1, result: '{"verdict": "test", "why": "the test reads the wrong list"}' },
+      { role: 'arbiter', result: '{"verdict": "product", "why": "the list is not saved"}' },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
     expect(JSON.parse(r.stdout).end).toBe('gate')
@@ -472,6 +500,112 @@ Then the item is still there after a restart`
     expect(boardOf(repo).tickets.get(f.id)!.column).toBe('blocked')
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`Follow-ups filed for the product defects: ${f.id}`)
     // A whole source build plus a follow-up that uses its cap of two passes.
+  })
+
+  const ONE = `Scenario: an item is kept
+Given the app is open
+When the user adds an item
+Then the item is still there after a restart`
+  const one = (result: string) => JSON.stringify([{ id: '01.1', result, detail: 'the item is gone after a restart' }])
+  /** One step, red on the first two passes of the build and green after. */
+  const redTwice = (ruling: object, more: FakeRule[] = []) =>
+    judged([
+      ...more,
+      { match: 'You are the step author', result: ONE },
+      { match: 'You are the binder', times: 2, result: one('fail') },
+      { match: 'You are the binder', result: one('pass') },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { role: 'arbiter', result: JSON.stringify(ruling) },
+    ])
+  const CARD = 'The list is kept in memory only, and is empty after a restart.'
+  const judgedEvents = (repo: string) =>
+    boardEvents(repo)
+      .filter((e) => e.type === 'ticket.step-judged')
+      .map((e) => (e.payload as { action: string }).action)
+  const passesOf = (repo: string, id: string) =>
+    foldPasses(readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))).filter((p) => p.ticket === id)
+
+  test('a product fault leaves the gate, the ticket merges, and one follow-up carries the step (#val-heldout-own-leaves)', async () => {
+    const { repo, first } = setupRun()
+    const fake = redTwice({ verdict: 'product', why: 'SECRET the test calls store.save()' }, [
+      { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    // Red on pass 1 fails it. Red again on pass 2, the last of the cap, holds nothing.
+    expect(passesOf(repo, first).map((p) => p.green)).toEqual([false, true])
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    const followUps = [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)
+    expect(followUps.map((t) => [t.followUpOf, t.steps, t.blockedBy, t.column])).toEqual([[first, ['01.1'], [first], 'done']])
+    const [f] = followUps as [(typeof followUps)[number]]
+    // It waited for its source to merge.
+    const ev = boardEvents(repo)
+    const at = (type: string, id: string) => ev.findIndex((e) => e.type === type && (e.payload as { id: string }).id === id)
+    expect(at('ticket.build.started', f.id)).toBeGreaterThan(at('ticket.merge', first))
+    // The follow-up's builder gets the step, and not what the judge wrote.
+    const builder = fake.calls().find((c) => c.prompt.includes('failed user path'))!.prompt
+    expect(builder).toContain('Then the item is still there after a restart')
+    expect(builder).not.toContain('SECRET')
+    expect(judgedEvents(repo)).toEqual(['product'])
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(
+      `- ${first} step 01.1 an item is kept — product — SECRET the test calls store.save() — follow-up ${f.id}`,
+    )
+  })
+
+  test('the follow-up is filed once, though the pass fails on its review and the ticket is built again', async () => {
+    const { repo, first } = setupRun()
+    const finding = JSON.stringify([{ area: 'design', severity: 'HIGH', impact: 'still wrong' }])
+    // The step stays red for good. The one review finding fails the pass that filed the follow-up.
+    const fake = fakeClaude([
+      JUDGES[0]!,
+      { role: 'reviewer', times: 1, result: finding },
+      JUDGES[1]!,
+      { match: 'You are the step author', result: ONE },
+      { match: 'You are the binder', result: one('fail') },
+      { match: 'failed user path', files: { 'fix.txt': 'fixed\n' } },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { role: 'arbiter', result: '{"verdict": "product", "why": "not saved"}' },
+    ])
+    await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '2'])
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('blocked')
+    const followUps = () => [...boardOf(repo).tickets.values()].filter((t) => t.followUpOf === first)
+    expect(followUps().map((t) => [t.steps, t.column])).toEqual([[['01.1'], 'blocked']])
+    appendBoard('ticket.moved', { id: first, to: 'ready' }, { path: join(repo, '.werk', 'board.jsonl') })
+    await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '3'])
+    expect(boardOf(repo).tickets.get(first)!.column).toBe('done')
+    // One follow-up and one judge ruling: the second build of the ticket did not run the step, and
+    // neither the follow-up's red merge gate nor the final run filed another.
+    expect(followUps().map((t) => t.steps)).toEqual([['01.1']])
+    expect([...boardOf(repo).tickets.values()].filter((t) => t.followUpOf)).toHaveLength(1)
+    expect(judgedEvents(repo)).toEqual(['product'])
+  })
+
+  test('a step that a quoted card rules out is rewritten, runs again on the same candidate, and the digest lists it', async () => {
+    const { repo, first } = setupRun({ kid: CARD })
+    const fake = redTwice({ verdict: 'step', why: 'the card keeps nothing', card: 'kid', quote: CARD }, [
+      { match: 'Your earlier scenario', result: ONE.replace('is still there', 'is gone') },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '4'])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(passesOf(repo, first).map((p) => p.green)).toEqual([false, true])
+    expect(readFileSync(join(repo, '.werk', 'heldout', 'r1', '01.steps.md'), 'utf8')).toContain('Then the item is gone after a restart')
+    expect(judgedEvents(repo)).toEqual(['rewritten'])
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain('## Held-out steps the judge rewrote or dropped')
+    expect(text).toContain(`- ${first} step 01.1 an item is kept — rewritten: #kid says "${CARD}" — the card keeps nothing`)
+  })
+
+  test('cards that disagree become one question for the person, and the ticket merges', async () => {
+    const { repo, first } = setupRun()
+    const fake = redTwice({ verdict: 'question', why: 'two cards disagree', question: 'Is an item kept?' })
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST, '--cap', '4'])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    const t = boardOf(repo).tickets.get(first)!
+    expect(t.column).toBe('done')
+    expect(t.decisions).toMatchObject([{ source: 'heldout', blocking: true, rule: 'Is an item kept?' }])
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    const questions = text.slice(text.indexOf('## Questions only you can answer'))
+    expect(questions).toContain('Held-out step 01.1 an item is kept: Is an item kept?')
   })
 
   test('a red step green on its second run passes the pass, and the pass record and the digest list it as flaky (#val-heldout-own-rerun)', async () => {
@@ -743,74 +877,61 @@ describe('werk run: the tier and G2 (#werk-loop-tier, #val-heldout-g2)', () => {
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('not run: 01.1')
   })
 
-  test("an agent's decision becomes a proposed card on the map when the run ends, and the digest lists it (#build-agent-decisions)", async () => {
+  test("an agent's decision stays off the map until the review places it, and the digest lists what became of it (#build-agent-decisions)", async () => {
     const { repo, first } = setupRun()
-    const decide = `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --title "The list lives in one file per project." --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
-    const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decide] }])
+    const fake = judged([
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
+      { role: 'card-reviewer', sh: place(first, 'list-in-one-file'), result: placed('list-in-one-file') },
+    ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
     const d = boardOf(repo).tickets.get(first)!.decisions
-    expect(d).toEqual([expect.objectContaining({ decision: 'd1', by: 'builder', chosen: 'One file', card: 'kid-list-lives-one-file' })])
+    expect(d).toEqual([expect.objectContaining({ decision: 'd1', by: 'builder', chosen: 'One file', card: 'list-in-one-file' })])
     const g = fold(readJsonl(join(repo, '.werk', 'log.jsonl')))
-    expect(g.nodes.get('kid-list-lives-one-file')).toMatchObject({
-      title: 'The list lives in one file per project',
-      why: 'It is the smallest change.',
-      proposed: true,
-      status: 'decided',
-      who: 'you',
-    })
-    expect(g.nodes.get('kid-list-lives-one-file:opt0')).toMatchObject({ kind: 'option', title: 'A database', why_not: 'more moving parts' })
+    expect(g.nodes.get('list-in-one-file')).toMatchObject({ proposed: true, status: 'decided', who: 'you' })
+    // The review's card is the only one: no program proposed a card of its own before it.
+    expect([...g.nodes.values()].filter((n) => n.proposed).map((n) => n.id)).toEqual(['list-in-one-file'])
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(
-      `${first} d1: The list lives in one file per project. (the builder answered: Where does the list live?) — proposed as #kid-list-lives-one-file`,
+      `${first} d1: The list lives in one file per project. (the builder answered: Where does the list live?) — proposed as #list-in-one-file`,
     )
   })
 })
 
-describe('werk run: the card review before G2 (#build-run-review)', () => {
-  /** The builder's decision becomes the ghost card `kid-list-lives-one-file` when the run ends. */
-  const decision = (first: string) =>
-    `werk decide ${first} --question "Where does the list live?" --option "One file — simplest" --option "A database — more moving parts" --chosen "One file" --title "The list lives in one file per project." --rule "The list lives in one file per project." --why "It is the smallest change." --review "Two people edit one list at the same time." --card kid`
-  const reviewerCalls = (fake: ReturnType<typeof fakeClaude>) => fake.calls().filter((c) => c.role === 'card-reviewer')
-  const answer = JSON.stringify({
-    groups: [{ title: 'Where data lives', cards: [{ id: 'list-in-one-file', sentence: 'The list lives in one file per project.' }] }],
-    notes: [{ kind: 'moved', card: 'kid-list-lives-one-file', text: 'It is proposed again under #kid with its own id.' }],
-  })
-
-  test("the review reads the run's proposed cards, reworks them, and the digest lists the result in groups before G2 opens; the same run is not reviewed twice", async () => {
+describe('werk run: the decision review before G2 (#build-run-review)', () => {
+  test('one session reads every open decision, starts with the tools of a proposer and its time limit, and G2 opens on its result; the same run is not reviewed twice', async () => {
     const { repo, first } = setupRun()
     const fake = judged([
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
-      // The review discards the ghost and proposes the card again under its parent.
       {
         role: 'card-reviewer',
-        sh: [
-          'werk discard kid-list-lives-one-file',
-          'werk add list-in-one-file --who you --title "The list lives in one file per project" --why "It is the smallest change." --parent kid',
-        ],
-        result: answer,
+        sh: [...place(first, 'list-in-one-file'), 'echo "$CLAUDE_CODE_DISABLE_BACKGROUND_TASKS" > background.txt'],
+        result: placed('list-in-one-file'),
       },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
 
-    // One launch, in the card reviewer's own role, with the cards the run proposed (the builder's
-    // decision became a card first) and the tools of a proposer: no accept, no remove.
+    // One launch, in the card reviewer's own role. The decision is in the file it reads.
     const [call, ...more] = reviewerCalls(fake)
     expect(more).toEqual([])
-    expect(call.prompt).toContain('### #kid-list-lives-one-file — The list lives in one file per project')
-    expect(call.prompt).toContain('a decision of the builder of ticket r1/01 (d1): Where does the list live?')
-    const tools = call.argv.slice(call.argv.indexOf('--allowedTools') + 1)
-    expect(tools).toContain('Bash(werk discard:*)')
+    expect(call!.prompt).toContain('1 decision(s) have no card. 0 proposed card(s) wait already.')
+    expect(call!.prompt).toContain('Time limit: 120 minute(s).')
+    const dir = join(realpathSync(repo), '.werk', 'runs', 'r1-review')
+    expect(call!.prompt).toContain(join(dir, 'decisions.md'))
+    expect(readFileSync(join(dir, 'decisions.md'), 'utf8')).toContain(`#### ${first}:d1 — The list lives in one file per project`)
+    expect(readFileSync(join(dir, 'brief.md'), 'utf8')).toBe(call!.prompt)
+    expect(readFileSync(join(dir, 'rules.md'), 'utf8')).toContain('Make a card easy to read cold')
+    // It may start subagents, record, and propose. It has no accept and no remove.
+    const tools = call!.argv.slice(call!.argv.indexOf('--allowedTools') + 1)
+    for (const t of ['Agent', 'Bash(werk card-decision:*)', 'Bash(werk discard:*)']) expect(tools).toContain(t)
     expect(tools.join(' ')).not.toMatch(/accept|remove|restore/)
-    expect(call.argv).toContain('--restricted')
-    expect(call.argv).toContain('--append-system-prompt')
+    expect(call!.argv[call!.argv.indexOf('--tools') + 1]).toContain('Agent')
+    expect(call!.argv).toContain('--restricted')
+    expect(call!.argv).toContain('--append-system-prompt')
+    expect(readFileSync(join(repo, 'background.txt'), 'utf8').trim()).toBe('1')
 
-    // The card the review proposed is a ghost under #kid; the first one is gone; nothing was accepted.
     const log = readJsonl(join(repo, '.werk', 'log.jsonl'))
-    const g = fold(log)
-    expect(g.nodes.get('kid-list-lives-one-file')).toBeUndefined()
-    expect(g.nodes.get('list-in-one-file')).toMatchObject({ proposed: true })
-    expect(g.ghostEdges).toContainEqual({ from: 'list-in-one-file', to: 'kid', type: 'refines' })
+    expect(fold(log).ghostEdges).toContainEqual({ from: 'list-in-one-file', to: 'kid', type: 'refines' })
     expect(log.some((e) => e.type === 'change.accepted')).toBe(false)
 
     // Order: the review wrote its card before the digest, and the digest names it with the groups
@@ -823,7 +944,8 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     expect(text).toContain('## Proposed cards, reviewed')
     expect(text).toContain('### Where data lives')
     expect(text).toContain('- #list-in-one-file — The list lives in one file per project.')
-    expect(text).toContain('- moved #kid-list-lives-one-file: It is proposed again under #kid with its own id.')
+    expect(text).not.toContain('## Decisions with no card and no reason')
+    expect(text).not.toContain('no tool to start a subagent')
     expect(text.indexOf('## Proposed cards, reviewed')).toBeLessThan(text.indexOf('## Decisions the agents made'))
     const pipeline = readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))
     const ended = pipeline.find((e) => e.type === 'step.ended' && (e.payload as BuildStepEnded).name === 'card-reviewer')!
@@ -838,7 +960,8 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('- #list-in-one-file — The list lives in one file per project.')
 
     // A later plan of the same subtree is another run: the saved result does not describe its
-    // cards, so its digest does not list them.
+    // cards, so its digest does not list them. The person accepted the card, so none waits.
+    expect((await runCli(repo, fake, ['accept', 'list-in-one-file', '--actor', 'you'])).code).toBe(0)
     const last = boardEvents(repo).at(-1)!
     appendFileSync(
       join(repo, '.werk', 'board.jsonl'),
@@ -846,7 +969,28 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     )
     const later = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(later.stdout).end).toBe('gate')
-    expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('#list-in-one-file')
+    expect(reviewerCalls(fake)).toHaveLength(1)
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).not.toContain('## Proposed cards')
+  })
+
+  test('a decision can need no card: the digest gives the reason, and says that no card waits', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
+      {
+        role: 'card-reviewer',
+        sh: [`werk card-decision ${first}:d1 --no-card "A fact of the code."`],
+        // A session whose tool list holds no Agent says so in the digest.
+        events: [{ type: 'system', subtype: 'init', tools: ['Read', 'Bash'] }],
+        result: '{"groups": [], "notes": []}',
+      },
+    ])
+    await runCli(repo, fake, ['run', 'r1', ...FAST])
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain('No card waits for you from this run.')
+    expect(text).toContain('no tool to start a subagent')
+    expect(text).toContain('(the builder answered: Where does the list live?) — no card: A fact of the code.')
+    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).nodes.size).toBe(2)
   })
 
   test('an accept in the log during the review drops its result, and G2 still opens on a digest that says the review did not run', async () => {
@@ -855,7 +999,11 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
       // The review breaks its rule from the shell, with the claim only a person may make. The
       // command runs in the review's session, so the accept in the log carries the session tag.
-      { role: 'card-reviewer', sh: ['werk accept kid-list-lives-one-file --actor you'], result: answer },
+      {
+        role: 'card-reviewer',
+        sh: [...place(first, 'list-in-one-file'), 'werk accept list-in-one-file --actor you'],
+        result: placed('list-in-one-file'),
+      },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
@@ -864,25 +1012,22 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     for (const e of accepts) expect(e).toMatchObject({ actor: 'you', session: expect.stringMatching(/^card-review:r1:/) })
     const text = boardOf(repo).runs.get('r1')!.digest!.text
     expect(text).toContain('## Proposed cards, not reviewed')
-    expect(text).toContain('the log shows an accept of #kid-list-lives-one-file')
+    expect(text).toContain('the log shows an accept of #list-in-one-file')
     expect(text).not.toContain('### Where data lives')
     expect(boardEvents(repo).some((e) => e.type === 'gate.waiting')).toBe(true)
-    // Nothing was kept: a later end of the run reads the same cards again.
     expect(readFileSync(join(repo, '.werk', 'runs', 'r1-digest.md'), 'utf8')).toContain('not reviewed')
   })
 
   test("a person's accept in the log during the review, with no session tag, keeps its result", async () => {
     const { repo, first } = setupRun()
-    const kept = JSON.stringify({
-      groups: [
-        { title: 'Where data lives', cards: [{ id: 'kid-list-lives-one-file', sentence: 'The list lives in one file per project.' }] },
-      ],
-      notes: [],
-    })
     const fake = judged([
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
       // A person clicks the check mark in the map while the review runs: a command with no session tag.
-      { role: 'card-reviewer', sh: ['env -u WERK_SESSION werk accept kid-list-lives-one-file --actor you'], result: kept },
+      {
+        role: 'card-reviewer',
+        sh: [...place(first, 'list-in-one-file'), 'env -u WERK_SESSION werk accept list-in-one-file --actor you'],
+        result: placed('list-in-one-file'),
+      },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
@@ -902,17 +1047,17 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
       type: 'assistant',
       message: {
         role: 'assistant',
-        content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'werk accept kid-list-lives-one-file --actor you' } }],
+        content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'werk accept list-in-one-file --actor you' } }],
       },
     }
     const fake = judged([
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
-      { role: 'card-reviewer', events: [call], hangMs: 20_000, result: answer },
+      { role: 'card-reviewer', sh: place(first, 'list-in-one-file'), events: [call], hangMs: 20_000, result: placed('list-in-one-file') },
     ])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(JSON.parse(r.stdout).end).toBe('gate')
     const text = boardOf(repo).runs.get('r1')!.digest!.text
-    expect(text).toContain('the review ran the accept verb (werk accept kid-list-lives-one-file --actor you), and only a person accepts')
+    expect(text).toContain('the review ran the accept verb (werk accept list-in-one-file --actor you), and only a person accepts')
     expect(text).not.toContain('### Where data lives')
     // The session ended long before the fake's own pause of 20 seconds.
     const pipeline = readJsonl<PipelineEvent>(join(repo, '.werk', 'pipeline.jsonl'))
@@ -920,10 +1065,38 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
       .payload as BuildStepEnded
     expect(ended).toMatchObject({ result: 'stopped' })
     expect(ended.ms).toBeLessThan(15_000)
-    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).nodes.get('kid-list-lives-one-file')).toMatchObject({ proposed: true })
+    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).nodes.get('list-in-one-file')).toMatchObject({ proposed: true })
   })
 
-  test('a review that fails does not block G2: the digest says it did not run, and the cards stay as proposed', async () => {
+  test('a review that ends early keeps what it recorded, and the next end of the run reviews the rest', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first), decision(first)] },
+      { role: 'card-reviewer', times: 1, sh: place(first, 'list-in-one-file'), exitCode: 1 },
+      {
+        role: 'card-reviewer',
+        sh: [`werk card-decision ${first}:d2 --card list-in-one-file`],
+        result: placed('list-in-one-file'),
+      },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain('The review did not run to an end: its session ended:')
+    expect(text).toContain(`1 decision(s) have no card and no reason. The next end of the run reviews them: ${first}:d2.`)
+    expect(text).toContain('— proposed as #list-in-one-file')
+
+    await runCli(repo, fake, ['run', 'r1', ...FAST, '--review-timeout', '600'])
+    const [, second] = reviewerCalls(fake)
+    expect(second!.prompt).toContain('Time limit: 10 minute(s).')
+    // The card of the failed review is read again, beside the decision that still waits.
+    expect(second!.prompt).toContain('1 decision(s) have no card. 1 proposed card(s) wait already.')
+    const after = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(after).toContain('## Proposed cards, reviewed')
+    expect(after).not.toContain('## Decisions with no card and no reason')
+  })
+
+  test('a review that fails does not block G2: the digest says it did not run, and no card is in the map', async () => {
     const { repo, first } = setupRun()
     const fake = judged([
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
@@ -936,15 +1109,30 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     const text = boardOf(repo).runs.get('r1')!.digest!.text
     expect(text).toContain('## Proposed cards, not reviewed')
     expect(text).toContain('The review did not run to an end: its session ended:')
-    // The decision still lists its card, and the card is still a ghost.
-    expect(text).toContain('— proposed as #kid-list-lives-one-file')
-    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).nodes.get('kid-list-lives-one-file')).toMatchObject({ proposed: true })
+    expect(text).toContain(`The next end of the run reviews them: ${first}:d1.`)
+    expect(boardOf(repo).tickets.get(first)!.decisions[0]!.card).toBeUndefined()
+    expect(fold(readJsonl(join(repo, '.werk', 'log.jsonl'))).nodes.size).toBe(2)
     // A later end of the run tries the review again: a failed review leaves nothing saved.
     await runCli(repo, fake, ['run', 'r1', ...FAST])
     expect(reviewerCalls(fake)).toHaveLength(2)
   })
 
-  test('an answer that holds no card is a review that did not run to an end', async () => {
+  test('a card that the review records and then discards holds no decision', async () => {
+    const { repo, first } = setupRun()
+    const fake = judged([
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
+      {
+        role: 'card-reviewer',
+        sh: [...place(first, 'list-in-one-file'), 'werk discard list-in-one-file'],
+        result: '{"groups": [], "notes": []}',
+      },
+    ])
+    await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(boardOf(repo).tickets.get(first)!.decisions[0]!.card).toBeUndefined()
+    expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain(`The next end of the run reviews them: ${first}:d1.`)
+  })
+
+  test('an answer with no list of groups is a review that did not run to an end', async () => {
     const { repo, first } = setupRun()
     const fake = judged([
       { match: 'Ticket: First', files: { 'done.txt': 'one\n' }, sh: [decision(first)] },
@@ -954,7 +1142,7 @@ describe('werk run: the card review before G2 (#build-run-review)', () => {
     expect(boardOf(repo).runs.get('r1')!.digest!.text).toContain('The review did not run to an end: its answer holds no list of groups.')
   })
 
-  test('a run that proposed no card starts no review', async () => {
+  test('a run with no decision and no proposed card starts no review', async () => {
     const { repo } = setupRun()
     const fake = judged([{ match: 'Ticket: First', files: { 'done.txt': 'one\n' } }])
     const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
@@ -1059,7 +1247,7 @@ describe('werk run: affected tests before a merge, every test on the main line a
     expect(boardOf(repo).tickets.get('r1/02')).toMatchObject({ column: 'done', redMain: true })
     // #build-check-time-hard: the full run records each check's time, for the next builders.
     expect(full.at(-1)!.checks).toEqual([{ cmd: 'make test', ms: expect.any(Number), ok: true, file: expect.any(String) }])
-    const builder = fake.calls().findLast((c) => c.prompt.startsWith('/implement'))!
+    const builder = fake.calls().findLast((c) => c.role === 'builder')!
     expect(builder.prompt).toContain('## Time limits')
     expect(builder.prompt).toContain('is killed after 20 s.')
 

@@ -3,7 +3,10 @@ import type { Ticket } from './board.ts'
 import {
   acceptedByReview,
   attemptsAccept,
+  decisionsFile,
   joinResults,
+  mapPath,
+  openDecisions,
   originOf,
   parseReview,
   proposedSince,
@@ -15,6 +18,7 @@ import {
   unknownCards,
 } from './card-review.ts'
 import type { ReviewResult } from './card-review.ts'
+import type { AgentDecision } from './decisions.ts'
 import { fold } from './fold.ts'
 import type { Event } from './types.ts'
 
@@ -43,9 +47,26 @@ const ghost = (id: string, o: object = {}) =>
 const ticketWith = (id: string, cards: Array<string | undefined>, obligations: string[] = []) =>
   ({
     id,
-    decisions: cards.map((c, i) => ({ decision: `d${i + 1}`, question: `Question ${i + 1}?`, card: c })),
+    decisions: cards.map((c, i) => ({ ticket: id, decision: `d${i + 1}`, question: `Question ${i + 1}?`, card: c })),
     obligations: obligations.map((o) => ({ id: o, at: 't', cites: [] })),
   }) as unknown as Ticket
+
+/** A decision of a builder with no record yet. */
+const made = (ticket: string, decision: string, o: Partial<AgentDecision> = {}): AgentDecision => ({
+  ticket,
+  decision,
+  question: `Question of ${decision}?`,
+  rule: `Rule of ${decision}.`,
+  options: [{ label: 'One', why: '' }],
+  chosen: 'One',
+  reason: `Reason of ${decision}.`,
+  by: 'builder',
+  source: 'builder',
+  cards: [],
+  ...o,
+})
+const withDecisions = (id: string, decisions: AgentDecision[], cites?: Record<string, string>) =>
+  ({ id, title: `Ticket ${id}`, decisions, obligations: [], cites }) as unknown as Ticket
 
 describe('which cards the review reads (#build-run-review)', () => {
   const events = [
@@ -79,7 +100,7 @@ describe('which cards the review reads (#build-run-review)', () => {
 
   test('names where a card came from', () => {
     const tickets = [ticketWith('r/01', ['from-decision'])]
-    expect(originOf(tickets, 'from-decision')).toBe('a decision of the builder of ticket r/01 (d1): Question 1?')
+    expect(originOf(tickets, 'from-decision')).toBe('recorded for r/01:d1 (Question 1?)')
     expect(originOf(tickets, 'from-plan')).toContain('the plan')
   })
 
@@ -110,24 +131,144 @@ describe('which cards the review reads (#build-run-review)', () => {
     expect(renderProposal(withLinks, 'gone', 'x')).toContain('(not in the map)')
   })
 
-  test('the prompt holds the role text, the run and every card', () => {
-    const p = reviewPrompt('ROLE TEXT', g, {
+  test('reads what an earlier review of the run proposed before it failed, and no other review of it', () => {
+    const by = (id: string, session: string): Event => ({ ...ghost(id, { parent: 'kid' }), session })
+    const log = [card('kid'), by('left-over', 'card-review:r:abc'), by('other-run', 'card-review:q:abc')]
+    expect(reviewScope(fold(log), { run: 'r', tickets: [], events: log })).toEqual(['left-over'])
+  })
+})
+
+describe('the decisions the review reads (#build-run-review)', () => {
+  const g = fold([card('root'), card('a', { parent: 'root' }), card('a-deep', { parent: 'a' }), card('b', { parent: 'root' })])
+
+  test('are the ones with no card and no reason, without a ruling on a dispute or a question on a held-out step', () => {
+    const t = withDecisions('r/01', [
+      made('r/01', 'd1'),
+      made('r/01', 'd2', { card: 'x' }),
+      made('r/01', 'd3', { noCard: 'A fact of the code.' }),
+      made('r/01', 'd4', { by: 'arbiter', source: 'dispute' }),
+      made('r/01', 'd5', { by: 'arbiter', source: 'heldout', blocking: true }),
+    ])
+    expect(openDecisions([t]).map((d) => d.decision)).toEqual(['d1'])
+  })
+
+  test('the path of a card runs from its root, over proposed links too, and a cycle ends', () => {
+    expect(mapPath(g, 'a-deep')).toEqual(['root', 'a', 'a-deep'])
+    expect(mapPath(fold([card('a'), ghost('b', { parent: 'a' })]), 'b')).toEqual(['a', 'b'])
+    const loop = {
+      ...g,
+      edges: [
+        { from: 'a', to: 'b', type: 'refines' as const },
+        { from: 'b', to: 'a', type: 'refines' as const },
+      ],
+    }
+    expect(mapPath(loop, 'a')).toEqual(['b', 'a'])
+  })
+
+  test('the file orders them by part of the map and by card, and names the lines of each part', () => {
+    const tickets = [
+      withDecisions('r/01', [made('r/01', 'd1', { cards: ['b'] }), made('r/01', 'd2', { cards: ['gone', 'a-deep'] })]),
+      withDecisions(
+        'r/02',
+        [
+          made('r/02', 'd1', {
+            title: 'The list lives in one file.',
+            cards: ['a'],
+            basis: { a: 'It takes the list.' },
+            options: [
+              { label: 'One', why: '' },
+              { label: 'A database', why: 'heavier' },
+            ],
+            review: 'Two people edit it.',
+          }),
+          made('r/02', 'd2', { unchallenged: 'Nothing else came up.' }),
+          made('r/02', 'd3'),
+        ],
+        { b: 'hash' },
+      ),
+      withDecisions('r/03', [made('r/03', 'd1')]),
+    ]
+    const { text, parts } = decisionsFile(g, tickets, ['### #p1 — A proposal', '### #p2 — Another'])
+    // Under its card: the first cited card the map holds, else the first card its ticket cites.
+    expect([...text.matchAll(/^(?:####|###|##) (\S+(?: #\S+)?)/gm)].map((m) => m[1])).toEqual([
+      '#a',
+      'under #a',
+      'r/02:d1',
+      'under #a-deep',
+      'r/01:d2',
+      '#b',
+      'under #b',
+      'r/01:d1',
+      'r/02:d2',
+      'r/02:d3',
+      'No',
+      'r/03:d1',
+      'Proposed',
+      '#p1',
+      '#p2',
+    ])
+    expect(parts.map((p) => [p.title.split(' ')[0], p.count])).toEqual([
+      ['#a', 2],
+      ['#b', 3],
+      ['No', 1],
+      ['Proposed', 2],
+    ])
+    const lines = text.split('\n')
+    for (const p of parts) {
+      expect(lines[p.from - 1]).toBe(`## ${p.title}`)
+      expect(p.to === lines.length || lines[p.to]!.startsWith('## ')).toBe(true)
+    }
+    expect(text).toContain('### under #a-deep — Title of a-deep (root > a > a-deep)')
+    for (const line of [
+      '#### r/02:d1 — The list lives in one file',
+      'ticket: Ticket r/02; made by the builder (builder)',
+      'question: Question of d1?',
+      'rule: Rule of d1.',
+      'why: Reason of d1.',
+      'chosen: One',
+      'rejected: A database — heavier',
+      'review condition: Two people edit it.',
+      'cites: #a — It takes the list.',
+      'no other option weighed: Nothing else came up.',
+    ])
+      expect(text).toContain(line)
+  })
+
+  test('a run with no open decision and no proposal gives an empty file', () => {
+    expect(decisionsFile(g, [], [])).toEqual({ text: '', parts: [] })
+  })
+
+  test('the prompt holds the role text, the sizes, the time limit, the files and the lines of each part', () => {
+    const p = reviewPrompt('ROLE TEXT\n', {
       run: 'r',
-      tickets: [ticketWith('r/01', ['from-decision'])],
-      scope: ['from-decision', 'from-plan'],
+      open: 7,
+      proposals: 2,
+      parts: [{ title: '#a — Title of a', count: 7, from: 1, to: 90 }],
+      minutes: 120,
+      until: '18:40',
+      dir: '/p/.werk/runs/r-review',
+      code: '/target',
     })
-    expect(p.startsWith('ROLE TEXT')).toBe(true)
-    expect(p).toContain('These 2 proposed cards wait for a person.')
-    expect(p).toContain('### #from-decision — Title of from-decision')
-    expect(p).toContain('### #from-plan — Title of from-plan')
-    expect(reviewPrompt('R', g, { run: 'r', tickets: [], scope: ['from-plan'] })).toContain('These 1 proposed card wait')
+    expect(p.startsWith('ROLE TEXT\n\n## This run: r')).toBe(true)
+    expect(p).toContain('7 decision(s) have no card. 2 proposed card(s) wait already.')
+    expect(p).toContain('Time limit: 120 minute(s). Your session ends at 18:40')
+    for (const line of [
+      '/p/.werk/runs/r-review/brief.md',
+      '/p/.werk/runs/r-review/rules.md',
+      '/p/.werk/runs/r-review/decisions.md',
+      '/target',
+    ])
+      expect(p).toContain(line)
+    expect(p).toContain('| #a — Title of a | 7 | 1-90 |')
   })
 })
 
 describe('the review has no accept path (#build-run-review)', () => {
-  test('no accept, remove, restore or reopen in the tool list, and no Bash that is not a werk verb', () => {
+  test('no accept, remove, restore or reopen in the tool list, and no Bash but the clock and werk verbs', () => {
     expect(REVIEW_TOOLS.some((t) => /accept|remove|restore|reopen|rederive/.test(t))).toBe(false)
-    expect(REVIEW_TOOLS.filter((t) => t.startsWith('Bash(')).every((t) => t.startsWith('Bash(werk '))).toBe(true)
+    expect(REVIEW_TOOLS.filter((t) => t.startsWith('Bash(') && t !== 'Bash(date:*)').every((t) => t.startsWith('Bash(werk '))).toBe(true)
+    expect(REVIEW_TOOLS).toContain('Agent')
+    expect(REVIEW_TOOLS).toContain('Bash(werk card-decision:*)')
   })
 
   test('spots the accept verb in a shell command, in each way an agent writes it', () => {
@@ -229,8 +370,11 @@ describe('the review answer (#build-run-review)', () => {
   test('says why an answer cannot be read', () => {
     expect(parseReview('All fine.')).toBe('its answer holds no list of groups')
     expect(parseReview('{"groups": "none"}')).toBe('its answer holds no list of groups')
-    expect(parseReview('{"groups": []}')).toBe('its answer lists no card')
-    expect(parseReview('{"groups": [{"title": "T", "cards": [{"sentence": "no id"}]}]}')).toBe('its answer lists no card')
+  })
+
+  test('a result with no card stands: a review can find that no decision needs one', () => {
+    expect(parseReview('{"groups": []}')).toEqual({ groups: [], notes: [] })
+    expect(parseReview('{"groups": [{"title": "T", "cards": [{"sentence": "no id"}]}]}')).toEqual({ groups: [], notes: [] })
   })
 
   test('names the cards of a result that are not in the map, and joins two results of one run', () => {
@@ -255,5 +399,6 @@ describe('the review answer (#build-run-review)', () => {
     expect(j.notes).toHaveLength(1)
     expect(j.unknown).toEqual(['y', 'z'])
     expect(joinResults({ groups: [], notes: [] }, { groups: [], notes: [] })).toEqual({ groups: [], notes: [] })
+    expect(joinResults({ groups: [], notes: [], alone: true }, { groups: [], notes: [] }).alone).toBe(true)
   })
 })

@@ -41,6 +41,25 @@ describe('the held-out evidence (#val-heldout-evidence)', () => {
     expect(readFileSync(join(evidenceDir(cwd, 'v0'), 'final-1', '05.1', 'output.txt'), 'utf8')).toBe('the binder did not answer')
   })
 
+  test('a step that a writer session works on waits, and has its result when that session ends', () => {
+    const cwd = project()
+    const ev = startEvidence(cwd, 'v0', 'final-1', STEPS)
+    const read = () => latestEvidence(cwd, 'v0', 'final-')!
+    ev.ended('13.4', { id: '13.4', result: 'fail', detail: 'red' }, 1, 'the whole output')
+    ev.waits('13.4')
+    expect(read().steps.map((s) => s.state)).toEqual(['waiting', 'waiting'])
+    ev.answered({ id: '13.4', result: 'pass', detail: 'bound again' })
+    ev.answered({ id: '05.1', result: 'fail', detail: 'no card shows' })
+    expect(read().steps.map((s) => [s.state, s.files])).toEqual([
+      ['pass', ['output.txt']],
+      ['fail', ['output.txt']],
+    ])
+    // A step with a test's output keeps it; a step with none keeps the verdict's detail.
+    const output = (id: string) => readFileSync(join(evidenceDir(cwd, 'v0'), 'final-1', id, 'output.txt'), 'utf8')
+    expect([output('13.4'), output('05.1')]).toEqual(['the whole output', 'no card shows'])
+    expect(read().endedAt).toBeUndefined()
+  })
+
   test('the newest run with the prefix is the one read, and a run of another kind is not', () => {
     const cwd = project()
     let t = 0

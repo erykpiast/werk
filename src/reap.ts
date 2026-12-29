@@ -11,7 +11,7 @@
  * folder, and only processes that started after the folder was made.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { paths } from './project.ts'
@@ -280,4 +280,16 @@ export function endOnSignal(): void {
       endLive()
       process.exit(128 + constants.signals[name])
     })
+}
+
+/** #build-folder-reap: removes a session's or a step's temporary folder after its sweep. A
+ *  process that still writes there makes the removal fail (ENOTEMPTY), so it is tried again. A
+ *  folder that stays costs disk. An error here would replace the result of the session, end the
+ *  build and park its ticket, so it is only said. */
+export function removeScratch(dir: string, rm: typeof rmSync = rmSync): void {
+  try {
+    rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  } catch (e) {
+    console.error(`the temporary folder ${dir} stays: ${e instanceof Error ? e.message : String(e)}`)
+  }
 }

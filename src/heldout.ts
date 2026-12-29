@@ -72,6 +72,7 @@ import {
   followUpText,
   heldoutDir,
   holdFile,
+  judgedRewritePrompt,
   NO_STEPS,
   parseContradictions,
   parseSteps,
@@ -79,9 +80,13 @@ import {
   rewritePrompt,
   SETUP_FILE,
   sourcesFile,
+  splitSteps,
+  stepPrint,
   stepsFile,
   ticketNum,
 } from './heldout-text.ts'
+import { parseJudgedStore, type Judged, type JudgedStore } from './step-judge-text.ts'
+import { MAX_TICKET_CHARS } from './ticket.ts'
 import { textPrint } from './ticket-watch.ts'
 import type { Diagnosis, Hold, RedStep, Reds, Step, StepVerdict, Unmerged } from './heldout-text.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
@@ -147,20 +152,42 @@ export async function sessionStep(
   return out
 }
 
-/** Every stored step of the run, in ticket order. */
+/** #val-heldout-own-leaves: what the judge said about each step, one file per run. */
+const judgedFile = (cwd: string, run: string) => join(heldoutDir(cwd, run), 'judged.json')
+
+export function readJudged(cwd: string, run: string): JudgedStore {
+  const path = judgedFile(cwd, run)
+  return parseJudgedStore(existsSync(path) ? readFileSync(path, 'utf8') : undefined)
+}
+
+/** Remember the judge's answer for this text of the step. */
+export function recordJudged(cwd: string, run: string, step: Step, judged: Judged): void {
+  mkdirSync(heldoutDir(cwd, run), { recursive: true })
+  const next = { ...readJudged(cwd, run), [stepPrint(step)]: judged }
+  writeFileSync(judgedFile(cwd, run), JSON.stringify(next, null, 2) + '\n')
+}
+
+/** The blocks of a ticket's steps file, one per step, in the order that gives each its id. */
+const stepBlocks = (file: string) =>
+  readFileSync(file, 'utf8')
+    .split(/\n\s*\n/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+
+/** Every stored step of the run, in ticket order. A step that the judge dropped is left out, and
+ *  stays in its file, so the ids of the steps after it do not change. */
 export function readSteps(cwd: string, run: string): Step[] {
   const dir = heldoutDir(cwd, run)
   if (!existsSync(dir)) return []
+  const judged = readJudged(cwd, run)
   return readdirSync(dir)
     .filter((f) => f.endsWith('.steps.md'))
     .sort()
     .flatMap((f) => {
       const num = f.replace(/\.steps\.md$/, '')
-      return readFileSync(join(dir, f), 'utf8')
-        .split(/\n\s*\n/)
-        .map((t) => t.trim())
-        .filter(Boolean)
+      return stepBlocks(join(dir, f))
         .map((text, i) => ({ id: `${num}.${i + 1}`, ticket: `${run}/${num}`, text }))
+        .filter((s) => judged[stepPrint(s)]?.action !== 'dropped')
     })
 }
 
@@ -259,6 +286,55 @@ export async function rewriteSteps(
     return { count: old.length, error: 'the step author wrote no Given/When/Then scenario', costUsd }
   writeSteps(cwd, o.run, o.ticketId, steps, o.brief.cards)
   return { count: steps.length, costUsd }
+}
+
+/** #val-heldout-own-leaves: the step author rewrites one step that the judge found wrong, or
+ *  drops it. The other steps of the ticket keep their text and their ids. `step`: the new one.
+ *  With neither `step` nor `error`, the author dropped it; on an error the step stays. */
+export async function rewriteStep(
+  cwd: string,
+  o: {
+    run: string
+    step: Step
+    brief: { ticket: ParsedTicket; stories: string[]; cards: GraphNode[] }
+    card: string
+    quote: string
+    why: string
+    timeoutMs: number
+    silenceMs: number
+    sessionDir: string
+    signal?: AbortSignal
+    pipelinePath?: string
+  },
+): Promise<{ step?: Step; error?: string; costUsd: number }> {
+  const num = ticketNum(o.step.ticket)
+  mkdirSync(o.sessionDir, { recursive: true })
+  const transcript = join(o.sessionDir, `steps-${o.step.id}-judged-${Date.now()}.jsonl`)
+  const out = await sessionStep(cwd, { ...o, ticket: o.step.ticket, name: `heldout-author-${num}` }, transcript, () =>
+    runHeadless(heldoutDir(cwd, o.run), judgedRewritePrompt({ ...o.brief, ...o, step: o.step.text }), {
+      timeoutMs: o.timeoutMs,
+      silenceMs: o.silenceMs,
+      signal: o.signal,
+      tools: [],
+      role: 'step-author',
+      logPath: transcript,
+    }),
+  )
+  const costUsd = out.costUsd ?? 0
+  if (out.error) return { error: out.error, costUsd }
+  const [text] = parseSteps(out.result ?? '')
+  if (!text) {
+    return (out.result ?? '').includes(NO_STEPS) ? { costUsd } : { error: 'the step author wrote no Given/When/Then scenario', costUsd }
+  }
+  if (text === o.step.text) return { error: 'the step author kept the step as it was', costUsd }
+  // Read again: the file may have changed while the session ran.
+  const file = stepsFile(cwd, o.run, o.step.ticket)
+  const blocks = stepBlocks(file)
+  const at = Number(o.step.id.split('.')[1]) - 1
+  if (blocks[at] !== o.step.text) return { error: 'the steps changed while the step author ran', costUsd }
+  blocks[at] = text
+  writeFileSync(file, blocks.join('\n\n') + '\n')
+  return { step: { ...o.step, text }, costUsd }
 }
 
 /** #val-heldout-repeat-red: the step author reads the steps of one ticket again, after some of
@@ -501,7 +577,7 @@ function filePrints(dir: string): Map<string, string> {
 
 /** Run `f` on each item, at most `atOnce` at a time; the next starts when one ends. With
  *  `firstAlone`, the first item runs on its own before the rest start. */
-async function inPool<T, R>(items: T[], atOnce: number, firstAlone: boolean, f: (x: T, i: number) => Promise<R>): Promise<R[]> {
+export async function inPool<T, R>(items: T[], atOnce: number, firstAlone: boolean, f: (x: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let next = 0
   if (firstAlone && items.length) out[next] = await f(items[next++], 0)
@@ -686,7 +762,7 @@ export async function runHeldout(
     let bound: string | undefined
     /** One binder session over `steps`. What it wrote is kept for a person, and, when its report
      *  holds, the commands it recorded become the kept tests (`record` decides which). */
-    const bind = async (
+    const session = async (
       steps: Step[],
       label: string,
       record: (verdicts: StepVerdict[], commands: Record<string, string>) => Kept,
@@ -785,6 +861,14 @@ export async function runHeldout(
       return { verdicts }
     }
 
+    /** #val-heldout-evidence: a session's steps get their result when it ends, not when the whole
+     *  pass ends. Until then they wait: only a test that executes is running. */
+    const bind = async (...args: Parameters<typeof session>) => {
+      const out = await session(...args)
+      for (const v of out.verdicts) evidence.answered(v)
+      return out
+    }
+
     /** #val-heldout-rebind-red: a kept test that fails gets its step bound once more, from the
      *  step text alone, before the step counts red. Once per step per run; each final run is a
      *  run of its own (#val-heldout-rebind-per-final). */
@@ -797,7 +881,7 @@ export async function runHeldout(
       // Recorded before the session, so a session that dies still used the step's one rebind.
       for (const s of steps) rebound.add(s.id)
       writeFileSync(reboundPath, JSON.stringify([...rebound]))
-      for (const s of steps) evidence.running(s.id)
+      for (const s of steps) evidence.waits(s.id)
       // The binder does not see the old tests: their files leave the tree, unless another kept
       // test still runs them. Its old commands go too.
       const others = Object.entries(kept)
@@ -881,7 +965,6 @@ export async function runHeldout(
 
     let binderVerdicts: StepVerdict[] = []
     let error: string | undefined
-    for (const s of fresh) evidence.running(s.id)
     const groups = o.writers ? writerGroups(fresh, o.writers.perGroup) : []
     if (groups.length > 1) ({ verdicts: binderVerdicts, error } = await bindInGroups(groups, o.writers!))
     else if (fresh.length)
@@ -928,20 +1011,32 @@ export function extendFollowUp(
   return o.open.id
 }
 
-/** Write a follow-up ticket file and place it alone, in ready (#build-followup-file). Returns its
- *  id. */
-export function fileFollowUp(
+/** Write the follow-up tickets for these steps and place each one alone, in ready
+ *  (#build-followup-file). Steps that do not fit in one ticket go into more. `blockedBy`: the
+ *  tickets that must merge first, for a follow-up filed before its source merged. Returns the ids. */
+export function fileFollowUps(
   g: Graph,
   cwd: string,
-  o: { run: string; of: Ticket; steps: Step[]; cites: string[]; checks: string[]; touches?: string[]; boardPath: string },
-): string {
-  const title = `Follow-up for ${o.of.id}: ${o.steps.map((s) => s.id).join(', ')}`
-  return fileStepFollowUp(g, cwd, {
-    run: o.run,
-    of: o.of.id,
-    text: followUpText(o),
-    title,
-    steps: o.steps.map((s) => s.id),
-    boardPath: o.boardPath,
-  })
+  o: {
+    run: string
+    of: Ticket
+    steps: Step[]
+    cites: string[]
+    checks: string[]
+    touches?: string[]
+    blockedBy?: string[]
+    boardPath: string
+  },
+): string[] {
+  return splitSteps(o.steps, (steps) => followUpText({ ...o, steps }), MAX_TICKET_CHARS).map((steps) =>
+    fileStepFollowUp(g, cwd, {
+      run: o.run,
+      of: o.of.id,
+      text: followUpText({ ...o, steps }),
+      title: `Follow-up for ${o.of.id}: ${steps.map((s) => s.id).join(', ')}`,
+      steps: steps.map((s) => s.id),
+      blockedBy: o.blockedBy,
+      boardPath: o.boardPath,
+    }),
+  )
 }

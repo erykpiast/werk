@@ -13,6 +13,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Failure, NamedCause } from './build-prompt.ts'
+import type { CheckResult, RedCheck } from './loop-prompt.ts'
 
 /**
  * - `offline`: a model session ended on a connection error, a provider outage or overload, or
@@ -77,9 +78,9 @@ export type StepRow = { id: string; result: string; flaky?: boolean; out?: strin
 /** The rows of a pass record's held-out steps; none when the record holds no list. */
 export const stepRows = (rec: Record<string, unknown>): StepRow[] => (Array.isArray(rec.ownSteps) ? (rec.ownSteps as StepRow[]) : [])
 
-/** The steps that failed the pass: red, and still in the gate. A step red a second time leaves
- *  the gate instead (#val-heldout-own). */
-export const redSteps = (rows: StepRow[]): string[] => rows.filter((r) => r.result === 'fail' && r.out !== 'repeated').map((r) => r.id)
+/** The steps that failed the pass: red, and still in the gate. A step red a second time goes to
+ *  the judge and leaves the gate (#val-heldout-own-leaves). */
+export const redSteps = (rows: StepRow[]): string[] => rows.filter((r) => r.result === 'fail' && !r.out).map((r) => r.id)
 
 /** The steps that passed, a step green only on its rerun included (#val-heldout-own-rerun). */
 export const greenSteps = (rows: StepRow[]): string[] => rows.filter((r) => r.result === 'pass').map((r) => r.id)
@@ -121,6 +122,27 @@ export function redTestsIn(output: string): string[] {
     if (name) found.add(name)
   }
   return [...found].sort()
+}
+
+/** Every red check of `checks`, as the next builder reads it (#build-stateless). */
+export function redChecksOf(checks: CheckResult[]): RedCheck[] {
+  return checks
+    .filter((c) => !c.ok)
+    .map((c) => ({
+      cmd: c.cmd,
+      code: c.code,
+      tail: c.tail,
+      ...(c.limit && c.infra ? { killed: c.infra } : {}),
+      tests: redTestsIn(c.output ?? ''),
+      ...(c.file ? { file: c.file } : {}),
+    }))
+}
+
+/** The failure of a pass with a red check. The first red one names the gate and the class; the
+ *  message to the next pass lists them all. */
+export function checkFailure(checks: CheckResult[]): Failure {
+  const first = checks.find((c) => !c.ok)!
+  return { kind: 'check', cmd: first.cmd, code: first.code, tail: first.tail, checks: redChecksOf(checks) }
 }
 
 /** The red test one line of a runner's output marks, if any. */

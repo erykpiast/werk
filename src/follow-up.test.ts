@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
 import { fileDecisionFollowUp, fileGapFollowUp, fileRedCheckFollowUp } from './follow-up.ts'
-import { extendFollowUp, fileFollowUp } from './heldout.ts'
+import { extendFollowUp, fileFollowUps } from './heldout.ts'
 import { parseSteps } from './heldout-text.ts'
 import { openFollowUp } from './run-state.ts'
 import { checkTicketFile, MAX_TICKET_CHARS, parseTicket } from './ticket.ts'
@@ -85,7 +85,7 @@ describe('extendFollowUp (#st-followup-one-open)', () => {
     const step = (id: string) => ({ id, ticket: 'r1/01', text: `Scenario: path ${id}\nGiven a\nWhen b\nThen c` })
     appendBoard('ticket.planned', { id: 'r1/01', run: 'r1', file: 'x', title: 'T', blockedBy: [] }, { path: boardPath })
     const of = foldBoard(readBoard(boardPath)).tickets.get('r1/01')!
-    const id = fileFollowUp(map(), cwd, {
+    const [filed] = fileFollowUps(map(), cwd, {
       run: 'r1',
       of,
       steps: [step('01.1')],
@@ -93,7 +93,8 @@ describe('extendFollowUp (#st-followup-one-open)', () => {
       checks: ['make test'],
       touches: ['x'],
       boardPath,
-    })!
+    })
+    const id = filed!
     const open = foldBoard(readBoard(boardPath)).tickets.get(id)!
     expect(extendFollowUp(cwd, { open, of, steps: [step('01.1'), step('01.2')], cites: ['a'], checks: ['make test'], boardPath })).toBe(id)
     const after = foldBoard(readBoard(boardPath)).tickets
@@ -137,7 +138,7 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
       gaps: [{ card: 'a', gap: 'one case is missing' }],
       ticket,
       boardPath,
-    })!
+    })
     expect(id).toBe('r1/02')
     const t = board().tickets.get(id)!
     expect(t).toMatchObject({ followUpOf: 'r1/01', blockedBy: ['r1/01'] })
@@ -218,7 +219,7 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
     const { cwd, boardPath, board } = setup()
     const of = board().tickets.get('r1/01')!
     const text = 'Scenario: open a note\nGiven a project with the file notes/a.md\nWhen I open /notes/a.md\nThen I see it'
-    const id = fileFollowUp(map(), cwd, {
+    const [filed] = fileFollowUps(map(), cwd, {
       run: 'r1',
       of,
       steps: [{ id: '01.1', ticket: 'r1/01', text }],
@@ -227,9 +228,27 @@ describe('a follow-up goes on the board through the one-ticket place (#build-fol
       touches: ['x'],
       boardPath,
     })
+    const id = filed!
     expect(board().tickets.get(id)).toMatchObject({ column: 'ready' })
     const ticket = parseTicket('02.md', readFileSync(join(cwd, board().tickets.get(id)!.file), 'utf8'))!
     expect(parseSteps(ticket.whatToBuild)).toEqual([text])
+  })
+
+  test('steps too long for one ticket go into more, each under the size limit and ready (#build-followup-file)', () => {
+    const { cwd, boardPath, board } = setup()
+    const of = board().tickets.get('r1/01')!
+    const steps = [1, 2, 3].map((n) => ({
+      id: `01.${n}`,
+      ticket: 'r1/01',
+      text: `Scenario: step ${n}\nGiven a list\nWhen I add ${'an item and '.repeat(MAX_TICKET_CHARS / 24)}one\nThen I see it`,
+    }))
+    const ids = fileFollowUps(map(), cwd, { run: 'r1', of, steps, cites: ['a'], checks: ['make test'], touches: ['x'], boardPath })
+    expect(ids.length).toBeGreaterThan(1)
+    const tickets = ids.map((id) => board().tickets.get(id)!)
+    expect(tickets.map((t) => [t.column, t.followUpOf])).toEqual(ids.map(() => ['ready', 'r1/01']))
+    // Every step is in one ticket, in order.
+    expect(tickets.flatMap((t) => t.steps)).toEqual(['01.1', '01.2', '01.3'])
+    for (const t of tickets) expect(readFileSync(join(cwd, t.file), 'utf8').length).toBeLessThanOrEqual(MAX_TICKET_CHARS)
   })
 
   test('the red-check follow-up quotes the error before each red test, not the passing tests at the end (#build-merge-red)', () => {

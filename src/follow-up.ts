@@ -265,13 +265,13 @@ export function fileStepDecision(
 export function fileStepFollowUp(
   g: Graph,
   cwd: string,
-  o: { run: string; of: string; text: string; title: string; steps: string[]; boardPath: string },
+  o: { run: string; of: string; text: string; title: string; steps: string[]; blockedBy?: string[]; boardPath: string },
 ): string {
   return fileAndPlace(g, cwd, {
     run: o.run,
     text: o.text,
     title: o.title,
-    blockedBy: [],
+    blockedBy: o.blockedBy ?? [],
     followUpOf: o.of,
     boardPath: o.boardPath,
     extra: { steps: o.steps },
