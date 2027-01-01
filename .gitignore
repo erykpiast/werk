@@ -13,6 +13,7 @@ node_modules/
 .werk/mark-review.json
 .werk/plans/
 .werk/fold-times.jsonl
+.werk/fold-times.jsonl.*.tmp
 coverage/
 test-results/
 playwright-report/
@@ -24,3 +25,7 @@ e2e/evidence/
 # An archived run's bound held-out steps stay out of the tree: they are generated and large.
 .werk/archive/*/heldout/*/bound/
 .werk/archive/*/heldout/*/bound-kept/
+# The journal holds full tool inputs and results, which can hold secrets. So can the
+# subagent record of a chat. Neither is ever tracked.
+.werk/journal/
+.werk/conversations/*/subagents.jsonl
