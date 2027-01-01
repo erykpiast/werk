@@ -40,6 +40,7 @@ export {
   tail,
   type CheckResult,
 } from './loop-prompt.ts'
+import { trackProcess } from './journal-process.ts'
 
 export type PassRecord = {
   run: string
@@ -147,6 +148,8 @@ export function runCheck(
       env: { ...backgroundBrowserEnv({ ...testLimit, ...env, ...ports, ...extra }), CI: 'true' },
       detached: true,
     })
+    // #prin-log: the output is written as it comes, so it stays when werk dies during the check.
+    trackProcess(proc, { what: 'check', cmd: 'sh', args: ['-c', cmd], cwd, stdout: true })
     let out = ''
     let killed: string | undefined
     let atLimit = false

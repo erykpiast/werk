@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { GateDetail, NamedCause } from './build-prompt.ts'
+import { journalEvent } from './journal.ts'
 import type { ScopeEntry, ScopeSize } from './plan-record.ts'
 import type { FailureRecord } from './failure-record.ts'
 import { paths } from './project.ts'
@@ -262,6 +263,7 @@ export function appendPipeline<T extends PipelineEventType>(
   mkdirSync(dirname(path), { recursive: true })
   const event: PipelineEvent<T> = { seq: lastSeq(path) + 1, at: opts.at ?? new Date().toISOString(), actor: 'agent', type, payload }
   appendFileSync(path, JSON.stringify(event) + '\n')
+  journalEvent('pipeline', event)
   return event
 }
 
@@ -276,8 +278,9 @@ export function appendPipelineMany(
   if (events.length === 0) return 0
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
-  const text = events.map((e) => JSON.stringify({ seq: ++seq, at: e.at, actor: 'agent', type: e.type, payload: e.payload }) + '\n').join('')
-  appendFileSync(path, text)
+  const written = events.map((e) => ({ seq: ++seq, at: e.at, actor: 'agent', type: e.type, payload: e.payload }))
+  appendFileSync(path, written.map((e) => JSON.stringify(e) + '\n').join(''))
+  for (const e of written) journalEvent('pipeline', e)
   return events.length
 }
 
@@ -287,10 +290,9 @@ export function appendTurnSettings(list: TurnSettingAdded[], path = paths.pipeli
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
   const at = new Date().toISOString()
-  appendFileSync(
-    path,
-    list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'turn.setting', payload }) + '\n').join(''),
-  )
+  const written = list.map((payload) => ({ seq: ++seq, at, actor: 'agent', type: 'turn.setting', payload }))
+  appendFileSync(path, written.map((e) => JSON.stringify(e) + '\n').join(''))
+  for (const e of written) journalEvent('pipeline', e)
   return list.length
 }
 
@@ -300,10 +302,9 @@ export function appendCorrections(list: SessionCorrected[], path = paths.pipelin
   mkdirSync(dirname(path), { recursive: true })
   let seq = lastSeq(path)
   const at = new Date().toISOString()
-  appendFileSync(
-    path,
-    list.map((payload) => JSON.stringify({ seq: ++seq, at, actor: 'agent', type: 'step.corrected', payload }) + '\n').join(''),
-  )
+  const written = list.map((payload) => ({ seq: ++seq, at, actor: 'agent', type: 'step.corrected', payload }))
+  appendFileSync(path, written.map((e) => JSON.stringify(e) + '\n').join(''))
+  for (const e of written) journalEvent('pipeline', e)
   return list.length
 }
 

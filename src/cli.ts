@@ -1,11 +1,15 @@
 #!/usr/bin/env bun
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs'
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ago, findQuote, listConvos, rawPath, recall, resolveConvo } from './convos.ts'
 import { append as logAppend, appendMany as logAppendMany, readEvents } from './log.ts'
 import { findRoot, hasMap, paths, projectRoot } from './project.ts'
+import { askStop, journal, stopAsker, tagProcess } from './journal.ts'
+import { recordCommand } from './journal-cli.ts'
+import { trackProcess } from './journal-process.ts'
+import { redact } from './journal-redact.ts'
 import { addProject, devMode, SELF_ROOT } from './projects.ts'
 import { foldLog } from './fold-time.ts'
 import { serve } from './server.ts'
@@ -54,7 +58,7 @@ import { reworkedCode } from './rework-code.ts'
 import { brokenByMoves, lineageRefusal, parentRefusal } from './lineage.ts'
 import { WHAT } from './tops.ts'
 import type { PrototypeResult } from './prototype.ts'
-import type { BodyOp, EdgeType, Graph, GraphNode, Pending, Rollup } from './types.ts'
+import type { BodyOp, EdgeType, Graph, GraphNode, KillChange, KillCriterion, Pending, Rollup } from './types.ts'
 
 type Removal = ReturnType<typeof planRemoval>
 
@@ -145,7 +149,10 @@ The log is ${paths.log}. Every command appends one event. Nothing is deleted.
   werk edit <id> --body "..." [--why "..."] [--who ...] [--no-basis "<why>"] [--unchallenged "<why>"]
   werk propose <id> [--title ..] [--why ..] [--ops '[{"tag":..}]'] [--who ..]
                       [--no-basis "<why>"] [--unchallenged "<why>"]
+                      [--form .. and the other flags of "werk kill"] [--replace <n>]
                                       stage a change, not applied yet — see #map-proposal
+                                      --form stages a new kill criterion; --replace <n>
+                                      puts it in the place of criterion n (1 is the first)
                                       ops tag: elaborated {old,new} | new {new} | removed {old}
                                       old must quote a real block verbatim or it is
                                       demoted to new+removed; never trusted silently
@@ -538,9 +545,15 @@ function buildFlags(flags: Flags) {
   }
   // SIGTERM ends the build as 'stopped', with the board told so — not a dead process.
   const stop = new AbortController()
-  process.on('SIGTERM', () => stop.abort())
-  process.on('SIGINT', () => stop.abort())
+  // #prin-log: the run's end says which signal stopped it.
+  let signalled: NodeJS.Signals | undefined
+  for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const)
+    process.on(name, () => {
+      signalled ??= name
+      stop.abort()
+    })
   return {
+    signalled: () => signalled,
     cap,
     passTimeoutMs: budgetTimeoutSec(flags, 600) * 1000,
     silenceMs: seconds('silence', 60) * 1000,
@@ -574,6 +587,27 @@ function refuseWhileRunInProgress(subtree: string) {
 const RUN_START_WAIT_MS = 60_000
 
 /**
+ * #prin-log: a run that dies writes its end and the cause itself. A killed one cannot, and
+ * the server writes it when it finds the process gone. The full error is in the journal; the
+ * board gets its first lines.
+ */
+function endRunOnCrash(run: string) {
+  const end = (detail: string) => {
+    try {
+      const events = readBoard()
+      const of = (e: (typeof events)[number]) => (e.payload as { run?: string }).run === run
+      const mine = events.findLast((e) => e.type === 'run.started' && of(e) && (e.payload as { pid: number }).pid === process.pid)
+      if (!mine || events.some((e) => e.seq > mine.seq && e.type === 'run.ended' && of(e))) return
+      appendBoard('run.ended', { run, end: 'error', detail: redact(detail).slice(0, 500) })
+    } catch (error) {
+      journal('error', { where: 'the end of a run', run, error })
+    }
+  }
+  process.on('uncaughtExceptionMonitor', (e) => end(`the run process crashed: ${e instanceof Error ? e.message : String(e)}`))
+  process.on('exit', (code) => end(`the run process exited with code ${code} before the run ended`))
+}
+
+/**
  * #agents-cli-run: start the merge loop as a detached process that leads its own group, with
  * --wait and every other argument of this command, and return once it holds the run (its
  * `run.started`). Its output goes to a file under .werk/runs/, so it is not lost. A loop that
@@ -583,6 +617,9 @@ async function startRunDetached(run: string): Promise<number> {
   const dir = join(paths.werk, 'runs')
   mkdirSync(dir, { recursive: true })
   const log = join(dir, `run-${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}.log`)
+  appendFileSync(log, `=== ${new Date().toISOString()} werk ${process.argv.slice(2).join(' ')} ===\n`)
+  // What this command prints on an early end is this start's output, not the earlier ones'.
+  const from = statSync(log).size
   const fd = openSync(log, 'a')
   let child: ChildProcess
   try {
@@ -594,6 +631,7 @@ async function startRunDetached(run: string): Promise<number> {
   } finally {
     closeSync(fd)
   }
+  trackProcess(child, { what: 'run', cmd: 'werk', args: [...process.argv.slice(2), '--wait'], more: { run, out: log } })
   let exited: number | undefined
   child.on('exit', (code, signal) => (exited = code ?? (signal ? 128 : 1)))
   const pid = child.pid ?? fail(`the run did not start; see ${log}`)
@@ -603,7 +641,7 @@ async function startRunDetached(run: string): Promise<number> {
   }
   child.unref()
   if (exited !== undefined) {
-    process.stderr.write(readFileSync(log, 'utf8'))
+    process.stderr.write(readFileSync(log).subarray(from))
     return exited
   }
   console.error(`running ${run} in the background, pid ${pid}. Output: ${log}. Stop it with "werk run ${run} --stop".`)
@@ -622,6 +660,7 @@ async function stopRun(run: string, who: 'you' | 'agent'): Promise<number> {
   const build = buildHolder(b, run, alive)
   const pid = build ?? runHolder(b, run, alive)
   if (pid === undefined) fail(`no run of ${run} is in progress. Nothing stopped.`)
+  askStop(run, who)
   try {
     process.kill(-pid, 'SIGTERM')
   } catch {
@@ -798,6 +837,27 @@ function stageRemoval(g: Graph, id: string, reparent: boolean, by: 'you' | 'agen
   )
 }
 
+const KILL_FLAGS = ['form', 'text', 'source', 'metric', 'threshold', 'window', 'min-sample', 'review-date', 'reason', 'fallback'] as const
+
+/** The kill criterion that the flags of `kill` or `propose` give for the card `id` (#map-kill). */
+function readCriterion(g: Graph, id: string): KillCriterion {
+  const input: KillInput = {}
+  for (const k of KILL_FLAGS) {
+    const v = str(flags, k)
+    if (v !== undefined) input[k] = v
+  }
+  const c = buildCriterion(input)
+  if ('error' in c) fail(c.error)
+  if (c.fallback) {
+    // A new option is a ghost until Eryk accepts it, and its edge is held with it.
+    const edges = [...g.edges, ...g.ghostEdges]
+    if (!edges.some((e) => e.from === c.fallback && e.to === id && e.type === 'alternative_to')) {
+      fail(`--fallback "${c.fallback}" is not an option of "${id}". Link it first: werk link ${c.fallback} ${id} --type alternative_to`)
+    }
+  }
+  return c
+}
+
 /**
  * #agents-cli-args: an argument that names a card takes `#auth` as `auth`, because an agent
  * copies a reference out of a card or a note as it is written. Only the arguments that name a
@@ -835,6 +895,7 @@ const ID_FLAGS = ['parent', 'under', 'obligation', 'fallback', 'fork', 'card']
 const unhash = (s: string) => s.replace(/^#/, '')
 
 const [command, ...rawRest] = process.argv.slice(2)
+recordCommand(process.argv.slice(2))
 const rest = rawRest.map((arg, i) => {
   const flag = rawRest[i - 1]
   return flag?.startsWith('--') && ID_FLAGS.includes(flag.slice(2)) ? unhash(arg) : arg
@@ -1034,31 +1095,7 @@ switch (command) {
       console.log(`${id}: kill criteria cleared`)
       break
     }
-    const input: KillInput = {}
-    for (const k of [
-      'form',
-      'text',
-      'source',
-      'metric',
-      'threshold',
-      'window',
-      'min-sample',
-      'review-date',
-      'reason',
-      'fallback',
-    ] as const) {
-      const v = str(flags, k)
-      if (v !== undefined) input[k] = v
-    }
-    const c = buildCriterion(input)
-    if ('error' in c) fail(c.error)
-    if (c.fallback) {
-      // A new option is a ghost until Eryk accepts it, and its edge is held with it.
-      const edges = [...g.edges, ...g.ghostEdges]
-      if (!edges.some((e) => e.from === c.fallback && e.to === id && e.type === 'alternative_to')) {
-        fail(`--fallback "${c.fallback}" is not an option of "${id}". Link it first: werk link ${c.fallback} ${id} --type alternative_to`)
-      }
-    }
+    const c = readCriterion(g, id)
     append('kill.added', { id, criterion: c }, { actor: actor(flags) })
     console.log(`${id}: kill criterion ${(node.kill?.length ?? 0) + 1} recorded — ${describeKill(c)}`)
     if (c.form === 'no-metric' && c.reason === 'unclear') {
@@ -1265,8 +1302,23 @@ switch (command) {
     }
     if (typeof flags['no-basis'] === 'string') Object.assign(facts, { noBasis: true, noBasisWhy: flags['no-basis'].trim() })
     if (typeof flags.unchallenged === 'string') Object.assign(facts, { noAlternative: true, noAlternativeWhy: flags.unchallenged.trim() })
-    if (title === undefined && why === undefined && ops === undefined && !Object.keys(facts).length) {
-      fail('propose needs at least one of --title --why --ops --who --no-basis --unchallenged')
+    // #map-proposal-kill: the flags of `kill` give a criterion that waits with the change.
+    let kill: KillChange | undefined
+    if (KILL_FLAGS.some((k) => flags[k] !== undefined) || flags.replace !== undefined) {
+      const { node } = requireNode(id)
+      if (node.kind !== 'card') fail(`"${id}" is a ${node.kind}. Kill criteria belong on a card.`)
+      kill = { criterion: readCriterion(g, id) }
+      if (flags.replace !== undefined) {
+        const replaces = Number(str(flags, 'replace')) - 1
+        if (!node.kill?.[replaces]) {
+          const held = (node.kill ?? []).map((c, i) => `\n    ${i + 1}. ${describeKill(c)}`).join('')
+          fail(`--replace needs the number of a kill criterion of "${id}". ${held ? `It has:${held}` : 'It has none, so drop --replace.'}`)
+        }
+        kill.replaces = replaces
+      }
+    }
+    if (title === undefined && why === undefined && ops === undefined && !kill && !Object.keys(facts).length) {
+      fail('propose needs at least one of --title --why --ops --who --no-basis --unchallenged --form')
     }
     // applyOps rebuilds the body from the ops alone, so a block nobody mentions is a block
     // that silently disappears on accept. An intended deletion is a `removed` op, which
@@ -1290,7 +1342,8 @@ switch (command) {
         )
       }
     }
-    append('change.proposed', { id, title, why, ops, ...(Object.keys(facts).length ? { facts } : {}) }, { actor: actor(flags) })
+    const payload = { id, title, why, ops, ...(Object.keys(facts).length ? { facts } : {}), ...(kill ? { kill } : {}) }
+    append('change.proposed', payload, { actor: actor(flags) })
     const n = graph().nodes.get(id)!
     console.log(`${id}: proposed`)
     for (const r of n.pending?.rejected ?? []) {
@@ -1477,6 +1530,12 @@ switch (command) {
       const f = node.pending.facts
       if (f?.noBasis) console.log(`  no basis: ${f.noBasisWhy ?? '(no reason recorded)'}`)
       if (f?.noAlternative) console.log(`  unchallenged: ${f.noAlternativeWhy ?? '(no reason recorded)'}`)
+      const k = node.pending.kill
+      if (k) {
+        const old = k.replaces === undefined ? undefined : node.kill?.[k.replaces]
+        console.log(`  new kill criterion: ${describeKill(k.criterion)}`)
+        if (old) console.log(`    in place of criterion ${k.replaces! + 1}: ${describeKill(old)}`)
+      }
       for (const r of node.pending.rejected ?? []) {
         console.log(`  REJECTED (${r.reason}): "${'old' in r.op ? r.op.old : ''}"`)
       }
@@ -1588,6 +1647,7 @@ switch (command) {
       if (grep.length) args.push('--grep', ...grep, '--context', String(context))
       else args.push('--tail', str(flags, 'tail') ?? '20')
       const run = spawnSync('python3', args, { stdio: 'inherit' })
+      journal('process.ended', { what: 'convo-search', cmd: 'python3', args, code: run.status, signal: run.signal ?? undefined })
       process.exit(run.status ?? 0)
     }
 
@@ -1999,7 +2059,8 @@ switch (command) {
       })
       break
     }
-    const o = buildFlags(flags)
+    const { signalled, ...o } = buildFlags(flags)
+    const began = Date.now()
     // #build-run-budget: no new build starts once the run's finished builds cost this much.
     const budget = Number(str(flags, 'budget'))
     const budgetUsd = Number.isFinite(budget) && budget > 0 ? budget : undefined
@@ -2009,7 +2070,18 @@ switch (command) {
       `running ${run} in ${t.repo}: up to ${RUN_PARALLEL} tickets at once, cap ${o.cap} passes per ticket${budgetUsd ? `, budget $${budgetUsd}` : ''}...`,
     )
     const limits = { ...(budgetUsd ? { budgetUsd } : {}), ...(reviewTimeoutMs ? { reviewTimeoutMs } : {}) }
-    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...limits }).then((r) => {
+    // #prin-log: the run's settings, with the werk variables that change them.
+    tagProcess({ run })
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith('WERK_')))
+    journal('run.settings', { run, repo: t.repo, parallel: RUN_PARALLEL, ...o, ...limits, signal: undefined, env })
+    endRunOnCrash(run)
+    const stopCause = () => {
+      const by = stopAsker(run, began)
+      const what = signalled()
+      if (!what) return by && `stopped by ${by}`
+      return by ? `stopped by ${by}, with ${what}` : `stopped by ${what}`
+    }
+    runPlan(projectRoot(), graph, run, { ...o, repo: t.repo, ...limits, stopCause }).then((r) => {
       console.error(
         `${r.end}${r.detail ? `: ${r.detail}` : ''} — ${r.merges.filter((m) => m.green).length} merged, $${r.costUsd.toFixed(2)}`,
       )

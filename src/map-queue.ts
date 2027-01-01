@@ -5,6 +5,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { journalEvent } from './journal.ts'
 import { foldQueue, parseQueue, type QueuedRequest, type QueueLine } from './map-requests.ts'
 import { paths } from './project.ts'
 
@@ -17,4 +18,5 @@ export function readQueue(path = queuePath()): QueuedRequest[] {
 export function appendQueue(line: QueueLine, path = queuePath()): void {
   mkdirSync(dirname(path), { recursive: true })
   appendFileSync(path, JSON.stringify(line) + '\n')
+  journalEvent('map-requests', { type: line.type, payload: line }, { werk: dirname(path) })
 }

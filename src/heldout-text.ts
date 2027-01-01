@@ -492,7 +492,17 @@ ${o.checks.map((c) => `- \`${c}\``).join('\n')}
 `
 }
 
-export function binderPrompt(steps: Step[], unmerged: Unmerged[] = []): string {
+/** #val-heldout-judge-wrong-test: what the test writer reads under a step whose test a judge
+ *  found wrong. */
+const repairNote = (why: string) =>
+  `\n\nA judge read this step after its test was red. It found that the step is right and that the test was wrong. Write the test again from the step. A file of the earlier test can still be there: replace it. The judge's reason:
+
+> ${why.replaceAll('\n', '\n> ')}
+
+The reason does not change the step, and rule 2 still holds: when the product does not do what the step says, the answer is "fail".`
+
+/** `repair`: the judge's reason, by step id, for each step whose test is written again. */
+export function binderPrompt(steps: Step[], unmerged: Unmerged[] = [], repair: Record<string, string> = {}): string {
   return `You are the binder of a held-out test set. ${NO_QUESTIONS}
 
 This checkout is the merged product. Below are user paths written as Given/When/Then steps. For each step, read the code, find what the step names, and write a test for it in this project's own stack. Put every test under \`${BOUND_DIR}/\` and run them.
@@ -530,7 +540,7 @@ Write your report to \`${BOUND_DIR}/${VERDICTS_FILE}\` as one JSON array, one ob
 
 ## Steps
 
-${steps.map((s) => `### ${s.id}\n\nTicket: ${s.ticket}\n\n${s.text}`).join('\n\n')}`
+${steps.map((s) => `### ${s.id}\n\nTicket: ${s.ticket}\n\n${s.text}${repair[s.id] ? repairNote(repair[s.id]!) : ''}`).join('\n\n')}`
 }
 
 /** The verdict for each step, or why the answer is unreadable. A step left out is a binder error.

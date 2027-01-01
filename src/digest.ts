@@ -52,6 +52,8 @@ function outcomeOf(d: AgentDecision): string {
   return becomesCard(d) ? '' : ' — a ruling on a dispute, kept on the board'
 }
 
+const REPAIR_RESULT = { pass: 'green', fail: 'still red', 'not-run': 'not run' }
+
 /** #val-heldout-own-leaves: each held-out step that the judge rewrote or dropped, with the card
  *  words that rule it out, then each other step it read that no follow-up and no question holds. */
 function judgedLines(events: BoardEvent[], since: string): string[] {
@@ -61,6 +63,11 @@ function judgedLines(events: BoardEvent[], since: string): string[] {
   const line = (p: BoardEventMap['ticket.step-judged']) =>
     `- ${p.id} step ${p.step} — ${p.action}${p.card ? `: #${p.card} says "${p.quote}"` : ''}${p.why ? ` — ${p.why}` : ''}`
   const changed = judged.filter((p) => p.action === 'rewritten' || p.action === 'dropped')
+  // #val-heldout-judge-wrong-test: each test that was written again, with what its one run saw.
+  const repaired = events
+    .filter((e) => e.type === 'ticket.step-repaired' && e.at >= since)
+    .map((e) => e.payload as BoardEventMap['ticket.step-repaired'])
+    .map((p) => `- ${p.id} step ${p.step} — ${REPAIR_RESULT[p.result]}`)
   // The ticket of such a step merged with the fault: its follow-up is named here.
   const filed = judged.filter((p) => p.followUp)
   const other = judged.filter((p) => p.action === 'test' || p.action === 'environment' || p.action === 'unjudged')
@@ -70,6 +77,7 @@ function judgedLines(events: BoardEvent[], since: string): string[] {
       : []),
     ...(changed.length ? ['## Held-out steps the judge rewrote or dropped', '', ...changed.map(line), ''] : []),
     ...(other.length ? ['## Held-out steps the judge did not count against the code', '', ...other.map(line), ''] : []),
+    ...(repaired.length ? ['## Held-out tests written again', '', ...repaired, ''] : []),
   ]
 }
 

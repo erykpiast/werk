@@ -622,6 +622,31 @@ Then the item is still there after a restart`
     expect(judgedEvents(repo)).toEqual(['product'])
   })
 
+  test('a wrong test is written again in the build, and a green new test keeps the step in the gate (#val-heldout-judge-wrong-test)', async () => {
+    const { repo, first } = setupRun()
+    const red = JSON.stringify([
+      { id: '01.1', result: 'pass', detail: 'ok' },
+      { id: '01.2', result: 'fail', detail: 'the list is empty' },
+    ])
+    const fake = judged([
+      { match: 'You are the step author', result: STEPS },
+      {
+        match: 'the test was wrong',
+        // Red on the base, where done.txt is missing, so the new test is proven.
+        files: { '.werk-heldout/kept.sh': 'test -f done.txt\n', '.werk-heldout/commands.json': '{"01.2": "sh .werk-heldout/kept.sh"}' },
+        result: JSON.stringify([{ id: '01.2', result: 'pass', detail: 'the item is kept' }]),
+      },
+      { match: 'You are the binder', result: red },
+      { match: 'Ticket: First', files: { 'done.txt': 'one\n' } },
+      { role: 'arbiter', result: '{"verdict": "test", "why": "the test reads the wrong list"}' },
+    ])
+    const r = await runCli(repo, fake, ['run', 'r1', ...FAST])
+    expect(JSON.parse(r.stdout).end).toBe('gate')
+    expect(passesOf(repo, first).at(-1)!.ownSteps).toContainEqual({ id: '01.2', result: 'pass', proven: true })
+    const text = boardOf(repo).runs.get('r1')!.digest!.text
+    expect(text).toContain(`## Held-out tests written again\n\n- ${first} step 01.2 an item is kept — green`)
+  })
+
   test('a step that a quoted card rules out is rewritten, runs again on the same candidate, and the digest lists it', async () => {
     const { repo, first } = setupRun({ kid: CARD })
     const fake = redTwice({ verdict: 'step', why: 'the card keeps nothing', card: 'kid', quote: CARD }, [
@@ -1264,8 +1289,11 @@ describe('werk run returns once the loop has started (#agents-cli-run)', () => {
       // The stop moved the ticket back to ready (#build-column-live), and the loop's own
       // output is in its log.
       expect(boardOf(repo).tickets.get(first)).toMatchObject({ column: 'ready' })
-      expect(boardEvents(repo).findLast((e) => e.type === 'run.ended')).toMatchObject({ payload: { run: 'r1', end: 'stopped' } })
+      // #prin-log: the end says who stopped the run, and each line of its log has a time.
+      const ended = { run: 'r1', end: 'stopped', detail: 'stopped by an agent, with SIGTERM' }
+      expect(boardEvents(repo).findLast((e) => e.type === 'run.ended')).toMatchObject({ payload: ended })
       expect(readFileSync(out.log, 'utf8')).toContain('"end": "stopped"')
+      expect(readFileSync(out.log, 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z running r1 /m)
     } finally {
       if (pid !== undefined && isAlive(pid)) process.kill(-pid, 'SIGKILL')
     }

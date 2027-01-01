@@ -67,6 +67,12 @@ function readSaved(path: string, plan: string | undefined): Saved | undefined {
   }
 }
 
+/** The result that the run's review left, for a digest that is written again with no review. */
+export function savedReview(cwd: string, run: string, boardPath: string): ReviewOutcome | undefined {
+  const saved = readSaved(savedFile(cwd, run), foldBoard(readBoard(boardPath)).plans.get(run)?.startedAt)
+  return saved && { ran: true, result: saved.result }
+}
+
 /** A card that the review removed, or recorded and never proposed, holds no decision: the
  *  decision waits again. A card a person discarded stays on record, since that is a ruling. */
 function reopenLost(o: { run: string; boardPath: string; logPath: string; fromSeq: number; session: string; waiting: Set<string> }): void {

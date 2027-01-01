@@ -4,15 +4,16 @@
 import { killPrompt } from './kill.ts'
 import type { EdgeType, Graph, GraphNode, Pending } from './types.ts'
 
-/** A change that could take a fact from a decided card: the facts it sets, or a link it drops. */
+/** A change to the facts of a decided card: the facts it sets, or a link it drops. */
 export type Change = {
-  patch?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noAlternative'>>
+  patch?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noAlternative' | 'kill'>>
   dropEdge?: { from: string; to: string; type: EdgeType }
 }
 
-/** The facts a proposal sets on a decided card, as a change. */
+/** The facts a proposal sets on a decided card, as a change. A proposed kill criterion counts:
+ *  the card holds at least that one after the accept. */
 export function pendingChange(p: Pending | undefined): Change {
-  return { patch: p?.facts ?? {} }
+  return { patch: { ...p?.facts, ...(p?.kill ? { kill: [p.kill.criterion] } : {}) } }
 }
 
 /**

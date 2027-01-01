@@ -145,6 +145,18 @@ If you skip this, the card is indistinguishable later from one decided with no c
 all — the `unchallenged` marker cannot tell "no option was weighed" from "an option was
 weighed but never written down."
 
+## The body never holds a rejected option or a review condition
+
+Each has its own field:
+
+- A rejected option is an `option` node.
+- A review condition is a kill criterion: `werk kill <id> ...`.
+- An alternative that nobody weighed goes in the reason of `--unchallenged`.
+
+On a decided card, a new review condition waits in the proposal: `werk propose <id>` takes the
+flags of `werk kill`. Add `--replace <n>` when it takes the place of criterion n (1 is the
+first). A new rejected option is an option node of its own, which Eryk accepts on its own.
+
 ## Say so when a card you just made comes out stale
 
 A change marks the next hop only: its direct dependents and its direct children. A link made
@@ -213,7 +225,8 @@ Check these points before adding a card or proposing new wording:
    If two parts can change independently, give them separate cards.
 2. **Identify a plausible alternative.** Explain what another choice would change and why
    this choice fits the problem. Do not invent rejection history. Record an option as
-   rejected only when it was weighed and rejected. If no option was weighed, say so.
+   rejected only when it was weighed and rejected. If no option was weighed, say so in the
+   reason of `--unchallenged`.
 3. **Define the review condition.** Name evidence, a manual test, or a changed constraint
    that would make the choice worth reviewing. A value can change when the person's
    priorities change. A numerical threshold is not required. Do not invent measurements

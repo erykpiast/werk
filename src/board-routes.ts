@@ -10,7 +10,19 @@
  * manualMove for trigger, canArchive for archive, checkReorder for reorder.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+  watch,
+  type FSWatcher,
+} from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +50,8 @@ import {
   type Ticket,
 } from './board.ts'
 import { isTicketId, logLineTime, summarizeLogLine } from './board-text.ts'
+import { askStop } from './journal.ts'
+import { trackProcess } from './journal-process.ts'
 import { readTicketText } from './board-files.ts'
 import { foldTicketPipeline } from './ticket-pipeline.ts'
 import { readStepOutput, readTicketEvents } from './ticket-pipeline-read.ts'
@@ -87,6 +101,8 @@ function readJson(req: IncomingMessage): Promise<any> {
     let raw = ''
     req.on('data', (c) => (raw += c))
     req.on('end', () => {
+      // #prin-log: the server's line for this request holds what it asked for.
+      ;(req as { werkBody?: unknown }).werkBody = raw
       try {
         resolve(raw ? JSON.parse(raw) : {})
       } catch (err) {
@@ -142,17 +158,31 @@ function summarize(lines: Array<{ raw: string; end: number }>): LogLine[] {
   return out
 }
 
-/** The last few lines a child wrote to a file, on one line, clipped. Empty when it wrote none. */
-export function outputTail(path: string, lines = 3, max = 400): string {
+/** The last few lines a child wrote to a file, on one line, clipped. Empty when it wrote none.
+ *  `from` is the size of the file when the child started, so an earlier child's lines stay out. */
+export function outputTail(path: string, lines = 3, max = 400, from = 0): string {
   if (!existsSync(path)) return ''
-  const text = readFileSync(path, 'utf8')
+  const text = readFileSync(path).subarray(from).toString('utf8')
   const tail = text
     .split('\n')
-    .map((l) => l.trim())
+    // The time werk puts before a line it writes to a file.
+    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim())
     .filter(Boolean)
     .slice(-lines)
     .join(' / ')
   return tail.length > max ? `…${tail.slice(-(max - 1))}` : tail
+}
+
+/**
+ * A child's two output files, opened to add to. A second start must not erase what the first
+ * one wrote, so each start gets a line with its time, and `from` marks where its own begins.
+ */
+function openOutput(base: string, argv: string[]) {
+  const open = (path: string) => {
+    appendFileSync(path, `=== ${new Date().toISOString()} ${argv.join(' ')} ===\n`)
+    return { path, from: statSync(path).size, fd: openSync(path, 'a') }
+  }
+  return { out: open(`${base}.out`), err: open(`${base}.err`) }
 }
 
 /** True when a process with this pid exists and this user may signal it. */
@@ -369,8 +399,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const outDir = join(dirname(boardPath), 'board-spawn')
     mkdirSync(outDir, { recursive: true })
     const base = join(outDir, id.replace(/[^A-Za-z0-9_.-]+/g, '-'))
-    const out = openSync(`${base}.out`, 'w')
-    const err = openSync(`${base}.err`, 'w')
+    const { out, err } = openOutput(base, [cmd!, ...args])
     // Detached: the build outlives a server restart (its own events land in board.jsonl),
     // and a stop can signal its whole process group, the builder's children included.
     let child: ChildProcess
@@ -378,13 +407,14 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       child = spawn(cmd, args, {
         cwd,
         detached: true,
-        stdio: ['ignore', out, err],
+        stdio: ['ignore', out.fd, err.fd],
         env: { ...process.env, WERK_BOARD: boardPath },
       })
     } finally {
-      closeSync(out)
-      closeSync(err)
+      closeSync(out.fd)
+      closeSync(err.fd)
     }
+    trackProcess(child, { what: 'ticket-build', cmd: cmd!, args, cwd, more: { ticket: id, out: out.path, err: err.path } })
     children.set(id, child)
     let settled = false
     child.on('error', (e) => {
@@ -402,7 +432,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
       settled = true
       // The run ends its own sessions. One that died first would pulse forever.
       reap()
-      const said = outputTail(`${base}.err`) || outputTail(`${base}.out`)
+      const said = outputTail(err.path, 3, 400, err.from) || outputTail(out.path, 3, 400, out.from)
       const how = signal ? `was killed by ${signal}` : `exited with ${code}`
       sendBackIfRefused(id, startSeq, said ? `the build refused: ${said}` : `the build ${how} before it started`)
     })
@@ -418,6 +448,12 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
    */
   function reap() {
     const b = board()
+    // #prin-log: a run that was killed wrote no end. Whoever finds it dead writes it.
+    for (const [run, state] of b.runs) {
+      if (state.pid === undefined || alive(state.pid)) continue
+      const detail = `the run process ${state.pid} is gone and wrote no end`
+      appendBoard('run.ended', { run, end: 'error', detail }, { path: boardPath })
+    }
     const restart = new Map<string, { id: string; seq: number }>()
     for (const t of b.tickets.values()) {
       if (!t.live || children.has(t.id)) continue
@@ -466,15 +502,15 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     const outDir = join(dirname(boardPath), 'board-spawn')
     mkdirSync(outDir, { recursive: true })
     const base = join(outDir, `build-${id.replace(/[^A-Za-z0-9_.-]+/g, '-')}`)
-    const out = openSync(`${base}.out`, 'w')
-    const err = openSync(`${base}.err`, 'w')
+    const { out, err } = openOutput(base, [cmd!, ...args])
     let child: ChildProcess
     try {
-      child = spawn(cmd, args, { cwd, detached: true, stdio: ['ignore', out, err], env: { ...process.env, WERK_BOARD: boardPath } })
+      child = spawn(cmd, args, { cwd, detached: true, stdio: ['ignore', out.fd, err.fd], env: { ...process.env, WERK_BOARD: boardPath } })
     } finally {
-      closeSync(out)
-      closeSync(err)
+      closeSync(out.fd)
+      closeSync(err.fd)
     }
+    trackProcess(child, { what: 'subtree-build', cmd: cmd!, args, cwd, more: { run: id, out: out.path, err: err.path } })
     if (child.pid !== undefined) appendBoard('build.started', { run: id, pid: child.pid }, { actor: 'you', path: boardPath })
     const ended = (detail: string) => {
       // A person's stop already ended it; a later build of the subtree is not this one's.
@@ -482,7 +518,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
     }
     child.on('error', (e) => ended(`the build did not start: ${e.message}`))
     child.on('exit', (code, signal) => {
-      const said = outputTail(`${base}.err`)
+      const said = outputTail(err.path, 3, 400, err.from)
       ended(signal ? `killed by ${signal}` : code === 0 ? 'the plan and the run ended' : `exited with ${code}${said ? `: ${said}` : ''}`)
     })
     child.unref()
@@ -554,6 +590,7 @@ export function boardRoutes(opts: BoardRoutesOptions = {}) {
         const run = typeof body.run === 'string' ? body.run : refuse('stop needs the subtree id')
         const pid = buildHolder(board(), run, alive)
         if (pid === undefined) refuse(`no build of ${run} is running`)
+        askStop(run, 'you', { werk: dirname(boardPath) })
         // The group holds the plan, the merge loop, and their agents. The merge loop moves
         // what it left in building back to ready on SIGTERM (#build-column-live).
         try {

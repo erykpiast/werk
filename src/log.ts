@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import { fold } from './fold.ts'
 import { fileDecisionFollowUp } from './follow-up.ts'
+import { journalEvent } from './journal.ts'
 import { paths } from './project.ts'
 import { openFollowUp } from './run-state.ts'
 import { ticketWatch } from './ticket-watch.ts'
@@ -68,6 +69,7 @@ export function append(
     ...(opts.convo ? { convo: opts.convo } : {}),
   }
   appendFileSync(path, JSON.stringify(event) + '\n')
+  journalEvent('map', event, { werk: dirname(path) })
   watchTickets([...prev, event], boardBeside(path), path)
   return event
 }
@@ -155,6 +157,7 @@ export function appendMany(
     }
   })
   appendFileSync(path, written.map((e) => JSON.stringify(e)).join('\n') + '\n')
+  for (const event of written) journalEvent('map', event, { werk: dirname(path) })
   watchTickets([...prev, ...written], boardBeside(path), path)
   return written.length
 }

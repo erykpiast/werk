@@ -29,7 +29,7 @@
  * The main line, the worktree and the branch belong to the target repository; the ticket
  * text, the board and the logs to the map's (#build-target).
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
@@ -106,6 +106,7 @@ import { parseTicket, ticketChecks } from './ticket.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
 import type { AgentRole } from './instructions.ts'
+import { journal, safeAppend, withTags } from './journal.ts'
 
 export { buildPrompt, rejectedOf, renderFailure, storyLines, type Failure } from './build-prompt.ts'
 
@@ -383,20 +384,30 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
   const result: BuildResult = { ticket: id, result: 'error', loopRun, base, passes: 0, costUsd: 0, pipeline }
   const board = <T extends Parameters<typeof appendBoard>[0]>(type: T, payload: Parameters<typeof appendBoard<T>>[1]) =>
     appendBoard(type, payload, { path: boardPath })
+  /** #prin-log: the steps with no end yet, so a stop or an error ends each of them. */
+  const openSteps = new Map<string, { step: StepKind; since: number; pass?: number; name?: string }>()
+  const stepKey = (step: StepKind, o: { pass?: number; name?: string }) => `${step} ${o.pass ?? ''} ${o.name ?? ''}`
   /** #ms-store: every step writes a started and an ended event. */
   const started = (step: StepKind, o: { pass?: number; name?: string; cap?: number; file?: string } = {}) => {
     appendPipeline('step.started', { build: loopRun, ticket: id, step, ...o }, { path: pipeline })
-    return Date.now()
+    const since = Date.now()
+    openSteps.set(stepKey(step, o), { step, since, pass: o.pass, name: o.name })
+    return since
   }
   const ended = (
     step: StepKind,
     since: number,
     o: Omit<BuildStepEnded, Exclude<keyof StepRef, 'file'> | 'ms'> & { pass?: number; name?: string },
-  ) => appendPipeline('step.ended', { build: loopRun, ticket: id, step, ms: Date.now() - since, ...o }, { path: pipeline })
+  ) => {
+    openSteps.delete(stepKey(step, o))
+    return appendPipeline('step.ended', { build: loopRun, ticket: id, step, ms: Date.now() - since, ...o }, { path: pipeline })
+  }
   /** #ms-store-detail: a check's whole output goes to a file beside the log; the event names it. */
   const checkStep = async (worktree: string, cmd: string, pass: number, file: string, shots: string, rerun?: boolean) => {
     const since = started('check', { pass, name: cmd })
-    const c = await runCheck(worktree, cmd, opts.checkTimeoutMs ?? CHECK_TIMEOUT_MS, opts.signal, { [SHOTS_ENV]: shots, ...changeSet() })
+    const c = await withTags({ ticket: id, loopRun, pass }, () =>
+      runCheck(worktree, cmd, opts.checkTimeoutMs ?? CHECK_TIMEOUT_MS, opts.signal, { [SHOTS_ENV]: shots, ...changeSet() }),
+    )
     const path = join(sessionDir, file)
     writeFileSync(path, c.output ?? c.tail)
     ended('check', since, {
@@ -604,8 +615,9 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
    *  session's own log and in the live log, the same as one inside it. */
   const overseerLine = (name: string, event: object) => {
     const e = { type: 'werk_overseer', at: new Date().toISOString(), ...event }
-    appendFileSync(join(sessionDir, `${name}.jsonl`), JSON.stringify(e) + '\n')
-    appendFileSync(live, JSON.stringify({ ...e, werk_session: name }) + '\n')
+    safeAppend(join(sessionDir, `${name}.jsonl`), JSON.stringify(e) + '\n')
+    safeAppend(live, JSON.stringify({ ...e, werk_session: name }) + '\n')
+    journal('overseer', { session: name, ...event })
   }
   /** The first looping verdict of the current pass, from any of its sessions. */
   let looping: string | undefined
@@ -698,7 +710,7 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
         // #pipe-builder-running: each line of the session log carries its time. An agent
         // message brings its own; a session event or a result gets the time it arrived.
         const at = (e?.timestamp ?? e?.at) ? {} : { at: new Date().toISOString() }
-        appendFileSync(live, JSON.stringify({ ...e, ...at, werk_session: name }) + '\n')
+        safeAppend(live, JSON.stringify({ ...e, ...at, werk_session: name }) + '\n')
         w.onEvent(e)
       },
     }).finally(() => {
@@ -746,10 +758,12 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
    *  is back, as a fresh session, so the pass is not lost. A builder session is not run again
    *  here: its pass ends offline, and the next pass starts from the commit that closed it. */
   const session: Session = async (name, prompt, tools, extra) => {
-    let out = await runSession(name, prompt, tools, extra)
+    const tagged = (n: string) =>
+      withTags({ ticket: id, loopRun, pass: currentPass, session: n }, () => runSession(n, prompt, tools, extra))
+    let out = await tagged(name)
     for (let again = 1; out.offline && extra.role !== 'builder'; again++) {
       console.error(`  ${name}: the connection was down (${out.offline}); it runs again when the connection is back`)
-      out = await runSession(`${name}-again${again}`, prompt, tools, extra)
+      out = await tagged(`${name}-again${again}`)
     }
     return out
   }
@@ -1351,6 +1365,18 @@ async function buildLoop(cwd: string, g: Graph, id: string, opts: BuildOptions, 
 
   result.result = end
   if (detail) result.detail = detail
+  // #prin-log: a stop or an error leaves the loop with a pass, a session or a check open. Each
+  // gets its end. With no record of a pass, the measures of passes leave it out.
+  for (const s of [...openSteps.values()]) {
+    if (s.step === 'build') continue
+    ended(s.step, s.since, {
+      pass: s.pass,
+      name: s.name,
+      result: end,
+      ...(detail ? { error: detail } : {}),
+      ...(end === 'stopped' && archived() ? { archived: true as const } : {}),
+    })
+  }
   ended('build', buildSince, { result: end, costUsd: result.costUsd, ...(detail ? { error: detail } : {}) })
   board('ticket.build.ended', { id, loopRun, result: end, costUsd: result.costUsd, ...(detail ? { detail } : {}) })
   // #build-column-live: a broken build leaves no live session, so its ticket goes back to

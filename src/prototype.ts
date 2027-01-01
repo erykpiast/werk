@@ -15,9 +15,11 @@
  *                timeout or an error.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, resolve as absolute } from 'node:path'
+import { fromProject, journal, keepFile, safeAppend, werkOf } from './journal.ts'
+import { trackProcess } from './journal-process.ts'
 import type { ProcessProbe } from './overseer.ts'
 import { frozenNote } from './overseer-text.ts'
 import { buildRulesFor } from './build-rules.ts'
@@ -109,7 +111,22 @@ function mutex() {
 }
 
 function gitOnce(cwd: string, args: string[], env?: Record<string, string>): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
+  const since = Date.now()
+  return new Promise((done) => {
+    // #prin-log: one line for each git command. A short output is kept, so commit ids are read.
+    const resolve = (r: { code: number; stdout: string; stderr: string }) => {
+      const out = r.stdout.trim()
+      const failure = r.code === 0 ? undefined : r.stderr.trim()
+      journal('git', {
+        args,
+        cwd,
+        code: r.code,
+        ms: Date.now() - since,
+        out: out.length <= 200 ? out || undefined : undefined,
+        stderr: failure,
+      })
+      done(r)
+    }
     const proc = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : undefined })
     let stdout = ''
     let stderr = ''
@@ -193,6 +210,19 @@ function addTree(out: HeadlessResult, cwd: string): void {
   out.tokens = tree.tokens
   out.responses = tree.responses
   out.subagents = tree.subagents
+}
+
+/** #prin-log: Claude Code deletes its own session files after a time, so the transcripts of
+ *  the session's subagents are copied into the journal folder when the session ends. */
+function keepSubagents(cwd: string, session: string | undefined, werk: string | undefined): void {
+  if (!session) return
+  try {
+    const dir = join(transcriptDir(realpathSync(cwd)), session, 'subagents')
+    if (!existsSync(dir)) return
+    for (const f of readdirSync(dir)) keepFile(join('sessions', session, f), readFileSync(join(dir, f), 'utf8'), { werk })
+  } catch (e) {
+    journal('transcript.failed', { session, error: e }, { werk })
+  }
 }
 
 /** A permission ask the agent made, and the overseer's answer (#build-overseer-asks). */
@@ -319,11 +349,26 @@ export async function runHeadless(
 
 function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadless>[2]): Promise<HeadlessResult> {
   const { timeoutMs, logPath } = opts
-  return new Promise((resolve) => {
+  return new Promise((done) => {
+    // #prin-log: the journal of the project the transcript belongs to.
+    const at = { werk: werkOf(absolute(logPath)) }
+    const since = Date.now()
+    const transcript = fromProject(absolute(logPath), at.werk)
+    const resolve = (r: HeadlessResult) => {
+      const { costUsd, tokens, turns, error, sessionId } = r
+      const about = { role: opts.role, transcript, ms: Date.now() - since, costUsd, tokens, turns, error, session: sessionId }
+      journal('session.ended', about, at)
+      keepSubagents(cwd, sessionId, at.werk)
+      done(r)
+    }
     try {
+      // A session that reuses a transcript's name starts it again. The earlier one is kept.
+      const earlier = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
+      if (earlier) keepFile(join('overwritten', `${Date.now()}-${basename(logPath)}`), earlier, at)
       writeFileSync(logPath, '')
-    } catch {
+    } catch (e) {
       // A log write failing must not hide the build's own result.
+      journal('transcript.failed', { transcript, error: e }, at)
     }
     if (opts.signal?.aborted) return resolve({ error: 'stopped before it started', stdout: '', stopped: true })
     // An empty tool list is a model call with no tools at all: a classifier, a step author.
@@ -360,6 +405,10 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       // so a long file write keeps the silence clock armed.
       env: agentEnv(opts.role, { [TOOL_STREAM_ENV]: '1', ...opts.env }, opts.werk?.bin),
     })
+    journal('session.started', { role: opts.role, cwd, transcript, child: proc.pid, prompt, command: opts.command }, at)
+    // The prompt is on the session's own line, so the process line does not hold it twice.
+    const shown = args.map((a) => (a === prompt ? '(the prompt of the session)' : a))
+    trackProcess(proc, { what: 'agent', cmd: 'claude', args: shown, cwd, ...at })
     const out: HeadlessResult = { stdout: '' }
     let partial = ''
     /** #pipe-agent-answer-before-hook: the agent's last text, and that text frozen at the first
@@ -379,11 +428,8 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
     const gone = atEnd(() => killTree(proc.pid))
     const record = (event: object) => {
       const e = { type: 'werk_overseer', at: new Date().toISOString(), ...event }
-      try {
-        appendFileSync(logPath, JSON.stringify(e) + '\n')
-      } catch {
-        // As below: the log is for a reader, not for the verdict.
-      }
+      safeAppend(logPath, JSON.stringify(e) + '\n')
+      journal('overseer', { transcript, ...event }, at)
       opts.onEvent?.(e)
     }
     const write = (o: object) => {
@@ -525,11 +571,9 @@ function headless(cwd: string, prompt: string, opts: Parameters<typeof runHeadle
       }
       if (event?.type === 'stream_event') return
       out.stdout += text + '\n'
-      try {
-        appendFileSync(logPath, text + '\n')
-      } catch {
-        // As above: the log is for a reader, not for the verdict.
-      }
+      // #prin-log: each transcript line holds the time it arrived.
+      const timed = event && !event.at && !event.timestamp ? text.replace(/^\{(?=")/, `{"at":"${new Date().toISOString()}",`) : text
+      safeAppend(logPath, timed + '\n')
       if (event === undefined) return
       if (event?.type === 'control_request' && event.request?.subtype === 'can_use_tool' && opts.onAsk) {
         void ask(String(event.request_id), event.request)

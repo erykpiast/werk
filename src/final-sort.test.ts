@@ -185,7 +185,14 @@ describe('the judge of the final run (#val-heldout-final-sort)', () => {
       rules('the map', WRONG),
       rules('the list', { verdict: 'test', why: 'an old text' }),
     ])
-    const r = await judgeFinal(p.repo, { judge: p.judge, label: 'final-1', red: p.red(), covered: new Set(), rerun: rerun('pass') })
+    // The rewritten step is green. The step with the wrong test is red with its new test too.
+    const r = await judgeFinal(p.repo, {
+      judge: p.judge,
+      label: 'final-1',
+      red: p.red(),
+      covered: new Set(),
+      rerun: (steps, _label, reasons) => rerun(reasons ? 'fail' : 'pass')(steps),
+    })
     expect(r.red.map((s) => s.id)).toEqual(['01.1'])
     expect(r.groups.map((g) => g.cause)).toEqual(['test'])
     // The other step keeps its id and its text.
@@ -343,4 +350,46 @@ test('a later verdict on a step closes its question, and a question asked again 
     ['Which map?', false],
     ['Which card?', false],
   ])
+})
+
+test('a wrong test is written again once, with the reason, and a green one leaves the red steps (#val-heldout-judge-wrong-test)', async () => {
+  const p = project()
+  use([rules('the list', { verdict: 'test', why: 'the test reads an old label' })])
+  const asked: unknown[] = []
+  const run = () =>
+    judgeFinal(p.repo, {
+      judge: p.judge,
+      label: 'final-1',
+      red: p.red(['01.1']),
+      covered: new Set(),
+      rerun: async (steps, label, reasons) => {
+        asked.push([steps.map((s) => s.id), label, reasons])
+        return {
+          verdicts: steps.map((s): StepVerdict => ({ id: s.id, result: asked.length > 1 ? 'fail' : 'pass', detail: 'ran' })),
+          costUsd: 0,
+        }
+      },
+    })
+  const first = await run()
+  expect(first).toMatchObject({ red: [], groups: [], notRun: [] })
+  expect(asked).toEqual([[['01.1'], 'final-1-repair', { '01.1': 'the test reads an old label' }]])
+  expect(
+    p
+      .events()
+      .filter((e) => e.type === 'ticket.step-repaired')
+      .map((e) => e.payload),
+  ).toMatchObject([{ id: 'r/01', step: '01.1 the list', result: 'pass', why: 'the test reads an old label' }])
+  // Red and judged wrong again: the one repair of this text is used.
+  const second = await run()
+  expect(asked).toHaveLength(1)
+  expect(second.red.map((s) => s.id)).toEqual(['01.1'])
+  expect(second.groups.map((g) => g.cause)).toEqual(['test'])
+})
+
+test('a step still red after its test was written again stays red with its cause', async () => {
+  const p = project()
+  use([rules('the list', { verdict: 'test', why: 'an old label' })])
+  const r = await judgeFinal(p.repo, { judge: p.judge, label: 'final-1', red: p.red(['01.1']), covered: new Set(), rerun: rerun('fail') })
+  expect(r.red.map((s) => s.id)).toEqual(['01.1'])
+  expect(r.groups.map((g) => g.cause)).toEqual(['test'])
 })

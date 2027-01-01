@@ -122,15 +122,33 @@ describe('reviewingCards', () => {
   const record = { cards: ['b', 'c'], pid: 42, at: '2026-11-08T10:00:00.000Z' }
 
   test('lists the record cards that are still stale while the process is alive', () => {
-    expect(reviewingCards(record, new Set(['b']), () => true)).toEqual(['b'])
+    expect(
+      reviewingCards(
+        record,
+        () => new Set(['b']),
+        () => true,
+      ),
+    ).toEqual(['b'])
   })
 
   test('a dead process lists nothing', () => {
-    expect(reviewingCards(record, new Set(['b', 'c']), () => false)).toEqual([])
+    expect(
+      reviewingCards(
+        record,
+        () => new Set(['b', 'c']),
+        () => false,
+      ),
+    ).toEqual([])
   })
 
   test('no record lists nothing', () => {
-    expect(reviewingCards(null, new Set(['b']), () => true)).toEqual([])
+    expect(
+      reviewingCards(
+        null,
+        () => new Set(['b']),
+        () => true,
+      ),
+    ).toEqual([])
   })
 })
 

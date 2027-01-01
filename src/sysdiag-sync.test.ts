@@ -537,7 +537,9 @@ describe('the real runners', () => {
     try {
       const r = await runClaudeAgent(dir)('sysdiag-scout', 'hello', ['Read', 'Grep'])
       expect(r.ok).toBe(true)
-      expect(r.out).toBe('--print hello --agent sysdiag-scout --no-session-persistence --output-format json --allowedTools Read Grep')
+      expect(r.out).toBe(
+        '--print hello --agent sysdiag-scout --no-session-persistence --output-format stream-json --verbose --allowedTools Read Grep',
+      )
     } finally {
       process.env.PATH = old
     }

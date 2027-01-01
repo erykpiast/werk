@@ -5,8 +5,10 @@
  * A ticket's build and the final run both call it. A product fault goes into a follow-up ticket. A step that a card
  * rules out goes to the step author, who rewrites or drops it. Where no card settles the step, the
  * judge picks an answer, which goes to the board as a decision of the run; its pick rewrites a step
- * and never drops one. What it cannot rank or cannot undo goes to the person, on the step's ticket. A faulty test is written again by the next run. The pipeline's board gets a
- * line for each, which the run digest reads.
+ * and never drops one. What it cannot rank or cannot undo goes to the person, on the step's ticket.
+ * A faulty test is written again with the judge's reason and runs once, one time for one text of
+ * a step (#val-heldout-judge-wrong-test). The pipeline's board gets a line for each, which the run
+ * digest reads.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,12 +17,13 @@ import { askArbiter } from './arbiter.ts'
 import { appendBoard, foldBoard, readBoard } from './board.ts'
 import type { Session } from './build.ts'
 import { isStepQuestion, nextDecisionId } from './decisions.ts'
+import { stateOf } from './heldout-evidence.ts'
 import { dropBound, readJudged, recordJudged, rewriteStep } from './heldout.ts'
 import { stepName, stepPrint } from './heldout-text.ts'
-import type { Step } from './heldout-text.ts'
+import type { Step, StepVerdict } from './heldout-text.ts'
 import { REPORT_FILE } from './build-prompt.ts'
 import { runGit } from './prototype.ts'
-import { cardFile, isDecidedCard, judgePrompt, parseRuling } from './step-judge-text.ts'
+import { cardFile, isDecidedCard, judgePrompt, parseRuling, repairDue } from './step-judge-text.ts'
 import type { Judged, JudgedAction, JudgePick, Ruling } from './step-judge-text.ts'
 import type { ParsedTicket } from './ticket.ts'
 import type { Graph, GraphNode } from './types.ts'
@@ -44,6 +47,8 @@ export type Settled = {
   ruling?: Judged
   /** The rewritten step, for `rewritten`. */
   step?: Step
+  /** The judge's reason, when the step's test is to be written again (`repairScripts`). */
+  repair?: string
   /** What the step author's session cost. The judge's own session is counted by `session`. */
   costUsd: number
 }
@@ -127,7 +132,11 @@ export async function settleStep(
     // Filed before it is recorded, so a record of a follow-up always has its ticket.
     const followUp = action === 'product' ? o.followUp?.(step) : undefined
     const judged: Judged = { ...ruling, id: step.id, action, ...(followUp ? { followUp } : {}) }
-    recordJudged(j.cwd, j.run, step, { ...judged, ...(before?.fromRewrite ? { fromRewrite: true } : {}) })
+    recordJudged(j.cwd, j.run, step, {
+      ...judged,
+      ...(before?.fromRewrite ? { fromRewrite: true } : {}),
+      ...(before?.repaired ? { repaired: true } : {}),
+    })
     // A verdict replaces the step's open question; a new question is dealt with where it is asked.
     if (ruling.verdict && ruling.verdict !== 'question') closeQuestions(j, step, ruling.why)
     if (next) recordJudged(j.cwd, j.run, next, { id: next.id, action: 'rewritten', why: ruling.why, fromRewrite: true })
@@ -202,9 +211,60 @@ export async function settleStep(
     if (!closeQuestions(j, step, ruling.why, ruling.question)) askPerson(j, step, ruling, brief.cards, o.pass)
     return done('question', ruling)
   }
-  // The next held-out run writes a new test for the step.
+  // A new test is written for the step: now, or by the next held-out run.
   if (ruling.verdict === 'test') dropBound(j.cwd, j.run, [step.id])
-  return done(ruling.verdict, ruling)
+  const settled = done(ruling.verdict, ruling)
+  return repairDue(before, ruling.verdict) ? { ...settled, repair: ruling.why } : settled
+}
+
+/** A step whose test the judge found wrong, with the judge's reason. */
+export type Repair = { step: Step; why: string }
+
+/** A held-out run that writes the tests of `steps` again with `reasons`, by step id, and runs
+ *  each once. */
+export type RepairRun = (
+  steps: Step[],
+  label: string,
+  reasons: Record<string, string>,
+) => Promise<{ verdicts: StepVerdict[]; costUsd: number }>
+
+/** #val-heldout-judge-wrong-test: write the tests of these steps again, one time for each text of
+ *  a step. The step text stays. The board gets the result of each, which the run digest lists. */
+export async function repairScripts(
+  j: Pick<Judge, 'cwd' | 'run' | 'boardPath' | 'signal'>,
+  repairs: Repair[],
+  label: string,
+  run: RepairRun,
+): Promise<{ verdicts: StepVerdict[]; costUsd: number }> {
+  for (const { step } of repairs) {
+    const before = readJudged(j.cwd, j.run)[stepPrint(step)]
+    // Recorded before the session, so a session that dies still used the step's one repair.
+    if (before) recordJudged(j.cwd, j.run, step, { ...before, repaired: true })
+  }
+  dropBound(
+    j.cwd,
+    j.run,
+    repairs.map((r) => r.step.id),
+  )
+  const out = await run(
+    repairs.map((r) => r.step),
+    label,
+    Object.fromEntries(repairs.map((r) => [r.step.id, r.why])),
+  )
+  // A stopped run judged nothing: it records nothing.
+  if (j.signal?.aborted) return out
+  for (const v of out.verdicts) {
+    const r = repairs.find((x) => x.step.id === v.id)
+    if (!r) continue
+    const result = stateOf(v)
+    appendBoard(
+      'ticket.step-repaired',
+      { id: r.step.ticket, step: stepName(r.step), result: result as 'pass' | 'fail' | 'not-run', why: r.why, detail: v.detail },
+      { path: j.boardPath },
+    )
+    console.error(`  test written again: ${stepName(r.step)}: ${result}`)
+  }
+  return out
 }
 
 const withCard = <T extends { cards: GraphNode[] }>(brief: T, card: GraphNode | undefined): T =>

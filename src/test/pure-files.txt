@@ -7,6 +7,8 @@
 # gives this file the union merge driver, so git does that by itself. A path leaves the
 # list only when its file is deleted or stops being pure, in a change that says so.
 src/fold.ts
+src/fold-compact.ts
+web/fold-stats.js
 src/serve-guard.ts
 src/permission.ts
 src/log.ts
@@ -105,3 +107,6 @@ web/run-map.js
 web/run-session-view.js
 web/run-sections.js
 web/run-heldout.js
+src/subagent-runs.ts
+web/flow-route.js
+src/journal-redact.ts

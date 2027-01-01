@@ -812,3 +812,40 @@ describe('the target repository dependencies', () => {
     expect(fake.calls()).toHaveLength(0)
   })
 })
+
+describe('a test that is written again (#val-heldout-judge-wrong-test)', () => {
+  /** A writer that reports a pass, whatever its test does. */
+  const writer = (commands?: object): FakeRule => ({
+    match: 'You are the binder',
+    files: {
+      '.werk-heldout/one.sh': 'exit 1\n',
+      ...(commands ? { '.werk-heldout/commands.json': JSON.stringify(commands) } : {}),
+    },
+    result: JSON.stringify([{ id: '01.1', result: 'pass', detail: 'it works' }]),
+  })
+  const run = (repo: string) =>
+    runHeldout(repo, {
+      ...LIMITS,
+      run: 'r1',
+      steps: [STEPS[0]!],
+      label: 'final-1-repair',
+      sessionDir,
+      repair: { '01.1': 'the test read an old label' },
+    })
+
+  test("the writer gets the judge's reason, and the one run of its test is the verdict", async () => {
+    const repo = runRepo()
+    const fake = use([writer({ '01.1': 'sh .werk-heldout/one.sh' })])
+    const out = await run(repo)
+    expect(fake.calls()[0]!.prompt).toContain('> the test read an old label')
+    expect(out.verdicts).toMatchObject([{ id: '01.1', result: 'fail' }])
+    expect(fake.calls()).toHaveLength(1)
+  })
+
+  test('with no kept test nothing ran, so the step is not run', async () => {
+    const repo = runRepo()
+    use([writer()])
+    const out = await run(repo)
+    expect(out.verdicts).toMatchObject([{ id: '01.1', result: 'binder-error' }])
+  })
+})

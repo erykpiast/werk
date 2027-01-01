@@ -848,3 +848,50 @@ describe('#build-run-only: a ticket builds only inside a run', () => {
     expect(r.run('help').stdout).not.toMatch(/^ {2}werk build /m)
   })
 })
+
+describe('#map-proposal-kill: propose stages a kill criterion', () => {
+  /** A decided card with the one criterion "revisit at any time". */
+  const decidedCard = () => {
+    const r = repo()
+    r.card('c', '--who', 'me')
+    r.decide('c')
+    return r
+  }
+  const manual = (text: string) => ['--form', 'manual', '--text', text]
+  const criteria = (r: ReturnType<typeof repo>) =>
+    r
+      .graph()
+      .nodes.get('c')!
+      .kill!.map((k) => k.text ?? k.form)
+
+  test('the card keeps its criterion until the accept, and show prints both', () => {
+    const r = decidedCard()
+    expect(r.run('propose', 'c', ...manual('the median is over 100 ms'), '--replace', '1').code).toBe(0)
+    expect(criteria(r)).toEqual(['revisit'])
+    const out = r.run('show', 'c').stdout
+    expect(out).toContain('new kill criterion: manual test: the median is over 100 ms')
+    expect(out).toContain('in place of criterion 1: revisit at any time')
+    expect(r.run('accept', 'c', '--actor', 'you').code).toBe(0)
+    expect(criteria(r)).toEqual(['the median is over 100 ms'])
+  })
+
+  test('a discard drops it, and an accept without --replace adds it', () => {
+    const r = decidedCard()
+    r.run('propose', 'c', ...manual('dropped'))
+    expect(r.run('discard', 'c').code).toBe(0)
+    expect(criteria(r)).toEqual(['revisit'])
+    r.run('propose', 'c', ...manual('added'))
+    expect(r.run('accept', 'c', '--actor', 'you').code).toBe(0)
+    expect(criteria(r)).toEqual(['revisit', 'added'])
+  })
+
+  test('refuses a criterion that is not there to replace, a part that is missing, and a foreign fallback', () => {
+    const r = decidedCard()
+    const before = r.events().length
+    expect(r.run('propose', 'c', ...manual('x'), '--replace', '2').stderr).toContain('1. revisit at any time')
+    expect(r.run('propose', 'c', '--replace', '1').stderr).toContain('--form must be one of')
+    expect(r.run('propose', 'c', '--form', 'manual').stderr).toContain('also needs --text')
+    expect(r.run('propose', 'c', ...manual('x'), '--fallback', 'c:opt0').stderr).toContain('is not an option of "c"')
+    expect(r.events()).toHaveLength(before)
+  })
+})

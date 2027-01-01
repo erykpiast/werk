@@ -83,7 +83,7 @@ import { judgeFinal } from './final-sort.ts'
 import { coveredSteps, finalFollowUps } from './final-sort-text.ts'
 import type { FinalRed, RedGroup } from './final-sort.ts'
 import { reportDirs } from './build-report.ts'
-import { commitsSince, reportText, settleStep, type Judge } from './step-judge.ts'
+import { commitsSince, repairScripts, reportText, settleStep, type Judge } from './step-judge.ts'
 import { lastGreen, OUTPUT_TAIL } from './step-judge-text.ts'
 import { readTicketEvents } from './ticket-pipeline-read.ts'
 import { proposalsOf } from './decision-pass.ts'
@@ -92,10 +92,8 @@ import { MAIN_LINE, mainLineTip, mergeTicket } from './merge.ts'
 import type { GateStage, MergeResult } from './merge.ts'
 import {
   CONFLICT_LIMIT,
-  dependentsOf,
   sinceFullRun,
   uncheckedMerge,
-  lastHeldout,
   lastMerged,
   mergedSteps,
   nextToBuild,
@@ -112,7 +110,7 @@ import { pipelineStamp, WERK_ROOT } from './stamp.ts'
 import { ownStepsGate } from './own-steps.ts'
 import { reviewRun } from './card-review-run.ts'
 import { REVIEW_TIMEOUT_MS } from './card-review.ts'
-import { digestOf } from './digest.ts'
+import { writeDigest } from './run-digest.ts'
 import { foldPasses, readPipeline } from './pipeline.ts'
 import { keepMainShots } from './visual.ts'
 
@@ -146,6 +144,8 @@ export type RunOptions = Omit<BuildOptions, 'loopRun' | 'startFrom' | 'lastFailu
   /** #build-run-budget: once the run's finished builds cost this much, no new build starts; the
    *  builds in flight finish, and the run ends at G2 with the rest listed as not built. */
   budgetUsd?: number
+  /** #prin-log: who or what stopped the run, for its end. */
+  stopCause?: () => string | undefined
 }
 
 export type RunResult = {
@@ -488,13 +488,14 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
         repo,
         red: await Promise.all(failed.map((x) => finalRed(x, detailOf.get(x.id) ?? '', on))),
         covered: coveredBy(failed),
-        rerun: (again, at) =>
+        rerun: (again, at, reasons) =>
           runHeldout(cwd, {
             ...limits,
             signal,
             run,
             steps: again,
             label: at,
+            ...(reasons ? { repair: reasons, writers: { perGroup: TICKETS_PER_WRITER, atOnce: WRITERS_AT_ONCE } } : {}),
             mainLine,
             tip: on,
             repo,
@@ -631,7 +632,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
   }
   let rechecked = false
   let held = false
-  const end = (e: RunEnd, detail?: string) => {
+  const end = (e: RunEnd, why?: string) => {
+    const detail = why ?? (e === 'stopped' ? opts.stopCause?.() : undefined)
     result.end = e
     if (detail) result.detail = detail
     const g = graph()
@@ -845,6 +847,8 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
               },
               unmerged: () => unmerged().filter((t) => t.id !== next.id),
               cost: (usd) => (result.costUsd += usd),
+              // #val-heldout-judge-wrong-test
+              repair: (repairs, label, again) => repairScripts(judgeOf(signal), repairs, label, again),
               // #val-heldout-own-leaves: a step red twice goes to the judge.
               judge: ({ report, ...x }) => {
                 const text = reportText(report)
@@ -1160,19 +1164,7 @@ export async function runPlan(cwd: string, graph: () => Graph, run: string, opts
       )
     }
     if (reviewed && opts.signal?.aborted) return end('stopped')
-    const all = mine().all
-    const d = digestOf({
-      run,
-      review: reviewed?.outcome,
-      tickets: all,
-      events: readBoard(boardPath),
-      passes: foldPasses(readPipeline(pipelinePath)),
-      heldout: lastHeldout(readBoard(boardPath), all),
-      behind: (id) => dependentsOf(all, id).filter((x) => all.find((t) => t.id === x)?.column !== 'done'),
-    })
-    mkdirSync(join(cwd, '.werk', 'runs'), { recursive: true })
-    writeFileSync(join(cwd, '.werk', 'runs', `${run.replace(/[^A-Za-z0-9_.-]+/g, '-')}-digest.md`), d.text)
-    board('run.digest', { run, ...d })
+    const d = writeDigest(cwd, { run, tickets: mine().all, boardPath, pipelinePath, review: reviewed?.outcome })
     console.error(d.text)
     // #build-full-suite-main: a person must not pass the gate with a red main line unseen.
     const last = readBoard(boardPath).findLast(

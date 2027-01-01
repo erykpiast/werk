@@ -180,6 +180,20 @@ describe('the run digest (#build-run-digest)', () => {
     expect(d.text).not.toContain('01.1 product')
   })
 
+  test('each test that was written again is listed with its result (#val-heldout-judge-wrong-test)', () => {
+    const repaired = (step: string, result: string) => ev('ticket.step-repaired', { id: 'v/01', step, result, why: 'old label' })
+    const own = [
+      ev('ticket.planned', { id: 'v/01', run: 'v', file: 'f', title: 'List', blockedBy: [] }),
+      repaired('01.1 a', 'pass'),
+      repaired('01.2 b', 'fail'),
+      repaired('01.3 c', 'not-run'),
+    ]
+    const d = digestOf({ run: 'v', tickets: [...foldBoard(own).tickets.values()], events: own, passes: [], behind: () => [] })
+    expect(d.text).toContain(
+      '## Held-out tests written again\n\n- v/01 step 01.1 a — green\n- v/01 step 01.2 b — still red\n- v/01 step 01.3 c — not run\n',
+    )
+  })
+
   test('a question that a later verdict replaced waits for no answer, and is still no decision (#val-heldout-own-leaves)', () => {
     const own = [
       ev('ticket.planned', { id: 'w/01', run: 'w', file: 'f', title: 'List', blockedBy: [] }),

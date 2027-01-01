@@ -107,3 +107,35 @@ describe('pendingChange', () => {
     expect(pendingChange(undefined)).toEqual({ patch: {} })
   })
 })
+
+describe('#map-proposal-kill: a proposed kill criterion', () => {
+  const next = { trigger: 'event' as const, form: 'manual' as const, state: 'monitored' as const, text: 'the median is over 100 ms' }
+  const proposed = (change: Record<string, unknown>, ...more: Line[]) => [...more, ['change.proposed', { id: 'c', kill: change }] as Line]
+
+  test('waits with the change, and the card keeps its criterion', () => {
+    const c = graph(...proposed({ criterion: next, replaces: 0 }, ...complete())).nodes.get('c')!
+    expect(c.kill).toEqual([expect.objectContaining({ text: kill.text })])
+    expect(c.pending?.kill).toEqual({ criterion: next, replaces: 0 })
+  })
+
+  test('the accept puts it in the place of the one it replaces, or after it', () => {
+    const texts = (change: Record<string, unknown>) =>
+      graph(...proposed(change, ...complete()), ['change.accepted', { id: 'c' }])
+        .nodes.get('c')!
+        .kill!.map((k) => k.text)
+    expect(texts({ criterion: next, replaces: 0 })).toEqual([next.text])
+    expect(texts({ criterion: next })).toEqual([kill.text, next.text])
+  })
+
+  test('the discard drops it', () => {
+    const c = graph(...proposed({ criterion: next, replaces: 0 }, ...complete()), ['change.discarded', { id: 'c' }]).nodes.get('c')!
+    expect(c.kill).toEqual([expect.objectContaining({ text: kill.text })])
+    expect(c.pending).toBeUndefined()
+  })
+
+  test('counts as the criterion that a decided card lacks, at the check of its accept', () => {
+    const bare = graph(...proposed({ criterion: next }, card('c', { who: 'me', noBasis: true })))
+    expect(amendRefusal(bare, 'c', pendingChange(bare.nodes.get('c')!.pending), true)).toBeUndefined()
+    expect(amendRefusal(bare, 'c', {}, true)).toContain('kill')
+  })
+})

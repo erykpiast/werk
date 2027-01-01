@@ -10,6 +10,7 @@ import {
   parseJudgedStore,
   parseRuling,
   quoteIn,
+  repairDue,
 } from './step-judge-text.ts'
 import type { GraphNode } from './types.ts'
 
@@ -183,4 +184,13 @@ test('the last green commit is the latest one', () => {
     ]),
   ).toBe('b')
   expect(lastGreen([])).toBeUndefined()
+})
+
+test('a test that the judge calls wrong is written again once for one text of a step (#val-heldout-judge-wrong-test)', () => {
+  const before = { id: '01.1', action: 'test' as const, why: 'w' }
+  expect(repairDue(undefined, 'test')).toBe(true)
+  expect(repairDue(before, 'test')).toBe(true)
+  expect(repairDue({ ...before, repaired: true }, 'test')).toBe(false)
+  expect(repairDue(undefined, 'product')).toBe(false)
+  expect(repairDue(undefined, undefined)).toBe(false)
 })

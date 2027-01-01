@@ -166,6 +166,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: callId, content: 'SECRET REPORT' }] } })
       out({ type: 'assistant', message: { id: `${id}b`, content: [{ type: 'text', text: '[t1 board-layout] It runs.' }] } })
       finish()
+      // The subagent writes on after the turn, as a background one does.
+      setTimeout(() => sub('assistant', [{ type: 'text', text: 'SECRET LATE NOTE' }]), 4000)
     }, 1500)
     return
   }

@@ -13,6 +13,7 @@ import { fold } from './fold.ts'
 import { agentEnv } from './instructions.ts'
 import { readEvents } from './log.ts'
 import type { Event } from './types.ts'
+import { trackProcess } from './journal-process.ts'
 
 export const REVIEWER = 'mark-reviewer' as const
 export const REVIEWER_TOOLS = [
@@ -74,10 +75,16 @@ export function pidAlive(pid: number): boolean {
   }
 }
 
-/** The cards under review: in the record's list, still stale, and the reviewer's process alive. */
-export function reviewingCards(record: ReviewRecord | null, stale: Set<string>, alive: (pid: number) => boolean = pidAlive): string[] {
+/** The cards under review: in the record's list, still stale, and the reviewer's process alive.
+ *  `stale` reads the map, so it is asked only for a live reviewer. */
+export function reviewingCards(
+  record: ReviewRecord | null,
+  stale: () => Set<string>,
+  alive: (pid: number) => boolean = pidAlive,
+): string[] {
   if (!record || !alive(record.pid)) return []
-  return record.cards.filter((id) => stale.has(id))
+  const marked = stale()
+  return record.cards.filter((id) => marked.has(id))
 }
 
 /**
@@ -97,7 +104,18 @@ export function startReviewAfterAccept(opts: {
   if (cards.length === 0) return []
   const out = openSync(join(opts.werkDir, REVIEW_LOG), 'a')
   // The prompt goes first: --allowedTools is variadic and swallows what follows it.
-  const args = ['--print', reviewBrief(cards), '--agent', REVIEWER, '--no-session-persistence', '--allowedTools', ...REVIEWER_TOOLS]
+  // #prin-log: a stream, so the log file holds each tool call, not the answer alone.
+  const format = ['--output-format', 'stream-json', '--verbose']
+  const args = [
+    '--print',
+    reviewBrief(cards),
+    '--agent',
+    REVIEWER,
+    '--no-session-persistence',
+    ...format,
+    '--allowedTools',
+    ...REVIEWER_TOOLS,
+  ]
   const proc = (opts.spawnFn ?? spawn)('claude', args, {
     cwd: opts.cwd,
     detached: true,
@@ -105,6 +123,8 @@ export function startReviewAfterAccept(opts: {
     env: agentEnv(REVIEWER),
   })
   proc.on('error', () => {})
+  const output = join(opts.werkDir, REVIEW_LOG)
+  trackProcess(proc, { what: REVIEWER, cmd: 'claude', args, cwd: opts.cwd, werk: opts.werkDir, more: { cards, output } })
   proc.unref()
   if (proc.pid !== undefined) {
     const record: ReviewRecord = { cards, pid: proc.pid, at: new Date().toISOString() }

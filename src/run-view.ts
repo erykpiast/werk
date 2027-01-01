@@ -598,22 +598,27 @@ const rowOf = (r: Records, t: Ticket): TicketRow => ({
   ...(t.reason ? { reason: t.reason } : {}),
 })
 
-/** #val-heldout-final-sort: the judge runs the steps it rewrote again, in an evidence folder of
- *  their own. That is a part of the same pass, not one more pass: each such step takes the place
- *  of its first result, and names its folder. */
+/** #val-heldout-final-sort: the judge runs the steps it rewrote again, and writes wrong tests
+ *  again (#val-heldout-judge-wrong-test), each in an evidence folder of their own. Those are
+ *  parts of the same pass, not more passes: each such step takes the place of its earlier
+ *  result, and names its folder. */
+const PARTS = ['-judged', '-repair']
+
 function withJudged(indexes: EvidenceIndex[]): EvidenceIndex[] {
   const byLabel = new Map(indexes.map((ix) => [ix.label, ix]))
-  const parentOf = (ix: EvidenceIndex) => (ix.label.endsWith('-judged') ? byLabel.get(ix.label.slice(0, -'-judged'.length)) : undefined)
+  const partOfAnother = (ix: EvidenceIndex) => PARTS.some((p) => ix.label.endsWith(p) && byLabel.has(ix.label.slice(0, -p.length)))
   return indexes
-    .filter((ix) => !parentOf(ix))
-    .map((ix) => {
-      const again = byLabel.get(`${ix.label}-judged`)
-      if (!again) return ix
-      const next = new Map(again.steps.map((s) => [s.id, { ...s, label: again.label }]))
-      const { endedAt: first, ...rest } = ix
-      const endedAt = first && again.endedAt
-      return { ...rest, ...(endedAt ? { endedAt } : {}), steps: ix.steps.map((s) => next.get(s.id) ?? s) }
-    })
+    .filter((ix) => !partOfAnother(ix))
+    .map((ix) =>
+      PARTS.reduce((whole, part) => {
+        const again = byLabel.get(`${ix.label}${part}`)
+        if (!again) return whole
+        const next = new Map(again.steps.map((s) => [s.id, { ...s, label: again.label }]))
+        const { endedAt: first, ...rest } = whole
+        const endedAt = first && again.endedAt
+        return { ...rest, ...(endedAt ? { endedAt } : {}), steps: whole.steps.map((s) => next.get(s.id) ?? s) }
+      }, ix),
+    )
 }
 
 /** The full passes of the held-out steps, from their evidence folders oldest first. A pass that

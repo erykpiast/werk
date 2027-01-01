@@ -15,7 +15,8 @@
  * (#val-heldout-own-leaves). A wrong step is rewritten and run on the same candidate. Any other
  * ruling takes the step out of the gate, so no step red twice holds a ticket: a product fault
  * goes into a follow-up ticket, because a builder near its cap would park a ticket that is done
- * but for that gap. With no judge, as in a replay, the step leaves the gate.
+ * but for that gap. A test that the judge finds wrong is written again once, and its step stays
+ * in the gate when the new test passes (#val-heldout-judge-wrong-test). With no judge, as in a replay, the step leaves the gate.
  *
  * A red test runs once more on the same candidate before it fails the pass (#val-heldout-own-rerun).
  * Green on the second run passes the step, with the cause flaky. A flaky pass is skipped when
@@ -35,7 +36,7 @@ import { countRed } from './heldout-text.ts'
 import type { Step, StepVerdict, Unmerged } from './heldout-text.ts'
 import { runGit } from './prototype.ts'
 import type { InflightWatch } from './prototype.ts'
-import type { Settled } from './step-judge.ts'
+import type { Repair, RepairRun, Settled } from './step-judge.ts'
 
 export type OwnStepsOptions = {
   run: string
@@ -62,6 +63,8 @@ export type OwnStepsOptions = {
     session: GateContext['session']
     report?: string
   }) => Promise<Settled>
+  /** Writes the tests of steps again, when the judge asks for it. */
+  repair?: (repairs: Repair[], label: string, run: RepairRun) => ReturnType<RepairRun>
 }
 
 /** Why a step is not in the gate. `repeated`: red twice. `dropped`: the judge found it wrong.
@@ -108,9 +111,17 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
     let latest: StepVerdict[] = []
     /** Run `list` on the candidate. A passing test not yet proven then runs on the base: green
      *  there too means it tests nothing new. */
-    const runOn = async (list: Step[], at: string): Promise<StepVerdict[]> => {
+    const runOn = async (list: Step[], at: string, repair?: Record<string, string>): Promise<StepVerdict[]> => {
       const h = await inTurn(() =>
-        runHeldout(cwd, { ...limits, steps: list, label: at, tip: commit, unmerged: o.unmerged(), rerunRed: true }),
+        runHeldout(cwd, {
+          ...limits,
+          steps: list,
+          label: at,
+          tip: commit,
+          unmerged: o.unmerged(),
+          rerunRed: true,
+          ...(repair ? { repair } : {}),
+        }),
       )
       o.cost(h.costUsd)
       const byId = new Map(h.verdicts.map((v) => [v.id, v]))
@@ -157,6 +168,21 @@ export function ownStepsGate(cwd: string, o: OwnStepsOptions): Gate {
         const red = again.result === 'fail' && !out.has(v.id)
         if (red) redBefore.add(v.id)
         return { v: again, red }
+      }
+      if (r.repair && o.repair) {
+        // #val-heldout-judge-wrong-test: a new test is proven again. `runOn` counts its cost.
+        proven.delete(v.id)
+        const step = steps.find((s) => s.id === v.id)!
+        const fixed = await o.repair([{ step, why: r.repair }], `${at}-repair`, async (list, label, reasons) => ({
+          verdicts: await runOn(list, label, reasons),
+          costUsd: 0,
+        }))
+        const again = fixed.verdicts[0]!
+        if (again.result === 'pass') {
+          redBefore.delete(v.id)
+          redAtStart.delete(v.id)
+        } else out.set(v.id, 'repeated')
+        return { v: again, red: false }
       }
       out.set(v.id, r.action === 'product' ? 'followup' : r.action === 'dropped' ? 'dropped' : 'repeated')
       return { v, red: false }

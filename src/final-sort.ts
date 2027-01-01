@@ -3,7 +3,8 @@
  *
  * The judge reads every red step, as it does in a ticket's build (#val-heldout-own-leaves), in a
  * throwaway tree of the main line. A step that it rewrites runs again, and is judged again when
- * it is still red. Then the steps with one cause form one group, which one more arbiter session
+ * it is still red. A test that it finds wrong is written again and runs once
+ * (#val-heldout-judge-wrong-test). Then the steps with one cause form one group, which one more arbiter session
  * names. The groups go into the digest, and the product groups file follow-ups
  * (#val-heldout-final-followup).
  */
@@ -21,7 +22,7 @@ import type { Step, StepVerdict } from './heldout-text.ts'
 import { MAIN_LINE, mainLineTip } from './merge.ts'
 import { runGit, runHeadless } from './prototype.ts'
 import { reap } from './reap.ts'
-import { settleStep, type Judge, type Settled } from './step-judge.ts'
+import { repairScripts, settleStep, type Judge, type RepairRun, type Settled } from './step-judge.ts'
 import { groupPrompt, parseCauses } from './step-judge-text.ts'
 import type { JudgedStep } from './step-judge-text.ts'
 
@@ -48,8 +49,9 @@ export async function judgeFinal(
     red: FinalRed[]
     /** The red steps that have their follow-up already: a product fault stays judged. */
     covered: ReadonlySet<string>
-    /** Run rewritten steps on the tree of the final run. */
-    rerun: (steps: Step[], label: string) => Promise<{ verdicts: StepVerdict[]; costUsd: number }>
+    /** Run rewritten steps on the tree of the final run; with `reasons`, write their tests
+     *  again first. */
+    rerun: (steps: Step[], label: string, reasons?: Record<string, string>) => ReturnType<RepairRun>
     /** The merged ticket the final run follows, for the sessions' steps in the pipeline log. */
     after?: string
     tip?: string
@@ -149,6 +151,20 @@ export async function judgeFinal(
         if (j.signal?.aborted) break
         const red = o.red.find((s) => s.id === v.id)!
         await settle(rewritten.find((s) => s.id === v.id)!, red, outputOf(label, v.id, v.detail), label)
+      }
+    }
+    // #val-heldout-judge-wrong-test: all in one held-out run, so no two writers race for the
+    // kept tests. A step still red stays with its cause, and is not judged again.
+    const repairs = plain.flatMap((s) => {
+      const why = settled.get(s.id)?.repair
+      return why ? [{ step: rewritten.find((r) => r.id === s.id) ?? s, why }] : []
+    })
+    if (repairs.length && !j.signal?.aborted) {
+      const again = await repairScripts(j, repairs, `${o.label}-repair`, o.rerun)
+      costUsd += again.costUsd
+      for (const v of again.verdicts) {
+        if (v.result === 'pass') green.add(v.id)
+        else if (v.result !== 'fail') notRun.push(v)
       }
     }
     const gone = (id: string) => green.has(id) || notRun.some((v) => v.id === id) || settled.get(id)?.action === 'dropped'

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CAUSE_LABEL, coveredSteps, finalFollowUps, groupJudged, groupLines, sortedGroups } from './final-sort-text.ts'
+import { CAUSE_LABEL, coveredSteps, finalFollowUps, groupJudged, groupLines, sortedGroups, afterRepair } from './final-sort-text.ts'
 import type { RedGroup } from './final-sort-text.ts'
 
 describe('the groups of judged steps (#val-heldout-final-sort)', () => {
@@ -137,5 +137,44 @@ describe('finalFollowUps (#val-heldout-final-followup)', () => {
 
   test('a group step that names no red step is left out', () => {
     expect(finalFollowUps([group(['09.9 gone', '03.1 open'], 'product')], red, new Set())).toEqual([{ source: 'v0/03', steps: ['03.1'] }])
+  })
+})
+
+describe('the record after a wrong test is written again (#val-heldout-judge-wrong-test)', () => {
+  const group = (steps: string[]) => ({ summary: 's', steps, cause: 'test' as const, why: '' })
+  const last = { id: 'r/02', green: false, failed: ['01.1 a'], groups: [group(['01.1 a'])], passed: ['02.1'], commit: 'abc' }
+  const step = { id: '01.1', name: '01.1 a' }
+
+  test('a green step leaves the red steps and its group, and the run is green', () => {
+    expect(afterRepair(last, step, { result: 'pass', detail: '' })).toEqual({
+      id: 'r/02',
+      green: true,
+      passed: ['02.1', '01.1'],
+      commit: 'abc',
+    })
+  })
+
+  test('other red steps and steps not run keep the run not green', () => {
+    const more = { ...last, failed: ['01.1 a', '01.2 b'], groups: [group(['01.1 a', '01.2 b'])], binderErrors: ['03.1 c: no'] }
+    expect(afterRepair(more, step, { result: 'pass', detail: '' })).toMatchObject({
+      green: false,
+      failed: ['01.2 b'],
+      groups: [group(['01.2 b'])],
+      binderErrors: ['03.1 c: no'],
+    })
+  })
+
+  test('a step still red changes nothing', () => {
+    expect(afterRepair(last, step, { result: 'fail', detail: 'saw nothing' })).toBe(last)
+  })
+
+  test('a step that did not run is not run, with the reason', () => {
+    expect(afterRepair(last, step, { result: 'not-run', detail: 'no test' })).toEqual({
+      id: 'r/02',
+      green: false,
+      binderErrors: ['01.1 a: no test'],
+      passed: ['02.1'],
+      commit: 'abc',
+    })
   })
 })

@@ -28,9 +28,14 @@ export type Pending = {
   /** A proposed removal, not an edit. The ✓ runs the removal — #map-remove. */
   remove?: boolean
   reparent?: boolean
+  /** A kill criterion the proposal sets. The card's criteria hold until the accept — #map-proposal-kill. */
+  kill?: KillChange
   /** Who decides and the waivers a proposal sets. On a decided card the ✓ is an amend — #map-frozen. */
   facts?: Partial<Pick<GraphNode, 'who' | 'noBasis' | 'noBasisWhy' | 'noAlternative' | 'noAlternativeWhy'>>
 }
+
+/** A new kill criterion, or one in the place of the criterion at `replaces` (0 is the first). */
+export type KillChange = { criterion: KillCriterion; replaces?: number }
 
 /** What a kill criterion is made of — #map-kill. */
 export type KillForm = 'metric' | 'manual' | 'no-metric' | 'revisit'

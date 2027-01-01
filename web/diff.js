@@ -344,6 +344,20 @@ function markBlock(text, removed) {
     .join('\n')
 }
 
+/** The kill criteria a card holds once a proposed one is accepted: in the place of the one it
+ *  replaces, or else after the others. A replaced criterion that was cleared since the proposal
+ *  leaves nothing to replace, so the new one is added — #map-proposal-kill.
+ *  @template {object} T
+ *  @param {T[] | undefined} criteria
+ *  @param {{ criterion: T, replaces?: number }} change
+ *  @returns {T[]} */
+export function changedCriteria(criteria, change) {
+  const list = [...(criteria ?? [])]
+  const at = change.replaces !== undefined && list[change.replaces] ? change.replaces : list.length
+  list[at] = { ...change.criterion }
+  return list
+}
+
 /** A changed title or why line, as one inline diff. A single line, so the same word diff
  *  as a paragraph; the caller renders it with the Markdown the map already knows. */
 export function renderInlineDiff(oldText, newText) {

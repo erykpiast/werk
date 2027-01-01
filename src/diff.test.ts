@@ -1,7 +1,16 @@
 // web/diff.js: a proposed body change as ops, verified against the real body, and rendered
 // as Markdown. Shared by fold.ts and the browser — see #map-proposal.
 import { describe, expect, test } from 'bun:test'
-import { applyOps, changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks, splitBlocks, verifyOps } from '../web/diff.js'
+import {
+  applyOps,
+  changedCriteria,
+  changeShare,
+  renderInlineDiff,
+  renderOpsMarkdown,
+  resultBlocks,
+  splitBlocks,
+  verifyOps,
+} from '../web/diff.js'
 
 describe('splitBlocks', () => {
   test('splits on blank lines, trims the end, keeps leading spaces, drops empties', () => {
@@ -164,5 +173,22 @@ describe('resultBlocks', () => {
 describe('markBlock inside a block that holds a code fence', () => {
   test('a fence after a list item is not wrapped in marks', () => {
     expect(renderOpsMarkdown([{ tag: 'new', new: '1. step\n```\ncode here\n```' }])).toBe('1. ==step==\n```\ncode here\n```')
+  })
+})
+
+describe('changedCriteria: the kill criteria after a proposed one is accepted', () => {
+  const k = (text: string) => ({ text })
+
+  test('takes the place of the one it replaces, and keeps the others', () => {
+    expect(changedCriteria([k('a'), k('b')], { criterion: k('c'), replaces: 0 })).toEqual([k('c'), k('b')])
+  })
+
+  test('comes after the others when it replaces none, also on a card with none', () => {
+    expect(changedCriteria([k('a')], { criterion: k('c') })).toEqual([k('a'), k('c')])
+    expect(changedCriteria(undefined, { criterion: k('c') })).toEqual([k('c')])
+  })
+
+  test('is added when the one it would replace was cleared since the proposal', () => {
+    expect(changedCriteria([], { criterion: k('c'), replaces: 1 })).toEqual([k('c')])
   })
 })

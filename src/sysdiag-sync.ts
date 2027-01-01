@@ -18,6 +18,7 @@ import { agentEnv } from './instructions.ts'
 import type { AgentRole } from './instructions.ts'
 import type { DiagramRunEnded } from './pipeline.ts'
 import type { Event, Graph } from './types.ts'
+import { trackProcess } from './journal-process.ts'
 
 /** What scout can see of one decided card. Nothing else can change what the diagram may cite. */
 export type CardShape = { title: string; why: string; body: string; edges: string[] }
@@ -150,7 +151,9 @@ export type DiagramRun = Omit<DiagramRunEnded, 'stage' | 'step'>
  */
 export function parseAgentResult(stdout: string): AgentResult {
   try {
-    const r = JSON.parse(stdout)
+    // A stream holds one JSON value on each line, and the result is the last of its kind.
+    const line = stdout.split('\n').findLast((l) => l.includes('"type":"result"'))
+    const r = JSON.parse(line ?? stdout)
     if (r && typeof r === 'object' && typeof r.result === 'string') {
       const costUsd = typeof r.total_cost_usd === 'number' ? r.total_cost_usd : undefined
       return { ok: !r.is_error, out: r.result.trim(), ...(costUsd === undefined ? {} : { costUsd }) }
@@ -175,9 +178,12 @@ export const runClaudeAgent =
   (agent, prompt, tools) =>
     new Promise((resolve) => {
       // The prompt goes first: --allowedTools is variadic and swallows what follows it.
-      const args = ['--print', prompt, '--agent', agent, '--no-session-persistence', '--output-format', 'json', '--allowedTools', ...tools]
+      // #prin-log: a stream, so the output holds each tool call, not the answer alone.
+      const format = ['--output-format', 'stream-json', '--verbose']
+      const args = ['--print', prompt, '--agent', agent, '--no-session-persistence', ...format, '--allowedTools', ...tools]
       // #how-agent-role: the role is the subagent's own name.
       const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv(agent as AgentRole) })
+      trackProcess(proc, { what: agent, cmd: 'claude', args, cwd, stdout: true })
       let out = ''
       let err = ''
       const timer = setTimeout(() => proc.kill(), TIMEOUT_MS)
@@ -199,6 +205,7 @@ export const runGridBuild =
     new Promise((resolve) => {
       const args = ['src/gridsys/build.ts', join(werkDir, WGRID), join(werkDir, SVG), '--tracks']
       const proc = spawn('bun', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+      trackProcess(proc, { what: 'diagram-build', cmd: 'bun', args, cwd, stdout: true })
       let out = ''
       proc.stdout.on('data', (d) => (out += d))
       proc.stderr.on('data', (d) => (out += d))

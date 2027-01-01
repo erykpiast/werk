@@ -627,6 +627,10 @@ export async function runHeldout(
      *  expects red, such as the probe of a test on the base commit. A rebind happens only in a
      *  ticket's build and in the final run. */
     noRebind?: boolean
+    /** #val-heldout-judge-wrong-test: the judge's reason, by step id, for each step whose test
+     *  is written again. The test writer gets the reason, and the new test then runs once: that
+     *  run is the step's verdict. The caller drops the old bound test first. */
+    repair?: Record<string, string>
     /** #val-heldout-own-rerun: a red test runs once more on the same candidate, and green on the
      *  second run passes the step as flaky. Set only by a ticket's own gate on its candidate. */
     rerunRed?: boolean
@@ -743,7 +747,7 @@ export async function runHeldout(
     }
     /** #val-heldout-own-rerun: a step the binder just bound red runs its new kept test once more. */
     const rerunFresh = async (verdicts: StepVerdict[]): Promise<StepVerdict[]> => {
-      const reds = fresh.filter((s) => kept[s.id] && verdicts.some((v) => v.id === s.id && rerun(v)))
+      const reds = fresh.filter((s) => kept[s.id] && !o.repair?.[s.id] && verdicts.some((v) => v.id === s.id && rerun(v)))
       if (!reds.length) return verdicts
       const env = await prepare(reds)
       if ('refused' in env) return verdicts
@@ -753,6 +757,32 @@ export async function runHeldout(
         const since = Date.now()
         const first = verdicts.find((v) => v.id === s.id)!
         const run = await again(s, { v: first, output: first.detail, results: '' }, env)
+        evidence.ended(s.id, run.v, Date.now() - since, run.output, [run.results])
+        next.set(s.id, run.v)
+      }
+      return verdicts.map((v) => next.get(v.id) ?? v)
+    }
+    /** #val-heldout-judge-wrong-test: each test that was written again runs once here, and that
+     *  run is the step's verdict, not the writer's report. With no kept test nothing ran, so the
+     *  step is not run. */
+    const runRepaired = async (verdicts: StepVerdict[]): Promise<StepVerdict[]> => {
+      const list = fresh.filter((s) => o.repair?.[s.id])
+      if (!list.length || o.signal?.aborted) return verdicts
+      const next = new Map<string, StepVerdict>()
+      for (const v of verdicts) {
+        if (!o.repair?.[v.id] || kept[v.id] || (v.result !== 'pass' && v.result !== 'fail')) continue
+        next.set(v.id, { id: v.id, result: 'binder-error', detail: `the test writer kept no test, so nothing ran. It said: ${v.detail}` })
+      }
+      const written = list.filter((s) => kept[s.id]?.print === stepPrint(s))
+      const env = await prepare(written)
+      for (const s of written) {
+        if ('refused' in env) {
+          next.set(s.id, { id: s.id, result: 'binder-error', detail: env.refused })
+          continue
+        }
+        evidence.running(s.id)
+        const since = Date.now()
+        const run = await runKept(s, env)
         evidence.ended(s.id, run.v, Date.now() - since, run.output, [run.results])
         next.set(s.id, run.v)
       }
@@ -790,7 +820,7 @@ export async function runHeldout(
         { ...o, ticket: o.after ?? `${o.run}/${o.label}`, name: `heldout-binder-${label}` },
         transcript,
         () =>
-          runHeadless(wt, binderPrompt(steps, unmerged), {
+          runHeadless(wt, binderPrompt(steps, unmerged, o.repair), {
             timeoutMs: binderTimeoutMs(o.timeoutMs, steps.length),
             silenceMs: o.silenceMs,
             signal: o.signal,
@@ -976,6 +1006,7 @@ export async function runHeldout(
     // The bound tests run after the binder, in the worktree the finally below removes.
     const ranBound = await runBound()
     if (o.rerunRed) binderVerdicts = await rerunFresh(binderVerdicts)
+    if (o.repair) binderVerdicts = await runRepaired(binderVerdicts)
     const keptVerdicts = o.noRebind ? ranBound : await rebindReds(ranBound)
     const verdicts = inOrder(keptVerdicts, binderVerdicts)
     evidence.finish(verdicts)

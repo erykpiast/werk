@@ -12,6 +12,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { journalEvent } from './journal.ts'
 import { paths } from './project.ts'
 import type { CardPrint } from './ticket-watch.ts'
 import type { Stamp } from './stamp.ts'
@@ -183,6 +184,9 @@ export type BoardEventMap = {
     /** The follow-up that the ticket's build filed for a product fault. */
     followUp?: string
   }
+  /** The test of this step was written again with the judge's reason, and ran once
+   *  (#val-heldout-judge-wrong-test). `detail`: what that run saw. */
+  'ticket.step-repaired': { id: string; step: string; result: 'pass' | 'fail' | 'not-run'; why: string; detail?: string }
   /** The held-out set ran after this ticket's merge (#val-heldout-g2). `failed` names the red
    *  steps; `binderErrors` the steps the binder could not run, which are not run, not red, and
    *  file no follow-up (#val-heldout-notrun). `groups`: on the final run, the red steps grouped by
@@ -520,6 +524,7 @@ export function appendBoard<T extends BoardEventType>(
     payload,
   }
   appendFileSync(path, JSON.stringify(event) + '\n')
+  journalEvent('board', event)
   return event
 }
 

@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process'
 import { cleanTitle } from './convo-title.ts'
 import { agentEnv, modelArgs } from './instructions.ts'
+import { trackProcess } from './journal-process.ts'
 
 const TITLE_TIMEOUT_MS = 30_000
 
@@ -12,11 +13,9 @@ const TITLE_TIMEOUT_MS = 30_000
  *  without a title is fine, and the next idle moment tries again. */
 export function askTitle(cwd: string, prompt: string): Promise<string | null> {
   return new Promise((resolve) => {
-    const proc = spawn('claude', ['--print', prompt, ...modelArgs('titler'), '--tools', ''], {
-      cwd,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      env: agentEnv('titler'),
-    })
+    const args = ['--print', prompt, ...modelArgs('titler'), '--tools', '']
+    const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv('titler') })
+    trackProcess(proc, { what: 'titler', cmd: 'claude', args, cwd, stdout: true })
     let out = ''
     const timer = setTimeout(() => proc.kill(), TITLE_TIMEOUT_MS)
     proc.stdout.on('data', (d) => (out += d))

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
@@ -18,6 +18,8 @@ import { lastTopicNumber, topicMark, topicNamed } from './topic-thread.ts'
 import { lateResultLine, parseNotification, splitTopicBlocks, type TaskNotice, type Topic, topicOf } from './topics.ts'
 import { addAlways, appendAsk, Asks, dirStrings, readAlways, ruleStrings, type Ask, type PermissionUpdate } from './permission.ts'
 import { personRequest, type Reply } from './requests.ts'
+import { journal, journalHealth, safeAppend, transcribe } from './journal.ts'
+import { trackProcess } from './journal-process.ts'
 
 export function readSession(dir: string = paths.werk): string | null {
   const path = join(dir, 'session')
@@ -135,7 +137,7 @@ export function readChatLog(path: string): ChatMessage[] {
  *  than this code, stored it with none. */
 export function keepSentTopic(path: string, turn: string, topic: string) {
   const mark = topicMark(readChatLog(path), turn, topic)
-  if (mark) appendFileSync(path, `${JSON.stringify(mark)}\n`)
+  if (mark) safeAppend(path, `${JSON.stringify(mark)}\n`)
 }
 
 /** What the pane shows while a turn runs. Never written to the transcript. */
@@ -437,6 +439,10 @@ export class Agent {
   /** The child died and the automatic retry gave up. Cleared on the next successful start.
    * See #chat-tabs-signal. */
   dead = false
+  /** #prin-log: the project whose journal holds this conversation's full stream. */
+  private werk: string
+  /** The failed journal writes the chat already told the person about. */
+  private lostTold = 0
 
   constructor(
     cwd: string,
@@ -455,6 +461,8 @@ export class Agent {
     } = {},
   ) {
     this.cwd = cwd
+    this.werk = paths.werk
+    this.lostTold = journalHealth().lost
     this.role = opts.role ?? 'chat'
     this.system = opts.system || null
     this.spawnChild = opts.spawnChild ?? spawnClaude
@@ -637,6 +645,7 @@ export class Agent {
     // yet — `forkFrom` is the only record of what it would resume. Leaving it set meant
     // "clear" before that first message did nothing: the next send still forked the parent.
     this.forkFrom = null
+    this.note('chat.cleared')
     if (existsSync(this.chatPath)) rmSync(this.chatPath)
     this.contextUsed = 0
     this.persistSettings()
@@ -678,8 +687,31 @@ export class Agent {
     const own = this.role === 'assistant' ? ({ own: true } as const) : {}
     const message: ChatMessage = { at: new Date().toISOString(), from, text, ...(turn ? { turn } : {}), ...extra, ...own }
     mkdirSync(this.dir, { recursive: true })
-    appendFileSync(this.chatPath, JSON.stringify(message) + '\n')
+    safeAppend(this.chatPath, JSON.stringify(message) + '\n')
     for (const cb of this.listeners) cb(message)
+  }
+
+  /** #prin-log: one record of this conversation's full stream, in the journal folder. Nothing
+   *  is cut here; the chat log beside the map is tracked by Git and stays as it is. */
+  private keep(record: Record<string, unknown>) {
+    transcribe(this.transcript(), record, { werk: this.werk })
+  }
+
+  private transcript() {
+    return `chats/${this.name}.jsonl`
+  }
+
+  /** A journal line about this conversation. */
+  private note(kind: string, fields: Record<string, unknown> = {}) {
+    journal(kind, { convo: this.name, ...fields }, { werk: this.werk })
+  }
+
+  /** A write of the journal or of a log failed: the person reads it in the chat, once. */
+  private tellLost() {
+    const { lost, error } = journalHealth()
+    if (lost === this.lostTold) return
+    this.lostTold = lost
+    this.emit('system', `werk could not write a log (${error}). The conversation goes on; some of its record is lost.`)
   }
 
   /** Ephemeral. Deltas go to open panes only; the final block is persisted separately. */
@@ -787,6 +819,9 @@ export class Agent {
     this.stderr = new StderrLog()
     const proc = this.spawnChild('claude', args, { cwd: this.cwd, convo: this.name, role: this.role })
     this.proc = proc
+    const setting = { ...this.modelSetting(), resume, forked: !!forking, transcript: this.transcript() }
+    const more = { convo: this.name, agentRole: this.role, ...setting }
+    trackProcess(proc, { what: 'chat-agent', cmd: 'claude', args, cwd: this.cwd, werk: this.werk, more })
 
     createInterface({ input: proc.stdout }).on('line', (line) => this.handle(line))
     proc.stderr.on('data', (d) => {
@@ -819,6 +854,9 @@ export class Agent {
       // A model switch or a context clear kills the child on purpose. The restart picks
       // up either the same session or a fresh one, so this is not a crash and needs none
       // of the messaging below.
+      const why = this.switching ? 'restart' : this.stopping ? 'stopped' : 'died'
+      this.note('chat.agent.exit', { why, code, turnsOpen: this.turns.length })
+
       if (this.switching) {
         this.switching = false
         // A retry cut short on purpose is neither a reply nor a failure: no record.
@@ -910,8 +948,11 @@ export class Agent {
     try {
       e = JSON.parse(line)
     } catch {
+      this.keep({ type: 'werk_unreadable', line })
       return
     }
+    // #prin-log: every finished event, a subagent's too. A stream event is a part of one.
+    if (e.type !== 'stream_event') this.keep(e)
 
     // The CLI waits for the person. It is blocked until we write the answer back with the
     // same request_id.
@@ -1113,6 +1154,15 @@ export class Agent {
       this.endRetry('reply')
       this.blocks.clear()
       this.opened = []
+      this.note('chat.turn.ended', {
+        turn: this.turns[0],
+        ms: e.duration_ms,
+        costUsd: e.total_cost_usd,
+        tokens: this.tokens,
+        error: e.is_error ? (e.result ?? e.subtype) : undefined,
+        session: e.session_id ?? this.sessionId,
+        transcript: this.transcript(),
+      })
       const seconds = Math.round((e.duration_api_ms ?? 0) / 100) / 10
       const cost = e.total_cost_usd ? ` · $${e.total_cost_usd.toFixed(3)}` : ''
       this.emit('system', `${seconds}s · ${this.tokens} tokens${cost}`, { done: true })
@@ -1132,6 +1182,7 @@ export class Agent {
       this.setStatus({ state: 'idle' })
       const next = this.queue.shift()
       if (next) this.write(next)
+      this.tellLost()
       return
     }
   }
@@ -1188,7 +1239,9 @@ export class Agent {
   /** One `control_response` on stdin, carrying the request id the CLI is waiting on. */
   private respond(requestId: string, reply: Reply) {
     const body = 'error' in reply ? { subtype: 'error', error: reply.error } : { subtype: 'success', response: reply.response }
-    this.proc?.stdin.write(JSON.stringify({ type: 'control_response', response: { request_id: requestId, ...body } }) + '\n')
+    const message = { type: 'control_response', response: { request_id: requestId, ...body } }
+    this.keep({ type: 'werk_sent', message })
+    this.proc?.stdin.write(JSON.stringify(message) + '\n')
   }
 
   /**
@@ -1237,7 +1290,7 @@ export class Agent {
     }
     if (!lines.length) return
     mkdirSync(this.dir, { recursive: true })
-    appendFileSync(join(this.dir, 'subagents.jsonl'), lines.join(''))
+    safeAppend(join(this.dir, 'subagents.jsonl'), lines.join(''))
   }
 
   /** The topic of a background subagent call, from memory or from the chat log after a restart. */
@@ -1301,7 +1354,9 @@ export class Agent {
     this.busy = true
     this.tokens = 0
     this.setStatus({ state: 'thinking', tokens: 0 })
-    this.proc!.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }) + '\n')
+    const message = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }
+    this.keep({ type: 'werk_sent', message })
+    this.proc!.stdin.write(JSON.stringify(message) + '\n')
   }
 
   /**
@@ -1344,6 +1399,8 @@ export class Agent {
       ...(about ? { topic: about } : {}),
     })
     this.turns.push(turn)
+    const transcript = this.transcript()
+    this.note('chat.message', { turn, card, via, images: images.length || undefined, queued: this.busy, transcript })
     if (this.busy) this.queue.push(payload)
     else {
       // #chat-crash-retry: each new send gets its own one retry. A send that waits behind a
@@ -1369,6 +1426,7 @@ export class Agent {
   }
 
   stop() {
+    if (this.proc) this.note('chat.agent.stop', { turnsOpen: this.turns.length })
     // Only a live child's death needs silencing. Setting this with no proc to kill would
     // never be cleared by an exit event, and would wrongly swallow the next real crash.
     if (this.proc) this.stopping = true

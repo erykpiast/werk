@@ -1,9 +1,9 @@
 // #chat-history: what the Flow view reads about the conversations, from real files.
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
-import { chatPage, chatReaderRoutes, fromThisMachine, listChats, type LiveChat, PAGE } from './chat-reader.ts'
+import { chatPage, chatReaderRoutes, fromThisMachine, listChats, type LiveChat, PAGE, subagentPage } from './chat-reader.ts'
 import { paths } from './project.ts'
 
 const at = (i: number) => new Date(Date.UTC(2026, 11, 26, 10, 0, i)).toISOString()
@@ -156,5 +156,96 @@ describe('the routes', () => {
     const live: LiveChat = { name: 'new', home: null, status: { state: 'idle' }, dead: false, background: () => [] }
     expect(ask('/api/chats/log?convo=new', '127.0.0.1', 'localhost', 'GET', [live]).body).toMatchObject({ messages: [], more: false })
     expect(existsSync(join(paths.convos, 'new'))).toBe(false)
+  })
+})
+
+// #chat-subagent-logs: the subagents of the assistant, in the list and in the log route.
+describe('subagents', () => {
+  const record = (i: number, from: string, text: string) =>
+    JSON.stringify({ at: at(i), parent: 'toolu_a', name: '[t1] compare', from, text }) + '\n'
+  const records = (name = 'assistant') => join(paths.convos, name, 'subagents.jsonl')
+  const setUp = () => {
+    write('assistant', [
+      { from: 'you', text: 'go', own: true },
+      { from: 'tool', text: 'Agent [t1] compare', toolUse: 'toolu_a', topic: { id: 't1' }, own: true },
+    ])
+    writeFileSync(records(), record(2, 'tool', 'Bash ls') + record(3, 'result', 'two files'))
+  }
+  const live = (running: boolean): LiveChat => ({
+    name: 'assistant',
+    home: '~home',
+    status: { state: 'idle' },
+    dead: false,
+    background: () =>
+      running ? ([{ id: 'x', type: 'local_agent', description: '[t1] compare', own: true }] as ReturnType<LiveChat['background']>) : [],
+  })
+
+  test('the list holds a row for each, with the state that the agent reports', () => {
+    setUp()
+    expect(row('assistant/toolu_a', [live(true)])).toMatchObject({
+      kind: 'subagent',
+      title: 'compare',
+      home: '~home',
+      lines: 2,
+      preview: 'Bash ls',
+      sub: { of: 'assistant', running: true, topic: { id: 't1' } },
+    })
+    expect(row('assistant/toolu_a')).toMatchObject({ preview: '', sub: { running: false } })
+  })
+
+  test('a run gives its lines with an id each, and the lines after a position', () => {
+    setUp()
+    const page = subagentPage('assistant', 'toolu_a', [])!
+    expect(page).toMatchObject({ start: 0, more: false, next: 2, lines: 2 })
+    expect(page.messages[0]).toEqual({ at: at(2), from: 'tool', text: 'Bash ls', id: 'toolu_a:0' })
+    appendFileSync(records(), record(4, 'agent', 'done') + '{"at":')
+    const more = subagentPage('assistant', 'toolu_a', [], undefined, page.next)!
+    expect(more.messages.map((m) => m.text)).toEqual(['done'])
+    expect(more.next).toBe(3)
+    expect(subagentPage('assistant', 'toolu_a', [], 1)!.messages).toHaveLength(1)
+    expect(subagentPage('assistant', 'nope', [])).toBeUndefined()
+  })
+
+  test('a clear moves the runs to the cleared log, and the new one starts empty', () => {
+    setUp()
+    row('assistant/toolu_a')
+    renameSync(join(paths.convos, 'assistant'), join(paths.convos, 'assistant-1'))
+    write('assistant', [])
+    expect(row('assistant-1/toolu_a')).toMatchObject({ lines: 2 })
+    expect(row('assistant/toolu_a')).toBeUndefined()
+  })
+
+  test('the log route answers for a run, refuses a bad position, and only the assistant has runs', () => {
+    setUp()
+    write('plain', [{ from: 'tool', text: 'Agent x', toolUse: 'toolu_b' }])
+    const ask = (query: string) => {
+      let status = 0
+      let body = ''
+      const res = { writeHead: (s: number) => (status = s), end: (b: string) => (body = b) } as unknown as ServerResponse
+      const req = { method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost:1' } } as unknown as IncomingMessage
+      chatReaderRoutes(req, res, new URL(`http://x/api/chats/log?${query}`), { list: () => [], asks: { open: () => [] } })
+      return { status, body: JSON.parse(body) }
+    }
+    expect(ask('convo=assistant/toolu_a').body.messages).toHaveLength(2)
+    expect(ask('convo=assistant/toolu_a&after=1').body.messages).toHaveLength(1)
+    expect(ask('convo=assistant/toolu_a&after=x').status).toBe(400)
+    expect(ask('convo=assistant/missing').status).toBe(404)
+    expect(ask('convo=plain/toolu_b').status).toBe(404)
+    expect(ask('convo=../toolu_a').status).toBe(404)
+  })
+
+  test('a line that a subagent writes signals the pages, after the first read of the list', async () => {
+    setUp()
+    const events: string[] = []
+    const res = { writeHead: () => {}, end: () => {} } as unknown as ServerResponse
+    const req = { method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost:1' } } as unknown as IncomingMessage
+    const project = { list: () => [], asks: { open: () => [] } }
+    for (let i = 0; i < 2; i++) chatReaderRoutes(req, res, new URL('http://x/api/chats'), project, (e) => events.push(e))
+    // The watch needs a moment before it sees a write.
+    await Bun.sleep(200)
+    appendFileSync(records(), record(5, 'agent', 'more'))
+    const until = Date.now() + 5000
+    while (!events.length && Date.now() < until) await Bun.sleep(50)
+    expect(events).toEqual(['subagents'])
   })
 })

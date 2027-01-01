@@ -152,6 +152,15 @@ describe('the passes of the held-out steps', () => {
     expect(passesOf([again])).toEqual([again])
   })
 
+  test('a test written again is a part of its pass too (#val-heldout-judge-wrong-test)', () => {
+    const [one, ...more] = passesOf([first, again, pass('final-3-repair', 65, [step('01.1', 'pass')])])
+    expect(more).toEqual([])
+    expect(one!.steps.map((s) => [s.state, s.label])).toEqual([
+      ['pass', 'final-3-repair'],
+      ['pass', 'final-3-judged'],
+    ])
+  })
+
   test('a pass that ran nothing is not one, but a pass that just started is', () => {
     const none = pass('final-4', 66, [step('01.1', 'not-run'), step('01.2', 'not-run')])
     const starting = pass('final-5', 68, [step('01.1', 'waiting'), step('01.2', 'waiting')], false)

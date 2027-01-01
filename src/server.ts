@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { listSlashCommands } from './commands.ts'
 import { toJSON } from './fold.ts'
-import { foldLog, foldTimes } from './fold-time.ts'
+import { foldLog, foldTimes, foldUnchanged } from './fold-time.ts'
 import { cardFlows, chatWaits, probeCounts, rederives, type ChatWait, type ProbeCount, type Rederive } from './flow.ts'
 import { nextOffers } from '../web/next-offers.js'
 import { nextAnswers, type NextOffer } from './next-answers.ts'
@@ -25,6 +25,7 @@ import {
   addProject,
   findProject,
   gitWouldTrack,
+  devMode,
   initGit,
   lastProject,
   listProjects,
@@ -54,6 +55,9 @@ import { readReviewRecord, reviewingCards, startReviewAfterAccept } from './mark
 import { runClaudeAgent, runGridBuild, startSysdiagSync } from './sysdiag-sync.ts'
 import type { Ask, Decision } from './permission.ts'
 import { LISTEN_HOST, newToken, PAGE_POLICY, pageWithToken, projectFileHeaders, REFUSED_HEADER, refusal } from './serve-guard.ts'
+import { journal } from './journal.ts'
+import { type Recorded, recordRequest } from './journal-http.ts'
+import { trackProcess } from './journal-process.ts'
 
 const lockPath = () => join(paths.werk, 'serve.lock')
 
@@ -301,7 +305,11 @@ const readBytes = (req: IncomingMessage) =>
       }
       chunks.push(c)
     })
-    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('end', () => {
+      // #prin-log: the request's line holds the size of bytes that are no text.
+      ;(req as Recorded).werkBody = `${size} bytes`
+      resolve(Buffer.concat(chunks))
+    })
     req.on('error', reject)
   })
 
@@ -312,6 +320,8 @@ const readBody = (req: IncomingMessage) =>
       raw += chunk
     })
     req.on('end', () => {
+      // #prin-log: the request's line holds what it asked for.
+      ;(req as Recorded).werkBody = raw
       try {
         resolve(JSON.parse(raw))
       } catch (err) {
@@ -386,6 +396,7 @@ function pickFolder(): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const script = 'POSIX path of (choose folder with prompt "Add a project to werk")'
     const child = spawn('osascript', ['-e', script])
+    trackProcess(child, { what: 'folder-dialog', cmd: 'osascript', args: ['-e', script] })
     let out = ''
     let err = ''
     child.stdout.on('data', (c) => (out += c))
@@ -505,7 +516,18 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
 
   // #ui-routes: every address starts with the project, /p/<name>. What follows is the view
   // and the card, or the project's /api. An address with no project opens the last one used.
-  async function route(req: IncomingMessage, res: ServerResponse) {
+  // #prin-log: recorded here, in the part that a hot reload swaps in.
+  async function route(req: Recorded, res: ServerResponse) {
+    recordRequest(req, res, () => ({ werk: req.werkProject }))
+    try {
+      await answer(req, res)
+    } catch (error) {
+      journal('error', { where: 'request', method: req.method, path: req.url, error }, { werk: req.werkProject })
+      throw error
+    }
+  }
+
+  async function answer(req: Recorded, res: ServerResponse) {
     // #proj-serve-trust: before routing, so a route added later is covered with no check of its own.
     const refused = refusal({ method: req.method, peer: req.socket.remoteAddress, headers: req.headers }, token)
     if (refused) {
@@ -525,6 +547,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     if (rest.startsWith('/api/')) {
       if (!project) return send(res, 404, { ok: false, error: 'no such project' })
       if (project.missing) return send(res, 404, { ok: false, error: `the folder ${project.root} is missing` })
+      req.werkProject = inProject(project.root, () => paths.werk)
       const o = await open(project)
       // Past `refusal`, a request that is not a read carries the token.
       if (req.method !== 'GET' && req.method !== 'HEAD') inProject(project.root, () => resume(o.live))
@@ -553,6 +576,17 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     res.end(readFileSync(file))
   }
 
+  // #prin-log: the server's own life, in the journal of every project it holds open.
+  const tell = (kind: string, fields: Record<string, unknown> = {}) => {
+    const werks = new Set([...live.keys()].map((root) => inProject(root, () => paths.werk)))
+    for (const werk of werks.size ? werks : [undefined]) journal(kind, { port, ...fields }, { werk })
+  }
+  const watched = globalThis as { __werkServerEnd?: true }
+  if (!watched.__werkServerEnd) {
+    watched.__werkServerEnd = true
+    process.on('exit', (code) => tell('server.stopped', { code }))
+  }
+
   if (kept) {
     // Each open project gets this module's handler over the things it already holds.
     for (const [root, old] of live) {
@@ -564,6 +598,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
     }
     kept.route = route
     console.log(`werk: hot-reloaded, the live server on port ${port} now runs the new handlers`)
+    tell('server.reloaded')
     if (!token) console.log(`werk: restart the server on port ${port} to listen on this computer only and to require the token`)
     return
   }
@@ -604,6 +639,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
 
   server.listen(port, LISTEN_HOST, () => {
     listenDone()
+    tell('server.started', { dev: devMode() || undefined })
     console.log(`werk map on http://localhost:${port}`)
     try {
       for (const p of listProjects()) console.log(`  ${p.name}${p.missing ? ' (missing)' : ''}  ${p.root}`)
@@ -634,6 +670,7 @@ export async function serve(port = 4000, allow?: string[], fresh = false, start?
 async function startProject(o: OpenOptions): Promise<ProjectLive> {
   const { port, allow, fresh } = o
   await takeLock(o.token)
+  journal('server.project-opened', { port, root: projectRoot() })
   const LOCK_PATH = lockPath()
   void o.listening.then(() => fillLockPort(LOCK_PATH, port))
   const clients = new Set<ServerResponse>()
@@ -683,12 +720,12 @@ async function startProject(o: OpenOptions): Promise<ProjectLive> {
     // #ui-build-button: the Build button's scope check is the plan's own. A ghost is
     // not in the map yet, so it has nothing to build.
     blockers: (id) => {
-      const g = foldLog('/api/subtree/build')
+      const g = foldUnchanged('/api/subtree/build')
       const n = g.nodes.get(id)
       return n && n.kind === 'card' && !n.proposed ? planBlockers(g, id, builtCards(g, foldBoard(readBoard()))) : undefined
     },
     // #build-run-guard: a run in progress on an ancestor refuses every start on the card.
-    ancestors: (id) => ancestorsOf(foldLog('/api/subtree/build'), id),
+    ancestors: (id) => ancestorsOf(foldUnchanged('/api/subtree/build'), id),
   })
 
   const { asks } = manager
@@ -721,15 +758,12 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
 
   // #map-review-live: the end of a detached reviewer touches no file, so the process check
   // runs on a timer, and the page hears only when the set of cards changes.
-  const reviewingNow = () => {
-    const record = readReviewRecord(paths.werk)
-    return record ? reviewingCards(record, foldLog('/api/mark-review').stale) : []
-  }
+  const reviewingNow = () => reviewingCards(readReviewRecord(paths.werk), () => foldUnchanged('/api/mark-review').stale)
 
   function handle(req: IncomingMessage, res: ServerResponse, url: URL): boolean | undefined {
     if (board.handle(req, res, url)) return
     // #chat-history: the Flow view's list of chats and the pages of their logs, read only.
-    if (chatReaderRoutes(req, res, url, manager)) return
+    if (chatReaderRoutes(req, res, url, manager, push)) return
 
     // A pasted image is written next to the transcript, and the agent reads it by path.
     if (url.pathname === '/api/upload' && req.method === 'POST') {
@@ -1257,7 +1291,7 @@ async function openProject(project: Project, o: OpenOptions, old?: Opened): Prom
       const folds = foldTimes(readText(paths.foldTimes), since)
       const chats = readChats()
       // #ui-diagram-redraw-rate: the window is the redraw card's own metric criterion, if any.
-      const redrawKill = foldLog('/api/measure')
+      const redrawKill = foldUnchanged('/api/measure')
         .nodes.get('ui-diagram-redraw')
         ?.kill?.find((k) => k.form === 'metric')
       const diagramRedraw = redrawGauge(diagramRuns(readPipeline()), redrawKill, Date.now(), since === 0 ? null : 30)

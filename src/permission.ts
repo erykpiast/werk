@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { journal } from './journal.ts'
 import { paths } from './project.ts'
 import type { RequestCard } from './requests.ts'
 
@@ -232,6 +233,7 @@ export class Asks {
   put(ask: Ask): Promise<AskResult> {
     return new Promise((resolve) => {
       this.waiting.set(ask.id, { ask, resolve })
+      journal('ask.opened', { ask: ask.id, convo: ask.convo, tool: ask.tool, label: ask.label, input: ask.input, agent: ask.agent })
       this.changed()
     })
   }
@@ -250,6 +252,10 @@ export class Asks {
     const entry = this.waiting.get(id)
     if (!entry) return false
     this.waiting.delete(id)
+    const { ask } = entry
+    // `withdrawn`: the agent stopped waiting, so nobody answered.
+    const decision = result.gone ? 'withdrawn' : result.decision
+    journal('ask.closed', { ask: id, convo: ask.convo, tool: ask.tool, decision, message: result.message, picks: result.picks })
     entry.resolve(result)
     this.changed()
     return true

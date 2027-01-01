@@ -1,5 +1,5 @@
 import type { Edge, Event, FlagTrace, Graph, GraphNode, Note, Removed, Reopen, ReopenReason, Rollup } from './types.ts'
-import { applyOps, verifyOps } from '../web/diff.js'
+import { applyOps, changedCriteria, verifyOps } from '../web/diff.js'
 
 /**
  * Fold the event log into a graph.
@@ -166,7 +166,14 @@ export function fold(events: Event[]): Graph {
         // Verified fresh on every fold, against the body as folded so far — not trusted
         // from whatever the log recorded at propose time. See #map-proposal.
         const { ops, rejected } = p.ops ? verifyOps(n.body ?? '', p.ops) : { ops: undefined, rejected: [] }
-        n.pending = { title: p.title, why: p.why, ops, rejected, ...(p.facts ? { facts: p.facts } : {}) }
+        n.pending = {
+          title: p.title,
+          why: p.why,
+          ops,
+          rejected,
+          ...(p.facts ? { facts: p.facts } : {}),
+          ...(p.kill ? { kill: p.kill } : {}),
+        }
         break
       }
       case 'change.accepted': {
@@ -189,6 +196,7 @@ export function fold(events: Event[]): Graph {
           if (n.pending.why !== undefined) n.why = n.pending.why
           if (n.pending.ops?.length) n.body = applyOps(n.pending.ops)
           if (n.pending.facts) Object.assign(n, n.pending.facts)
+          if (n.pending.kill) n.kill = changedCriteria(n.kill, n.pending.kill)
           n.pending = undefined
         }
         break

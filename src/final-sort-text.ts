@@ -8,6 +8,7 @@
  *
  * Pure: the groups, the follow-ups to file, the digest lines.
  */
+import type { BoardEventMap } from './board.ts'
 import type { Cause, JudgedStep, Verdict } from './step-judge-text.ts'
 import { VERDICTS } from './step-judge-text.ts'
 
@@ -87,6 +88,30 @@ export function finalFollowUps(
     out.push({ source, steps: steps.map((s) => s.id) })
   }
   return out
+}
+
+/** #val-heldout-judge-wrong-test: the held-out record of a run after the test of one red step
+ *  was written again and ran once. `name` is the step's name in the record. A step still red
+ *  changes nothing. A step that is now green or not run leaves the red steps and their groups. */
+export function afterRepair(
+  last: BoardEventMap['ticket.heldout'],
+  step: { id: string; name: string },
+  v: { result: 'pass' | 'fail' | 'not-run'; detail: string },
+): BoardEventMap['ticket.heldout'] {
+  if (v.result === 'fail') return last
+  const { failed = [], groups = [], binderErrors = [], passed = [], ...rest } = last
+  const red = failed.filter((n) => n !== step.name)
+  const left = groups.map((g) => ({ ...g, steps: g.steps.filter((n) => n !== step.name) })).filter((g) => g.steps.length)
+  const notRun = v.result === 'not-run' ? [...binderErrors, `${step.name}: ${v.detail}`] : binderErrors
+  const green = v.result === 'pass' ? [...passed, step.id] : passed
+  return {
+    ...rest,
+    green: !red.length && !notRun.length,
+    ...(red.length ? { failed: red } : {}),
+    ...(notRun.length ? { binderErrors: notRun } : {}),
+    ...(left.length ? { groups: left } : {}),
+    ...(green.length ? { passed: green } : {}),
+  }
 }
 
 /** The groups in the digest's order: product faults first, then the other causes, then the

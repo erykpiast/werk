@@ -13,6 +13,7 @@ import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentEnv } from './instructions.ts'
+import { trackProcess } from './journal-process.ts'
 
 export type SampleResult = {
   id: number
@@ -62,11 +63,9 @@ function runOne(cwd: string, brief: string, id: number, tools: string[], timeout
     const prompt = `${NO_QUESTIONS_CONTRACT(writeRule)}\n\nBrief:\n${brief}`
     // The prompt is a positional argument, but --allowedTools is variadic and swallows
     // anything after it — see agent.ts's own note on this. Put the prompt first.
-    const proc = spawn('claude', ['--print', prompt, '--allowedTools', ...tools], {
-      cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: agentEnv('sampler'),
-    })
+    const args = ['--print', prompt, '--allowedTools', ...tools]
+    const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv('sampler') })
+    trackProcess(proc, { what: 'sampler', cmd: 'claude', args, cwd, stdout: true })
     let out = ''
     let err = ''
     let timedOut = false
@@ -155,7 +154,9 @@ export async function findForks(
     // No tool access: this call only has to read the manifests already in its prompt.
     // `--allowedTools` with zero items is a Commander argument error, so `--tools ""` is
     // the CLI's own way to say "disable every tool".
-    const proc = spawn('claude', ['--print', prompt, '--tools', ''], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv('clusterer') })
+    const args = ['--print', prompt, '--tools', '']
+    const proc = spawn('claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: agentEnv('clusterer') })
+    trackProcess(proc, { what: 'clusterer', cmd: 'claude', args, cwd, stdout: true })
     let out = ''
     let err = ''
     let timedOut = false

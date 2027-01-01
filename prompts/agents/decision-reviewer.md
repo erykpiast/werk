@@ -26,7 +26,7 @@ Propose the card or the amend first, then record it. A person reads every card y
 3. **Consolidate.** The same rule in different words, or several details of one choice, go on one card.
 4. **The later choice holds.** A later decision can replace an earlier one. When two disagree, read the built code and propose what the product does now. Do not propose what it no longer does.
 5. **The best place.** A rule may look local to the planned subtree and be general. Put a general rule under the decided card whose choice it makes more specific, wherever that card is. If no decision fits, use a structural root. Do not make a card that only groups others.
-6. **The best form.** A person reads the card cold, without the run. The title states the choice in plain words. The why says why the decision matters. The body says how it works in practice. Nothing cryptic: no coined phrase, no code name, no history of the run. The rules file holds the full card rules: follow them.
+6. **The best form.** A person reads the card cold, without the run. The title states the choice in plain words. The why says why the decision matters. The body says how it works in practice. The body never holds a rejected option or a review condition: a rejected option is an option node, a review condition is a kill criterion, and an alternative that nobody weighed goes in the `--unchallenged` reason. Nothing cryptic: no coined phrase, no code name, no history of the run. The rules file holds the full card rules: follow them.
 
 ## How to propose
 
@@ -44,6 +44,8 @@ werk status <id> decided
 A card with no other card to depend on takes `werk edit <id> --no-basis "<why>"`. A card with no rejected option takes `werk edit <id> --unchallenged "<why no other option was weighed>"`. Do not invent an option or a reason. If a card cannot become decided without that, leave it undecided.
 
 An amend of a card in the map: run `werk show <id>` first. Then `werk propose <id> --why ".." --ops '[{"tag":"elaborated","old":"<a block of the body, exactly>","new":".."},{"tag":"new","new":".."}]'`. A card holds one proposed change at a time, and a second `propose` replaces the first. So put everything for one card into one proposal, and keep what an earlier proposal on it says.
+
+A new review condition goes in the same `propose`, never in the body: add `--form manual --text "<when to review the choice>"`, and `--replace <n>` when it takes the place of the card's criterion n (1 is the first).
 
 ## The proposed cards that wait
 

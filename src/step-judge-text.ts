@@ -60,7 +60,13 @@ export type Judged = Partial<Ruling> & {
   fromRewrite?: true
   /** The follow-up ticket that a ticket's build filed for a product fault. */
   followUp?: string
+  /** The test of this text of the step was written again (#val-heldout-judge-wrong-test). */
+  repaired?: true
 }
+
+/** #val-heldout-judge-wrong-test: a test that the judge calls wrong is written again, once for
+ *  one text of a step. `before`: what the run remembers of that text. */
+export const repairDue = (before: Judged | undefined, verdict: Verdict | undefined) => verdict === 'test' && !before?.repaired
 export type JudgedStore = Record<string, Judged>
 
 export function parseJudgedStore(text: string | undefined): JudgedStore {
