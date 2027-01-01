@@ -6,8 +6,9 @@
 import { shownInAssistant } from './assistant-view.js'
 import { stripTopic } from './topics.js'
 
-/** In the order the list shows them. The server has no state for a finished chat. */
-export const STATES = ['running', 'waiting', 'dead', 'open', 'parked']
+/** In the order the list shows them. The server has no state for a finished chat. `done` is
+ *  the state of a subagent that no longer runs (#chat-subagent-logs). */
+export const STATES = ['running', 'waiting', 'dead', 'open', 'parked', 'done']
 
 /** How many rows show before "show all". Running and waiting rows always fit. */
 export const SHOWN = 6
@@ -17,6 +18,7 @@ const BUSY = ['thinking', 'running', 'writing']
 /** `asked` says that a question of this chat is open. `open` says that its tab is on the strip
  *  of this browser, which is the only place that knows it. */
 export function stateOf(row, { open, asked }) {
+  if (row.sub) return row.sub.running ? 'running' : 'done'
   if (asked || row.status === 'asking') return 'waiting'
   if (BUSY.includes(row.status) || row.background > 0) return 'running'
   if (row.dead || row.status === 'dead') return 'dead'
@@ -28,15 +30,20 @@ export const isActive = (state) => state === 'running' || state === 'waiting'
 /** A chat is in a scope if its home card is in the subtree. No ids is the whole map. */
 export const inScope = (row, ids) => !ids || Boolean(row.home && ids.has(row.home))
 
-/** The search reads the title, the home card and the name. */
+/** The search reads the title, the home card and the name. A subagent's name is an id of its
+ *  call, so it is found by the word, its conversation and its topic instead. */
 export function matches(row, query) {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  return [row.title, row.name, row.home && `#${row.home}`].some((s) => s?.toLowerCase().includes(q))
+  const own = row.sub ? ['subagent', row.sub.of, row.sub.topic && `${row.sub.topic.id} ${row.sub.topic.slug ?? ''}`] : [row.name]
+  return [row.title, row.home && `#${row.home}`, ...own].some((s) => s?.toLowerCase().includes(q))
 }
 
+/** A finished subagent sorts with the parked chats, so the latest of both come first. */
+const rank = (/** @type {string} */ state) => STATES.indexOf(state === 'done' ? 'parked' : state)
+
 function byState(a, b) {
-  return STATES.indexOf(a.state) - STATES.indexOf(b.state) || (b.lastAt ?? '').localeCompare(a.lastAt ?? '')
+  return rank(a.state) - rank(b.state) || (b.lastAt ?? '').localeCompare(a.lastAt ?? '')
 }
 
 /**

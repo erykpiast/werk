@@ -12,7 +12,7 @@ import { createTopicFilter } from './topic-filter.js'
 import { stripTopic } from './topics.js'
 import { topicOfStream } from './topic-blocks.js'
 import { paintTopicBlocks, setTopic } from './topic-paint.js'
-import { changeShare, renderInlineDiff, renderOpsMarkdown, resultBlocks } from './diff.js'
+import { changeShare, changedCriteria, renderInlineDiff, renderOpsMarkdown, resultBlocks } from './diff.js'
 import {
   initBoard,
   mountBoard,
@@ -26,7 +26,8 @@ import {
   showTicket,
   unmountBoard,
 } from './board.js'
-import { flowScope, initFlow, mountFlow, refreshFlow, setFlowScope, unmountFlow } from './flow.js'
+import { flowRoute, flowScope, initFlow, mountFlow, refreshFlow, setFlowRoute, unmountFlow } from './flow.js'
+import { flowPath, readFlow } from './flow-route.js'
 import { createChatHistory } from './chat-history.js'
 import { canvasFocus, initGraphCanvas, mountGraphCanvas, refreshGraphCanvas, selectCanvasCard, unmountGraphCanvas } from './graph-canvas.js'
 import { graphTreeFocus, initGraphTree, mountGraphTree, refreshGraphTree, selectGraphCard, unmountGraphTree } from './graph-tree.js'
@@ -50,7 +51,8 @@ fetch('/api/index')
 
 // ---------- routes ----------
 // #ui-routes: each view has its own address. `/map/<id>` and `/flow/<id>` carry a card, the
-// other views carry none. Back and Forward walk these addresses.
+// other views carry none. A Flow tab adds its name and its filters (flow-route.js). Back and
+// Forward walk these addresses.
 const VIEWS = ['map', 'graph', 'diagram', 'board', 'flow', 'measure']
 /** The card open on the map. It outlives a switch to another view. */
 let mapCard = HOME
@@ -72,15 +74,19 @@ function parseRoute() {
   // #ui-routes: the address starts with the project, `/p/<name>`. The view and card follow.
   const [, v = '', id = '', nn = ''] = location.pathname.slice(BASE.length).split('/')
   // A bare map address is the home (#ui-home). A bare Flow address is the whole map.
+  // #ui-flow-tabs-address: a Flow address names a tab, a scope and the tab's filters.
   const view = VIEWS.includes(v) ? v : null
   // #ui-board-address: an open ticket adds its subtree id and number to the board's address.
   const ticket = view === 'board' && id && nn ? `${decodeId(id)}/${decodeId(nn)}` : null
-  return { view, id: (view !== 'board' && decodeId(id)) || (view === 'flow' ? WHAT : HOME), ticket }
+  const flow = view === 'flow' ? readFlow(decodeId(id), location.search) : null
+  return { view, id: flow ? flow.scope : (view !== 'board' && decodeId(id)) || HOME, ticket, flow }
 }
 const routeView = () => parseRoute().view ?? 'map'
 // #ui-routes: the id is URL-encoded, so any id makes a valid address.
-const bare = (view, id) => id === HOME || (view === 'flow' && id === WHAT) || !['map', 'flow'].includes(view)
+const bare = (view, id) => id === HOME || view !== 'map'
 const pathFor = (view, id = HOME) => BASE + (bare(view, id) ? `/${view}` : `/${view}/${encodeURIComponent(id)}`)
+/** The address of a Flow tab with its scope and filters. */
+const flowAddress = (route) => BASE + flowPath(route)
 /** #ui-board-address: the board with one ticket open, or with none. */
 function ticketPath(ticket) {
   if (!ticket) return pathFor('board')
@@ -388,10 +394,21 @@ function pendingHTML(id, n) {
  * criterion: state, trigger and fallback on line 1, the criterion in plain words on line 2.
  * Fired takes the stale red, unmonitored the postponed grey. A decided card with none on
  * record takes the unchallenged ring. An open card shows what #map-kill will offer.
+ * A proposed criterion reads like the rest of its proposal: Before, Changes or After.
  */
 function killHTML(id, n) {
   if (n.kind !== 'card') return ''
   const kill = n.kill ?? []
+  const change = n.pending?.kill
+  const view = change ? diffViewOf(id, n) : null
+  // Each row with its part in the proposal: '' stays, 'new' comes with the accept, 'old' goes.
+  let shown = kill.map((c) => [c, ''])
+  if (change && view !== 'before') {
+    const after = changedCriteria(kill, change)
+    const at = after.length > kill.length ? kill.length : change.replaces
+    shown = after.map((c, i) => [c, i === at ? 'new' : ''])
+    if (view === 'changes' && kill[at]) shown.splice(at, 0, [kill[at], 'old'])
+  }
   const b = (x) => `<b>${esc(x)}</b>`
   const words = (c) => {
     if (c.form === 'metric') {
@@ -401,7 +418,7 @@ function killHTML(id, n) {
     if (c.form === 'no-metric') return `${b('No metric')}, because ${esc(c.text)}`
     return b('Revisit at any time')
   }
-  if (!kill.length) {
+  if (!shown.length) {
     const open = n.status !== 'decided'
     if (!open) {
       return section(
@@ -429,16 +446,22 @@ function killHTML(id, n) {
         .join('')}</div>`,
     )
   }
-  const rows = kill.map((c) => {
-    const flagged = c.state === 'fired' ? 'stale' : c.state === 'unmonitored' ? 'postponed' : ''
+  const rows = shown.map(([c, part]) => {
+    const proposed = part === 'new'
+    const flagged = proposed ? '' : c.state === 'fired' ? 'stale' : c.state === 'unmonitored' ? 'postponed' : ''
+    const state = proposed
+      ? '<span class="tag pending">proposed</span>'
+      : `<span class="tag ${c.state === 'fired' ? 'fired' : flagged}">${esc(c.state)}</span>`
+    const marked =
+      view !== 'changes' || !part ? words(c) : part === 'new' ? `<mark>${words(c)}</mark>` : `<mark><del>${words(c)}</del></mark>`
     const trigger = c.trigger === 'date' ? `review ${esc(c.reviewDate ?? '')}` : c.trigger === 'none' ? 'not tracked' : esc(c.trigger)
     const fb =
       c.fallback && knows(c.fallback)
         ? `<span class="sp"><a class="ref" href="${esc(cardHref(c.fallback))}">→ #${esc(c.fallback)}</a></span>`
         : ''
-    return `<div class="depwhy kill ${flagged}">
-      <div class="l1"><i class="ring ${flagged}"></i><span class="tag ${c.state === 'fired' ? 'fired' : flagged}">${esc(c.state)}</span><span class="tag kind">${trigger}</span>${fb}</div>
-      <div class="l2"><span class="kc">${words(c)}</span></div>
+    return `<div class="depwhy kill ${flagged}${part ? ' chg' : ''}">
+      <div class="l1"><i class="ring ${flagged}"></i>${state}<span class="tag kind">${trigger}</span>${fb}</div>
+      <div class="l2"><span class="kc">${marked}</span></div>
       ${c.detail ? `<div class="t">${esc(c.detail)}</div>` : ''}
     </div>`
   })
@@ -3421,23 +3444,25 @@ initFlow({
   graph: () => G,
   rollupBar,
   openCard: go,
-  openScope: (id) => navigate(pathFor('flow', id)),
+  navigate,
+  address: flowAddress,
 })
 
 // #ui-measure: the pipeline and tool measures. No card scope, so its address has no id.
 const measureView = el('measure-view')
 initMeasure({ root: el('measure'), graph: () => G, openCard: go })
 
-/** Switches to a view at its own address. The map and Flow keep the card they last had. */
+/** Switches to a view at its own address. The map keeps the card it last had, and Flow its
+ *  tab, scope and filters. */
 function setView(v) {
-  navigate(pathFor(v, v === 'map' ? mapCard : v === 'flow' ? flowScope() : WHAT))
+  navigate(v === 'flow' ? flowAddress(flowRoute()) : pathFor(v, v === 'map' ? mapCard : WHAT))
 }
 
 let shownView = null
 
 /** The address changed: show its view, and move the map card or the Flow scope to it. */
 function applyRoute() {
-  const { id } = parseRoute()
+  const { id, flow } = parseRoute()
   const v = routeView()
   if (v === 'map') localStorage.setItem(projectKey('werk-place'), location.pathname)
   // The first call runs before the tabs are restored. The tab's own position waits for them.
@@ -3449,7 +3474,7 @@ function applyRoute() {
       saveTabsState()
     }
   }
-  if (v === 'flow') setFlowScope(id)
+  if (flow) setFlowRoute(flow)
   if (v !== shownView) showView(v)
   if (v === 'board') showTicket(parseRoute().ticket)
   if (G) render()
@@ -3975,6 +4000,7 @@ stream.addEventListener('background', (e) => chatHistory.onBackground(JSON.parse
 stream.addEventListener('asks', (e) => chatHistory.onAsks(JSON.parse(e.data)))
 stream.addEventListener('cleared', (e) => chatHistory.onCleared(JSON.parse(e.data).convo || 'main'))
 stream.addEventListener('title', () => chatHistory.readList())
+stream.addEventListener('subagents', () => chatHistory.onSubagents())
 stream.addEventListener('context', (e) => {
   const d = JSON.parse(e.data)
   const tab = ensureTab(d.convo || 'main')

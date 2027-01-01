@@ -411,7 +411,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;bac
 .msg.result summary{font-size:11px;color:var(--faint);cursor:pointer}
 /* A run of tool calls collapses to one line. Open it to see every call's input and output. */
 .tool-group{border-left:2px solid var(--proto);padding-left:9px;font-size:11.5px}
-.tool-group.has-error{border-left-color:var(--stale)}
+/* A closed run is red when a call in it failed. Open, only the failed call is red. */
+.tool-group.has-error:not([open]){border-left-color:var(--stale)}
 .tool-group summary{cursor:pointer;color:var(--tool-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
 .tool-group summary::-webkit-details-marker{display:none}
@@ -1084,12 +1085,14 @@ h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint
 :is(.txt,.body) pre[data-lang]::before{content:attr(data-lang);position:absolute;top:5px;right:9px;
   font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
 :is(.txt,.body) strong{font-weight:640;color:var(--ink-strong)}
-:is(.txt,.body,.hero h1,.why) mark{background:color-mix(in srgb,var(--pending) 35%,transparent);color:var(--ink-strong);
+:is(.txt,.body,.hero h1,.why,.depwhy) mark{background:color-mix(in srgb,var(--pending) 35%,transparent);color:var(--ink-strong);
   border-radius:3px;padding:0 2px}
-:is(.txt,.body,.hero h1,.why) mark del{color:inherit;opacity:.7}
+:is(.txt,.body,.hero h1,.why,.depwhy) mark del{color:inherit;opacity:.7}
 /* The after reading of a proposal: a bar in the margin on each changed block, and one line
    for the removed blocks. #align-diff-look. */
 .hero .chg{border-left:3px solid var(--pending);padding-left:10px;margin-left:-13px}
+/* A kill row the proposal adds or replaces takes the same blue on its own left edge. */
+.depwhy.kill.chg{border-left-color:var(--pending)}
 .diff-switch{display:inline-flex;margin-bottom:12px;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
 .diff-switch button{font:inherit;font-size:12px;background:var(--panel2);color:var(--dim);border:0;padding:2px 10px;cursor:pointer}
 .diff-switch button+button{border-left:1px solid var(--line2)}
@@ -1283,14 +1286,22 @@ body.view-board main{max-width:none}
 
 /* ---------- Flow: telemetry on the map. #ui-flow ---------- */
 #flow-view[hidden]{display:none}
+/* #ui-flow-tabs: the four parts of the view. */
+.flow-tabs{display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.flow-tabs a{padding:5px 14px 7px;font-size:13px;color:var(--dim);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.flow-tabs a:hover{color:var(--ink)}
+.flow-tabs a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--proto)}
 .flow-scope{font-size:12.5px;color:var(--dim);margin-bottom:14px;display:flex;gap:8px;align-items:center}
 .flow-scope b{color:var(--ink)}
 .flow-scope button{text-decoration:underline}
 .flow-scope .flow-open{margin-left:auto;font-size:11px;color:var(--faint)}
 .flow-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-bottom:24px}
 .flow-tile{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
-.flow-tile.colored{border-top:2px solid var(--c)}
-.flow-tile[data-filter]:hover{border-color:var(--line2);background:var(--panel2)}
+.flow-tile.colored,a.flow-tile.colored:hover{border-top:2px solid var(--c)}
+.flow-tiles a.flow-tile,a.flow-box{text-decoration:none}
+a.flow-tile{color:inherit}
+a.flow-tile:hover,a.flow-box:hover{border-color:var(--line2);background:var(--panel2)}
+a.flow-box:hover{border-left-color:var(--c)}
 .flow-tile .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 .flow-tile.colored .v{color:var(--c)}
 .flow-tile .l{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
@@ -1319,6 +1330,10 @@ body.view-board main{max-width:none}
 .ch-dot.dead{background:var(--stale)}
 .ch-dot.open{background:var(--decided)}
 .ch-dot.parked{background:none;box-shadow:inset 0 0 0 1.5px var(--dim)}
+/* #chat-subagent-logs: the mark of a subagent and its topic, before its description. */
+.ch-sub{display:inline-block;margin-right:6px;padding:0 6px;border:1px dashed var(--line2);border-radius:4px;
+  font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.ch-name .topic-chip,.ch-meta .topic-chip{margin:0 6px 0 0}
 .ch-st{display:inline-flex;align-items:center;gap:7px;color:var(--dim);font-size:12px}
 .ch-st.running{color:var(--proto)}
 .ch-st.waiting{color:var(--open)}
@@ -1339,6 +1354,8 @@ body.view-board main{max-width:none}
 @container (max-width:600px){
   .ch-table .ch-home,.ch-table .ch-turns{display:none}
   .ch-table th.ch-state{width:84px}
+  /* The marks take a line of their own, so the description keeps the width of the column. */
+  .ch-name .ch-marks{display:block}
 }
 /* The panel lies on the right of the Flow view, under the header. The view gets narrower by
    the same width, so the panel covers neither the state pills nor the search field. */

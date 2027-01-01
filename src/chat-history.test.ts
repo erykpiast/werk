@@ -141,4 +141,43 @@ describe('the chats in Flow', () => {
     expect(panel.hidden).toBe(true)
     expect(reached).toBe(false)
   })
+
+  // #ui-flow-tabs-address
+  test('each choice of the person is told, and a search only replaces the last one', async () => {
+    const { view, panel, open } = await mounted()
+    const told: Array<[object, boolean?]> = []
+    view.watch((now: object, replace?: boolean) => told.push([now, replace]))
+    ;(view.el.querySelector('[data-ch-state="parked"]') as HTMLElement).click()
+    const search = view.el.querySelector('.ch-search') as HTMLInputElement
+    search.value = 'other'
+    search.dispatchEvent(new Event('input'))
+    await open('other')
+    ;(panel.querySelector('.ch-close') as HTMLElement).click()
+    expect(told).toEqual([
+      [{ state: 'parked', q: '', all: false, log: '' }, false],
+      [{ state: 'parked', q: 'other', all: false, log: '' }, true],
+      [{ state: 'parked', q: 'other', all: false, log: 'other' }, false],
+      [{ state: 'parked', q: 'other', all: false, log: '' }, false],
+    ])
+  })
+
+  test('it shows what an address names, and opens a log once the list is read', async () => {
+    const { view, names, panel } = await mounted()
+    view.setView({ state: 'parked', q: 'other', all: false, log: 'other' })
+    await waitFor(() => panel.textContent?.includes('from the log'), 'the log')
+    expect(names()).toEqual(['other'])
+    expect(panel.hidden).toBe(false)
+    view.setView({ state: 'all', q: '', all: false, log: '' })
+    expect(names()).toHaveLength(3)
+    expect(panel.hidden).toBe(true)
+  })
+
+  test('the panel hides while the list is off the screen', async () => {
+    const { view, panel, open } = await mounted()
+    await open('mine')
+    view.unmount()
+    expect(panel.hidden).toBe(true)
+    view.mount()
+    expect(panel.hidden).toBe(false)
+  })
 })

@@ -3,29 +3,30 @@
 //
 // The server sends the status history of each card (/api/flow). Everything here is an
 // aggregation of that history over a scope: the whole map, or one subtree. A click on a
-// subtree row narrows every section to it, the stats and the list together. Measures that
-// belong to passes, runs and conversations are in the Measure tab (#ui-measure).
+// subtree or card row narrows every tab to it. Measures that belong to passes, runs and
+// conversations are in the Measure tab (#ui-measure).
+//
+// #ui-flow-tabs: the view has four tabs: Home, Subtrees, Cards and Agents. The tab, the scope
+// and the filters are all in the address (flow-route.js). What this module draws comes from
+// the route that the address gave; a choice of the person writes a new address.
 
+import { CARD_FILTERS, readFlow, readParams, sortStart, STATUSES, TABS } from './flow-route.js'
 import { WHAT } from './md.js'
-
-const STATUSES = ['open', 'proto', 'decided']
-// #ui-flow-list: removed cards show under their own filter only, never under all.
-const FILTERS = ['all', ...STATUSES, 'stale', 'postponed', 'proposed', 'removed']
 
 /** A card is in a status filter by its status, in a mark filter by the mark set. */
 const inFilter = (G, id, f) => (STATUSES.includes(f) ? G.byId.get(id)?.status === f : G[f].has(id))
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
-let opts = null // { root, graph, openCard, openScope, rollupBar, chats? }
+let opts = /** @type {any} */ (null) // { root, graph, openCard, navigate, address, rollupBar, chats? }
 let flows = null // the last /api/flow
 let mounted = false
-let scope = WHAT
-let filter = 'all'
-let query = ''
-let sortKey = 'last' // the Cards list: 'id', 'status', or 'last'
-let sortDir = 'desc'
-let depth = 'top' // which subtrees get a row: 'top' (children of the scope) or 'all' (every parent)
+let chatsOn = false
+/** @typedef {import('./flow-route.js').FlowRoute} FlowRoute */
+let route = readFlow()
+/** tab -> the filters it had last, so a click on its tab brings them back.
+ *  @type {Record<string, Record<string, any>>} */
+const lastParams = {}
 
 export function initFlow(o) {
   opts = o
@@ -37,31 +38,67 @@ export function initFlow(o) {
     }
   })
   opts.root.addEventListener('input', (e) => {
-    if (!e.target.matches('.flow-search')) return
-    query = e.target.value.trim().toLowerCase()
+    const field = /** @type {HTMLInputElement} */ (e.target)
+    if (!field.matches('.flow-search')) return
+    move({ params: { ...route.params, q: field.value } }, { replace: true })
     renderList()
+  })
+  opts.chats?.watch((/** @type {Record<string, any>} */ params, /** @type {boolean} */ replace) => {
+    if (route.tab === 'agents') move({ params }, { replace })
   })
 }
 
-/** The scope is part of the address, `/flow/<id>` (#ui-routes). A row click asks for a new
- *  address through `openScope`, and the address sets the scope here. */
-export function setFlowScope(id) {
-  if (id === scope) return
-  scope = id
-  if (mounted && flows) render()
+/**
+ * Asks for a new address; the address then sets the route here (#ui-routes). A change that
+ * replaces the address, which is each key in a search field, only rewrites it: the page
+ * already shows what it names, and Back does not walk single keys.
+ * @param {Partial<FlowRoute>} changes
+ */
+function move(changes, { replace = false } = {}) {
+  const next = { ...route, ...changes }
+  if (!replace) return opts.navigate(opts.address(next))
+  route = next
+  lastParams[next.tab] = next.params
+  history.replaceState(null, '', opts.address(next))
+  opts.root.querySelector(`[data-flow-tab="${next.tab}"]`)?.setAttribute('href', tabHref(next.tab))
 }
 
-export const flowScope = () => scope
+const tabHref = (/** @type {string} */ tab) => opts.address({ tab, scope: route.scope, params: lastParams[tab] ?? readParams(tab) })
+
+export function setFlowRoute(/** @type {FlowRoute} */ next) {
+  const turned = next.tab !== route.tab
+  route = next
+  lastParams[next.tab] = next.params
+  if (!mounted) return
+  syncChats()
+  if (flows) render()
+  // A new tab starts at its top.
+  if (turned) opts.root.closest('.left')?.scrollTo(0, 0)
+}
+
+export const flowRoute = () => route
+export const flowScope = () => route.scope
+
+/** The chats read and follow their logs only while the Agents tab shows. */
+function syncChats() {
+  const want = mounted && route.tab === 'agents'
+  if (want !== chatsOn) {
+    chatsOn = want
+    if (want) opts.chats?.mount()
+    else opts.chats?.unmount()
+  }
+  if (want) opts.chats?.setView(route.params)
+}
 
 export async function mountFlow() {
   mounted = true
-  opts.chats?.mount()
+  syncChats()
   await refreshFlow()
 }
 
 export function unmountFlow() {
   mounted = false
-  opts.chats?.unmount()
+  syncChats()
 }
 
 /** Called on every log change. A hidden tab does not fetch. */
@@ -109,6 +146,7 @@ function cardDeps(G) {
  * direct children of the scope, the scope card being one more part. See #ui-flow-subtrees.
  */
 function crossTotal(G, kids, deps) {
+  const { scope } = route
   const part = new Map([[scope, scope]])
   for (const k of kids.get(scope) ?? []) for (const id of subtree(G, kids, k)) part.set(id, k)
   return deps.filter((e) => part.has(e.from) && part.has(e.to) && part.get(e.from) !== part.get(e.to)).length
@@ -195,65 +233,93 @@ function dur(ms) {
 function render() {
   const G = opts.graph()
   if (!G || !flows) return
-  if (!G.byId.has(scope)) scope = WHAT
+  const { tab, params } = route
+  // A card that left the map takes the scope back to the whole map.
+  if (!G.byId.has(route.scope)) route = { ...route, scope: WHAT }
+  const { scope } = route
   const kids = children(G)
   const ids = subtree(G, kids, scope)
   const byFlow = new Map(flows.cards.map((c) => [c.id, c.steps]))
-  const st = loopStats(ids, byFlow, Date.now())
-  const r = G.rollup?.[scope] ?? {}
-  const proposed = proposals(G, ids)
-  const deps = cardDeps(G)
   // #chat-history: the chats have an element of their own, which moves back into the new
   // content. Its search field keeps the focus it had.
-  const chats = opts.chats?.el
+  const chats = tab === 'agents' ? opts.chats?.el : null
   const typing = chats?.contains(document.activeElement) ? document.activeElement : null
 
-  opts.root.innerHTML = `
-    <div class="flow-scope">
-      ${scope === WHAT ? '<b>Whole map</b>' : `<button data-scope="${WHAT}">Whole map</button> › <b>${esc(G.byId.get(scope)?.title)}</b> <button class="flow-open" data-open="${esc(scope)}">open card</button>`}
-    </div>
-    <section class="flow-tiles">
-      ${tile('cards', r.cards ?? ids.size)}
-      ${STATUSES.map((k) => tile(k, r[k] ?? 0, k, k)).join('')}
-      ${tile('stale', r.stale ?? 0, 'stale', 'stale')}
-      ${tile('postponed', r.postponed ?? 0, 'postponed', 'postponed')}
-      ${tile('proposed', proposed.length, 'pending', 'proposed')}
-      ${tile('median to decide', dur(st.toDecide))}
-      ${tile('cross-tree deps', crossTotal(G, kids, deps))}
-    </section>
-    <div id="flow-chats"></div>
-    <section class="flow-section">
-      <h3>The loop</h3>
-      ${loopHtml(st)}
-    </section>
-    <section class="flow-section">
+  const body = {
+    home: () => homeHtml(G, kids, ids, byFlow),
+    subtrees: () => `<section class="flow-section">
       <h3>Subtrees
         <span class="flow-seg">
-          <button data-depth="top" class="${depth === 'top' ? 'on' : ''}">direct children</button><button data-depth="all" class="${depth === 'all' ? 'on' : ''}">every parent</button>
+          <button data-depth="top" class="${params.depth === 'top' ? 'on' : ''}">direct children</button><button data-depth="all" class="${params.depth === 'all' ? 'on' : ''}">every parent</button>
         </span>
       </h3>
-      ${subtreesHtml(G, kids, byFlow, deps)}
-    </section>
-    <section class="flow-section">
+      ${subtreesHtml(G, kids, byFlow, cardDeps(G))}
+    </section>`,
+    cards: () => {
+      const proposed = proposals(G, ids)
+      return `<section class="flow-section">
       <h3>Cards</h3>
       <div class="flow-filters">
-        ${FILTERS.map((f) => `<button data-filter="${f}" class="${f === filter ? 'on' : ''} f-${f}">${f} <small>${filterCount(G, ids, proposed, f)}</small></button>`).join('')}
-        <input class="flow-search" type="search" placeholder="filter by id or title…" value="${esc(query)}">
+        ${CARD_FILTERS.map((f) => `<button data-filter="${f}" class="${f === params.filter ? 'on' : ''} f-${f}">${f} <small>${filterCount(G, ids, proposed, f)}</small></button>`).join('')}
+        <input class="flow-search" type="search" placeholder="filter by id or title…" value="${esc(params.q)}">
       </div>
       <div id="flow-list"></div>
     </section>`
+    },
+    agents: () => '<div id="flow-chats"></div>',
+  }[tab]
+
+  opts.root.innerHTML = `
+    <nav class="flow-tabs" aria-label="Flow sections">
+      ${TABS.map((t) => `<a data-flow data-flow-tab="${t}" href="${esc(tabHref(t))}"${t === tab ? ' aria-current="page"' : ''}>${t[0].toUpperCase()}${t.slice(1)}</a>`).join('')}
+    </nav>
+    <div class="flow-scope">
+      ${scope === WHAT ? '<b>Whole map</b>' : `<button data-scope="${WHAT}">Whole map</button> › <b>${esc(G.byId.get(scope)?.title)}</b> <button class="flow-open" data-open="${esc(scope)}">open card</button>`}
+    </div>
+    ${body()}`
   if (chats) {
     opts.root.querySelector('#flow-chats').replaceWith(chats)
     opts.chats.setScope(scope === WHAT ? null : ids)
     typing?.focus({ preventScroll: true })
   }
-  renderList()
+  if (tab === 'cards') renderList()
 }
 
-function tile(label, value, color, filterKey) {
+/** The counts and the loop. Each count and each loop box opens the tab that holds what it
+ *  counts, with the matching filter set (#ui-flow-tabs). */
+function homeHtml(/** @type {any} */ G, /** @type {any} */ kids, /** @type {Set<string>} */ ids, /** @type {any} */ byFlow) {
+  const { scope } = route
+  const st = loopStats(ids, byFlow, Date.now())
+  const r = G.rollup?.[scope] ?? {}
+  const cards = (/** @type {string} */ filter) => ({ tab: 'cards', params: { ...readParams('cards'), filter } })
+  const subtrees = { tab: 'subtrees', params: readParams('subtrees') }
+  return `<section class="flow-tiles">
+      ${tile('cards', r.cards ?? ids.size, cards('all'))}
+      ${STATUSES.map((k) => tile(k, r[k] ?? 0, cards(k), k, k)).join('')}
+      ${tile('stale', r.stale ?? 0, cards('stale'), 'stale', 'stale')}
+      ${tile('postponed', r.postponed ?? 0, cards('postponed'), 'postponed', 'postponed')}
+      ${tile('proposed', proposals(G, ids).length, cards('proposed'), 'pending', 'proposed')}
+      ${tile('median to decide', dur(st.toDecide), subtrees)}
+      ${tile('cross-tree deps', crossTotal(G, kids, cardDeps(G)), subtrees)}
+    </section>
+    <section class="flow-section">
+      <h3>The loop</h3>
+      ${loopHtml(st, (/** @type {string} */ k) => opts.address({ ...cards(k), scope }))}
+    </section>`
+}
+
+/**
+ * @param {string} label
+ * @param {string | number} value
+ * @param {Partial<FlowRoute>} to
+ * @param {string} [color]
+ * @param {string} [filterKey]
+ */
+function tile(label, value, to, color, filterKey) {
   const attr = filterKey ? ` data-filter="${filterKey}"` : ''
   const style = color ? ` style="--c:var(--${color === 'pending' ? 'proto' : color})"` : ''
-  return `<button class="flow-tile${color ? ' colored' : ''}"${attr}${style}><span class="v">${value}</span><span class="l">${esc(label)}</span></button>`
+  const href = opts.address({ ...to, scope: route.scope })
+  return `<a class="flow-tile${color ? ' colored' : ''}" data-flow href="${esc(href)}"${attr}${style}><span class="v">${value}</span><span class="l">${esc(label)}</span></a>`
 }
 
 /**
@@ -261,7 +327,7 @@ function tile(label, value, color, filterKey) {
  * and an arrow into each box for the cards that enter the map at that status. The layout is
  * CSS only: a container query turns the row of boxes into a column when the pane is narrow.
  */
-function loopHtml(st) {
+function loopHtml(/** @type {any} */ st, /** @type {(status: string) => string} */ boxHref) {
   const label = (from, to, text) => {
     const x = st.arrows.get(`${from}>${to}`)
     const reasons =
@@ -275,11 +341,11 @@ function loopHtml(st) {
   // A short arrow between two neighbor boxes. `fwd` points toward decided, `back` toward open.
   const step = (from, to, dir) =>
     `<div class="fl-step ${dir}"><i class="ln"></i><span class="fl-txt">${label(from, to, `${from} → ${to}`)}</span></div>`
-  const box = (k) => `<div class="flow-box fl-${k}" style="--c:var(--${k})">
+  const box = (k) => `<a class="flow-box fl-${k}" data-flow href="${esc(boxHref(k))}" style="--c:var(--${k})">
       <b>${k}</b>
       <span>holds <em>${dur(st.held[k])}</em> before it moves <small>(${st.heldN[k]} moves)</small></span>
       <span>cards in it now: <em>${dur(st.holding[k])}</em> so far</span>
-    </div>`
+    </a>`
   const enter = (k) => `<div class="fl-in fl-in-${k}"><i class="ln"></i><span><b>${st.born[k]}</b> new</span></div>`
   return `<div class="fl-wrap"><div class="fl">
       ${STATUSES.map(enter).join('')}
@@ -306,6 +372,8 @@ function nameCell(id, title) {
 }
 
 function subtreesHtml(G, kids, byFlow, deps) {
+  const { scope } = route
+  const { depth } = route.params
   let rows
   if (depth === 'top') rows = (kids.get(scope) ?? []).filter((id) => G.byId.get(id)?.kind === 'card')
   else {
@@ -342,6 +410,7 @@ function subtreesHtml(G, kids, byFlow, deps) {
 /** Ghost cards and staged edits, inside the scope. A ghost has no refines edge yet, so it
  *  counts as inside when its held parent edge points into the scope. */
 function proposals(G, ids) {
+  const { scope } = route
   const parentOfGhost = new Map(G.ghostEdges.filter((e) => e.type === 'refines').map((e) => [e.from, e.to]))
   return G.nodes.filter((n) => (n.proposed && (scope === WHAT || ids.has(parentOfGhost.get(n.id)))) || (n.pending && ids.has(n.id)))
 }
@@ -353,12 +422,16 @@ function filterCount(G, ids, proposed, f) {
   return [...ids].filter((id) => inFilter(G, id, f)).length
 }
 
+/** Whether the search of the card list keeps a card. */
+function found(/** @type {{ id: string, title?: string }} */ card) {
+  const query = (route.params.q ?? '').trim().toLowerCase()
+  return !query || card.id.toLowerCase().includes(query) || (card.title ?? '').toLowerCase().includes(query)
+}
+
 /** The cards out of the map, newest removal first, narrowed by the search. A removed card has
  *  no place in the tree, so the scope does not narrow them (#map-remove). */
 function removedRows(G) {
-  return (G.removed ?? [])
-    .filter((r) => !query || r.id.toLowerCase().includes(query) || (r.title ?? '').toLowerCase().includes(query))
-    .sort((a, b) => b.at.localeCompare(a.at))
+  return (G.removed ?? []).filter((r) => found(r)).sort((a, b) => b.at.localeCompare(a.at))
 }
 
 /** No data-scope on the row: a removed card has no page to open. Its restore button does. */
@@ -380,16 +453,17 @@ function removedList(G, box) {
 function renderList() {
   const G = opts.graph()
   const box = document.getElementById('flow-list')
-  if (!G || !box) return
+  if (!G || !box || route.tab !== 'cards') return
+  const { filter, sort: sortKey, dir: sortDir } = route.params
   if (filter === 'removed') return removedList(G, box)
   const kids = children(G)
-  const ids = subtree(G, kids, scope)
+  const ids = subtree(G, kids, route.scope)
   const last = new Map(flows.cards.map((c) => [c.id, c.steps[c.steps.length - 1]?.at]))
   let rows =
     filter === 'proposed'
       ? proposals(G, ids)
       : [...ids].filter((id) => filter === 'all' || inFilter(G, id, filter)).map((id) => G.byId.get(id))
-  if (query) rows = rows.filter((n) => n.id.toLowerCase().includes(query) || (n.title ?? '').toLowerCase().includes(query))
+  rows = rows.filter(found)
   const dir = sortDir === 'asc' ? 1 : -1
   const byLast = (a, b) => (last.get(a.id) ?? '').localeCompare(last.get(b.id) ?? '')
   const rank = (n) => {
@@ -433,29 +507,26 @@ function renderList() {
     : `<p class="flow-note">No cards match.</p>`
 }
 
-function onClick(e) {
+function onClick(/** @type {any} */ e) {
+  const link = e.target.closest('a[data-flow]')
+  if (link) {
+    // A modified click keeps the browser's own behaviour: a new tab at that address.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    return opts.navigate(link.getAttribute('href'))
+  }
   const t = e.target.closest('[data-open],[data-scope],[data-filter],[data-depth],[data-sort]')
   if (!t) return
+  const params = (/** @type {Record<string, any>} */ changes) => move({ params: { ...route.params, ...changes } })
   if (t.dataset.sort) {
-    // A new column starts in its natural order: the card list by id and status up, time newest first.
-    if (t.dataset.sort === sortKey) sortDir = sortDir === 'asc' ? 'desc' : 'asc'
-    else {
-      sortKey = t.dataset.sort
-      sortDir = sortKey === 'last' ? 'desc' : 'asc'
-    }
-    return renderList()
+    const { sort } = t.dataset
+    const dir = sort !== route.params.sort ? sortStart(sort) : route.params.dir === 'asc' ? 'desc' : 'asc'
+    return params({ sort, dir })
   }
   if (t.dataset.open) return opts.openCard(t.dataset.open)
-  if (t.dataset.scope) return opts.openScope(t.dataset.scope)
-  if (t.dataset.depth) {
-    depth = t.dataset.depth
-    return render()
-  }
-  if (t.dataset.filter) {
-    filter = t.dataset.filter === filter && t.classList.contains('flow-tile') ? 'all' : t.dataset.filter
-    render()
-    if (t.classList.contains('flow-tile')) document.getElementById('flow-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+  if (t.dataset.scope) return move({ scope: t.dataset.scope })
+  if (t.dataset.depth) return params({ depth: t.dataset.depth })
+  if (t.dataset.filter) return params({ filter: t.dataset.filter })
 }
 
 /** The map changed: redraw from the graph already in memory and the fresh history. */

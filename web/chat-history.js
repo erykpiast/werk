@@ -4,6 +4,9 @@
  * changes a chat: it reads /api/chats and /api/chats/log, and it follows the events that the
  * page already gets.
  *
+ * #chat-subagent-logs: a subagent of the assistant is a row too, marked as one. The server
+ * says whether it runs, and signals each run of new lines.
+ *
  * The table and the panel live in elements of their own. Flow draws its content again on each
  * change of the map, and only moves the table back into place, so the search field, the panel
  * and its scroll position stay.
@@ -11,6 +14,7 @@
 import { shownTasks } from './assistant-view.js'
 import { ago, arrange, inScope, isActive, matches, shownCount, STATES, stateOf, withLine } from './chat-history-state.js'
 import { HOME } from './md.js'
+import { topicChip } from './topics.js'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const keyOf = (m) => `${m.id ?? ''}|${m.at}|${m.from}|${m.text}`
@@ -57,12 +61,18 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
   let state = 'all'
   let all = false
   let order = null
+  /** The log that the address names, to open once the list is read. */
+  let wanted = ''
+  /** Hears each choice of the person that the address keeps (#ui-flow-tabs-address). */
+  let told = /** @type {(view: object, replace?: boolean) => void} */ (() => {})
   let reading = 0
   /** Events that arrived while the list was being read. */
   let late = null
   let timer = null
+  /** A read of the whole list that waits for a short run of events to end. */
+  let again = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 
-  let open = null // { name, messages, start, more, lines, turns, loading, tab, log, buffer, error }
+  let open = /** @type {any} */ (null) // { name, messages, start, more, lines, turns, next, loading, tab, log, buffer, error }
   let opened = 0
 
   // ---------- the list ----------
@@ -90,19 +100,36 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
       for (const apply of missed) apply()
     }
     paint()
+    followRun()
+    if (wanted && mounted) show(wanted)
+  }
+
+  /** Only the server knows which subagents there are and which run. */
+  function readSoon() {
+    if (!mounted || again) return
+    again = setTimeout(() => {
+      again = null
+      readList()
+    }, 300)
   }
 
   function pill(id, count) {
     return `<button type="button" data-ch-state="${id}" class="${state === id ? 'on' : ''}" aria-pressed="${state === id}">${id === 'all' ? '' : `<i class="ch-dot ${id}"></i>`}${id} <small>${count}</small></button>`
   }
 
+  const markOf = (/** @type {any} */ sub) =>
+    sub
+      ? `<span class="ch-marks"><span class="ch-sub">${sub.parent ? 'nested subagent' : 'subagent'}</span>${topicChip(sub.topic)}</span>`
+      : ''
+  const titleOf = (/** @type {any} */ row, /** @type {string} */ name) => row?.title || `no title yet (${name})`
+
   function rowHTML(row) {
     const preview = row.state === 'waiting' ? (asked.get(row.name) ?? row.preview) : row.state === 'running' ? row.preview : ''
     return `<tr data-ch-row="${esc(row.name)}" class="${open?.name === row.name ? 'sel' : ''}" tabindex="0">
       <td class="ch-state"><span class="ch-st ${row.state}"><i class="ch-dot ${row.state}"></i>${row.state}</span></td>
-      <td class="ch-chat"><div class="ch-name${row.title ? '' : ' none'}" title="${esc(row.title)}">${esc(row.title || `no title yet (${row.name})`)}</div>${preview ? `<div class="ch-preview" title="${esc(preview)}">${esc(preview)}</div>` : ''}</td>
+      <td class="ch-chat"><div class="ch-name${row.title ? '' : ' none'}" title="${esc(row.title)}">${markOf(row.sub)}${esc(titleOf(row, row.name))}</div>${preview ? `<div class="ch-preview" title="${esc(preview)}">${esc(preview)}</div>` : ''}</td>
       <td class="ch-home">${row.home ? esc(cardName(row.home)) : 'none'}</td>
-      <td class="num ch-turns">${row.turns}</td>
+      <td class="num ch-turns">${row.sub ? '—' : row.turns}</td>
       <td class="num ch-last">${ago(row.lastAt)}</td>
     </tr>`
   }
@@ -111,10 +138,10 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     const scoped = view().filter((r) => inScope(r, scope))
     order = arrange(order, scoped)
     const count = (s) => scoped.filter((r) => r.state === s).length
-    // A pill for dead chats shows only when there is one.
+    // A pill for dead chats or finished subagents shows only when there is one.
     section.querySelector('.ch-pills').innerHTML =
       pill('all', scoped.length) +
-      STATES.filter((s) => s !== 'dead' || count(s) || state === s)
+      STATES.filter((s) => (s !== 'dead' && s !== 'done') || count(s) || state === s)
         .map((s) => pill(s, count(s)))
         .join('')
     const byName = new Map(scoped.map((r) => [r.name, r]))
@@ -145,20 +172,40 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     const row = openRow()
     const now = openState()
     const home = row?.home
-    part('.ch-title').textContent = row?.title || `no title yet (${open.name})`
+    const sub = row?.sub
+    part('.ch-title').textContent = titleOf(row, open.name)
     part('.ch-title').title = open.name
+    // A run with no line has only the time of its call.
+    const lines =
+      sub && !row.lines
+        ? `<span>started ${ago(row.lastAt)}</span>`
+        : `<span>${counted(row?.lines ?? open.lines, 'line')}</span><span>last line ${ago(row?.lastAt)}</span>`
+    const card = home
+      ? `<button type="button" class="ch-card" data-ch-card="${esc(home)}">${esc(cardName(home))}</button>`
+      : '<span>no home card</span>'
+    const chat = (/** @type {string} */ name, /** @type {string} */ text) =>
+      `<button type="button" class="ch-card" data-ch-open="${esc(name)}">${esc(text)}</button>`
     part('.ch-meta').innerHTML = `<span class="ch-st ${now}"><i class="ch-dot ${now}"></i>${now}</span>
-      ${home ? `<button type="button" class="ch-card" data-ch-card="${esc(home)}">${esc(cardName(home))}</button>` : '<span>no home card</span>'}
-      <span>${counted(row?.turns ?? open.turns, 'turn')}</span><span>${counted(row?.lines ?? open.lines, 'line')}</span><span>last line ${ago(row?.lastAt)}</span>`
+      ${
+        sub
+          ? `<span>${markOf(sub)}</span><span>of the chat ${chat(sub.of, sub.of)}</span>
+      ${sub.parent ? `<span>started by ${chat(sub.parent, sub.parentTitle)}</span>` : ''}${lines}`
+          : `${card}
+      <span>${counted(row?.turns ?? open.turns, 'turn')}</span>${lines}`
+      }`
     part('.ch-note').textContent =
       open.error ||
       (open.loading
         ? 'Reading the log…'
-        : now === 'running'
-          ? 'Live. New lines appear here as the agent writes.'
-          : now === 'waiting'
-            ? "The agent waits for an answer. Answer it in the chat's own tab."
-            : 'Read only. New lines appear here if the chat runs again.')
+        : sub?.noLog
+          ? sub.noLog
+          : now === 'running'
+            ? 'Live. New lines appear here as the agent writes.'
+            : now === 'waiting'
+              ? "The agent waits for an answer. Answer it in the chat's own tab."
+              : sub
+                ? 'Read only. The subagent no longer runs.'
+                : 'Read only. New lines appear here if the chat runs again.')
     part('.ch-earlier').hidden = !open.more
   }
 
@@ -167,6 +214,12 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
   // chat. A jump to a fork's parent would switch that tab. The reader has neither.
   const strip = () => {
     for (const b of open.log.querySelectorAll('.next-btns, .fork-jump')) b.remove()
+    // A subagent's log is mostly calls, so its groups start open. One the person closed stays so.
+    if (!open.name.includes('/')) return
+    for (const group of open.log.querySelectorAll('details.tool-group:not([data-opened])')) {
+      group.open = true
+      group.dataset.opened = '1'
+    }
   }
   const settle = () => draw.settle(open.tab, Date.parse(open.messages.at(-1)?.at) || Date.now())
 
@@ -201,9 +254,39 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     const seen = new Set(data.messages.map(keyOf))
     open.error = ''
     open.messages = [...data.messages, ...open.buffer.filter((m) => !seen.has(keyOf(m)))]
-    Object.assign(open, { start: data.start, more: data.more, lines: data.lines, turns: data.turns, buffer: [] })
+    Object.assign(open, { start: data.start, more: data.more, lines: data.lines, turns: data.turns, next: data.next, buffer: [] })
     redraw()
     paintHead()
+    followRun()
+  }
+
+  /** Adds the lines that a subagent wrote since the last read. A chat gets its lines as
+   *  events; a subagent's row says that there are more. */
+  async function followRun() {
+    const at = open
+    const row = openRow()
+    if (!row?.sub || at.loading || at.reading || !at.tab) return
+    if (at.next >= row.lines) {
+      // The run ended: nothing in its log still counts.
+      if (!row.sub.running) settle()
+      return
+    }
+    at.reading = true
+    const res = await fetch(`/api/chats/log?convo=${encodeURIComponent(at.name)}&after=${at.next}`).catch(() => null)
+    const data = res?.ok ? await res.json().catch(() => null) : null
+    at.reading = false
+    if (!data || open !== at || at.loading) return
+    const follow = atEnd()
+    for (const m of data.messages) {
+      at.messages.push(m)
+      draw.add(at.tab, m)
+    }
+    at.next = data.next
+    strip()
+    if (follow) at.log.scrollTop = at.log.scrollHeight
+    paintHead()
+    // More can have come while this read was on its way.
+    if (data.messages.length) followRun()
   }
 
   async function readEarlier() {
@@ -221,14 +304,15 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
   }
 
   function layout() {
-    const shown = Boolean(open)
+    const shown = Boolean(open) && mounted
     panel.hidden = !shown
-    document.body.classList.toggle('ch-reading', shown && mounted)
+    document.body.classList.toggle('ch-reading', shown)
     if (shown) panel.style.top = `${header.offsetHeight}px`
   }
 
   function show(name) {
-    open = { name, messages: [], start: 0, more: false, lines: 0, turns: 0, buffer: [], error: '' }
+    wanted = ''
+    open = { name, messages: [], start: 0, more: false, lines: 0, turns: 0, next: 0, buffer: [], error: '' }
     logs.replaceChildren()
     layout()
     panel.focus({ preventScroll: true })
@@ -245,6 +329,18 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     layout()
     paintList()
     section.querySelector(`[data-ch-row="${CSS.escape(name)}"]`)?.focus({ preventScroll: true })
+  }
+
+  /** Says what the person now sees. A replaced choice adds no step to Back. */
+  function tell(replace = false) {
+    told({ state, q: section.querySelector('.ch-search').value, all, log: open?.name ?? wanted }, replace)
+  }
+
+  /** The person opens a log, or closes the one that is open. */
+  function pick(name) {
+    if (name) show(name)
+    else close()
+    tell()
   }
 
   function paint() {
@@ -286,6 +382,8 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
   function onChat(m) {
     const name = m.convo || 'main'
     change(name, (row) => withLine(row, m))
+    // A call of the assistant is a new subagent's row.
+    if (rows.get(name)?.kind === 'assistant' && m.from === 'tool') readSoon()
     if (!mounted || open?.name !== name) return
     if (open.loading) return void open.buffer.push(m)
     if (!open.tab) return
@@ -314,6 +412,8 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     const before = open?.name === name ? openState() : null
     change(name, (row) => ({ ...row, background: (row.kind === 'assistant' ? shownTasks(d.tasks ?? []) : (d.tasks ?? [])).length }))
     followState(name, before)
+    // A subagent of the assistant started or ended.
+    if (rows.get(name)?.kind === 'assistant') readSoon()
   }
 
   function onAsks(list) {
@@ -333,21 +433,23 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     const row = e.target.closest('[data-ch-row]')
     if (pillButton) state = pillButton.dataset.chState
     else if (e.target.closest('[data-ch-all]')) all = !all
-    else if (row) return void show(row.dataset.chRow)
+    else if (row) return void pick(row.dataset.chRow)
     else return
     // A new filter sorts the rows again.
     order = null
     paintList()
+    tell()
   })
   section.addEventListener('keydown', (e) => {
     const row = e.target.closest('[data-ch-row]')
     if (!row || (e.key !== 'Enter' && e.key !== ' ')) return
     e.preventDefault()
-    show(row.dataset.chRow)
+    pick(row.dataset.chRow)
   })
   section.querySelector('.ch-search').addEventListener('input', () => {
     order = null
     paintList()
+    tell(true)
   })
   // Only while the focus is here. Escape elsewhere answers a question of the chat pane.
   for (const el of [section, panel]) {
@@ -355,12 +457,14 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
       if (e.key !== 'Escape' || !open) return
       e.preventDefault()
       e.stopPropagation()
-      close()
+      pick('')
     })
   }
   panel.addEventListener('click', (e) => {
     const card = e.target.closest('[data-ch-card]')
-    if (e.target.closest('.ch-close')) close()
+    const other = /** @type {HTMLElement} */ (e.target).closest('[data-ch-open]')
+    if (e.target.closest('.ch-close')) pick('')
+    else if (other) pick(/** @type {HTMLElement} */ (other).dataset.chOpen)
     else if (e.target.closest('.ch-earlier')) readEarlier()
     else if (card) openCard(card.dataset.chCard)
   })
@@ -372,6 +476,26 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
   return {
     /** The table, for Flow to put in its place. */
     el: section,
+    /** Calls `fn` with each new choice of pill, search, list length and open log. */
+    watch(fn) {
+      told = fn
+    },
+    /** Shows what the address names. */
+    setView(view) {
+      const search = section.querySelector('.ch-search')
+      if (view.state !== state || view.all !== all || view.q !== search.value) {
+        state = view.state
+        all = view.all
+        search.value = view.q
+        order = null
+        paintList()
+      }
+      if (view.log === (open?.name ?? wanted)) return
+      wanted = ''
+      if (!view.log) close()
+      else if (loaded) show(view.log)
+      else wanted = view.log
+    },
     /** The ids of the Flow scope, or null for the whole map. */
     setScope(ids) {
       const same = ids === scope || (ids && scope && ids.size === scope.size && [...ids].every((i) => scope.has(i)))
@@ -389,7 +513,7 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     },
     unmount() {
       mounted = false
-      document.body.classList.remove('ch-reading')
+      layout()
     },
     /** Events can be lost while the page is not connected, so it reads again. */
     refresh() {
@@ -402,6 +526,11 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
       if (!mounted) return
       readList()
       if (open?.name === name) readLog()
+      // The runs of a cleared chat move with its log.
+      else if (open?.name.startsWith(`${name}/`)) {
+        close()
+        tell(true)
+      }
     },
     readList,
     paint,
@@ -410,5 +539,7 @@ export function createChatHistory({ host, header, draw, isOpen, openCard }) {
     onStatus,
     onBackground,
     onAsks,
+    /** A subagent wrote a line. */
+    onSubagents: readSoon,
   }
 }

@@ -159,7 +159,7 @@ test('removed cards are listed only under the removed filter in Flow, never on t
   await expectHome(page)
   await expect(page.locator('#sections')).not.toContainText('A card taken out')
 
-  await page.goto('/flow')
+  await page.goto('/flow/cards')
   const removed = page.locator('.flow-filters button[data-filter="removed"]')
   await expect(removed.locator('small')).toHaveText('1')
   await expect(page.locator('#flow-list')).not.toContainText('A card taken out')
@@ -203,6 +203,38 @@ test('the ✕ on a card with children asks whether they go too or move up (#ui-r
   await hero(page).locator('.remove-btn').click()
   await page.locator('dialog.remove-dlg .rd-up').click()
   await expect.poll(() => removals).toEqual([{ id: 'sibling', reparent: true }])
+})
+
+test('a proposed kill criterion reads Before, Changes and After, and the card keeps the old one (#map-proposal-kill)', async ({ page }) => {
+  // The server is shared, so the pending change is added to the graph the page reads.
+  const criterion = (text: string) => ({ form: 'manual', trigger: 'event', state: 'monitored', text })
+  await page.route('**/api/graph', async (route) => {
+    const res = await route.fetch()
+    const data = await res.json()
+    const node = data.nodes.find((n: { id: string }) => n.id === 'sibling')
+    node.kill = [criterion('a read feels slow')]
+    node.pending = { kill: { criterion: criterion('the median is over 100 ms'), replaces: 0 } }
+    await route.fulfill({ response: res, json: data })
+  })
+  await page.goto('/map/sibling')
+  const rows = page.locator('.depwhy.kill')
+  const view = (name: string) => hero(page).getByRole('button', { name, exact: true })
+
+  await expect(view('Changes')).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0).locator('mark del')).toContainText('a read feels slow')
+  await expect(rows.nth(1).locator('mark')).toContainText('the median is over 100 ms')
+  await expect(rows.nth(1).locator('.tag.pending')).toHaveText('proposed')
+  await evidence(page, 'proposed-kill-criterion')
+
+  await view('Before').click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('a read feels slow')
+
+  await view('After').click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('the median is over 100 ms')
+  await expect(rows.locator('mark')).toHaveCount(0)
 })
 
 test('the ✕ on a proposed card discards it, after one confirmation that names what goes (#ui-remove-btn)', async ({ page }) => {
@@ -297,14 +329,20 @@ test('each view has its own address, and Back and Forward walk them', async ({ p
   await expect(page).toHaveURL(/\/flow$/)
   await expect(page.locator('#flow-view')).toBeVisible()
 
-  // The row outside the name goes one level deeper, and that is one history entry.
+  // A tab has an address of its own, and the row outside the name goes one level deeper.
+  // Each is one history entry.
+  await page.locator('.flow-tabs').getByRole('link', { name: 'Subtrees' }).click()
+  await expect(page).toHaveURL(/\/flow\/subtrees$/)
   await page.locator('#flow tr[data-scope="upstream"] td.num').first().click()
-  await expect(page).toHaveURL(/\/flow\/upstream$/)
+  await expect(page).toHaveURL(/\/flow\/subtrees\?scope=upstream$/)
   await expect(page.locator('.flow-scope')).toContainText('Upstream decision')
 
   await page.goBack()
-  await expect(page).toHaveURL(/\/flow$/)
+  await expect(page).toHaveURL(/\/flow\/subtrees$/)
   await expect(page.locator('.flow-scope b')).toHaveText('Whole map')
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\/flow$/)
 
   await page.goBack()
   await expect(page).toHaveURL(/\/map\/sibling$/)
@@ -313,7 +351,8 @@ test('each view has its own address, and Back and Forward walk them', async ({ p
 
   await page.goForward()
   await page.goForward()
-  await expect(page).toHaveURL(/\/flow\/upstream$/)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/flow\/subtrees\?scope=upstream$/)
   await expect(page.locator('.flow-scope')).toContainText('Upstream decision')
 
   // A reload keeps the view and the scope: the server answers the address with the app.
@@ -322,6 +361,8 @@ test('each view has its own address, and Back and Forward walk them', async ({ p
   await expect(page.locator('.flow-scope')).toContainText('Upstream decision')
 
   // The id in a row opens the card on the map.
+  await page.locator('.flow-tabs').getByRole('link', { name: 'Cards' }).click()
+  await expect(page).toHaveURL(/\/flow\/cards\?scope=upstream$/)
   await page.locator('#flow-list .flow-id[data-open="upstream"]').click()
   await expect(page).toHaveURL(/\/map\/upstream$/)
   await expect(hero(page).getByRole('heading', { level: 1 })).toHaveText('Upstream decision')

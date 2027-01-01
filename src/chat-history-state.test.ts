@@ -130,3 +130,30 @@ test('the age of the last line', () => {
   expect(ago(before(3 * 3_600_000), now)).toBe('3h ago')
   expect(ago(before(72 * 3_600_000), now)).toBe('3d ago')
 })
+
+// #chat-subagent-logs
+describe('the row of a subagent', () => {
+  const sub = (running: boolean) =>
+    row('assistant/toolu_1', { title: 'count retries', sub: { of: 'assistant', running, topic: { id: 't2', slug: 'retries' } } })
+
+  test('is running or done, whatever the tab strip and the questions say', () => {
+    expect(stateOf(sub(true), { open: false, asked: false })).toBe('running')
+    expect(stateOf(sub(false), { open: true, asked: true })).toBe('done')
+    expect(isActive('done')).toBe(false)
+  })
+
+  test('is found by the word, its description and its topic, not by the id of its call', () => {
+    for (const q of ['subagent', 'count', 't2', 'retries', 'assistant']) expect(matches(sub(false), q)).toBe(true)
+    expect(matches(sub(false), 'toolu')).toBe(false)
+  })
+
+  test('a done one sorts among the parked chats, by time', () => {
+    const rows = [
+      row('parked-old', { state: 'parked', lastAt: '1' }),
+      row('done-new', { state: 'done', lastAt: '3' }),
+      row('parked-mid', { state: 'parked', lastAt: '2' }),
+      row('open', { state: 'open', lastAt: '0' }),
+    ]
+    expect(arrange(null, rows)).toEqual(['open', 'done-new', 'parked-mid', 'parked-old'])
+  })
+})
