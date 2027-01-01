@@ -214,3 +214,22 @@ At 03:14 the watcher started `caffeinate -is -t 7100` (harness task `btlh3rdwa`)
 - 22:11 `make typecheck` passed (tree with the new judge rule, not committed). Restart: `env -u WERK_ROLE -u WERK_CONVO bun src/cli.ts run v0 --check-timeout 450`, loop pid 39805, only this loop. The held-out pass is `final-1798578652024`. The first judge session comes after its tests (about 2 hours).
 - 22:58 Held-out pass `final-1798578652024`: 212 of 600 step results.
 - 00:08 (30 Dec) The server was restarted at about 00:07 (`npm run dev`). The loop (pid 39805) stayed alive. `caffeinate` had ended with the restart; I started it again. Held-out pass at 543 of 600. The map manager queue moves: r65 done, r66 started (79 requests, 65 done). `log.jsonl` grew to 4425 lines: the map manager's proposals, not the loop.
+- 00:42 Held-out pass: all 600 steps have a result. The repair (rebind) session runs.
+
+## 30 Dec, 00:52 to 01:10
+- The judge of pass final-1798578652024 reads the card files. It ran on 12 red steps. No session reports a "--restricted confines" error.
+- The judge rewrote 11 steps (step fault). It judged 52.4 as a test fault.
+- Pass result (`ticket.heldout`): 1 red (52.4, cause "test"), 2 not run (06.6, 87.5: killed after 120 s with no output). No follow-up ticket.
+- Decision review started 00:58 (limit 2 hours, so until about 02:58). It started 8 subagents.
+- At 01:10 the review recorded 193 decisions on cards and 260 with no card. It made 31 proposed cards and 120 proposed changes. All wait for the user.
+- Some review commands are refused by its permission limits. The session writes them again. No fault.
+
+## 30 Dec, 01:14: the run ended at G2
+- Decision review ended after 930 s ($23.94). All 457 decisions that it read have a record. It accepted nothing. 122 cards wait: 19 new cards and 103 amends.
+- The review added review conditions to 11 decided cards with no proposal, because an amend needs one.
+- The review replaced 12 older proposals (discard, then propose again).
+- Run digest recorded. `gate.waiting` G2 at tip `6a4f17f6`. 142 merged, 0 parked, 0 waiting, 458 agent decisions. The loop ended. Only the server runs.
+- Cost: the digest says $1312.16. The session events in `pipeline.jsonl` add to $1557.66 (tickets $1502, plan $30, review $24). I did not find the cause of the difference.
+- One orphan process stays: pid 17263, parent 1, a `pipeline-plan shop` test process from the `v0/143` build folder, started at about the time of my SIGKILL of loop 13177. It uses no CPU. I did not stop it.
+- One empty untracked file is in `werk-v0`: `@192.168.0.1:` (dated 28 Dec 15:25). I did not delete it.
+- The watcher stops `caffeinate`. The watch ends.

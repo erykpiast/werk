@@ -103,3 +103,43 @@ The one failure is the `--stop` test in `src/run.test.ts`. It passed 3 times in 
 - It asks the person only when it cannot rank the answers, or the choice is hard to undo (data, money, security, anything public).
 - A rewrite that rests on a pick needs no quote, because it claims no card. It never drops a step. A step that was rewritten once, or that its author finds empty, stays as it is.
 - A later verdict on a step closes its open question (`ticket.decision.superseded`). A question asked again in the same words files nothing. A step that is not judged again keeps its question open.
+
+
+## A wrong test is written again once
+
+The card is `val-heldout-judge-wrong-test`. It waits for Eryk to accept it. The changes are not committed.
+
+### What works now
+
+1. The judge says "test fault". The test writer gets the judge's reason and writes the test again.
+2. The program runs the new test one time. That run is the result, not the report of the writer.
+3. This happens in a ticket's build and in the final run. It happens one time for one text of a step (`repaired` in `judged.json`).
+4. A green step in a build stays in the gate. A step that is still red goes to the digest as before.
+5. The digest lists each test that was written again, with its result.
+6. For a run that ended: `werk heldout repair <run> <step>`. It refuses a run in progress, a step that is not red, and a step with no "test fault" verdict.
+
+### Step 52.4 of run v0
+
+- Result: green. The session cost $0.30.
+- The final record now shows 0 red and 2 not run (06.6 and 87.5). Those 2 are still not green.
+- The gate G2 still waits.
+- The new test accepts a cut chip label that has an ellipsis and its full text on hover. At 320 px the ids are cut ("chat" gets 22 px). An earlier judge called this a product fault. Look at the strip before you accept it.
+
+### Choices that I made
+
+1. A repaired test that is still red stays in the kept tests. The next final run runs it.
+2. A writer that keeps no test gives "not run".
+
+### Check results
+
+| Check | Result |
+| --- | --- |
+| `make typecheck` | pass |
+| `make lint` | pass, with 9 old warnings |
+| Related tests (run, build, held-out, judge, digest, run view, command line) | pass |
+
+I did not run the browser tests or the full unit suite.
+
+### Server
+
+The server on port 4000 did not load the new `src/run-view.ts`. Its held-out view shows only step 52.4. New code shows 600 steps: 598 pass, 2 not run. Restart the server.
