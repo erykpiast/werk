@@ -1,8 +1,10 @@
 {
-  "seq": 4466,
+  "seq": 5159,
   "state": "idle",
   "last": {
-    "at": "2026-12-29T23:09:19.057Z",
-    "result": "unchanged"
+    "at": "2026-12-31T22:06:59.185Z",
+    "result": "updated",
+    "kind": "local",
+    "reason": "one citation is added to the existing background-agents line; no part, edge or group changes."
   }
 }

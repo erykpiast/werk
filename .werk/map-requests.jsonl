@@ -224,3 +224,71 @@
 {"type":"started","id":"r73","at":"2026-12-29T23:11:14.749Z"}
 {"type":"done","id":"r73","at":"2026-12-29T23:11:39.924Z","outcome":"reply"}
 {"type":"started","id":"r74","at":"2026-12-29T23:11:39.924Z"}
+{"type":"done","id":"r74","at":"2026-12-29T23:12:09.521Z","outcome":"reply"}
+{"type":"started","id":"r75","at":"2026-12-29T23:12:09.522Z"}
+{"type":"done","id":"r75","at":"2026-12-29T23:12:31.780Z","outcome":"reply"}
+{"type":"started","id":"r76","at":"2026-12-29T23:12:31.780Z"}
+{"type":"done","id":"r76","at":"2026-12-29T23:12:55.587Z","outcome":"reply"}
+{"type":"started","id":"r77","at":"2026-12-29T23:12:55.587Z"}
+{"type":"done","id":"r77","at":"2026-12-29T23:13:19.549Z","outcome":"reply"}
+{"type":"started","id":"r78","at":"2026-12-29T23:13:19.549Z"}
+{"type":"done","id":"r78","at":"2026-12-29T23:13:51.786Z","outcome":"reply"}
+{"type":"started","id":"r79","at":"2026-12-29T23:13:51.786Z"}
+{"type":"request","id":"r80","at":"2026-12-29T23:18:38.481Z","brief":"The record of fold times keeps the general trend and the outliers, not every measurement, so that the file stays small.","convo":"assistant","from":7096,"to":7127,"topic":"t13"}
+{"type":"done","id":"r79","at":"2026-12-29T23:18:40.606Z","outcome":"reply"}
+{"type":"started","id":"r80","at":"2026-12-29T23:18:40.606Z"}
+{"type":"done","id":"r80","at":"2026-12-29T23:19:37.104Z","outcome":"reply"}
+{"type":"request","id":"r81","at":"2026-12-29T23:39:15.880Z","brief":"The fold-time file keeps one summary for each past hour (count, median, 95th percentile, maximum) and a full line for each fold slower than 250 ms, so it stays small; this changes #ms-fold-time, which now says each fold keeps its own line.","convo":"assistant","from":7096,"to":7133,"topic":"t13"}
+{"type":"started","id":"r81","at":"2026-12-29T23:39:16.200Z"}
+{"type":"done","id":"r81","at":"2026-12-29T23:39:52.623Z","outcome":"reply"}
+{"type":"request","id":"r82","at":"2026-12-30T09:13:20.677Z","brief":"The fold time record answers one question, whether a full replay of the log is fast enough for every read: it holds only real folds (hourly summaries and each fold over 250 ms), a normal median is 20 to 60 ms at 4,000 to 12,000 events, a 30-day median above 100 ms starts a review of a stored snapshot, and a repeated read of an unchanged log reuses the last fold (an exception for map-fold-replay).","convo":"assistant","from":7146,"to":7166,"topic":"t13"}
+{"type":"started","id":"r82","at":"2026-12-30T09:13:21.122Z"}
+{"type":"done","id":"r82","at":"2026-12-30T09:14:31.377Z","outcome":"reply"}
+{"type":"request","id":"r83","at":"2026-12-30T12:07:27.636Z","brief":"When the judge calls a held-out test script wrong, the script writer gets the judge's reason, writes the script again and runs it once; a step that is still red goes to the digest.","convo":"assistant","from":7172,"to":7193,"topic":"t11"}
+{"type":"started","id":"r83","at":"2026-12-30T12:07:27.721Z"}
+{"type":"done","id":"r83","at":"2026-12-30T12:08:37.043Z","outcome":"reply"}
+{"type":"request","id":"r84","at":"2026-12-30T12:14:57.726Z","brief":"A card keeps its rejected alternatives in option cards and its kill criterion in its own field, never in the body, and a proposal that changes them amends those fields.","convo":"assistant","from":7189,"to":7202,"topic":"t14"}
+{"type":"started","id":"r84","at":"2026-12-30T12:14:57.745Z"}
+{"type":"done","id":"r84","at":"2026-12-30T12:15:47.159Z","outcome":"reply"}
+{"type":"request","id":"r85","at":"2026-12-30T23:38:00.979Z","brief":"A proposal can change a card's kill criterion, and the change applies only when the person accepts the proposal.","convo":"assistant","from":7197,"to":7237,"topic":"t14"}
+{"type":"started","id":"r85","at":"2026-12-30T23:38:01.003Z"}
+{"type":"done","id":"r85","at":"2026-12-30T23:38:36.315Z","outcome":"reply"}
+{"type":"request","id":"r86","at":"2026-12-31T21:38:55.135Z","brief":"Werk must log every operation, every pipeline transition, every agent message and every tool call, so that a failed run can be read afterwards.","convo":"assistant","from":7269,"to":7299,"topic":"t15"}
+{"type":"started","id":"r86","at":"2026-12-31T21:38:55.784Z"}
+{"type":"done","id":"r86","at":"2026-12-31T21:39:53.185Z","outcome":"reply"}
+{"type":"request","id":"r87","at":"2026-12-31T21:40:43.178Z","brief":"The Flow view's list of chats also lists the assistant's subagents, each with a read-only log that updates while it runs.","convo":"assistant","from":7295,"to":7313,"topic":"t5"}
+{"type":"started","id":"r87","at":"2026-12-31T21:40:43.658Z"}
+{"type":"done","id":"r87","at":"2026-12-31T21:41:19.450Z","outcome":"reply"}
+{"type":"request","id":"r88","at":"2026-12-31T22:05:51.938Z","brief":"The logs of the assistant's subagents are read in the Flow tab's list of chats: each subagent is a row marked as a subagent, with its topic and running or done state, and it opens in the read-only log panel; this settles the form of #chat-subagent-logs.","convo":"assistant","from":7295,"to":7324,"topic":"t5"}
+{"type":"started","id":"r88","at":"2026-12-31T22:05:52.234Z"}
+{"type":"done","id":"r88","at":"2026-12-31T22:06:22.536Z","outcome":"reply"}
+{"type":"request","id":"r89","at":"2026-12-31T22:19:45.355Z","brief":"The Flow view has the tabs Home, Subtrees, Cards and Agents, each tab has its own URL that keeps its filters, and the count boxes on Home link to the other tabs.","convo":"assistant","from":7309,"to":7347,"topic":"t17"}
+{"type":"started","id":"r89","at":"2026-12-31T22:19:45.579Z"}
+{"type":"done","id":"r89","at":"2026-12-31T22:20:53.764Z","outcome":"reply"}
+{"type":"request","id":"r90","at":"2026-12-31T22:28:47.940Z","brief":"Werk keeps one local append-only journal in time order of every operation, pipeline transition, agent message, tool call, error and restart, which points to the transcript and check output files, and the v0 build must include it.","convo":"assistant","from":7384,"to":7395,"topic":"t15"}
+{"type":"started","id":"r90","at":"2026-12-31T22:28:48.636Z"}
+{"type":"done","id":"r90","at":"2026-12-31T22:30:25.889Z","outcome":"reply"}
+{"type":"request","id":"r91","at":"2026-12-31T23:01:32.056Z","brief":"Werk writes one append-only journal in time order, with one timed line for each command, change, pipeline move, process start and exit, restart, error, and each server request that changes something or fails. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 1.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r92","at":"2026-12-31T23:01:32.146Z","brief":"The journal points to the file or log that holds the full content, and moves each long value into a file of its own. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 2.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r93","at":"2026-12-31T23:01:32.218Z","brief":"Werk keeps the prompt, model, effort, messages, tool calls and tool results of every agent and subagent whole, also where the shown chat cuts them. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 3.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r94","at":"2026-12-31T23:01:32.286Z","brief":"The journal and all full agent content stay in local files that version control cannot see, and known secret forms are removed before each write. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 4.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r95","at":"2026-12-31T23:01:32.356Z","brief":"Every run, pass, session, check and process that starts gets an end with its cause, and whoever finds a dead run writes the end for it. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 5.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r96","at":"2026-12-31T23:01:32.427Z","brief":"Werk never overwrites or deletes a record, and keeps the whole error output of each process it starts. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 6.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r97","at":"2026-12-31T23:01:32.498Z","brief":"A failed journal write never stops the work, and werk says it at once and adds a line that counts the lost lines. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 7.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"request","id":"r98","at":"2026-12-31T23:01:32.566Z","brief":"No part of werk computes its state from the journal. (Add detail under #prin-log-journal; v0 builds it; reason and alternative: .werk/research/logging-build.md, rule 8.)","convo":"assistant","from":7384,"to":7418,"topic":"t15"}
+{"type":"started","id":"r91","at":"2026-12-31T23:54:07.534Z"}
+{"type":"done","id":"r91","at":"2026-12-31T23:54:56.536Z","outcome":"reply"}
+{"type":"started","id":"r92","at":"2026-12-31T23:54:56.536Z"}
+{"type":"done","id":"r92","at":"2026-12-31T23:55:21.954Z","outcome":"reply"}
+{"type":"started","id":"r93","at":"2026-12-31T23:55:21.955Z"}
+{"type":"done","id":"r93","at":"2026-12-31T23:55:54.049Z","outcome":"reply"}
+{"type":"started","id":"r94","at":"2026-12-31T23:55:54.049Z"}
+{"type":"done","id":"r94","at":"2026-12-31T23:56:33.863Z","outcome":"reply"}
+{"type":"started","id":"r95","at":"2026-12-31T23:56:33.864Z"}
+{"type":"done","id":"r95","at":"2026-12-31T23:57:01.422Z","outcome":"reply"}
+{"type":"started","id":"r96","at":"2026-12-31T23:57:01.422Z"}
+{"type":"done","id":"r96","at":"2026-12-31T23:57:31.364Z","outcome":"reply"}
+{"type":"started","id":"r97","at":"2026-12-31T23:57:31.364Z"}
+{"type":"done","id":"r97","at":"2026-12-31T23:57:48.337Z","outcome":"reply"}
+{"type":"started","id":"r98","at":"2026-12-31T23:57:48.338Z"}
+{"type":"done","id":"r98","at":"2026-12-31T23:58:09.183Z","outcome":"reply"}

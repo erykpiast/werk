@@ -37,3 +37,4 @@
 {"at":"2026-12-27T00:13:17.639Z","tests":2416,"failed":[{"name":"a failed group leaves its steps not run, and the other groups go on","file":"src/heldout.test.ts","ms":1243,"timeout":false,"message":"expect(received).toEqual(expected)"}]}
 {"at":"2026-12-27T00:18:54.234Z","tests":2416,"failed":[]}
 {"at":"2026-12-27T00:25:44.953Z","tests":2416,"failed":[]}
+{"at":"2026-12-31T23:59:23.062Z","tests":2725,"failed":[{"name":"no test sets a time limit of its own","file":"src/test-limit.test.ts","ms":75,"timeout":false,"message":"expect(received).toEqual(expected)"}]}
