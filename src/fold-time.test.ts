@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fold } from './fold.ts'
-import { foldLog, foldTimes } from './fold-time.ts'
+import { COMPACT_STEP, compactFoldFile, foldLog, foldTimes, foldUnchanged } from './fold-time.ts'
 import { append, readEvents } from './log.ts'
 import { paths } from './project.ts'
 
@@ -30,6 +30,21 @@ describe('fold times', () => {
     expect(rows[0].ms).toBeGreaterThanOrEqual(0)
   })
 
+  test('a repeated read of an unchanged log folds once, and records once', () => {
+    const path = scratch()
+    append('node.added', { id: 'ft-poll', kind: 'card', title: 'Poll', status: 'open' })
+    const first = foldUnchanged('poll', path)
+    expect(foldUnchanged('poll', path)).toBe(first)
+    expect(foldTimes(readFileSync(path, 'utf8'))).toHaveLength(1)
+  })
+
+  test('a repeated read sees a change to the log', () => {
+    const path = scratch()
+    foldUnchanged('poll', path)
+    append('node.added', { id: 'ft-later', kind: 'card', title: 'Later', status: 'open' })
+    expect(foldUnchanged('poll', path).nodes.has('ft-later')).toBe(true)
+  })
+
   test('a read still returns its graph when the time cannot be written', () => {
     const dir = mkdtempSync(join(tmpdir(), 'werk-foldtime-'))
     const blocker = join(dir, 'file')
@@ -53,5 +68,39 @@ describe('fold times', () => {
   test('parsing keeps only the lines from the given time on', () => {
     const text = '{"at":"2026-10-01T00:00:00Z","events":1,"ms":1}\n{"at":"2026-10-08T00:00:00Z","events":2,"ms":1}'
     expect(foldTimes(text, Date.parse('2026-10-05T00:00:00Z')).map((r) => r.events)).toEqual([2])
+  })
+
+  const old = '{"at":"2026-10-01T09:00:00.000Z","events":1,"ms":1,"via":"a"}\n'
+  const fileWith = (text: string) => {
+    const path = join(mkdtempSync(join(tmpdir(), 'werk-foldtime-')), 'fold-times.jsonl')
+    writeFileSync(path, text)
+    return path
+  }
+
+  test('a timed read that takes the file past the step compacts it', () => {
+    const path = fileWith(old.repeat(Math.floor((COMPACT_STEP - 1) / old.length)))
+    foldLog('grown', path)
+    const rows = foldTimes(readFileSync(path, 'utf8'))
+    expect(rows.map((r) => r.via)).toEqual(['summary', 'grown'])
+    expect(readdirSync(dirname(path))).toEqual(['fold-times.jsonl'])
+  })
+
+  test('a line that arrives during a compaction is not lost', () => {
+    const path = fileWith(`${old}{"cut`)
+    compactFoldFile(path, (text) => {
+      appendFileSync(path, ' off"}\nlate\n')
+      return text.toUpperCase()
+    })
+    expect(readFileSync(path, 'utf8')).toBe(`${old.toUpperCase()}{"cut off"}\nlate\n`)
+  })
+
+  test('a compaction leaves a file that another process replaced meanwhile', () => {
+    const path = fileWith(old)
+    compactFoldFile(path, () => {
+      writeFileSync(`${path}.other`, 'theirs\n')
+      renameSync(`${path}.other`, path)
+      return 'mine\n'
+    })
+    expect(readFileSync(path, 'utf8')).toBe('theirs\n')
   })
 })

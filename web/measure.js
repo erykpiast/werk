@@ -18,6 +18,7 @@ import {
   stageHtml,
   stopsHtml,
 } from './measure-panels.js'
+import { FOLD_CARD, FOLD_PANEL_CARD, foldCount, foldMedian } from './fold-stats.js'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
@@ -102,7 +103,7 @@ const READERS = {
   'vi-prop': reviewsReader,
   'rederive-reason': reviewsReader,
   'lp-overseer-psfail': probesReader,
-  'pr-log-snapshot': foldReader,
+  [FOLD_CARD]: foldReader,
   'chat-next-button': nextReader,
   'pipe-visual-review': visualReader,
   'ui-diagram-redraw': redrawReader,
@@ -256,8 +257,8 @@ function probesReader(k) {
 function foldReader(k) {
   const from = Date.now() - days(k) * 864e5
   const rows = (data.folds ?? []).filter((f) => Date.parse(f.at) >= from)
-  const mid = median(rows.map((f) => f.ms))
-  return { value: mid ?? 0, text: mid == null ? '—' : `${fmtMs(mid)} ms`, n: rows.length, unit: 'folds', goto: 'fold' }
+  const mid = foldMedian(rows)
+  return { value: mid ?? 0, text: mid == null ? '—' : `${fmtMs(mid)} ms`, n: foldCount(rows), unit: 'folds', goto: 'fold' }
 }
 
 const fmtMs = (v) => (v == null ? '—' : v < 10 ? v.toFixed(1) : String(Math.round(v)))
@@ -386,7 +387,7 @@ const GROUPS = [
   {
     title: 'Tool',
     panels: [
-      { key: 'fold', card: 'vi-flow-ms-fold', q: 'Is the fold still fast enough to run on every read?', draw: () => foldPanel() },
+      { key: 'fold', card: FOLD_PANEL_CARD, q: 'Is the fold still fast enough to run on every read?', draw: () => foldPanel() },
       {
         key: 'tests',
         card: 'vi-flow-ms-tests',
@@ -523,9 +524,6 @@ function chatWaits() {
   return { html, hot: false }
 }
 
-/** The card whose kill criterion sets the fold panel's threshold. */
-const FOLD_CARD = 'pr-log-snapshot'
-
 /**
  * #ui-measure-fold: the time of every full fold in the window, against the log size it
  * replayed. The criterion on #map-fold-replay sets the threshold, so the panel draws that line
@@ -539,7 +537,7 @@ function foldPanel() {
   const threshold = parseThreshold(k?.threshold)?.value ?? 100
   const rows = (data.folds ?? []).filter((f) => Date.parse(f.at) >= since()).slice(-2000)
   if (!rows.length) return { html: '<p class="flow-note">No fold recorded in this window.</p>', hot: false }
-  const mid = median(rows.map((f) => f.ms))
+  const mid = foldMedian(rows) ?? 0
   const hotN = rows.filter((f) => f.ms > threshold).length
   const W = 600,
     H = 170,
@@ -561,7 +559,7 @@ function foldPanel() {
   const dots = rows
     .map(
       (f) =>
-        `<circle class="fd-dot${f.ms > threshold ? ' fd-hot' : ''}" cx="${px(f.events).toFixed(1)}" cy="${py(f.ms).toFixed(1)}" r="2.6"><title>${esc(`${f.via || 'unknown read'} · ${f.events} events · ${fmtMs(f.ms)} ms · ${f.at.slice(0, 16).replace('T', ' ')}`)}</title></circle>`,
+        `<circle class="fd-dot${f.ms > threshold ? ' fd-hot' : ''}" cx="${px(f.events).toFixed(1)}" cy="${py(f.ms).toFixed(1)}" r="2.6"><title>${esc(`${f.n ? `median of ${f.n} folds, slowest ${fmtMs(f.max)} ms` : f.via || 'unknown read'} · ${f.events} events · ${fmtMs(f.ms)} ms · ${f.at.slice(0, 16).replace('T', ' ')}`)}</title></circle>`,
     )
     .join('')
   // The threshold labels at the right end, the median at the left, so the two never meet.
@@ -578,11 +576,11 @@ function foldPanel() {
       ${dots}
     </svg>`
   const foot = `<div class="kg-legend">
-      <span><i class="fd-dot"></i>one full fold</span>
+      <span><i class="fd-dot"></i>one slow fold, or the median of one hour</span>
       <span><i class="fd-dot fd-hot"></i>above the threshold</span>
       <span><i class="fd-line fd-mid"></i>median</span>
       <span><i class="fd-line fd-lim"></i>threshold, from <span class="flow-link" data-open="${FOLD_CARD}">#${FOLD_CARD}</span></span>
-      <span class="kg-sample">${rows.length} folds in the window</span>
+      <span class="kg-sample">${foldCount(rows)} folds in the window</span>
     </div>`
   return { html: `<div class="kill-gauge" style="--c:var(--${mid > threshold ? 'stale' : 'decided'})">${svg}${foot}</div>`, hot: hotN > 0 }
 }
